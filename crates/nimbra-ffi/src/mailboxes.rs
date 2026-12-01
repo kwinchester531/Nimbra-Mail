@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use nimbra_core::blocking::Screen;
 use nimbra_core::listing::{self, Meta, Row};
 use nimbra_core::mail::View;
 use nimbra_core::snooze;
@@ -95,7 +96,10 @@ impl Engine {
     /// every page kept so far (the first and those `load_more` added, up to 300 threads),
     /// with the changes made. Snoozed and Reminders also have the snoozes kept here.
     /// `next_page` is where the page after those threads starts: hand it to `load_more`;
-    /// `None` when the server has no more. Nothing is kept when it fails. Network.
+    /// `None` when the server has no more. An inbox never lists blocked mail (in the
+    /// Blocked label, or from a blocked sender), so it may hold fewer threads than a page,
+    /// even none, with a `next_page` still after them. Nothing is kept when it fails.
+    /// Network.
     pub fn refresh_mailbox(&self, account_id: String, mailbox: Mailbox) -> Result<ThreadPage> {
         let open = self.connect(&account_id)?;
         let (view, label) = mailbox.view();
@@ -128,8 +132,9 @@ impl Engine {
     }
 
     /// The page after what is listed (`page` is the last `next_page`), kept after it.
-    /// Returns only that page's threads, without any already kept: add them after the
-    /// list shown. Network.
+    /// Returns only that page's threads, without any already kept (and, in an inbox,
+    /// without blocked mail): add them after the list shown. It may be empty with a
+    /// `next_page` after it: ask for that one too. Network.
     pub fn load_more(
         &self,
         account_id: String,
@@ -234,6 +239,10 @@ impl Engine {
                             let result = match open {
                                 Some(open) => {
                                     listing::account_view(&*open.client, &id, view, None, count)
+                                        .map(|(mut rows, next, unread)| {
+                                            Screen::load(&open.store).drop_rows(view, &mut rows);
+                                            (rows, next, unread)
+                                        })
                                 }
                                 None => Err(anyhow::anyhow!("not connected")),
                             };
@@ -307,5 +316,56 @@ fn every_view(mailbox: &Mailbox) -> Result<View> {
             message: "Labels are each account's own.".into(),
         }),
         (view, _) => Ok(View::every(view)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::tests::{engine, fake_account};
+    use crate::types::*;
+
+    #[test]
+    fn mail_in_the_blocked_label_never_shows_in_an_inbox_until_moved_back() {
+        use nimbra_core::testing::Fake;
+        let engine = engine();
+        let (id, fake) = fake_account(&engine, "label@example.com");
+        let blocked = engine
+            .create_label(id.clone(), "Blocked".into())
+            .unwrap()
+            .id;
+        fake.add(Fake::thread("ana", &["INBOX"], 1));
+        let first = engine.check_for_changes(id.clone(), None).unwrap();
+
+        // A Gmail filter labels new mail "Blocked" and leaves it in the inbox.
+        fake.add(Fake::thread(
+            "filtered",
+            &["INBOX", "UNREAD", blocked.as_str()],
+            5,
+        ));
+        let mut more = engine.cached_all_inboxes().unwrap();
+        more.extend(engine.all_inboxes(30).unwrap().threads);
+        assert!(more.iter().all(|t| t.id != "filtered"), "never listed");
+        *fake.changes.lock().unwrap() = nimbra_core::mail::Changes {
+            latest: "9".into(),
+            threads: vec!["filtered".into()],
+            new_unread_inbox: vec!["filtered".into()],
+        };
+        let news = engine
+            .check_for_changes(id.clone(), Some(first.cursor))
+            .unwrap();
+        assert!(news.new_unread_inbox.is_empty(), "never notifies");
+        assert_eq!(fake.labels_of("filtered"), [blocked.as_str()], "put away");
+
+        // Move to Inbox from the label takes it off, and leaves the sender blocked.
+        let from = Mailbox::Label {
+            id: blocked.clone(),
+        };
+        engine
+            .move_to_inbox(id.clone(), "filtered".into(), from)
+            .unwrap();
+        assert_eq!(fake.labels_of("filtered"), ["INBOX"]);
+        let inbox = engine.refresh_mailbox(id.clone(), Mailbox::Inbox).unwrap();
+        assert!(inbox.threads.iter().any(|t| t.id == "filtered"));
+        engine.remove_account(id).unwrap();
     }
 }

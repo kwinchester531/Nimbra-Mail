@@ -1496,6 +1496,19 @@ pub trait Provider: Send + Sync {
         limit: usize,
         page: Option<&str>,
     ) -> Result<(Vec<Summary>, Option<String>)>;
+    /// The newest threads (at most `limit`) that are both in the inbox and under the label
+    /// `label_id`, for blocked mail left in the inbox (`blocking::sweep`). Blocking
+    /// (network):
+    /// the label's newest `limit` threads, those also in the inbox (Gmail: one list
+    /// request, 10 quota units, and the rows of those that changed since they were last
+    /// listed, 10 units each). A provider that can ask for both labels at once may do so.
+    fn inbox_threads_with(&self, label_id: &str, limit: usize) -> Result<Vec<Summary>> {
+        let (threads, _) = self.threads_page(View::Label(0), Some(label_id), limit, None)?;
+        Ok(threads
+            .into_iter()
+            .filter(|t| t.labels.iter().any(|l| l == "INBOX"))
+            .collect())
+    }
     /// Where the page after the first `count` threads starts.
     fn page_after(
         &self,
