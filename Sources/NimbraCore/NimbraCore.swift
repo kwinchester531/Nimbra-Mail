@@ -1382,9 +1382,12 @@ public protocol EngineProtocol: AnyObject, Sendable {
     /**
      * Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
      * the archive. From the Blocked label (or for a thread kept as carrying it), the thread
-     * also leaves that label, or blocked mail would be put straight back; this does not
-     * unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
-     * `apply` does; one out of the Blocked label fails as offline. Network.
+     * also leaves that label, and its sender (the latest message from someone other than
+     * the user) is unblocked as `unblock_sender` does: off the block list, and never learnt
+     * again from their mail still in the label. Otherwise the thread would stay hidden from
+     * the inbox and the next sweep would put it back. Offline, a plain move waits as
+     * `apply` does; one out of the Blocked label fails as offline and leaves the block list
+     * as it was. Network.
      */
     func moveToInbox(accountId: String, threadId: String, from: Mailbox) throws  -> ActionOutcome
     
@@ -1521,7 +1524,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
     /**
      * Unblocks a sender: off the list, never learnt again from their mail still in the
      * Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
-     * inbox. Their other threads stay in the label. Network (disk without a thread).
+     * inbox. Their other threads stay in the label. The list is saved once the thread has
+     * moved: offline, it fails and the sender stays blocked. Network (disk without a
+     * thread).
      */
     func unblockSender(accountId: String, address: String, threadId: String?) throws 
     
@@ -2418,9 +2423,12 @@ open func moveAccount(accountId: String, to: UInt32)throws   {try rustCallWithEr
     /**
      * Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
      * the archive. From the Blocked label (or for a thread kept as carrying it), the thread
-     * also leaves that label, or blocked mail would be put straight back; this does not
-     * unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
-     * `apply` does; one out of the Blocked label fails as offline. Network.
+     * also leaves that label, and its sender (the latest message from someone other than
+     * the user) is unblocked as `unblock_sender` does: off the block list, and never learnt
+     * again from their mail still in the label. Otherwise the thread would stay hidden from
+     * the inbox and the next sweep would put it back. Offline, a plain move waits as
+     * `apply` does; one out of the Blocked label fails as offline and leaves the block list
+     * as it was. Network.
      */
 open func moveToInbox(accountId: String, threadId: String, from: Mailbox)throws  -> ActionOutcome  {
     return try  FfiConverterTypeActionOutcome_lift(try rustCallWithError(FfiConverterTypeNimbraError_lift) {
@@ -2733,7 +2741,9 @@ open func threadSummary(accountId: String, threadId: String)throws  -> ThreadRow
     /**
      * Unblocks a sender: off the list, never learnt again from their mail still in the
      * Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
-     * inbox. Their other threads stay in the label. Network (disk without a thread).
+     * inbox. Their other threads stay in the label. The list is saved once the thread has
+     * moved: offline, it fails and the sender stays blocked. Network (disk without a
+     * thread).
      */
 open func unblockSender(accountId: String, address: String, threadId: String?)throws   {try rustCallWithError(FfiConverterTypeNimbraError_lift) {
         uniffiCallStatus in
@@ -11698,7 +11708,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_move_account() != 28008) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_move_to_inbox() != 53469) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_move_to_inbox() != 18440) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_move_to_label() != 36179) {
@@ -11758,7 +11768,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_thread_summary() != 13322) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_unblock_sender() != 17268) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_unblock_sender() != 9341) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_unsnooze() != 7764) {
