@@ -883,7 +883,9 @@ impl Engine {
 
     /// Unblocks a sender: off the list, never learnt again from their mail still in the
     /// Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
-    /// inbox. Their other threads stay in the label. Network (disk without a thread).
+    /// inbox. Their other threads stay in the label. The list is saved once the thread has
+    /// moved: offline, it fails and the sender stays blocked. Network (disk without a
+    /// thread).
     pub fn unblock_sender(
         &self,
         account_id: String,
@@ -897,9 +899,12 @@ impl Engine {
 
     /// Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
     /// the archive. From the Blocked label (or for a thread kept as carrying it), the thread
-    /// also leaves that label, or blocked mail would be put straight back; this does not
-    /// unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
-    /// `apply` does; one out of the Blocked label fails as offline. Network.
+    /// also leaves that label, and its sender (the latest message from someone other than
+    /// the user) is unblocked as `unblock_sender` does: off the block list, and never learnt
+    /// again from their mail still in the label. Otherwise the thread would stay hidden from
+    /// the inbox and the next sweep would put it back. Offline, a plain move waits as
+    /// `apply` does; one out of the Blocked label fails as offline and leaves the block list
+    /// as it was. Network.
     pub fn move_to_inbox(
         &self,
         account_id: String,
@@ -912,14 +917,7 @@ impl Engine {
         let Some(blocked) = blocking::label_to_leave(&open.store, view, label, &thread_id) else {
             return self.apply(account_id, thread_id, ThreadAction::from_change(change));
         };
-        if change == mail::Change::Unarchive {
-            // One change: into the inbox, out of the label.
-            open.client
-                .relabel(&thread_id, &["INBOX"], &[blocked.as_str()])?;
-        } else {
-            open.client.change(&thread_id, change)?;
-            open.client.remove_label(&thread_id, &blocked)?;
-        }
+        blocking::release(&*open.client, &open.store, &thread_id, change, &blocked)?;
         Ok(ActionOutcome::Done)
     }
 
@@ -2081,6 +2079,34 @@ pub(crate) mod tests {
             .unblock_sender(id.clone(), "m4@example.com".into(), Some("m4".into()))
             .unwrap();
         assert!(fake.labels_of("m4").contains(&"INBOX".to_string()));
+        assert!(engine.blocked_senders(id.clone()).unwrap().is_empty());
+        engine.remove_account(id).unwrap();
+    }
+
+    #[test]
+    fn move_to_inbox_from_the_blocked_label_unblocks_the_sender() {
+        use nimbra_core::testing::Fake;
+        let engine = engine();
+        let (id, fake) = fake_account(&engine, "release@example.com");
+        let blocked = engine.create_label(id.clone(), "Blocked".into()).unwrap();
+        fake.add(Fake::thread("b1", &[blocked.id.as_str()], 1));
+        engine
+            .block_sender(id.clone(), "b1@example.com".into(), None, Mailbox::Inbox)
+            .unwrap();
+        assert_eq!(
+            engine.blocked_senders(id.clone()).unwrap(),
+            ["b1@example.com"]
+        );
+        engine
+            .move_to_inbox(
+                id.clone(),
+                "b1".into(),
+                Mailbox::Label {
+                    id: blocked.id.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(fake.labels_of("b1"), ["INBOX"]);
         assert!(engine.blocked_senders(id.clone()).unwrap().is_empty());
         engine.remove_account(id).unwrap();
     }

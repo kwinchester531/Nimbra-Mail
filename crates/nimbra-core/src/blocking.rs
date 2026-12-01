@@ -14,7 +14,9 @@
 //! - Inbox lists drop blocked threads even before they are moved (`Screen`), from the
 //!   store alone.
 //! - Move to Inbox takes the thread out of the Blocked label too (`label_to_leave`), or it
-//!   would be put straight back. It does not unblock the sender: that is `unblock`.
+//!   would be put straight back, and unblocks its sender (`release`): their mail is wanted.
+//!   Unblocking (`unblock`, `release`) saves the list only once the thread has moved, so a
+//!   move that fails (offline) leaves the sender blocked.
 
 use crate::listing::{self, Listed, Row};
 use crate::mail::{self, Summary, View};
@@ -147,20 +149,25 @@ fn has_label(labels: &[String], message_labels: &[Vec<String>], label: Option<&s
 
 /// Whether the thread's latest message from someone else is from a blocked sender.
 pub fn blocks(senders: &[String], thread: &Summary) -> bool {
+    theirs(thread).is_some_and(|sender| senders.iter().any(|s| s == sender))
+}
+
+/// The sender of the thread's latest message from someone else (bare, lowercase): the one
+/// `blocks` judges. `None` when every message is the user's own.
+fn theirs(thread: &Summary) -> Option<&String> {
     let own = |index: usize| {
         thread
             .message_labels
             .get(index)
             .is_some_and(|labels| labels.iter().any(|l| l == "SENT" || l == "DRAFT"))
     };
-    let theirs = thread
+    thread
         .senders
         .iter()
         .enumerate()
         .rev()
         .find(|(index, _)| !own(*index))
-        .map(|(_, sender)| sender);
-    theirs.is_some_and(|sender| senders.iter().any(|s| s == sender))
+        .map(|(_, sender)| sender)
 }
 
 /// What blocks mail in one account: the Blocked label and the blocked senders. Made from
@@ -239,15 +246,16 @@ pub fn block(client: &mail::Client, store: &Store, address: &str) -> Result<(Str
 
 /// Unblocks a sender: off the list, on the list of those the user unblocked (never learnt
 /// again from the Blocked label), and `thread` (theirs), when given, back in the inbox and
-/// out of the Blocked label. Gives back whether it was a valid address. Blocking (network
-/// with a thread, else disk).
+/// out of the Blocked label. The list is saved only once the thread has moved: a move that
+/// fails (offline) leaves the sender blocked. Gives back whether it was a valid address.
+/// Blocking (network with a thread, else disk).
 pub fn unblock(
     client: &mail::Client,
     store: &Store,
     address: &str,
     thread: Option<&str>,
 ) -> Result<bool> {
-    if !set(store, address, false)? {
+    if !mail::is_address(&mail::address_of(address).trim().to_lowercase()) {
         return Ok(false);
     }
     if let Some(thread) = thread {
@@ -258,14 +266,46 @@ pub fn unblock(
         let leave: Vec<&str> = label.iter().map(String::as_str).collect();
         client.relabel(thread, &["INBOX"], &leave)?;
     }
-    Ok(true)
+    set(store, address, false)
+}
+
+/// Move to Inbox out of the Blocked label (`label`, as `label_to_leave` gave it): the thread
+/// changes as `change` says (`listing::to_inbox`: back in the inbox, out of Spam or Trash)
+/// and leaves the label, and its sender (the latest message from someone else, the one
+/// `blocks` judges) is unblocked, as `unblock` does: off the list, and never learnt again
+/// from their mail still in the label, also when they were not listed (blocked by the label
+/// alone). Otherwise the thread would be hidden from inbox lists and the next sweep would
+/// put it back. The list is saved only once the thread has moved: a move that fails
+/// (offline) leaves it as it was. Gives back the sender unblocked (`None`: every message
+/// is the user's own). Blocking (network: the thread's row, then one change, or two out of
+/// Spam or Trash).
+pub fn release(
+    client: &mail::Client,
+    store: &Store,
+    thread_id: &str,
+    change: mail::Change,
+    label: &str,
+) -> Result<Option<String>> {
+    // Read before the move, which may change what the row says.
+    let thread = client.summary(thread_id, false)?;
+    if change == mail::Change::Unarchive {
+        // One change: into the inbox, out of the label.
+        client.relabel(thread_id, &["INBOX"], &[label])?;
+    } else {
+        client.change(thread_id, change)?;
+        client.remove_label(thread_id, label)?;
+    }
+    let Some(sender) = theirs(&thread) else {
+        return Ok(None);
+    };
+    Ok(set(store, sender, false)?.then(|| sender.clone()))
 }
 
 /// The Blocked label a Move to Inbox from `view` (`label_id`: its label, for a label) must
 /// also take off the thread, or it would be put straight back: when the mailbox is the
 /// Blocked label, or the thread as kept on this device carries it. `None`: a plain Move to
-/// Inbox (`listing::to_inbox`). Moving to Inbox does not unblock the sender; the apps offer
-/// that apart (`unblock`). Blocking (disk).
+/// Inbox (`listing::to_inbox`). With a label, the move is `release`, which also unblocks
+/// the sender. Blocking (disk).
 pub fn label_to_leave(
     store: &Store,
     view: View,
@@ -716,5 +756,83 @@ mod tests {
         sweep(&*client, &store);
         assert!(load(&store).senders.is_empty());
         assert_eq!(fake.labels_of("spam"), ["INBOX"]);
+    }
+
+    #[test]
+    fn a_listed_senders_thread_moved_to_inbox_from_the_label_stays_there() {
+        let (fake, client, store) = account();
+        fake.add(Fake::thread("spam", &["Label_0"], 1));
+        // More of their mail, left in the label.
+        let mut more = Fake::thread("spam2", &["Label_0"], 2);
+        more.senders = vec!["spam@example.com".into()];
+        fake.add(more);
+        sweep(&*client, &store);
+        assert_eq!(load(&store).senders, ["spam@example.com"]);
+
+        let label = label_to_leave(&store, View::Label(3), Some("Label_0"), "spam").unwrap();
+        let unblocked = release(&*client, &store, "spam", mail::Change::Unarchive, &label);
+        assert_eq!(unblocked.unwrap().as_deref(), Some("spam@example.com"));
+        assert_eq!(fake.labels_of("spam"), ["INBOX"]);
+        let list = load(&store);
+        assert!(list.senders.is_empty());
+        assert_eq!(list.unblocked, ["spam@example.com"]);
+
+        // Inbox lists show it, and a sweep neither learns them back nor moves it.
+        let moved = client.summary("spam", false).unwrap();
+        assert!(!Screen::load(&store).hides(&moved));
+        assert_eq!(sweep(&*client, &store), 0);
+        assert!(load(&store).senders.is_empty());
+        assert_eq!(fake.labels_of("spam"), ["INBOX"]);
+        assert_eq!(fake.labels_of("spam2"), ["Label_0"]);
+    }
+
+    #[test]
+    fn a_thread_blocked_by_the_label_alone_unblocks_its_sender_too() {
+        let (fake, client, store) = account();
+        // Seeded while the label was empty: the sender was never learnt.
+        sweep(&*client, &store);
+        fake.add(Fake::thread("filtered", &["Label_0"], 5));
+        let mut more = Fake::thread("filtered2", &["Label_0"], 6);
+        more.senders = vec!["filtered@example.com".into()];
+        fake.add(more);
+        assert!(load(&store).senders.is_empty());
+
+        // Out of Trash, for a thread kept as carrying the label: two changes.
+        client.relabel("filtered", &["TRASH"], &[]).unwrap();
+        let unblocked = release(
+            &*client,
+            &store,
+            "filtered",
+            mail::Change::Untrash,
+            "Label_0",
+        );
+        assert_eq!(unblocked.unwrap().as_deref(), Some("filtered@example.com"));
+        assert!(!fake.labels_of("filtered").contains(&"Label_0".to_string()));
+        assert_eq!(load(&store).unblocked, ["filtered@example.com"]);
+
+        // Their other mail in the label does not teach the list their address.
+        sweep(&*client, &store);
+        assert!(load(&store).senders.is_empty());
+    }
+
+    #[test]
+    fn a_move_that_fails_leaves_the_block_list_as_it_was() {
+        let (fake, client, store) = account();
+        fake.add(Fake::thread("spam", &["Label_0"], 1));
+        sweep(&*client, &store);
+        fake.offline
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+
+        assert!(release(&*client, &store, "spam", mail::Change::Unarchive, "Label_0").is_err());
+        assert!(unblock(&*client, &store, "spam@example.com", Some("spam")).is_err());
+        let list = load(&store);
+        assert_eq!(list.senders, ["spam@example.com"]);
+        assert!(list.unblocked.is_empty());
+        assert_eq!(fake.labels_of("spam"), ["Label_0"]);
+
+        // Without a thread to move, unblocking needs no network.
+        assert!(unblock(&*client, &store, "spam@example.com", None).unwrap());
+        assert!(!unblock(&*client, &store, "not an address", Some("spam")).unwrap());
+        assert_eq!(load(&store).unblocked, ["spam@example.com"]);
     }
 }
