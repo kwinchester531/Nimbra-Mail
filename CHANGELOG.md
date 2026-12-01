@@ -4,6 +4,9 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+### Changed
+- **App passwords for Yahoo and AOL.** A refused password to Yahoo's or AOL's servers (any host under yahoo.com or aol.com, IMAP or SMTP) now says they take only an app password, as Gmail's did: their refusal says no more than "invalid credentials", so the host decides. Gmail keeps its rule (only when its refusal asks for an app password), and every other server stays plain signed out. **Breaking** (Swift): `NimbraError.NeedsAppPassword(accountId:provider:)` has a new `provider`, an `AppPasswordProvider` (`.google`, `.yahoo`, `.aol`), so the app can say whose app password to make. In the crate: `mail::NeedsAppPassword(AppPasswordProvider)` (was a unit struct), whose message names the provider.
+
 ## [0.1.19] - 2026-12-01
 
 ### Added

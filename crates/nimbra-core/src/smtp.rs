@@ -133,10 +133,18 @@ fn sign_in<S: Read + Write>(
     let refused = |reply: &Reply| -> anyhow::Error {
         if matches!(reply.code, 535 | 534) {
             let refused = anyhow::Error::from(AuthFailed);
-            if server.is_gmail_smtp() && mail::asks_for_app_password(&reply.text()) {
-                refused.context(mail::NeedsAppPassword)
-            } else {
-                refused
+            let app_password = matches!(secret, Secret::Password(_))
+                .then(|| {
+                    mail::NeedsAppPassword::for_refusal(
+                        server.is_gmail_smtp(),
+                        server,
+                        &reply.text(),
+                    )
+                })
+                .flatten();
+            match app_password {
+                Some(needs) => refused.context(needs),
+                None => refused,
             }
         } else {
             reply.error("signing in")
@@ -693,8 +701,50 @@ mod tests {
         let error =
             signed_in(&mut session, &gmail(), "jo@gmail.com", &pw("typed-secret")).unwrap_err();
         assert!(error.is::<AuthFailed>());
-        assert!(error.is::<crate::mail::NeedsAppPassword>());
+        assert_eq!(
+            error.downcast_ref::<crate::mail::NeedsAppPassword>(),
+            Some(&crate::mail::NeedsAppPassword(
+                crate::mail::AppPasswordProvider::Google
+            ))
+        );
         assert!(!format!("{error:#}").contains("typed-secret"));
+    }
+
+    #[test]
+    fn a_refused_password_to_yahoo_or_aol_asks_for_an_app_password() {
+        use crate::mail::{AppPasswordProvider, NeedsAppPassword};
+        for (host, provider) in [
+            ("smtp.mail.yahoo.com", AppPasswordProvider::Yahoo),
+            ("smtp.aol.com", AppPasswordProvider::Aol),
+        ] {
+            let server = Server::new(host, 465, Security::Tls);
+            for code in [
+                "535 5.7.0 (#AUTH005) Too many bad auth attempts.",
+                "534 5.7.9 Denied",
+            ] {
+                let mut session = Fake::new(&format!("{EHLO}{code}\r\n"));
+                let error = signed_in(&mut session, &server, "jo@example.com", &pw("typed-secret"))
+                    .unwrap_err();
+                assert!(error.is::<AuthFailed>());
+                assert_eq!(
+                    error.downcast_ref::<NeedsAppPassword>(),
+                    Some(&NeedsAppPassword(provider)),
+                    "{host} {code}"
+                );
+                assert!(!format!("{error:#}").contains("typed-secret"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_password_elsewhere_is_only_auth_failed() {
+        for host in ["smtp.fastmail.com", "smtp.mail.me.com", "smtp.example.com"] {
+            let server = Server::new(host, 465, Security::Tls);
+            let mut session = Fake::new(&format!("{EHLO}535 5.7.8 Authentication failed\r\n"));
+            let error = signed_in(&mut session, &server, "me", &pw("pw")).unwrap_err();
+            assert!(error.is::<AuthFailed>(), "{host}");
+            assert!(!error.is::<crate::mail::NeedsAppPassword>(), "{host}");
+        }
     }
 
     #[test]

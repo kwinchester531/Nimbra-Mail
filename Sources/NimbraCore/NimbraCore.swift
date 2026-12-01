@@ -7752,6 +7752,85 @@ public func FfiConverterTypeAnswerKind_lift(_ buf: RustBuffer) throws -> AnswerK
 
 
 /**
+ * Whose servers want an app password (`NimbraError::NeedsAppPassword`).
+ */
+
+public enum AppPasswordProvider: Equatable, Hashable {
+    
+    /**
+     * Gmail, with 2-Step Verification on.
+     */
+    case google
+    case yahoo
+    case aol
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AppPasswordProvider: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppPasswordProvider: FfiConverterRustBuffer {
+    typealias SwiftType = AppPasswordProvider
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppPasswordProvider {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .google
+        
+        case 2: return .yahoo
+        
+        case 3: return .aol
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AppPasswordProvider, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .google:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .yahoo:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .aol:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppPasswordProvider_lift(_ buf: RustBuffer) throws -> AppPasswordProvider {
+    return try FfiConverterTypeAppPasswordProvider.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAppPasswordProvider_lower(_ value: AppPasswordProvider) -> RustBuffer {
+    return FfiConverterTypeAppPasswordProvider.lower(value)
+}
+
+
+
+/**
  * Whether the user's own provider, which took the mail in, vouches for its From address:
  * DMARC passed for its domain, failed, or neither is known. Decides which pictures may
  * stand for the sender: the brand logo, Gravatar and the site icon only on `pass`, and
@@ -8819,10 +8898,14 @@ enum NimbraError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case SignedOut(accountId: String?
     )
     /**
-     * As `SignedOut`, and the password was the Google account's own: with 2-Step
-     * Verification on, Gmail takes only an app password (or Continue with Google).
+     * As `SignedOut`, and the provider's servers take only an app password, not the
+     * account's own password: say so, and where to make one. `provider` is whose:
+     * `Google` when Gmail's refusal asks for one (2-Step Verification is on; Continue with
+     * Google works too), `Yahoo` or `Aol` for any refused password to Yahoo's or AOL's
+     * servers (they say no more than "invalid credentials", so it may also be a mistyped
+     * app password).
      */
-    case NeedsAppPassword(accountId: String?
+    case NeedsAppPassword(accountId: String?, provider: AppPasswordProvider
     )
     /**
      * No connection to the server.
@@ -8896,7 +8979,8 @@ public struct FfiConverterTypeNimbraError: FfiConverterRustBuffer {
             accountId: try FfiConverterOptionString.read(from: &buf)
             )
         case 2: return .NeedsAppPassword(
-            accountId: try FfiConverterOptionString.read(from: &buf)
+            accountId: try FfiConverterOptionString.read(from: &buf), 
+            provider: try FfiConverterTypeAppPasswordProvider.read(from: &buf)
             )
         case 3: return .Offline
         case 4: return .NotFound
@@ -8929,9 +9013,10 @@ public struct FfiConverterTypeNimbraError: FfiConverterRustBuffer {
             FfiConverterOptionString.write(accountId, into: &buf)
             
         
-        case let .NeedsAppPassword(accountId):
+        case let .NeedsAppPassword(accountId,provider):
             writeInt(&buf, Int32(2))
             FfiConverterOptionString.write(accountId, into: &buf)
+            FfiConverterTypeAppPasswordProvider.write(provider, into: &buf)
             
         
         case .Offline:

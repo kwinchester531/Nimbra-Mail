@@ -2513,7 +2513,7 @@ fn sign_in<S: Read + Write>(
                     sent: std::cell::Cell::new(false),
                 },
             );
-            return signed_in_or_refused(signed_in, servers, account);
+            return signed_in_or_refused(signed_in, servers, account, false);
         }
     };
     let signed_in = if plain {
@@ -2527,14 +2527,16 @@ fn sign_in<S: Read + Write>(
     } else {
         client.login(&servers.username, password)
     };
-    signed_in_or_refused(signed_in, servers, account)
+    signed_in_or_refused(signed_in, servers, account, true)
 }
 
-/// The session, or why there is none: NO or BAD is a refused sign-in.
+/// The session, or why there is none: NO or BAD is a refused sign-in. A refused password
+/// (`by_password`, not a token) may be one where the provider wants an app password.
 fn signed_in_or_refused<S: Read + Write>(
     signed_in: std::result::Result<::imap::Session<S>, (::imap::Error, ::imap::Client<S>)>,
     servers: &Servers,
     account: &str,
+    by_password: bool,
 ) -> Result<::imap::Session<S>> {
     match signed_in {
         Ok(session) => Ok(session),
@@ -2542,15 +2544,22 @@ fn signed_in_or_refused<S: Read + Write>(
         // is what tells someone setting up an account what to do.
         Err((::imap::Error::No(no), _)) => {
             let said = said(&no.information);
-            let app_password = servers.is_gmail() && crate::mail::asks_for_app_password(&said);
+            let app_password = by_password
+                .then(|| {
+                    crate::mail::NeedsAppPassword::for_refusal(
+                        servers.is_gmail(),
+                        &servers.imap,
+                        &said,
+                    )
+                })
+                .flatten();
             let refused = anyhow!(SignedOut {
                 account: account.to_string(),
             })
             .context(ServerSaid(said));
-            Err(if app_password {
-                refused.context(crate::mail::NeedsAppPassword)
-            } else {
-                refused
+            Err(match app_password {
+                Some(needs) => refused.context(needs),
+                None => refused,
             })
         }
         Err((::imap::Error::Bad(_), _)) => Err(SignedOut {
@@ -3583,13 +3592,75 @@ mod tests {
             &Secret::Password("typed-secret".into()),
         );
         let error = result.unwrap_err();
-        assert!(error.is::<crate::mail::NeedsAppPassword>(), "{error:#}");
+        assert_eq!(
+            error.downcast_ref::<crate::mail::NeedsAppPassword>(),
+            Some(&crate::mail::NeedsAppPassword(
+                crate::mail::AppPasswordProvider::Google
+            )),
+            "{error:#}"
+        );
         assert!(
             error
                 .downcast_ref::<SignedOut>()
                 .is_some_and(|e| e.account == "acct")
         );
         assert!(!format!("{error:#}").contains("typed-secret"));
+    }
+
+    #[test]
+    fn a_refused_password_to_yahoo_or_aol_asks_for_an_app_password() {
+        use crate::mail::{AppPasswordProvider, NeedsAppPassword};
+        let caps = "* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\na1 OK done\r\n";
+        for (host, provider) in [
+            ("imap.mail.yahoo.com", AppPasswordProvider::Yahoo),
+            ("imap.aol.com", AppPasswordProvider::Aol),
+        ] {
+            let servers = Servers {
+                username: "jo@example.com".into(),
+                imap: crate::servers::Server::new(host, 143, Security::StartTls),
+                smtp: crate::servers::Server::new("smtp.example.com", 587, Security::StartTls),
+            };
+            // Yahoo says no more than this.
+            let (result, _) = scripted_sign_in_to(
+                &servers,
+                &format!(
+                    "{caps}+ \r\na2 NO [AUTHENTICATIONFAILED] AUTHENTICATE Invalid credentials\r\n"
+                ),
+                &Secret::Password("typed-secret".into()),
+            );
+            let error = result.unwrap_err();
+            assert_eq!(
+                error.downcast_ref::<NeedsAppPassword>(),
+                Some(&NeedsAppPassword(provider)),
+                "{host}"
+            );
+            assert!(
+                error
+                    .downcast_ref::<SignedOut>()
+                    .is_some_and(|e| e.account == "acct")
+            );
+            assert!(!format!("{error:#}").contains("typed-secret"));
+        }
+    }
+
+    #[test]
+    fn a_refused_password_elsewhere_is_only_signed_out() {
+        let caps = "* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\na1 OK done\r\n";
+        for host in ["imap.fastmail.com", "imap.mail.me.com", "imap.example.com"] {
+            let servers = Servers {
+                username: "jo@example.com".into(),
+                imap: crate::servers::Server::new(host, 143, Security::StartTls),
+                smtp: crate::servers::Server::new("smtp.example.com", 587, Security::StartTls),
+            };
+            let (result, _) = scripted_sign_in_to(
+                &servers,
+                &format!("{caps}+ \r\na2 NO [AUTHENTICATIONFAILED] Invalid credentials\r\n"),
+                &Secret::Password("pw".into()),
+            );
+            let error = result.unwrap_err();
+            assert!(error.is::<SignedOut>(), "{host}");
+            assert!(!error.is::<crate::mail::NeedsAppPassword>(), "{host}");
+        }
     }
 
     #[test]
