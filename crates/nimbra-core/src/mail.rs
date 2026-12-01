@@ -240,15 +240,57 @@ impl std::fmt::Display for SignedOut {
 
 impl std::error::Error for SignedOut {}
 
-/// Next to a refused sign-in (`SignedOut`, `smtp::AuthFailed`): the password was the
-/// Google account's own, and with 2-Step Verification on, Gmail's IMAP and SMTP servers
-/// take only an app password.
-#[derive(Debug)]
-pub struct NeedsAppPassword;
+/// Whose servers want an app password (`NeedsAppPassword`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppPasswordProvider {
+    /// Gmail, with 2-Step Verification on.
+    Google,
+    Yahoo,
+    Aol,
+}
+
+impl AppPasswordProvider {
+    /// The provider's name, as it is shown.
+    pub fn name(self) -> &'static str {
+        match self {
+            AppPasswordProvider::Google => "Google",
+            AppPasswordProvider::Yahoo => "Yahoo",
+            AppPasswordProvider::Aol => "AOL",
+        }
+    }
+}
+
+/// Next to a refused sign-in (`SignedOut`, `smtp::AuthFailed`): the password was most
+/// likely the account's own, where the provider's IMAP and SMTP servers take only an app
+/// password. Google says so in its refusal (with 2-Step Verification on); Yahoo and AOL
+/// only say the credentials are wrong, so any refused password to their servers carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NeedsAppPassword(pub AppPasswordProvider);
+
+impl NeedsAppPassword {
+    /// Why a password sign-in was refused, when it was for an app password: to Gmail's
+    /// servers (`google`) only when the refusal (`said`) asks for one, to Yahoo's or AOL's
+    /// (`server`) always.
+    pub(crate) fn for_refusal(
+        google: bool,
+        server: &crate::servers::Server,
+        said: &str,
+    ) -> Option<Self> {
+        if google {
+            asks_for_app_password(said).then_some(NeedsAppPassword(AppPasswordProvider::Google))
+        } else {
+            server.app_password_provider().map(NeedsAppPassword)
+        }
+    }
+}
 
 impl std::fmt::Display for NeedsAppPassword {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Google needs an app password here, not the account’s own password.")
+        write!(
+            f,
+            "{} needs an app password here, not the account’s own password.",
+            self.0.name()
+        )
     }
 }
 

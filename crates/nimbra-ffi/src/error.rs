@@ -12,9 +12,16 @@ pub enum NimbraError {
     /// added (`add_imap_account`, a new account's `finish_*_sign_in`) did not take it, and
     /// nothing was kept. Never an email address.
     SignedOut { account_id: Option<String> },
-    /// As `SignedOut`, and the password was the Google account's own: with 2-Step
-    /// Verification on, Gmail takes only an app password (or Continue with Google).
-    NeedsAppPassword { account_id: Option<String> },
+    /// As `SignedOut`, and the provider's servers take only an app password, not the
+    /// account's own password: say so, and where to make one. `provider` is whose:
+    /// `Google` when Gmail's refusal asks for one (2-Step Verification is on; Continue with
+    /// Google works too), `Yahoo` or `Aol` for any refused password to Yahoo's or AOL's
+    /// servers (they say no more than "invalid credentials", so it may also be a mistyped
+    /// app password).
+    NeedsAppPassword {
+        account_id: Option<String>,
+        provider: AppPasswordProvider,
+    },
     /// No connection to the server.
     Offline,
     /// The thread, message, draft or label is gone. Also a thread whose draft is no longer
@@ -37,12 +44,41 @@ pub enum NimbraError {
     Failed { message: String },
 }
 
+/// Whose servers want an app password (`NimbraError::NeedsAppPassword`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum AppPasswordProvider {
+    /// Gmail, with 2-Step Verification on.
+    Google,
+    Yahoo,
+    Aol,
+}
+
+impl From<mail::AppPasswordProvider> for AppPasswordProvider {
+    fn from(provider: mail::AppPasswordProvider) -> Self {
+        match provider {
+            mail::AppPasswordProvider::Google => AppPasswordProvider::Google,
+            mail::AppPasswordProvider::Yahoo => AppPasswordProvider::Yahoo,
+            mail::AppPasswordProvider::Aol => AppPasswordProvider::Aol,
+        }
+    }
+}
+
+impl From<AppPasswordProvider> for mail::AppPasswordProvider {
+    fn from(provider: AppPasswordProvider) -> Self {
+        match provider {
+            AppPasswordProvider::Google => mail::AppPasswordProvider::Google,
+            AppPasswordProvider::Yahoo => mail::AppPasswordProvider::Yahoo,
+            AppPasswordProvider::Aol => mail::AppPasswordProvider::Aol,
+        }
+    }
+}
+
 impl std::fmt::Display for NimbraError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             NimbraError::SignedOut { .. } => f.write_str("Signed out. Please sign in again."),
-            NimbraError::NeedsAppPassword { .. } => {
-                f.write_str("Google needs an app password here, not the account’s own password.")
+            NimbraError::NeedsAppPassword { provider, .. } => {
+                write!(f, "{}", mail::NeedsAppPassword((*provider).into()))
             }
             NimbraError::Offline => f.write_str("You’re offline."),
             NimbraError::NotFound => f.write_str("It is not there any more."),
@@ -74,8 +110,12 @@ impl NimbraError {
             NimbraError::SignedOut { account_id: None } => NimbraError::SignedOut {
                 account_id: Some(account_id.to_string()),
             },
-            NimbraError::NeedsAppPassword { account_id: None } => NimbraError::NeedsAppPassword {
+            NimbraError::NeedsAppPassword {
+                account_id: None,
+                provider,
+            } => NimbraError::NeedsAppPassword {
                 account_id: Some(account_id.to_string()),
+                provider,
             },
             other => other,
         }
@@ -92,10 +132,12 @@ impl From<anyhow::Error> for NimbraError {
             None => error.is::<smtp::AuthFailed>().then_some(None),
         };
         if let Some(account_id) = refused {
-            return if error.is::<mail::NeedsAppPassword>() {
-                NimbraError::NeedsAppPassword { account_id }
-            } else {
-                NimbraError::SignedOut { account_id }
+            return match error.downcast_ref::<mail::NeedsAppPassword>() {
+                Some(needs) => NimbraError::NeedsAppPassword {
+                    account_id,
+                    provider: needs.0.into(),
+                },
+                None => NimbraError::SignedOut { account_id },
             };
         }
         if error.is::<mail::Offline>() {
@@ -187,30 +229,49 @@ mod tests {
     }
 
     #[test]
-    fn a_google_password_where_an_app_password_is_needed_says_so_from_either_server() {
-        let imap = anyhow::Error::from(mail::SignedOut {
-            account: String::new(),
-        })
-        .context(mail::NeedsAppPassword);
-        let smtp = anyhow::Error::from(smtp::AuthFailed).context(mail::NeedsAppPassword);
-        for error in [imap, smtp] {
-            let refused = NimbraError::from(error);
+    fn a_password_where_an_app_password_is_needed_says_so_and_whose_from_either_server() {
+        use mail::AppPasswordProvider as Core;
+        for (core, provider) in [
+            (Core::Google, AppPasswordProvider::Google),
+            (Core::Yahoo, AppPasswordProvider::Yahoo),
+            (Core::Aol, AppPasswordProvider::Aol),
+        ] {
+            let needs = mail::NeedsAppPassword(core);
+            let imap = anyhow::Error::from(mail::SignedOut {
+                account: String::new(),
+            })
+            .context(needs);
+            let smtp = anyhow::Error::from(smtp::AuthFailed).context(needs);
+            for error in [imap, smtp] {
+                let refused = NimbraError::from(error);
+                assert!(matches!(
+                    refused,
+                    NimbraError::NeedsAppPassword { account_id: None, provider: p } if p == provider
+                ));
+                assert_eq!(refused.to_string(), needs.to_string());
+                assert!(matches!(
+                    refused.for_account("c3"),
+                    NimbraError::NeedsAppPassword { account_id: Some(id), provider: p }
+                        if id == "c3" && p == provider
+                ));
+            }
+            let theirs = anyhow::Error::from(mail::SignedOut {
+                account: "a1b2".into(),
+            })
+            .context(needs);
             assert!(matches!(
-                refused,
-                NimbraError::NeedsAppPassword { account_id: None }
-            ));
-            assert!(matches!(
-                refused.for_account("c3"),
-                NimbraError::NeedsAppPassword { account_id: Some(id) } if id == "c3"
+                NimbraError::from(theirs),
+                NimbraError::NeedsAppPassword { account_id: Some(id), provider: p }
+                    if id == "a1b2" && p == provider
             ));
         }
-        let theirs = anyhow::Error::from(mail::SignedOut {
-            account: "a1b2".into(),
-        })
-        .context(mail::NeedsAppPassword);
-        assert!(matches!(
-            NimbraError::from(theirs),
-            NimbraError::NeedsAppPassword { account_id: Some(id) } if id == "a1b2"
-        ));
+        assert_eq!(
+            NimbraError::NeedsAppPassword {
+                account_id: None,
+                provider: AppPasswordProvider::Yahoo
+            }
+            .to_string(),
+            "Yahoo needs an app password here, not the account’s own password."
+        );
     }
 }

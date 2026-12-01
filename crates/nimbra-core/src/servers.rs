@@ -12,7 +12,7 @@
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::mail::is_account_id;
+use crate::mail::{AppPasswordProvider, is_account_id};
 
 const KEYCHAIN_SERVICE: &str = "nimbra";
 const KEYCHAIN_USER: &str = "mail-password";
@@ -47,6 +47,26 @@ impl Server {
 
     pub(crate) fn is_gmail_smtp(&self) -> bool {
         matches!(self.host.as_str(), "smtp.gmail.com" | "smtp.googlemail.com")
+    }
+
+    /// Yahoo's and AOL's own servers (any host under yahoo.com or aol.com, such as
+    /// imap.mail.yahoo.com or smtp.aol.com), which take only an app password and refuse
+    /// the account's own with nothing but "invalid credentials".
+    pub(crate) fn app_password_provider(&self) -> Option<AppPasswordProvider> {
+        let under = |domain: &str| {
+            self.host == domain
+                || self
+                    .host
+                    .strip_suffix(domain)
+                    .is_some_and(|rest| rest.ends_with('.'))
+        };
+        if under("yahoo.com") {
+            Some(AppPasswordProvider::Yahoo)
+        } else if under("aol.com") {
+            Some(AppPasswordProvider::Aol)
+        } else {
+            None
+        }
     }
 
     /// Refuses a host that is not a plain DNS name (or IP address) and port 0.
@@ -294,6 +314,32 @@ mod tests {
         assert!(older.is_gmail());
         for host in ["imap.gmail.com", "imap.gmail.com.evil.net", "gmail.com"] {
             assert!(!on(host).is_gmail(), "{host}");
+        }
+    }
+
+    #[test]
+    fn only_yahoos_and_aols_own_hosts_want_an_app_password() {
+        let provider = |host: &str| Server::new(host, 993, Security::Tls).app_password_provider();
+        for host in [
+            "imap.mail.yahoo.com",
+            "smtp.mail.yahoo.com",
+            "IMAP.Mail.Yahoo.com.",
+        ] {
+            assert_eq!(provider(host), Some(AppPasswordProvider::Yahoo), "{host}");
+        }
+        for host in ["imap.aol.com", "smtp.aol.com"] {
+            assert_eq!(provider(host), Some(AppPasswordProvider::Aol), "{host}");
+        }
+        for host in [
+            "imap.fastmail.com",
+            "imap.mail.me.com",
+            "imap.gmail.com",
+            "imap.example.com",
+            "notyahoo.com",
+            "imap.yahoo.com.evil.net",
+            "imap.myaol.com",
+        ] {
+            assert_eq!(provider(host), None, "{host}");
         }
     }
 

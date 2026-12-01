@@ -26,7 +26,7 @@ pub use composing::{
 };
 pub use dns::{DnsError, DnsResolver, MxRecord, use_dns_resolver};
 pub use engine::Engine;
-pub use error::NimbraError;
+pub use error::{AppPasswordProvider, NimbraError};
 pub use links::{MailtoDraft, Unsubscribe, fetch_remote_image, parse_mailto, unsubscribe_action};
 pub use secrets::{SecretError, SecretStore};
 pub use sending::{OutgoingSend, send_later_times};
