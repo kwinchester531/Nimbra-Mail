@@ -609,9 +609,11 @@ impl Engine {
     }
 
     /// What changed since `cursor` (`None`: start from now), and what to notify about, as
-    /// the Mac decides: blocked senders' new mail is put away first and never notifies, the
-    /// first few new threads are named and the rest counted. On the first look (no cursor)
-    /// what blocked senders left in the inbox meanwhile is put away. Network.
+    /// the Mac decides: blocked mail (in the Blocked label, or from a blocked sender) is put
+    /// away first and never notifies, the first few new threads are named and the rest
+    /// counted. On the first look (no cursor) the account is swept: the Blocked label's
+    /// newest senders are learnt, and blocked mail left in the inbox meanwhile (also mail
+    /// that arrived already read) is put away. Network.
     pub fn check_for_changes(
         &self,
         account_id: String,
@@ -879,8 +881,9 @@ impl Engine {
         Ok(())
     }
 
-    /// Unblocks a sender: off the list, and `thread_id` (theirs) out of the Blocked label
-    /// and back in the inbox. Network (disk without a thread).
+    /// Unblocks a sender: off the list, never learnt again from their mail still in the
+    /// Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
+    /// inbox. Their other threads stay in the label. Network (disk without a thread).
     pub fn unblock_sender(
         &self,
         account_id: String,
@@ -888,26 +891,36 @@ impl Engine {
         thread_id: Option<String>,
     ) -> Result<()> {
         let open = self.connect(&account_id)?;
-        blocking::set(&open.store, &mail::address_of(&address), false)?;
-        if let Some(thread_id) = thread_id {
-            let label = blocking::label_id(&*open.client)?;
-            open.client
-                .relabel(&thread_id, &["INBOX"], &[label.as_str()])?;
-        }
+        blocking::unblock(&*open.client, &open.store, &address, thread_id.as_deref())?;
         Ok(())
     }
 
     /// Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
-    /// the archive. Offline, it waits as `apply` does. Network.
+    /// the archive. From the Blocked label (or for a thread kept as carrying it), the thread
+    /// also leaves that label, or blocked mail would be put straight back; this does not
+    /// unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
+    /// `apply` does; one out of the Blocked label fails as offline. Network.
     pub fn move_to_inbox(
         &self,
         account_id: String,
         thread_id: String,
         from: Mailbox,
     ) -> Result<ActionOutcome> {
-        let (view, _) = from.view();
+        let (view, label) = from.view();
         let change = listing::to_inbox(view);
-        self.apply(account_id, thread_id, ThreadAction::from_change(change))
+        let open = self.connect(&account_id)?;
+        let Some(blocked) = blocking::label_to_leave(&open.store, view, label, &thread_id) else {
+            return self.apply(account_id, thread_id, ThreadAction::from_change(change));
+        };
+        if change == mail::Change::Unarchive {
+            // One change: into the inbox, out of the label.
+            open.client
+                .relabel(&thread_id, &["INBOX"], &[blocked.as_str()])?;
+        } else {
+            open.client.change(&thread_id, change)?;
+            open.client.remove_label(&thread_id, &blocked)?;
+        }
+        Ok(ActionOutcome::Done)
     }
 
     /// Move to a label from `from`: the label added and, from an inbox (one account's, All

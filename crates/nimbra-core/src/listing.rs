@@ -592,19 +592,24 @@ pub struct Refreshed {
 }
 
 /// A mailbox as the store keeps it, and the account's kept state. Search results are never
-/// kept. Blocking (disk).
+/// kept. An inbox comes without blocked threads (`blocking::Screen`), also those kept
+/// before they were blocked. Blocking (disk).
 pub fn stored(store: &crate::store::Store, view: View, label_id: Option<&str>) -> Vec<Row> {
     if matches!(view, View::Search | View::Every(_)) {
         return Vec::new();
     }
-    store.load(&record(view, label_id)).unwrap_or_default()
+    let mut rows: Vec<Row> = store.load(&record(view, label_id)).unwrap_or_default();
+    crate::blocking::Screen::load(store).drop_rows(view, &mut rows);
+    rows
 }
 
 /// Brings a kept mailbox up to date, as the macOS app does for the one it shows: from the
 /// change feed when the store knows where it was last read and the mailbox can follow it,
 /// else by listing its first page afresh, keeping the messages already downloaded. The
 /// store is written (`kept`) and its sync point and counts with it, only once all of it
-/// was read (a failure keeps nothing). Blocking (network).
+/// was read (a failure keeps nothing). An inbox keeps no blocked thread
+/// (`blocking::Screen`): its first page may be shorter than a page, and `next_page` is
+/// still where the server's next one starts. Blocking (network).
 pub fn refresh(
     client: &mail::Client,
     store: &crate::store::Store,
@@ -616,6 +621,7 @@ pub fn refresh(
     let cached: Vec<Row> = stored(store, view, label_id);
     let ids = count_ids(meta.labels.iter().map(|l| l.id.as_str()));
     let start = meta.synced_to.get(&name).cloned();
+    let screen = crate::blocking::Screen::load(store);
     if view.syncs(label_id)
         && !cached.is_empty()
         && let Some(start) = start
@@ -635,6 +641,7 @@ pub fn refresh(
             Ok(synced) => {
                 let mut rows = cached.clone();
                 apply_updates(&mut rows, synced.updates, view, label_id);
+                screen.drop_rows(view, &mut rows);
                 let rows = kept(&rows);
                 // Everything left: the first page is listed afresh below.
                 if !rows.is_empty() {
@@ -680,7 +687,19 @@ pub fn refresh(
     } else {
         cached
     };
-    let fresh: Vec<Row> = page.threads.into_iter().map(Row::from_summary).collect();
+    let mut screen = screen;
+    if screen.label.is_none()
+        && let Some(labels) = &page.labels
+    {
+        // The first look at the account's labels may be the first time it is known.
+        screen.label = labels
+            .iter()
+            .find(|l| crate::blocking::is_label(&l.name))
+            .map(|l| l.id.clone());
+    }
+    let mut threads = page.threads;
+    screen.drop_threads(view, &mut threads);
+    let fresh: Vec<Row> = threads.into_iter().map(Row::from_summary).collect();
     let rows = kept(&merge(&cached, fresh));
     meta.initials = page
         .email
@@ -709,7 +728,8 @@ pub fn refresh(
 
 /// The next page of a kept mailbox from `page`, put after what is kept (without threads
 /// already there) and kept with it. The rows of that page, and where the one after starts.
-/// Blocking (network).
+/// An inbox's page comes without blocked threads (`blocking::Screen`): it may be short,
+/// even empty, with a page still after it. Blocking (network).
 pub fn more(
     client: &mail::Client,
     store: &crate::store::Store,
@@ -717,7 +737,8 @@ pub fn more(
     label_id: Option<&str>,
     page: &str,
 ) -> Result<(Vec<Row>, Option<String>)> {
-    let (threads, next) = client.threads_page(view, label_id, PAGE, Some(page))?;
+    let (mut threads, next) = client.threads_page(view, label_id, PAGE, Some(page))?;
+    crate::blocking::Screen::load(store).drop_threads(view, &mut threads);
     let mut rows = stored(store, view, label_id);
     let known: std::collections::HashSet<String> =
         rows.iter().filter_map(|row| row.id.clone()).collect();
@@ -997,7 +1018,8 @@ pub fn account_inbox<T: Listed>(
 
 /// One account's part of every account's `view`: its newest `count` threads of the
 /// mailbox (`label_id`: this account's label, for a label), where its next page starts,
-/// and its count (`mailbox_count`). Blocking (network).
+/// and its count (`mailbox_count`). It has no store, so blocked threads are still in it:
+/// drop them with the account's `blocking::Screen` (`drop_rows`). Blocking (network).
 pub fn account_view<T: Listed>(
     client: &mail::Client,
     account: &str,
@@ -1579,6 +1601,49 @@ mod tests {
         assert_eq!(ids(&second.rows), ["c", "b"]);
         let meta: Meta = store.load(META).unwrap();
         assert_eq!(meta.synced_to.get("view-0").map(String::as_str), Some("2"));
+    }
+
+    #[test]
+    fn an_inbox_never_lists_blocked_threads_and_its_pages_still_go_on() {
+        let fake = Fake::new("me@example.com");
+        let client: Arc<mail::Client> = fake.clone();
+        let blocked = client.create_label("Blocked").unwrap().id;
+        // The whole first page is blocked: by the label (a filter left it in the inbox) or
+        // by its sender.
+        for i in 0..PAGE {
+            let labels: &[&str] = if i % 2 == 0 {
+                &["INBOX", blocked.as_str()]
+            } else {
+                &["INBOX"]
+            };
+            let mut thread = Fake::thread(&format!("b{i}"), labels, 1000 + i as i64);
+            if i % 2 == 1 {
+                thread.senders = vec!["spam@ads.example".into()];
+                thread.sender_address = "spam@ads.example".into();
+            }
+            fake.add(thread);
+        }
+        for i in 0..5 {
+            fake.add(Fake::thread(&format!("ok{i}"), &["INBOX"], i));
+        }
+        let store = Store::temp();
+        crate::blocking::set(&store, "spam@ads.example", true).unwrap();
+        // The label is known from the sidebar's labels, kept with the mailbox.
+        let first = refresh(&*client, &store, View::Inbox, None).unwrap();
+        assert!(first.rows.is_empty(), "every row blocked: none listed");
+        let page = first.next_page.expect("the server has more");
+        let (more_rows, next) = more(&*client, &store, View::Inbox, None, &page).unwrap();
+        assert_eq!(ids(&more_rows), ["ok4", "ok3", "ok2", "ok1", "ok0"]);
+        assert!(next.is_none());
+        assert_eq!(stored(&store, View::Inbox, None).len(), 5);
+
+        // The label itself lists them all.
+        let label = refresh(&*client, &store, View::Label(0), Some(&blocked)).unwrap();
+        assert_eq!(label.rows.len(), PAGE / 2);
+
+        // Rows kept before a sender was blocked leave at once, before any sync.
+        crate::blocking::set(&store, "ok4@example.com", true).unwrap();
+        assert_eq!(stored(&store, View::Inbox, None).len(), 4);
     }
 
     #[test]

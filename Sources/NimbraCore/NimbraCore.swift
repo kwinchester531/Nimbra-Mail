@@ -1226,9 +1226,11 @@ public protocol EngineProtocol: AnyObject, Sendable {
     
     /**
      * What changed since `cursor` (`None`: start from now), and what to notify about, as
-     * the Mac decides: blocked senders' new mail is put away first and never notifies, the
-     * first few new threads are named and the rest counted. On the first look (no cursor)
-     * what blocked senders left in the inbox meanwhile is put away. Network.
+     * the Mac decides: blocked mail (in the Blocked label, or from a blocked sender) is put
+     * away first and never notifies, the first few new threads are named and the rest
+     * counted. On the first look (no cursor) the account is swept: the Blocked label's
+     * newest senders are learnt, and blocked mail left in the inbox meanwhile (also mail
+     * that arrived already read) is put away. Network.
      */
     func checkForChanges(accountId: String, cursor: String?) throws  -> SyncResult
     
@@ -1379,7 +1381,10 @@ public protocol EngineProtocol: AnyObject, Sendable {
     
     /**
      * Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
-     * the archive. Offline, it waits as `apply` does. Network.
+     * the archive. From the Blocked label (or for a thread kept as carrying it), the thread
+     * also leaves that label, or blocked mail would be put straight back; this does not
+     * unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
+     * `apply` does; one out of the Blocked label fails as offline. Network.
      */
     func moveToInbox(accountId: String, threadId: String, from: Mailbox) throws  -> ActionOutcome
     
@@ -1514,8 +1519,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func threadSummary(accountId: String, threadId: String) throws  -> ThreadRow
     
     /**
-     * Unblocks a sender: off the list, and `thread_id` (theirs) out of the Blocked label
-     * and back in the inbox. Network (disk without a thread).
+     * Unblocks a sender: off the list, never learnt again from their mail still in the
+     * Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
+     * inbox. Their other threads stay in the label. Network (disk without a thread).
      */
     func unblockSender(accountId: String, address: String, threadId: String?) throws 
     
@@ -1611,8 +1617,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
     
     /**
      * The page after what is listed (`page` is the last `next_page`), kept after it.
-     * Returns only that page's threads, without any already kept: add them after the
-     * list shown. Network.
+     * Returns only that page's threads, without any already kept (and, in an inbox,
+     * without blocked mail): add them after the list shown. It may be empty with a
+     * `next_page` after it: ask for that one too. Network.
      */
     func loadMore(accountId: String, mailbox: Mailbox, page: String) throws  -> ThreadPage
     
@@ -1641,7 +1648,10 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * every page kept so far (the first and those `load_more` added, up to 300 threads),
      * with the changes made. Snoozed and Reminders also have the snoozes kept here.
      * `next_page` is where the page after those threads starts: hand it to `load_more`;
-     * `None` when the server has no more. Nothing is kept when it fails. Network.
+     * `None` when the server has no more. An inbox never lists blocked mail (in the
+     * Blocked label, or from a blocked sender), so it may hold fewer threads than a page,
+     * even none, with a `next_page` still after them. Nothing is kept when it fails.
+     * Network.
      */
     func refreshMailbox(accountId: String, mailbox: Mailbox) throws  -> ThreadPage
     
@@ -2067,9 +2077,11 @@ open func cancelSignIn(requestId: String)  {try! rustCall() {
     
     /**
      * What changed since `cursor` (`None`: start from now), and what to notify about, as
-     * the Mac decides: blocked senders' new mail is put away first and never notifies, the
-     * first few new threads are named and the rest counted. On the first look (no cursor)
-     * what blocked senders left in the inbox meanwhile is put away. Network.
+     * the Mac decides: blocked mail (in the Blocked label, or from a blocked sender) is put
+     * away first and never notifies, the first few new threads are named and the rest
+     * counted. On the first look (no cursor) the account is swept: the Blocked label's
+     * newest senders are learnt, and blocked mail left in the inbox meanwhile (also mail
+     * that arrived already read) is put away. Network.
      */
 open func checkForChanges(accountId: String, cursor: String?)throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeNimbraError_lift) {
@@ -2405,7 +2417,10 @@ open func moveAccount(accountId: String, to: UInt32)throws   {try rustCallWithEr
     
     /**
      * Move to Inbox from `from`: out of Spam (not spam) or Trash (restored), else out of
-     * the archive. Offline, it waits as `apply` does. Network.
+     * the archive. From the Blocked label (or for a thread kept as carrying it), the thread
+     * also leaves that label, or blocked mail would be put straight back; this does not
+     * unblock its sender, which is `unblock_sender`. Offline, a plain move waits as
+     * `apply` does; one out of the Blocked label fails as offline. Network.
      */
 open func moveToInbox(accountId: String, threadId: String, from: Mailbox)throws  -> ActionOutcome  {
     return try  FfiConverterTypeActionOutcome_lift(try rustCallWithError(FfiConverterTypeNimbraError_lift) {
@@ -2716,8 +2731,9 @@ open func threadSummary(accountId: String, threadId: String)throws  -> ThreadRow
 }
     
     /**
-     * Unblocks a sender: off the list, and `thread_id` (theirs) out of the Blocked label
-     * and back in the inbox. Network (disk without a thread).
+     * Unblocks a sender: off the list, never learnt again from their mail still in the
+     * Blocked label, and `thread_id` (theirs) out of the Blocked label and back in the
+     * inbox. Their other threads stay in the label. Network (disk without a thread).
      */
 open func unblockSender(accountId: String, address: String, threadId: String?)throws   {try rustCallWithError(FfiConverterTypeNimbraError_lift) {
         uniffiCallStatus in
@@ -2925,8 +2941,9 @@ open func everyMailbox(mailbox: Mailbox, perAccount: UInt32)throws  -> AllInboxe
     
     /**
      * The page after what is listed (`page` is the last `next_page`), kept after it.
-     * Returns only that page's threads, without any already kept: add them after the
-     * list shown. Network.
+     * Returns only that page's threads, without any already kept (and, in an inbox,
+     * without blocked mail): add them after the list shown. It may be empty with a
+     * `next_page` after it: ask for that one too. Network.
      */
 open func loadMore(accountId: String, mailbox: Mailbox, page: String)throws  -> ThreadPage  {
     return try  FfiConverterTypeThreadPage_lift(try rustCallWithError(FfiConverterTypeNimbraError_lift) {
@@ -2982,7 +2999,10 @@ open func readThread(accountId: String, threadId: String)throws  -> MailThread  
      * every page kept so far (the first and those `load_more` added, up to 300 threads),
      * with the changes made. Snoozed and Reminders also have the snoozes kept here.
      * `next_page` is where the page after those threads starts: hand it to `load_more`;
-     * `None` when the server has no more. Nothing is kept when it fails. Network.
+     * `None` when the server has no more. An inbox never lists blocked mail (in the
+     * Blocked label, or from a blocked sender), so it may hold fewer threads than a page,
+     * even none, with a `next_page` still after them. Nothing is kept when it fails.
+     * Network.
      */
 open func refreshMailbox(accountId: String, mailbox: Mailbox)throws  -> ThreadPage  {
     return try  FfiConverterTypeThreadPage_lift(try rustCallWithError(FfiConverterTypeNimbraError_lift) {
@@ -11609,7 +11629,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_cancel_sign_in() != 46164) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_check_for_changes() != 59707) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_check_for_changes() != 40156) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_chosen_account_picture() != 17557) {
@@ -11678,7 +11698,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_move_account() != 28008) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_move_to_inbox() != 33154) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_move_to_inbox() != 53469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_move_to_label() != 36179) {
@@ -11738,7 +11758,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_thread_summary() != 13322) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_unblock_sender() != 57880) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_unblock_sender() != 17268) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_unsnooze() != 7764) {
@@ -11777,7 +11797,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_every_mailbox() != 2638) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_load_more() != 24459) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_load_more() != 48061) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_mailboxes() != 9049) {
@@ -11786,7 +11806,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nimbra_ffi_checksum_method_engine_read_thread() != 31198) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nimbra_ffi_checksum_method_engine_refresh_mailbox() != 59008) {
+    if (uniffi_nimbra_ffi_checksum_method_engine_refresh_mailbox() != 61458) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nimbra_ffi_checksum_method_engine_cancel_scheduled() != 22653) {
