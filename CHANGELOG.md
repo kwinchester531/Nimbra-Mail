@@ -4,6 +4,8 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-03
+
 ### Added
 - **More mail text sizes.** `TextSize` gains `Medium` (16 points), `Huge` (21) and `Largest` (24), in between and above the four there were, with `TextSize::ALL` (smallest first), `index` and `step(by)` (stops at either end). Saved settings keep their names ("medium", "huge", "largest" for the new ones). The Swift API is unchanged: its `TextSize` gets the nearest of its four (`Medium` as `default`, `Huge` and `Largest` as `extraLarge`).
 
