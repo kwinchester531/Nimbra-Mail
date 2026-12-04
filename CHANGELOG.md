@@ -4,8 +4,13 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-04
+
+### Breaking
+- **`AppPasswordProvider` has a new case, `Apple`** (in Swift, `.apple`). An exhaustive `switch` over it needs the case: on iOS, the help part and the setup message for `NimbraError.needsAppPassword`.
+
 ### Added
-- **iCloud's app-specific password.** `AppPasswordProvider::Apple` (in Swift, `.apple`): a refused password to iCloud's servers (any host under me.com) carries `NeedsAppPassword(Apple)`, as Yahoo's and AOL's do, since iCloud Mail takes only an app-specific password and says no more than "Authentication Failed". **Breaking**: `AppPasswordProvider` has a new case.
+- **iCloud's app-specific password.** `AppPasswordProvider::Apple`: a refused password to iCloud's servers (any host under me.com) carries `NeedsAppPassword(Apple)`, as Yahoo's and AOL's do, since iCloud Mail takes only an app-specific password and says no more than "Authentication Failed".
 
 ### Fixed
 - **iCloud accounts could not load their mail, and said "You're offline".** iCloud sends `NIL` for the transfer encoding of a part with no Content-Transfer-Encoding header; imap-proto 0.16 (which `imap` 3.0.0-alpha.15 depends on) rejected it, `imap` reported that as a BYE, and one such message failed every FETCH of its batch. The workspace now patches imap-proto 0.16.7 with 0.17's fix, which reads `NIL` as 7bit (`vendor/imap-proto`, see its `NIMBRA.md`). An app that depends on nimbra-core needs the same `[patch.crates-io]`.
