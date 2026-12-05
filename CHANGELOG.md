@@ -4,6 +4,8 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-12-05
+
 ### Breaking
 - **`AccountRef` has a new field, `jmap`** (the account's JMAP session, `None` for every other kind). Code that builds an `AccountRef` by its fields needs `jmap: None`.
 - **`AliasSource` has a new case, `Jmap`**, for an alias that is one of a JMAP account's identities. An exhaustive `match` over it needs the case (the desktop's alias list does).
