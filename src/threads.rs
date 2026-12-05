@@ -199,6 +199,7 @@ impl Nimbra {
             self.picked.clear();
             self.open(i);
             self.open_selected(cx);
+            self.show_list(false, cx);
         }
         cx.notify();
     }
@@ -226,7 +227,7 @@ impl Nimbra {
         self.undo_in_place = None;
         self.picked.clear();
         self.selected = self.visible().first().copied().unwrap_or(0);
-        self.open_selected(cx);
+        self.after_removed(cx);
         self.offer_undo(
             match change {
                 _ if unblocks => super::labels::MOVED_UNBLOCKED,
@@ -1120,7 +1121,18 @@ impl Nimbra {
             return;
         }
         self.remove_row(self.selected, change, cx);
-        self.open_selected(cx);
+        self.after_removed(cx);
+    }
+
+    /// The thread after one taken out: opened beside the list; with no split, the list
+    /// is shown and the next is only under the cursor, as Gmail goes back to its list.
+    fn after_removed(&mut self, cx: &mut Context<Self>) {
+        if self.look.no_split {
+            self.show_list(true, cx);
+            self.load_selected(cx);
+        } else {
+            self.open_selected(cx);
+        }
     }
 
     /// The same from a message window. The main window keeps what it shows and what is

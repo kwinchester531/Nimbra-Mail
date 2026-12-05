@@ -426,7 +426,8 @@ impl Nimbra {
             || self.compose.is_some()
             || self.new_label.is_some()
             || self.account_sheet_over_main()
-            || self.confirm.is_some();
+            || self.confirm.is_some()
+            || self.list_fills();
         !covered && self.visible().contains(&self.selected)
     }
 
@@ -1489,26 +1490,28 @@ impl Nimbra {
                     .border_b_1()
                     .border_color(t.border)
                     .on_mouse_down(MouseButton::Left, drag_or_zoom)
-                    .child(
-                        icon_button(t, "list")
-                            .id("toggle-list")
-                            .press(t)
-                            .tooltip(tip(
-                                t.dark,
+                    .child({
+                        // No split: back to the list it replaced (Esc).
+                        let (glyph, what, keys) = if self.look.no_split {
+                            ("back", "Back to list", "esc".into())
+                        } else {
+                            (
+                                "list",
                                 "Show or hide message list",
                                 crate::shortcuts::label("toggle-list"),
-                            ))
-                            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                this.set_hint(
-                                    *hovered,
-                                    "Show or hide message list",
-                                    crate::shortcuts::label("toggle-list"),
-                                    cx,
-                                )
+                            )
+                        };
+                        let hint = keys.clone();
+                        icon_button(t, glyph)
+                            .id("toggle-list")
+                            .press(t)
+                            .tooltip(tip(t.dark, what, keys))
+                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                                this.set_hint(*hovered, what, hint.clone(), cx)
                             }))
-                            .when(!self.list_open, |d| d.bg(t.selected))
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_list(cx))),
-                    )
+                            .when(!self.list_open && !self.look.no_split, |d| d.bg(t.selected))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_list(cx)))
+                    })
                     // A message waiting to be sent: what can be done to it, and no more.
                     .when(scheduled, |d| self.scheduled_actions(d, t, narrow, cx))
                     .when(!scheduled, |d| {

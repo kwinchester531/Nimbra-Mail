@@ -1034,6 +1034,8 @@ pub struct Nimbra {
     /// (mouse x at the start, width at the start).
     list_open: bool,
     list_width: f32,
+    /// No split and row density (`list_look.rs`).
+    look: crate::list_look::ListLook,
     list_grab: Option<(f32, f32)>,
     /// Dragging the sidebar's right edge: where the pointer started, and the width then.
     sidebar_grab: Option<(f32, f32)>,
@@ -1504,6 +1506,7 @@ impl Nimbra {
             dark: std::env::var("NIMBRA_THEME").as_deref() != Ok("light"),
             list_open: std::env::var("NIMBRA_LIST").as_deref() != Ok("closed"),
             list_width,
+            look: crate::list_look::load(),
             list_grab: None,
             sidebar_grab: None,
             list_toggled: None,
@@ -2372,6 +2375,20 @@ impl Nimbra {
         }
     }
 
+    /// Settings › Appearance: the list beside the reading pane or no split, and how dense
+    /// its rows are. Switching between the two shows the list.
+    pub(super) fn set_look(&mut self, look: crate::list_look::ListLook, cx: &mut Context<Self>) {
+        if look.no_split != self.look.no_split {
+            self.list_open = true;
+            self.list_toggled = None;
+            self.focus_restore = None;
+        }
+        self.look = look;
+        cx.background_spawn(async move { crate::list_look::save(look) })
+            .detach();
+        cx.notify();
+    }
+
     fn save_settings(&self, _cx: &mut Context<Self>) {
         // Written on the settings thread, newest last; quitting waits for it.
         if crate::settings::save(&self.settings).is_err() {
@@ -2636,7 +2653,12 @@ impl Nimbra {
             if let Some(pos) = visible.iter().position(|i| *i == self.selected) {
                 let next = keyboard::step(pos, delta, visible.len());
                 self.open(visible[next]);
-                self.open_selected(cx);
+                // No split: J and K move along the list, opening nothing until Return.
+                if self.list_fills() {
+                    self.load_selected(cx);
+                } else {
+                    self.open_selected(cx);
+                }
                 if next == 0 {
                     // The top, with the heading above the first thread.
                     self.list_scroll.set_offset(gpui::point(px(0.), px(0.)));
@@ -3693,6 +3715,8 @@ impl Nimbra {
                     cx.notify();
                 } else if this.compose.is_some() {
                     this.request_close_compose(cx);
+                } else if this.look.no_split && !this.list_open && !this.palette {
+                    this.show_list(true, cx);
                 } else if this.mailbox.base() == View::Search
                     || !this.search.read(cx).text().is_empty()
                 {
@@ -3707,6 +3731,12 @@ impl Nimbra {
                     this.run_command(cx);
                 } else if this.pane == Pane::Sidebar {
                     this.open_sidebar_row(cx);
+                } else if this.list_fills() {
+                    // No split: the thread under the cursor, in the list's place.
+                    if this.visible().contains(&this.selected) {
+                        this.show_list(false, cx);
+                        this.open_selected(cx);
+                    }
                 } else {
                     // Return: the open message in full view (and back).
                     this.toggle_full_view(cx);
@@ -3780,7 +3810,9 @@ impl Nimbra {
                 Status::Demo | Status::Ready if empty => d.child(self.empty_mailbox(&t, cx)),
                 Status::Demo | Status::Ready => {
                     d.children(self.list_slot(&t, window, cx)).map(|d| {
-                        if self.picked.len() >= 2 {
+                        if self.list_fills() {
+                            d
+                        } else if self.picked.len() >= 2 {
                             d.child(self.bulk_pane(&t, cx))
                         } else {
                             d.child(self.reading(&t, cx))

@@ -209,6 +209,7 @@ impl Nimbra {
 
     fn switch_mailbox(&mut self, view: View, now: bool, cx: &mut Context<Self>) {
         self.leave_sidebar(cx);
+        self.show_list(true, cx);
         // Chosen now: where the window was last time no longer matters, nor a thread asked
         // for before (a notification's sets it again after switching).
         self.restore_place = None;
@@ -1457,6 +1458,7 @@ impl Nimbra {
         }
         self.open(index);
         self.open_selected(cx);
+        self.show_list(false, cx);
         cx.notify();
         true
     }

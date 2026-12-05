@@ -2,6 +2,7 @@
 //! picked threads, and what an empty or cleared mailbox shows.
 
 use super::*;
+use crate::list_look::Density;
 
 /// Pull-to-refresh distances, in points: where a release triggers a refresh, where the
 /// indicator rests while refreshing, and the distance the resistance is scaled to.
@@ -393,6 +394,9 @@ impl Nimbra {
         if !self.list_open && !moving {
             return None;
         }
+        if self.list_fills() {
+            return Some(self.list(t, window, cx).into_any_element());
+        }
         let width = self.list_width;
         // The list keeps its width while the slot around it grows or shrinks, so its rows
         // slide instead of re-wrapping on every frame.
@@ -425,6 +429,9 @@ impl Nimbra {
 
     /// Hides or shows the message list, leaving the reading pane the full width.
     pub(super) fn toggle_list(&mut self, cx: &mut Context<Self>) {
+        if self.look.no_split {
+            return self.show_list(!self.list_open, cx);
+        }
         self.list_open = !self.list_open;
         if self.list_open {
             self.focus_restore = None;
@@ -433,6 +440,33 @@ impl Nimbra {
         self.list_toggled = (!crate::system::reduces_motion()).then(std::time::Instant::now);
         self.list_gen += 1;
         cx.notify();
+    }
+
+    /// No split: the list across the window, or the open conversation in its place (at
+    /// once: nothing slides). Beside the reading pane it does nothing.
+    pub(super) fn show_list(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.look.no_split && self.list_open != open {
+            self.list_open = open;
+            self.list_toggled = None;
+            self.focus_restore = None;
+            cx.notify();
+        }
+    }
+
+    /// No split, and the list is showing: it has the window, and no conversation is open.
+    pub(super) fn list_fills(&self) -> bool {
+        self.look.no_split && self.list_open
+    }
+
+    /// The list's width: as dragged beside the reading pane, else what the sidebar leaves.
+    fn list_w(&self) -> f32 {
+        if self.list_fills() {
+            self.frame
+                .map_or(self.list_width, |f| from_screen(f.size.width))
+                - self.sidebar_width(0.)
+        } else {
+            self.list_width
+        }
     }
 
     /// A sidebar row with the keyboard's cursor on it: lit, ringed, and scrolled to.
@@ -485,11 +519,9 @@ impl Nimbra {
         let hover = t.hover;
         // How many characters fit on a row at the list's current width (the text is cut
         // with an ellipsis by character count, so this follows the resize handle).
-        // The mail text size is the emails' alone: the list keeps its size (the interface
-        // zoom makes it bigger).
-        let text = RowText::of(crate::settings::TextSize::Default)
-            .with_own_lines(self.settings.subject_own_line);
-        let line = ((self.list_width - 120.) / text.char_w()).max(8.) as usize;
+        let text = self.row_text();
+        let width = self.list_w();
+        let line = ((width - 120.) / text.char_w()).max(8.) as usize;
         // On a narrow list the tag gives way so the sender's name stays readable.
         let tag = m
             .tag
@@ -506,13 +538,13 @@ impl Nimbra {
                     .map(|(index, label)| (short(&label.name, 18), accents[index % accents.len()]))
             })
             // By the list's width, not the text's: the pill keeps its own size.
-            .filter(|_| self.list_width - 120. >= 36. * 7.4);
+            .filter(|_| width - 120. >= 36. * 7.4);
         // In search results, the mailbox each one is in (Inbox, Done, Sent…), before its
         // label: the list mixes them. Gives way on a narrow list, as the tag does.
         let place = (self.mailbox.base() == View::Search)
             .then(|| mailbox_of(&m.labels))
             .flatten()
-            .filter(|_| self.list_width - 120. >= 36. * 7.4);
+            .filter(|_| width - 120. >= 36. * 7.4);
         let tag_chars = tag
             .as_ref()
             .map_or(0, |(label, _)| label.chars().count() + 6)
@@ -523,8 +555,21 @@ impl Nimbra {
         let extras =
             13 + tag_chars + if m.thread.is_some() { 3 } else { 0 } + if m.starred { 3 } else { 0 };
         let extras = (extras as f32 * 7.4 / text.char_w()).ceil() as usize;
-        let sender_max = line.saturating_sub(extras).max(6);
-        let files = files_beside_subject(m.has_attachments, line, text.char_w());
+        // On one line, and across the window (no split), the paperclip is before the time,
+        // where it is seen at a glance and always has its room.
+        let by_time = text.one_line || self.look.no_split;
+        let clip = m.has_attachments == Some(true) && by_time;
+        let extras = extras + if clip { clip_chars(text.char_w()) } else { 0 };
+        // On one line the sender has a column of its own, so subjects line up; the
+        // subject and the start of the email have what the column and the extras leave.
+        let sender_w = ((width - 120.) * 0.3).clamp(90., 220.);
+        let (sender_max, line) = if text.one_line {
+            let column = (sender_w / text.char_w()) as usize;
+            (column, line.saturating_sub(column + extras).max(8))
+        } else {
+            (line.saturating_sub(extras).max(6), line)
+        };
+        let files = files_beside_subject(m.has_attachments, line, text.char_w()).filter(|_| !clip);
         let subject_max = line - files.unwrap_or(0);
         let subject = m.shown_subject();
         let subject = short(subject.split(',').next().unwrap_or(&subject), subject_max);
@@ -542,6 +587,47 @@ impl Nimbra {
             SharedString::default()
         };
 
+        // Long subjects shrink with an ellipsis instead of spilling out of the row; the
+        // snippet takes what is left, or a line of its own.
+        let subject = div()
+            .min_w(dp(0.))
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if selected { t.text } else { t.text2 })
+            .child(subject);
+        // The paperclip keeps its size; the line keeps its height.
+        let files = files.map(|_| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(dp(text.second))
+                .child(attachment_pill(t))
+        });
+        let snippet = div()
+            .flex_1()
+            .min_w(dp(0.))
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .text_color(t.text3)
+            .child(snippet);
+        // On one line, between the sender's column and the time; else the lines under it.
+        let line_of = |height: f32| div().flex().items_center().h(dp(height)).gap(dp(6.));
+        let (beside, under) = if text.one_line {
+            let words = line_of(text.first).flex_1().min_w(dp(0.));
+            (
+                Some(words.child(subject).children(files).child(snippet)),
+                vec![],
+            )
+        } else if text.own_lines {
+            let first = line_of(text.second).child(subject).children(files);
+            (None, vec![first, line_of(text.second).child(snippet)])
+        } else {
+            let words = line_of(text.second).child(subject).children(files);
+            (None, vec![words.child(snippet)])
+        };
+
         // Its draft being saved: dimmed, and it does not open until the save is answered.
         let saving = self.draft_saving(m);
         div()
@@ -556,7 +642,7 @@ impl Nimbra {
             .line_height(dp(text.line))
             .gap(dp(ROW_PAD))
             .px(dp(ROW_PAD))
-            .py(dp(12.))
+            .py(dp(text.pad))
             .rounded(dp(12.))
             .when(!saving, |d| d.cursor_pointer())
             .when(saving, |d| {
@@ -608,9 +694,9 @@ impl Nimbra {
                     div()
                         .absolute()
                         .left(dp((ROW_PAD - 6.) / 2.))
-                        // Level with the avatar's middle: the row's padding (12), then half
-                        // of the sender's and the subject's lines and their gap.
-                        .top(dp(12. + (text.first + LINE_GAP + text.second) / 2. - 3.))
+                        // Level with the avatar's middle: the row's padding, then half of
+                        // the lines it is beside.
+                        .top(dp(text.pad + text.beside() / 2. - 3.))
                         .size(dp(6.))
                         .rounded_full()
                         .bg(t.violet),
@@ -623,8 +709,8 @@ impl Nimbra {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .h(dp(text.first + LINE_GAP + text.second))
-                    .child(self.sender_avatar(m, self.in_drafts(), 28.)),
+                    .h(dp(text.beside()))
+                    .child(self.sender_avatar(m, self.in_drafts(), text.avatar)),
             )
             .child(
                 div()
@@ -639,15 +725,29 @@ impl Nimbra {
                             .items_center()
                             .gap(dp(8.))
                             .h(dp(text.first))
-                            .child(
-                                div()
+                            .map(|d| {
+                                let name = div()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .min_w(dp(0.))
                                     .whitespace_nowrap()
                                     .overflow_hidden()
-                                    .child(short(&sender, sender_max)),
-                            )
-                            .children(m.thread.clone().map(|n| mono(n, t.text3)))
+                                    .child(short(&sender, sender_max));
+                                let count = m.thread.clone().map(|n| mono(n, t.text3));
+                                if text.one_line {
+                                    d.child(
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .gap(dp(8.))
+                                            .w(dp(sender_w))
+                                            .child(name)
+                                            .children(count),
+                                    )
+                                } else {
+                                    d.child(name).children(count)
+                                }
+                            })
                             // A point up: the star's points weigh its glyph low in its box, so centred it
                             // sat under the count and the pills beside it.
                             .when(m.starred, |d| {
@@ -661,7 +761,12 @@ impl Nimbra {
                             .children(tag.map(|(label, a)| {
                                 pill(t, &label, t.accent(a)).relative().top(dp(-0.5))
                             }))
-                            .child(div().flex_1())
+                            .child(beside.unwrap_or_else(|| div().flex_1()))
+                            .when(clip, |d| {
+                                d.child(
+                                    attachment_pill(t).when(quick, |d| d.group_hover("row", |s| s.invisible())),
+                                )
+                            })
                             // Snoozed: when it comes back, in place of when it came. On the
                             // open row the quick actions take this place while it is hovered.
                             .child(
@@ -669,6 +774,9 @@ impl Nimbra {
                                     .flex()
                                     .flex_none()
                                     .items_center()
+                                    // As wide as "Jul 29" at least, so the paperclips beside
+                                    // it line up whatever the date.
+                                    .when(by_time, |d| d.justify_end().min_w(dp(42.)))
                                     .children(snoozed.as_ref().map(|(name, when)| {
                                         super::threads::snooze_chip(t, name, when.clone())
                                     }))
@@ -800,54 +908,7 @@ impl Nimbra {
                                 )
                             }),
                     )
-                    .map(|d| {
-                        // Long subjects shrink with an ellipsis instead of spilling out of
-                        // the row; the snippet takes what is left, or a line of its own.
-                        let subject = div()
-                            .min_w(dp(0.))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(if selected { t.text } else { t.text2 })
-                            .child(subject);
-                        // The paperclip keeps its size; the line keeps its height.
-                        let files = files.map(|_| {
-                            div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .h(dp(text.second))
-                                .child(attachment_pill(t))
-                        });
-                        let snippet = div()
-                            .flex_1()
-                            .min_w(dp(0.))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_color(t.text3)
-                            .child(snippet);
-                        if text.own_lines {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .h(dp(text.second))
-                                    .gap(dp(6.))
-                                    .child(subject)
-                                    .children(files),
-                            )
-                            .child(div().flex().h(dp(text.second)).child(snippet))
-                        } else {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .h(dp(text.second))
-                                    .gap(dp(6.))
-                                    .child(subject)
-                                    .children(files)
-                                    .child(snippet),
-                            )
-                        }
-                    }),
+                    .children(under),
             )
     }
 
@@ -875,7 +936,7 @@ impl Nimbra {
             .offline
             .then(|| 30. + text_width(&self.offline_label(), 12., crate::theme::SANS, cx));
         let fit = HeaderFit::new(
-            self.list_width - 1. - LIST_LEFT - LIST_RIGHT,
+            self.list_w() - 1. - LIST_LEFT - LIST_RIGHT,
             switch_w,
             offline_w,
         );
@@ -941,38 +1002,41 @@ impl Nimbra {
             .flex_col()
             .flex_none()
             .relative()
-            .w(dp(self.list_width))
+            .w(dp(self.list_w()))
             .h_full()
             .bg(t.surface)
             .border_r_1()
             .border_color(t.border)
             // Drag the right edge to resize the list; double-click it to hide the list.
-            .child(
-                div()
-                    .id("list-resize")
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right(dp(-3.))
-                    .w(dp(7.))
-                    .cursor(gpui::CursorStyle::ResizeLeftRight)
-                    .hover(|s| s.bg(gpui::white().opacity(0.06)))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                            // Twice: back to its first width.
-                            if event.click_count == 2 {
-                                this.list_grab = None;
-                                this.list_width = crate::settings::Settings::default().list_width;
-                                this.keep_list_width(cx);
-                                cx.notify();
-                            } else {
-                                this.list_grab =
-                                    Some((from_screen(event.position.x), this.list_width));
-                            }
-                        }),
-                    ),
-            )
+            .when(!self.list_fills(), |d| {
+                d.child(
+                    div()
+                        .id("list-resize")
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right(dp(-3.))
+                        .w(dp(7.))
+                        .cursor(gpui::CursorStyle::ResizeLeftRight)
+                        .hover(|s| s.bg(gpui::white().opacity(0.06)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                                // Twice: back to its first width.
+                                if event.click_count == 2 {
+                                    this.list_grab = None;
+                                    this.list_width =
+                                        crate::settings::Settings::default().list_width;
+                                    this.keep_list_width(cx);
+                                    cx.notify();
+                                } else {
+                                    this.list_grab =
+                                        Some((from_screen(event.position.x), this.list_width));
+                                }
+                            }),
+                        ),
+                )
+            })
             .child(
                 // One row on the top line (y = 25): the filters, then Offline and Compose.
                 div()
@@ -1150,11 +1214,17 @@ impl Nimbra {
         slots
     }
 
-    /// A thread row's height, in points.
-    fn row_height(&self) -> f32 {
+    /// A thread row's text: the mail text size is the emails' alone, the list keeps its
+    /// size (the interface zoom makes it bigger).
+    fn row_text(&self) -> RowText {
         RowText::of(crate::settings::TextSize::Default)
             .with_own_lines(self.settings.subject_own_line)
-            .height()
+            .with_density(self.look.density, self.look.no_split)
+    }
+
+    /// A thread row's height, in points.
+    fn row_height(&self) -> f32 {
+        self.row_text().height()
     }
 
     /// The thread to hold in place while rows come in above it (`hold_anchor`), and where it
@@ -1705,8 +1775,13 @@ const MIN_SUBJECT: usize = 10;
 /// `char_w` wide) it takes with the gap before it, which the subject gives up. `None` without
 /// files (or not known), or when the subject would keep under `MIN_SUBJECT`.
 fn files_beside_subject(has: Option<bool>, line: usize, char_w: f32) -> Option<usize> {
-    let chars = ((ATTACHMENT_PILL_WIDTH + 6.) / char_w).ceil() as usize;
+    let chars = clip_chars(char_w);
     (has == Some(true) && line >= chars + MIN_SUBJECT).then_some(chars)
+}
+
+/// The characters of a line (`char_w` wide) the paperclip takes, with the gap before it.
+fn clip_chars(char_w: f32) -> usize {
+    ((ATTACHMENT_PILL_WIDTH + 6.) / char_w).ceil() as usize
 }
 
 /// A thread row's text at the mail text size: its size and line height, and the heights
@@ -1720,6 +1795,11 @@ pub(super) struct RowText {
     /// The subject and the start of the email on lines of their own (Settings ›
     /// Appearance): a third line, as tall as the second.
     pub(super) own_lines: bool,
+    /// Comfortable and Compact density: the subject beside the sender, on one line.
+    pub(super) one_line: bool,
+    /// The room above and below its lines.
+    pub(super) pad: f32,
+    pub(super) avatar: f32,
 }
 
 impl RowText {
@@ -1737,12 +1817,44 @@ impl RowText {
             first,
             second,
             own_lines: false,
+            one_line: false,
+            pad: 12.,
+            avatar: 28.,
         }
     }
 
     /// The same with the subject and the start of the email on lines of their own.
     pub(super) fn with_own_lines(self, own_lines: bool) -> Self {
         RowText { own_lines, ..self }
+    }
+
+    /// The same at a density (Settings › Appearance). Across the window (`wide`, no
+    /// split) Comfortable and Compact are one line, which ignores own lines; beside the
+    /// reading pane their lines stay stacked, closer together, as Gmail's do.
+    pub(super) fn with_density(self, density: Density, wide: bool) -> Self {
+        let (one_line, pad, avatar) = match density {
+            Density::Default => return self,
+            Density::Comfortable if wide => (true, 11., self.first - 2.),
+            Density::Compact if wide => (true, 5., self.first - 2.),
+            Density::Comfortable => (false, 8., self.avatar),
+            Density::Compact => (false, 4., 24.),
+        };
+        RowText {
+            one_line,
+            own_lines: self.own_lines && !one_line,
+            pad,
+            avatar,
+            ..self
+        }
+    }
+
+    /// The height the avatar is centred in: the sender's line and the subject's.
+    fn beside(self) -> f32 {
+        if self.one_line {
+            self.first
+        } else {
+            self.first + LINE_GAP + self.second
+        }
     }
 
     /// The row's height: its padding, its lines and the gaps between them.
@@ -1752,7 +1864,7 @@ impl RowText {
         } else {
             0.
         };
-        12. + self.first + LINE_GAP + self.second + third + 12.
+        2. * self.pad + self.beside() + third
     }
 
     /// An average character's width, for cutting text to fit by count.
@@ -2100,6 +2212,20 @@ mod tests {
             // Each line is tall enough for its text.
             assert!(pair[1].first >= pair[1].line && pair[1].second >= pair[1].line);
         }
+    }
+
+    #[test]
+    fn rows_stay_stacked_beside_the_reading_pane_and_take_one_line_across_the_window() {
+        let text = RowText::of(crate::settings::TextSize::Default).with_own_lines(true);
+        for density in [Density::Comfortable, Density::Compact] {
+            let beside = text.with_density(density, false);
+            assert!(!beside.one_line && beside.own_lines);
+            assert!(beside.height() < text.height());
+            let wide = text.with_density(density, true);
+            assert!(wide.one_line && !wide.own_lines);
+            assert!(wide.height() < beside.height());
+        }
+        assert_eq!(text.with_density(Density::Default, true), text);
     }
 
     #[test]

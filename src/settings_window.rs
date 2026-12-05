@@ -9,6 +9,7 @@ use super::settings_keys::{
     OptionNext, OptionPrev, PageNext, PagePrev, ShowPage, Stops,
 };
 use super::*;
+use crate::list_look::{Density, ListLook};
 use crate::settings::{MarkRead, TextSize, ThemeChoice};
 
 /// The app's icon on About, in points.
@@ -2115,111 +2116,73 @@ impl SettingsWindow {
 
     fn appearance(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (theme, size, zoom, newest_first, subject_own_line) = (
+        let (theme, size, zoom, newest_first, subject_own_line, look) = (
             n.settings.theme,
             n.settings.reader_text,
             (n.settings.zoom() * 100.).round() as u16,
             n.settings.newest_first,
             n.settings.subject_own_line,
+            n.look,
         );
         // Small previews of each look.
-        let mut tile =
-            |id: usize, label: &'static str, choice: ThemeChoice, light: bool, dark: bool| {
-                let on = theme == choice;
-                // GPUI clips to a rectangle, not to the rounded tile: the preview's own outer
-                // corners are rounded to fit inside the border (10 less its 2).
-                const INNER: f32 = 8.;
-                let half = |th: Theme, left: bool, right: bool| {
+        // GPUI clips to a rectangle, not to the rounded tile: the preview's own outer corners
+        // are rounded to fit inside the border (`picture_tiles`).
+        let half = |th: Theme, left: bool, right: bool| {
+            div()
+                .flex_1()
+                // Its share of the tile, whatever it holds: wider, its rounded corner would
+                // fall outside the tile and the square middle show.
+                .min_w(dp(0.))
+                .overflow_hidden()
+                .h_full()
+                .flex()
+                .bg(th.surface)
+                .when(left, |d| d.rounded_l(dp(INNER)))
+                .when(right, |d| d.rounded_r(dp(INNER)))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(dp(22.))
+                        .h_full()
+                        .bg(th.sidebar)
+                        .when(left, |d| d.rounded_l(dp(INNER)))
+                        .border_r_1()
+                        .border_color(th.border),
+                )
+                .child(
                     div()
                         .flex_1()
-                        // Its share of the tile, whatever it holds: wider, its rounded
-                        // corner would fall outside the tile and the square middle show.
                         .min_w(dp(0.))
-                        .overflow_hidden()
-                        .h_full()
                         .flex()
-                        .bg(th.surface)
-                        .when(left, |d| d.rounded_l(dp(INNER)))
-                        .when(right, |d| d.rounded_r(dp(INNER)))
-                        .child(
-                            div()
-                                .flex_none()
-                                .w(dp(22.))
-                                .h_full()
-                                .bg(th.sidebar)
-                                .when(left, |d| d.rounded_l(dp(INNER)))
-                                .border_r_1()
-                                .border_color(th.border),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(dp(0.))
-                                .flex()
-                                .flex_col()
-                                .gap(dp(5.))
-                                .p(dp(8.))
-                                .child(div().h(dp(5.)).w(dp(40.)).rounded_full().bg(th.text2))
-                                .child(
-                                    div()
-                                        .h(dp(4.))
-                                        .w(dp(56.))
-                                        .rounded_full()
-                                        .bg(th.border_strong),
-                                )
-                                .child(
-                                    div()
-                                        .h(dp(4.))
-                                        .w(dp(48.))
-                                        .rounded_full()
-                                        .bg(th.border_strong),
-                                ),
-                        )
-                };
-                // An equal share of the row each, the preview keeping its shape as the
-                // window grows or shrinks.
-                let mut preview = div();
-                preview.style().aspect_ratio = Some(150. / 92.);
-                div()
-                    .id(("theme-tile", id))
-                    .stop(self.stops.get(("theme-tile", id), cx), t)
-                    .flex_1()
-                    .min_w(dp(0.))
-                    .flex()
-                    .flex_col()
-                    .gap(dp(8.))
-                    .cursor_pointer()
-                    .child(
-                        preview
-                            .flex()
-                            .w_full()
-                            .rounded(dp(10.))
-                            .overflow_hidden()
-                            .border_2()
-                            .border_color(if on { t.violet } else { t.border })
-                            .when(light, |d| d.child(half(Theme::light(), true, !dark)))
-                            .when(dark, |d| d.child(half(Theme::dark(), !light, true))),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .justify_center()
-                            .text_color(if on { t.text } else { t.text2 })
-                            .when(on, |d| d.font_weight(FontWeight::MEDIUM))
-                            .child(label),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.owner.update(cx, |n, cx| n.set_theme(choice, cx));
-                    }))
-            };
-        let tiles = div()
-            .flex()
-            .gap(dp(16.))
-            .p(dp(16.))
-            .child(tile(0, "System", ThemeChoice::System, true, true))
-            .child(tile(1, "Light", ThemeChoice::Light, true, false))
-            .child(tile(2, "Dark", ThemeChoice::Dark, false, true))
-            .into_any_element();
+                        .flex_col()
+                        .gap(dp(5.))
+                        .p(dp(8.))
+                        .child(bar(th.text2).w(dp(40.)).h(dp(5.)))
+                        .child(bar(th.border_strong).w(dp(56.)))
+                        .child(bar(th.border_strong).w(dp(48.))),
+                )
+        };
+        let both = |light: bool, dark: bool| {
+            div()
+                .flex()
+                .size_full()
+                .when(light, |d| d.child(half(Theme::light(), true, !dark)))
+                .when(dark, |d| d.child(half(Theme::dark(), !light, true)))
+        };
+        const THEMES: [ThemeChoice; 3] =
+            [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
+        let tiles = self.picture_tiles(
+            t,
+            "theme-tile",
+            vec![
+                ("System", both(true, true)),
+                ("Light", both(true, false)),
+                ("Dark", both(false, true)),
+            ],
+            THEMES.iter().position(|c| *c == theme).unwrap_or(0),
+            cx,
+            |this, i, cx| this.owner.update(cx, |n, cx| n.set_theme(THEMES[i], cx)),
+        );
         // The same slider as the Aa button's over each message.
         let size_row = row(
             t,
@@ -2287,24 +2250,124 @@ impl SettingsWindow {
             cx,
             |n| n.settings.newest_first = !n.settings.newest_first,
         );
-        let lines_row = self.toggle(
+        let pick_look = |change: fn(&mut ListLook, usize)| {
+            move |this: &mut Self, i: usize, cx: &mut Context<Self>| {
+                let mut next = look;
+                change(&mut next, i);
+                this.owner.update(cx, |n, cx| n.set_look(next, cx));
+            }
+        };
+        // Each picture shows the other setting as it is: the pane's at the density chosen,
+        // the density's in the pane chosen.
+        let pane = |no_split: bool, density: Density| window_picture(t, no_split, density);
+        let pane_tiles = self.picture_tiles(
             t,
-            "subject-own-line",
-            "Subject on its own line",
-            "In the message list, the start of the email goes under the subject.",
-            subject_own_line,
+            "reading-pane",
+            vec![
+                ("Right of list", pane(false, look.density)),
+                ("No split", pane(true, look.density)),
+            ],
+            usize::from(look.no_split),
             cx,
-            |n| n.settings.subject_own_line = !n.settings.subject_own_line,
+            pick_look(|look, i| look.no_split = i == 1),
         );
+        let density_tiles = self.picture_tiles(
+            t,
+            "density",
+            vec![
+                ("Default", pane(look.no_split, Density::Default)),
+                ("Comfortable", pane(look.no_split, Density::Comfortable)),
+                ("Compact", pane(look.no_split, Density::Compact)),
+            ],
+            Density::ALL
+                .iter()
+                .position(|d| *d == look.density)
+                .unwrap_or(0),
+            cx,
+            pick_look(|look, i| look.density = Density::ALL[i]),
+        );
+        // On one line, the subject has no line of its own to take.
+        let lines_row = (look.density == Density::Default || !look.no_split).then(|| {
+            self.toggle(
+                t,
+                "subject-own-line",
+                "Subject on its own line",
+                "In the message list, the start of the email goes under the subject.",
+                subject_own_line,
+                cx,
+                |n| n.settings.subject_own_line = !n.settings.subject_own_line,
+            )
+        });
         let pictures = self.profile_pictures(t, cx);
         let icons = self.app_icons(t, cx);
         vec![
             group(t, Some("Theme"), vec![tiles]),
             group(t, None, vec![zoom_row, size_row]),
             group(t, Some("App Icon"), vec![icons]),
-            group(t, None, vec![order_row, lines_row]),
+            group(t, Some("Reading Pane"), vec![pane_tiles]),
+            group(t, Some("Density"), vec![density_tiles]),
+            group(t, None, lines_row.into_iter().chain([order_row]).collect()),
             group(t, Some("Profile Pictures"), pictures),
         ]
+    }
+
+    /// Choices shown as small pictures of what each looks like (Settings › Appearance), an
+    /// equal share of the row each, keeping their shape as the window grows or shrinks; the
+    /// one picked is ringed. `pick` receives the index chosen.
+    #[allow(clippy::too_many_arguments)]
+    fn picture_tiles(
+        &self,
+        t: &Theme,
+        id: &'static str,
+        options: Vec<(&'static str, Div)>,
+        selected: usize,
+        cx: &mut Context<Self>,
+        pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .gap(dp(16.))
+            .p(dp(16.))
+            .children(
+                options
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (label, picture))| {
+                        let on = i == selected;
+                        let pick = pick.clone();
+                        let mut preview = div();
+                        preview.style().aspect_ratio = Some(150. / 92.);
+                        div()
+                            .id((id, i))
+                            .stop(self.stops.get((id, i), cx), t)
+                            .flex_1()
+                            .min_w(dp(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(dp(8.))
+                            .cursor_pointer()
+                            .child(
+                                preview
+                                    .flex()
+                                    .w_full()
+                                    .rounded(dp(10.))
+                                    .overflow_hidden()
+                                    .border_2()
+                                    .border_color(if on { t.violet } else { t.border })
+                                    .child(picture),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_center()
+                                    .text_color(if on { t.text } else { t.text2 })
+                                    .when(on, |d| d.font_weight(FontWeight::MEDIUM))
+                                    .child(label),
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
+                    }),
+            )
+            .into_any_element()
     }
 
     /// Settings › Appearance › App Icon: the icons to pick from, six to a row, the one in
@@ -5254,6 +5317,114 @@ fn about_link(
 }
 
 /// How wide `text` is in the app's medium-weight sans at `size` points.
+/// The radius of a picture inside its tile: the tile's 10 less its 2pt border.
+const INNER: f32 = 8.;
+
+/// A line of text, drawn as a rounded bar 4pt tall, in a picture of a setting.
+fn bar(color: gpui::Hsla) -> Div {
+    div().flex_none().h(dp(4.)).rounded_full().bg(color)
+}
+
+/// A picture of the window in the current theme: the sidebar, and the list's rows at
+/// `density`, across the window with no split, else beside a conversation.
+fn window_picture(t: &Theme, no_split: bool, density: Density) -> Div {
+    // Beside the reading pane rows stay stacked, only closer together (`RowText`).
+    let (lines, pad) = match density {
+        Density::Default => (2, 6.),
+        Density::Comfortable if no_split => (1, 6.),
+        Density::Compact if no_split => (1, 3.),
+        Density::Comfortable => (2, 4.),
+        Density::Compact => (2, 2.),
+    };
+    let list = list_picture(t, lines, pad);
+    let content = if no_split {
+        list
+    } else {
+        let reader = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(dp(0.))
+            .gap(dp(5.))
+            .p(dp(8.))
+            .child(bar(t.text2).w(dp(30.)).h(dp(5.)))
+            .child(bar(t.border_strong).w_full())
+            .child(bar(t.border_strong).w(gpui::relative(0.8)))
+            .child(bar(t.border_strong).w(gpui::relative(0.9)));
+        div()
+            .flex()
+            .child(
+                list.flex_none()
+                    .w(gpui::relative(0.45))
+                    .border_r_1()
+                    .border_color(t.border),
+            )
+            .child(reader)
+    };
+    div()
+        .flex()
+        .size_full()
+        .rounded(dp(INNER))
+        .overflow_hidden()
+        .bg(t.surface)
+        .child(
+            div()
+                .flex_none()
+                .w(dp(22.))
+                .h_full()
+                .bg(t.sidebar)
+                .border_r_1()
+                .border_color(t.border),
+        )
+        .child(content.flex_1().min_w(dp(0.)))
+}
+
+/// Rows of the message list in a picture: `lines` of text each (one: the subject beside
+/// the sender), `pad` above and below.
+fn list_picture(t: &Theme, lines: usize, pad: f32) -> Div {
+    let row = || {
+        let text = if lines == 1 {
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .gap(dp(5.))
+                .child(bar(t.text2).w(dp(16.)))
+                .child(bar(t.border_strong).flex_1())
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap(dp(3.))
+                .child(bar(t.text2).w(dp(22.)))
+                .child(bar(t.border_strong).w_full())
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(dp(5.))
+            .px(dp(7.))
+            .py(dp(pad))
+            .border_b_1()
+            .border_color(t.border)
+            .child(
+                div()
+                    .flex_none()
+                    .size(dp(6.))
+                    .rounded_full()
+                    .bg(t.border_strong),
+            )
+            .child(text)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .children((0..10).map(|_| row()))
+}
+
 fn label_width(cx: &App, text: &str, size: f32) -> f32 {
     let system = cx.text_system();
     let mut font = gpui::font(crate::theme::SANS);
