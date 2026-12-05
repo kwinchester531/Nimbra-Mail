@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **A label's own chip stays off its rows.** In a label's mailbox every row has that label, so its chip only took room from the sender's name. Rows there now show their next label, or none, as Gmail does; in All inboxes the same goes for each account's label by that name. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Fixed
 - **No dark band under the toolbar.** The list, the reader and a message's own window kept an empty strip under their toolbar's border for the loading line, so a dark band showed between the border and what scrolls beneath it. The loading line now draws over the border and takes no room. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
