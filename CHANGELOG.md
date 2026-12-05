@@ -4,6 +4,8 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-12-05
+
 ### Added
 - **`Account.fastmail`** (Swift `fastmail`, default `false`): the account is a JMAP account on Fastmail's own server, so the apps can name it "Fastmail" without keeping a list of their own. `Server::is_fastmail` says the same in Rust.
 
