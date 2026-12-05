@@ -454,9 +454,25 @@ impl Nimbra {
         accounts.all(|a| a == first).then_some(first)
     }
 
-    /// The first of them, which a row shows as its tag.
+    /// The first of them, which a row shows as its tag: not the label whose mailbox is
+    /// open, as every row there has it (Gmail's way).
     pub(super) fn first_label<'a>(&'a self, mail: &'a Mail) -> Option<(usize, &'a mail::Label)> {
-        self.labels_on(mail).next()
+        let account = self.account_of(mail);
+        let open = |label: &mail::Label| match self.mailbox.base() {
+            View::Label(index) if self.mailbox.is_every() => {
+                self.every_labels.get(index).is_some_and(|open| {
+                    open.ids
+                        .iter()
+                        .any(|(a, id)| a == account && *id == label.id)
+                })
+            }
+            View::Label(index) => self
+                .labels
+                .get(index)
+                .is_some_and(|open| open.id == label.id),
+            _ => false,
+        };
+        self.labels_on(mail).find(|(_, label)| !open(label))
     }
 
     /// Takes a label (of the thread's own account) off the thread in that row.
