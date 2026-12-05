@@ -4,6 +4,8 @@ Changes to the mail engine (the `nimbra-core` crate) and its Swift API (the `Nim
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-12-05
+
 ### Added
 - **`Provider::folders_only` (in Swift, `Engine.foldersOnly(accountId:)`).** True for an IMAP account that keeps each message in one folder: Zoho (known by its hosts), or a server seen to move a message it was asked to copy (remembered with the account's index). Apps offer Move to there instead of adding labels. False for Gmail and Microsoft.
 
