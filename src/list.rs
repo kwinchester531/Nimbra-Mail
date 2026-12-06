@@ -151,9 +151,9 @@ impl Nimbra {
         here || elsewhere
     }
 
-    /// Several threads picked: the reading toolbar's actions, done to all of them, with how
-    /// many are picked and ways to pick all or none. It is where the reading toolbar is
-    /// beside the list, and the list's header with no split, `width` wide.
+    /// Several threads picked with no split: the reading toolbar's actions, done to all of
+    /// them, with how many are picked and ways to pick all or none. It takes the list
+    /// header's place, where the reader's toolbar is when one is open, `width` wide.
     fn bulk_bar(&self, t: &Theme, width: f32, cx: &mut Context<Self>) -> Div {
         let targets = self.targets();
         let all = targets.len() >= self.visible().len();
@@ -226,17 +226,23 @@ impl Nimbra {
         }
     }
 
-    /// Beside the list while several threads are picked: their toolbar, over the first few
-    /// stacked as cards, and how many there are.
+    /// Several threads picked, beside the list: the first few stacked as cards, and what can
+    /// be done to all of them.
     pub(super) fn bulk_pane(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let width = self.frame.map_or(0., |f| from_screen(f.size.width)) - self.pane_left();
+        let count = self.targets().len();
+        let action = |id: &'static str, name: &'static str, label: &'static str| {
+            button(t, ButtonKind::Secondary, label, None)
+                .id(id)
+                .press_soft()
+                .child(icon(name, 14., t.text2))
+        };
+        let row_of_actions = || div().flex().flex_wrap().justify_center().gap(dp(8.));
         let targets = self.targets();
-        let n = targets.len();
         // The first on top; the next two peek out above it, narrower and fainter.
         const CARD_W: f32 = 300.;
         const CARD_H: f32 = 64.;
         const STEP: f32 = 10.;
-        let behind = n.min(3) - 1;
+        let behind = count.min(3) - 1;
         let card = |k: usize, i: usize| {
             let m = &self.mails[i];
             let inset = 14. * k as f32;
@@ -278,38 +284,126 @@ impl Nimbra {
                         )
                 })
         };
+
+        let inbox_like = inbox_like(self.mailbox);
         div()
-            .flex()
-            .flex_col()
             .flex_1()
             .min_w(dp(0.))
             .h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(dp(18.))
             .bg(t.surface)
-            .child(self.bulk_bar(t, width, cx))
+            // The first few picked, stacked as cards.
             .child(
                 div()
-                    .flex_1()
+                    .relative()
+                    .flex_none()
+                    .w(dp(CARD_W))
+                    .h(dp(CARD_H + STEP * behind as f32))
+                    .children(
+                        targets
+                            .iter()
+                            .take(3)
+                            .enumerate()
+                            .rev()
+                            .map(|(k, i)| card(k, *i)),
+                    ),
+            )
+            .child(serif(
+                &format!("{count} conversations, selected"),
+                44.,
+                t.text,
+            ))
+            // Two rows, what it is and where it goes, so a wrap never strands one button.
+            .child(
+                div()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .justify_center()
-                    .gap(dp(24.))
+                    .gap(dp(8.))
                     .child(
-                        div()
-                            .relative()
-                            .flex_none()
-                            .w(dp(CARD_W))
-                            .h(dp(CARD_H + STEP * behind as f32))
-                            .children(
-                                targets
-                                    .iter()
-                                    .take(3)
-                                    .enumerate()
-                                    .rev()
-                                    .map(|(k, i)| card(k, *i)),
+                        row_of_actions()
+                            .when(
+                                inbox_like
+                                    || matches!(
+                                        self.mailbox.base(),
+                                        View::Done
+                                            | View::Spam
+                                            | View::Trash
+                                            | View::Snoozed
+                                            | View::Reminders
+                                    ),
+                                |d| {
+                                    d.child(
+                                        action(
+                                            "bulk-done",
+                                            "done",
+                                            if inbox_like {
+                                                "Mark done"
+                                            } else {
+                                                "Move to inbox"
+                                            },
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| this.mark_done(cx))),
+                                    )
+                                },
+                            )
+                            .child(
+                                action("bulk-read", "mail", "Read or unread")
+                                    .on_click(cx.listener(|this, _, _, cx| this.toggle_unread(cx))),
+                            )
+                            .child(
+                                action("bulk-star", "star", "Star")
+                                    .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx))),
                             ),
                     )
-                    .child(serif(&format!("{n} conversations selected"), 32., t.text)),
+                    .child(
+                        row_of_actions()
+                            .child(
+                                action("bulk-label", "tag", "Label")
+                                    .relative()
+                                    .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_menu(Menu::Labels, window, cx)
+                                    })),
+                            )
+                            .child(
+                                action("bulk-move", "folder", "Move to")
+                                    .relative()
+                                    .child(menus::anchor_for(&self.menu_anchors, Menu::MoveTo))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_menu(Menu::MoveTo, window, cx)
+                                    })),
+                            )
+                            .when(inbox_like && !self.is_demo(), |d| {
+                                d.child(action("bulk-snooze", "clock", "Snooze").on_click(
+                                    cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                                        this.open_snooze(Some(event.position()), window, cx)
+                                    }),
+                                ))
+                            })
+                            .when(self.mailbox.base() != View::Spam && !self.is_demo(), |d| {
+                                d.child(action("bulk-spam", "ban", "Spam").on_click(cx.listener(
+                                    |this, _, _, cx| this.remove_selected(mail::Change::Spam, cx),
+                                )))
+                            })
+                            .child(
+                                action("bulk-trash", "trash", "Trash")
+                                    .on_click(cx.listener(|this, _, _, cx| this.trash(cx))),
+                            ),
+                    ),
+            )
+            .child(
+                button(t, ButtonKind::Ghost, "Clear selection", Some("esc"))
+                    .id("bulk-clear")
+                    .press_soft()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.picked.clear();
+                        cx.notify();
+                    })),
             )
     }
 
