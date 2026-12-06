@@ -3684,13 +3684,7 @@ impl Nimbra {
             .on_action(cx.listener(|this, _: &MenuToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &MenuSearch, _, cx| this.focus_search(cx)))
             .on_action(cx.listener(|this, _: &MenuShortcuts, _, cx| this.open_shortcuts(cx)))
-            .on_action(cx.listener(|this, _: &SelectAllThreads, _, cx| {
-                let visible = this.visible();
-                if visible.len() >= 2 {
-                    this.picked = visible.into_iter().collect();
-                    cx.notify();
-                }
-            }))
+            .on_action(cx.listener(|this, _: &SelectAllThreads, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
                 if this.menu.take().is_some() {
                     cx.notify();
