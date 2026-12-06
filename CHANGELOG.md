@@ -4,6 +4,7 @@
 
 ### Added
 - **Read without the split, and pick how dense the list is.** Settings › Appearance has two new choices, each picked from a preview as Theme is. Reading pane: Right of list, as before, or No split, where the list spans the window and a conversation opens in its place (Esc or the back arrow returns; J and K move without opening). Density: Default, Comfortable or Compact. Beside the reading pane, rows only tighten; with No split, Comfortable and Compact show each row on one line, with a column for the sender. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **The list is grouped by day, week, month and year.** Today, Yesterday, This Week and Last Week, then each earlier month of this year and each earlier year, under their own headings; the heading of the group you scroll through stays at the top until the next one pushes it up. Row times follow the same groups: the time today, then Yesterday, the weekday, the weekday and date, the date, and the date with its year, so yesterday's mail no longer shows only a time and older mail shows its year. Weeks start on the day your Mac's region says. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 - **A label's own chip stays off its rows.** In a label's mailbox every row has that label, so its chip only took room from the sender's name. Rows there now show their next label, or none, as Gmail does; in All inboxes the same goes for each account's label by that name. Thanks, [kwinchester531](https://github.com/kwinchester531).
