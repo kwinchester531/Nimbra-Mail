@@ -482,7 +482,13 @@ impl Nimbra {
             self.original_images = self.settings.load_images;
             self.html_shown = Some(thread.clone());
         }
-        let mut wanted = crate::mail_views::wanted(mail, &thread, false, !self.latest_folded(mail));
+        let mut wanted = crate::mail_views::wanted(
+            mail,
+            &thread,
+            false,
+            !self.latest_folded(mail),
+            &self.history_shown,
+        );
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -506,6 +512,7 @@ impl Nimbra {
                     latest: true,
                     // By field (not `account_of`): the views are changed below.
                     account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
+                    history: false,
                 });
             }
         }
@@ -3403,8 +3410,13 @@ impl Nimbra {
         let slot = conv.emails.and_then(|(views, thread)| {
             views.slot(&crate::mail_views::message_key(thread, message_id, index))
         });
-        match slot {
-            Some(slot) => email_frame(
+        let thread = conv
+            .emails
+            .map_or_else(|| self.original_thread(m), |(_, thread)| thread.to_string());
+        let key = crate::mail_views::message_key(&thread, message_id, index);
+        let shown = self.history_shown.contains(&key);
+        let frame = |slot, gaps, line| {
+            email_frame(
                 slot,
                 ORIGINAL_SIDE,
                 gaps,
@@ -3412,19 +3424,75 @@ impl Nimbra {
                 Some(conv.fold_lead.clone()),
                 self.darkens_mail(),
                 self.folds_moving(),
+                line,
                 t,
-            ),
-            None => self
-                .message_body(
-                    t,
-                    blocks,
-                    index * 1000,
-                    conv.selectable,
-                    self.account_of(m),
-                    cx,
-                )
-                .pl(dp(40.)),
-        }
+            )
+        };
+        // The message, and when it has quoted history (`quoted.rs`), that history while
+        // shown, under the toggle; `indent` is where the toggle lines up with the text.
+        let (body, history, indent) = match slot {
+            Some(slot) => {
+                let has = slot.has_history();
+                // With history, the gap under the message is under its toggle instead.
+                let own = frame(slot, (gaps.0, if has { 0. } else { gaps.1 }), true);
+                let old = conv
+                    .emails
+                    .filter(|_| shown)
+                    .and_then(|(views, _)| views.slot(&crate::mail_views::history_key(&key)))
+                    .map(|slot| frame(slot, (FOLD_LINE_PAD, gaps.1), false));
+                (own, has.then_some(old), 0.)
+            }
+            None => {
+                let mut body = |blocks, base| {
+                    let account = self.account_of(m);
+                    self.message_body(t, blocks, base, conv.selectable, account, cx)
+                        .pl(dp(40.))
+                };
+                match crate::quoted::history_block(blocks) {
+                    Some(cut) => (
+                        body(&blocks[..cut], index * 1000),
+                        Some(shown.then(|| body(&blocks[cut..], index * 1000 + cut))),
+                        40.,
+                    ),
+                    None => (body(blocks, index * 1000), None, 40.),
+                }
+            }
+        };
+        let Some(history) = history else {
+            return body;
+        };
+        // A reply's quoted history, left out behind "•••" (`quoted.rs`), as Gmail has it.
+        let hint = if shown {
+            "Hide expanded content"
+        } else {
+            "Show trimmed content"
+        };
+        let toggle = div()
+            // Another id once clicked, so its tooltip goes and comes back with the new hint.
+            .id(("quoted-history", 2 * index + usize::from(shown)))
+            .flex()
+            .items_center()
+            .px(dp(5.))
+            .h(dp(14.))
+            .rounded(dp(7.))
+            .cursor_pointer()
+            .bg(t.border)
+            .hover(|s| s.bg(t.border_strong))
+            .child(icon("more", 16., t.text2))
+            .tooltip(tip(t.dark, hint, ""))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.history_shown.remove(&key) {
+                    this.history_shown.insert(key.clone());
+                }
+                cx.notify();
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(12.))
+            .child(body)
+            .child(div().flex().pl(dp(indent)).child(toggle))
+            .children(history)
     }
 
     /// The latest message's blocks as the reader draws them. In Drafts, the thread's draft
@@ -3953,6 +4021,8 @@ const GLYPH_INSET: f32 = 16. * 2. / 24.;
 ///
 /// `below` is where a message over it is opening or folding (`FoldLead`): an email under
 /// it moves with it a frame ahead, as for `lead`, so it does not shake.
+///
+/// `line`: the line over it (not over a message's quoted history, under its toggle).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn email_frame(
     slot: std::rc::Rc<crate::mail_views::Slot>,
@@ -3962,6 +4032,7 @@ pub(super) fn email_frame(
     below: Option<FoldLead>,
     darkened: bool,
     moving: bool,
+    line: bool,
     t: &Theme,
 ) -> Div {
     // While it opens, the web view keeps its full height and only that much shows.
@@ -3978,8 +4049,7 @@ pub(super) fn email_frame(
         .mr(dp(-side))
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border);
+        .when(line, |d| d.border_t_1().border_color(t.border));
     // Its page never drew, or its process kept going: said so, with a way to try again,
     // rather than a blank. Only then; while it loads, the reader's line says so.
     if slot.failed() {
@@ -4008,8 +4078,7 @@ pub(super) fn email_frame(
         // the pane; the email's page puts its own padding between the line and its text.
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border)
+        .when(line, |d| d.border_t_1().border_color(t.border))
         .child(
             div()
                 .relative()

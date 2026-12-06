@@ -4194,6 +4194,7 @@ dependencies = [
  "cairo-rs",
  "chrono",
  "ed25519-dalek",
+ "ego-tree",
  "futures",
  "gdkx11",
  "getrandom 0.2.17",

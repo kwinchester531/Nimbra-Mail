@@ -382,7 +382,8 @@ impl Render for MessageWindow {
         // The open messages' emails, shown, and the folded ones' loaded hidden, as in the
         // main window.
         let wanted = if original {
-            crate::mail_views::wanted(&m, &thread, false, latest_open)
+            let history = &self.owner.read(cx).history_shown;
+            crate::mail_views::wanted(&m, &thread, false, latest_open, history)
         } else {
             Vec::new()
         };
