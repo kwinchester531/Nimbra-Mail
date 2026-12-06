@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### New
+- **Long reply chains fold away.** The earlier messages a reply quotes under what was written now fold behind a "•••" toggle under the message, as in Gmail, in the original view and in the reader. Click it to show them below. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Fixed
 - **A large IMAP account shows its Inbox at once.** The first time an account with many folders (a Gmail account with an app password and dozens of labels, say) opened, Nimbra waited for the newest messages of every folder before showing the Inbox, then said the mail server took too long. It now shows the Inbox as soon as the Inbox, Sent and Drafts are in, and the other folders' labels appear on the rows as they come. A first load that still takes too long keeps loading and tries again by itself, instead of stopping on the error.
 - **Home and End in a message on Windows and Linux.** In the message you write, Home and End now move to the start or end of the line, and Ctrl+Home or Ctrl+End to the top or bottom of the message; with Shift they select, and Page Up and Page Down move the cursor a page. Before, they only scrolled the message, as on a Mac. The Mac keeps its own keys: Home and End scroll, ⌘← and ⌘→ go to the line's start or end.
