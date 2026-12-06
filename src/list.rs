@@ -151,7 +151,83 @@ impl Nimbra {
         here || elsewhere
     }
 
-    /// Several threads picked: what can be done to all of them.
+    /// Several threads picked with no split: the reading toolbar's actions, done to all of
+    /// them, with how many are picked and ways to pick all or none. It takes the list
+    /// header's place, where the reader's toolbar is when one is open, `width` wide.
+    fn bulk_bar(&self, t: &Theme, width: f32, cx: &mut Context<Self>) -> Div {
+        let targets = self.targets();
+        let all = targets.len() >= self.visible().len();
+        let starred = targets.iter().all(|i| self.mails[*i].starred);
+        let count = if all {
+            format!("All {} selected", targets.len())
+        } else {
+            format!("{} selected", targets.len())
+        };
+        let word = |label: &str| 9. + text_width(label, 13.5, crate::theme::SANS, cx) * 1.05 + 9.;
+        let extra = word(&count) + if all { 0. } else { word("Select all") };
+        let narrow = width < super::reading::worded_bulk(extra, cx);
+        let words = |label: String, color: Hsla| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(dp(30.))
+                .px(dp(9.))
+                .rounded(dp(8.))
+                .text_size(dp(13.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color)
+                .child(label)
+        };
+        let hover = t.hover;
+        toolbar(t)
+            // Where the reader has its list button: none picked, as Esc does.
+            .child(
+                icon_button(t, "x")
+                    .id("clear-picked")
+                    .press(t)
+                    .tooltip(tip(t.dark, "Clear selection", "esc"))
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        this.set_hint(*hovered, "Clear selection", "esc", cx)
+                    }))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.picked.clear();
+                        cx.notify();
+                    })),
+            )
+            .child(toolbar_rule(t, 7., if narrow { 7. } else { 9. }))
+            .map(|d| self.first_actions(d, t, narrow, cx))
+            .child(words(count, t.text3))
+            .when(!all, |d| {
+                d.child(
+                    words("Select all".into(), t.violet)
+                        .id("select-all")
+                        .ml(dp(-9.))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
+                        .tooltip(tip(
+                            t.dark,
+                            "Select all",
+                            crate::shortcuts::label("select-all"),
+                        ))
+                        .on_click(cx.listener(|this, _, _, cx| this.select_all(cx))),
+                )
+            })
+            .child(div().flex_1())
+            .map(|d| self.last_actions(d, t, starred, cx))
+    }
+
+    /// ⌘A: every listed thread is picked.
+    pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
+        let visible = self.visible();
+        if visible.len() >= 2 {
+            self.picked = visible.into_iter().collect();
+            cx.notify();
+        }
+    }
+
+    /// Several threads picked, beside the list: the first few stacked as cards, and what can
+    /// be done to all of them.
     pub(super) fn bulk_pane(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.targets().len();
         let action = |id: &'static str, name: &'static str, label: &'static str| {
@@ -161,6 +237,54 @@ impl Nimbra {
                 .child(icon(name, 14., t.text2))
         };
         let row_of_actions = || div().flex().flex_wrap().justify_center().gap(dp(8.));
+        let targets = self.targets();
+        // The first on top; the next two peek out above it, narrower and fainter.
+        const CARD_W: f32 = 300.;
+        const CARD_H: f32 = 64.;
+        const STEP: f32 = 10.;
+        let behind = count.min(3) - 1;
+        let card = |k: usize, i: usize| {
+            let m = &self.mails[i];
+            let inset = 14. * k as f32;
+            div()
+                .absolute()
+                .top(dp(STEP * (behind - k) as f32))
+                .left(dp(inset))
+                .w(dp(CARD_W - 2. * inset))
+                .h(dp(CARD_H))
+                .rounded(dp(12.))
+                .bg(t.raised)
+                .border_1()
+                .border_color(if k == 0 { t.border } else { t.border_strong })
+                .shadow(vec![shadow(t.shadow, 6., 18., -4.)])
+                .when(k > 0, |d| d.opacity(1. - 0.2 * k as f32))
+                .when(k == 0, |d| {
+                    d.flex()
+                        .items_center()
+                        .gap(dp(12.))
+                        .px(dp(14.))
+                        .child(avatar(m.tone, &m.initials, 32.))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w(dp(0.))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .truncate()
+                                        .child(m.sender.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_color(t.text2)
+                                        .truncate()
+                                        .child(m.subject.clone()),
+                                ),
+                        )
+                })
+        };
+
         let inbox_like = inbox_like(self.mailbox);
         div()
             .flex_1()
@@ -172,6 +296,22 @@ impl Nimbra {
             .justify_center()
             .gap(dp(18.))
             .bg(t.surface)
+            // The first few picked, stacked as cards.
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .w(dp(CARD_W))
+                    .h(dp(CARD_H + STEP * behind as f32))
+                    .children(
+                        targets
+                            .iter()
+                            .take(3)
+                            .enumerate()
+                            .rev()
+                            .map(|(k, i)| card(k, *i)),
+                    ),
+            )
             .child(serif(
                 &format!("{count} conversations, selected"),
                 44.,
@@ -1038,7 +1178,11 @@ impl Nimbra {
                         ),
                 )
             })
-            .child(
+            // With no split, several picked put their toolbar in the header's place, where
+            // the reader's is when one is open.
+            .child(if self.list_fills() && self.picked.len() >= 2 {
+                self.bulk_bar(t, self.list_w(), cx)
+            } else {
                 // One row on the top line (y = 25): the filters, then Offline and Compose.
                 div()
                     .flex()
@@ -1112,8 +1256,8 @@ impl Nimbra {
                                     this.open_compose(ComposeKind::New, cx)
                                 }),
                             )
-                    }),
-            )
+                    })
+            })
             // While mail is checked, a thin line glides along the top of the list, on the
             // header's line (`LoadingLine`).
             .child(self.checking_line.view(t, "checking-mail"))

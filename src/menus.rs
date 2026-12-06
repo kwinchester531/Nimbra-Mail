@@ -1717,6 +1717,19 @@ impl Nimbra {
     /// The ⋯ menu's items, in order: what the toolbar leaves out.
     pub(super) fn more_menu(&self) -> Vec<(MoreAction, &'static str, SharedString)> {
         let demo = self.is_demo();
+        // Several picked: what is done to all of them at once (`toggle_unread`'s way).
+        if self.picked.len() >= 2 {
+            let unread = self.targets().iter().all(|i| self.mails[*i].unread);
+            let mut items = vec![if unread {
+                (MoreAction::MarkUnread, "mail", "Mark as read".into())
+            } else {
+                (MoreAction::MarkUnread, "inbox", "Mark as unread".into())
+            }];
+            if !demo && self.mailbox.base() != View::Spam {
+                items.push((MoreAction::Spam, "bell", "Report spam".into()));
+            }
+            return items;
+        }
         let html = self.mails.get(self.selected).is_some_and(|m| m.has_html());
         let draft = self.mailbox.base() == View::Drafts && !demo;
         let mut items = Vec::new();
@@ -1831,6 +1844,7 @@ impl Nimbra {
             }
             (Menu::More, index) => match self.more_actions.get(index).copied() {
                 Some(MoreAction::ToggleOriginal) => self.toggle_original(cx),
+                Some(MoreAction::MarkUnread) if self.picked.len() >= 2 => self.toggle_unread(cx),
                 Some(MoreAction::MarkUnread) => self.mark_unread(cx),
                 Some(MoreAction::Print) => {
                     self.print_selected(crate::print::Scope::Conversation, cx)
