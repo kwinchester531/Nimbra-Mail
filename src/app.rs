@@ -954,6 +954,8 @@ pub struct Nimbra {
     /// The thread the original view last showed, so another starts with its own images
     /// setting.
     html_shown: Option<String>,
+    /// The messages whose quoted history is shown ("•••"), by key (`message_key`).
+    history_shown: HashSet<String>,
     /// The message being written, if the composer is open: the one of the desk in use
     /// (`desk.rs`), the window it belongs to being `desk_at`.
     compose: Option<Composer>,
@@ -1465,6 +1467,7 @@ impl Nimbra {
             original_images: true,
             mail_views,
             html_shown: None,
+            history_shown: HashSet::new(),
             print_view: None,
             compose: None,
             pending_focus: None,
@@ -3716,13 +3719,7 @@ impl Nimbra {
             .on_action(cx.listener(|this, _: &MenuToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &MenuSearch, _, cx| this.focus_search(cx)))
             .on_action(cx.listener(|this, _: &MenuShortcuts, _, cx| this.open_shortcuts(cx)))
-            .on_action(cx.listener(|this, _: &SelectAllThreads, _, cx| {
-                let visible = this.visible();
-                if visible.len() >= 2 {
-                    this.picked = visible.into_iter().collect();
-                    cx.notify();
-                }
-            }))
+            .on_action(cx.listener(|this, _: &SelectAllThreads, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
                 if this.menu.take().is_some() {
                     cx.notify();

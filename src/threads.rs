@@ -228,14 +228,19 @@ impl Nimbra {
         self.picked.clear();
         self.selected = self.visible().first().copied().unwrap_or(0);
         self.after_removed(cx);
+        // With how many, as one Undo brings them all back.
+        let did = match change {
+            mail::Change::Trash => "moved to trash",
+            mail::Change::Unarchive | mail::Change::NotSpam => "moved to inbox",
+            mail::Change::Spam => "reported as spam",
+            mail::Change::Untrash => "restored",
+            _ => "marked done",
+        };
         self.offer_undo(
-            match change {
-                _ if unblocks => super::labels::MOVED_UNBLOCKED,
-                mail::Change::Trash => "Moved to trash",
-                mail::Change::Unarchive | mail::Change::NotSpam => "Moved to inbox",
-                mail::Change::Spam => "Reported as spam",
-                mail::Change::Untrash => "Restored",
-                _ => "Marked done",
+            if unblocks {
+                super::labels::MOVED_UNBLOCKED.to_string()
+            } else {
+                format!("{} {did}", targets.len())
             },
             cx,
         );
@@ -838,9 +843,12 @@ impl Nimbra {
         let inbox = mail.labels.iter().any(|l| l == "INBOX")
             || (mail.labels.is_empty() && inbox_like(self.mailbox));
         let mut labels = mail.labels.clone();
-        // Every row in Drafts is a draft, whatever its labels say.
+        // Every row in Drafts is a draft, whatever its labels say; every row in Spam is spam.
         if self.mailbox.base() == View::Drafts && !labels.iter().any(|l| l == "DRAFT") {
             labels.push("DRAFT".into());
+        }
+        if self.mailbox.base() == View::Spam && !labels.iter().any(|l| l == "SPAM") {
+            labels.push("SPAM".into());
         }
         let moves = crate::tally::moves(&labels, mail.unread, inbox, change);
         let account = self.account_of(mail).to_string();

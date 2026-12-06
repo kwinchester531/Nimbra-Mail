@@ -36,6 +36,7 @@ mod place;
 mod popup;
 mod print;
 mod quitting;
+mod quoted;
 mod scheduled_box;
 mod shortcuts;
 mod signature_images;

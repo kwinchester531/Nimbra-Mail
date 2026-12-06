@@ -48,6 +48,9 @@ pub struct Wanted<'a> {
     pub latest: bool,
     /// The account it is in, for the `mailto:` links in it (`None`: the window's).
     pub account: Option<&'a str>,
+    /// Its quoted history alone (`quoted.rs`), shown under the message's toggle; the
+    /// message's own view leaves it out.
+    pub history: bool,
 }
 
 pub enum Event {
@@ -102,6 +105,8 @@ pub struct Slot {
     /// The column's width as last placed, shared by the window's views.
     column: Rc<Cell<f32>>,
     page: Cell<Option<Look>>,
+    /// Its email has quoted history to leave out.
+    has_history: Cell<bool>,
     /// Its page's process went too often (`RESTARTS`): it is not made again by itself.
     gave_up: Cell<bool>,
     tell: UnboundedSender<Event>,
@@ -127,6 +132,11 @@ impl Slot {
     /// Tells it from the window's other views (for element ids).
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    /// Its email has quoted history to leave out (`quoted.rs`).
+    pub fn has_history(&self) -> bool {
+        self.has_history.get()
     }
 
     /// The email's height in points; 0 until it has been measured.
@@ -294,6 +304,7 @@ impl MailViews {
             open,
             latest,
             account: own,
+            history,
         } in wanted
         {
             let slot = match self.slots.get(&key) {
@@ -332,6 +343,7 @@ impl MailViews {
                         snapshot: std::cell::RefCell::new(None),
                         column: self.column.clone(),
                         page: Cell::new(None),
+                        has_history: Cell::new(false),
                         gave_up: Cell::new(false),
                         tell,
                     });
@@ -350,8 +362,14 @@ impl MailViews {
                 slot.loaded.set(false);
                 slot.snapshot.borrow_mut().take();
                 slot.view.set_dark(look.dark, look.darkened);
-                slot.view
-                    .show(html, look.images, Some(own.unwrap_or(account)));
+                let parts = crate::quoted::split(html);
+                slot.has_history.set(!history && parts.is_some());
+                let page = parts.map(|(own, old)| if history { old } else { own });
+                slot.view.show(
+                    page.as_deref().unwrap_or(html),
+                    look.images,
+                    Some(own.unwrap_or(account)),
+                );
                 slot.page.set(Some(look));
             }
             slot.view.set_zoom(zoom);
@@ -573,12 +591,14 @@ const AHEAD: usize = 12;
 
 /// The messages of `mail` with HTML to have as emails: the open ones, shown, and the
 /// latest folded ones, hidden (`all`: every message open, as a message window shows them;
-/// `latest_open`: the latest message is not folded).
+/// `latest_open`: the latest message is not folded; `history`: the keys of the messages
+/// whose quoted history is shown, which have a view for it too, `history_key`).
 pub fn wanted<'a>(
     mail: &'a crate::data::Mail,
     thread: &str,
     all: bool,
     latest_open: bool,
+    history: &std::collections::HashSet<String>,
 ) -> Vec<Wanted<'a>> {
     let latest = mail
         .html
@@ -593,15 +613,27 @@ pub fn wanted<'a>(
     latest
         .into_iter()
         .chain(earlier)
-        .map(|(index, id, html, open)| Wanted {
-            key: message_key(thread, id, index),
-            html,
-            open,
-            // In a window of its own every message is open at once: none grows into place.
-            latest: index == 0 || all,
-            account: None,
+        .flat_map(|(index, id, html, open)| {
+            let key = message_key(thread, id, index);
+            let old = history.contains(&key).then(|| (history_key(&key), true));
+            std::iter::once((key, false))
+                .chain(old)
+                .map(move |(key, history)| Wanted {
+                    history,
+                    key,
+                    html,
+                    open,
+                    // In a window of its own every message is open at once: none grows into place.
+                    latest: index == 0 || all,
+                    account: None,
+                })
         })
         .collect()
+}
+
+/// The key of the view of a message's quoted history, by the message's own key.
+pub fn history_key(key: &str) -> String {
+    format!("{key} history")
 }
 
 /// A message's key among the views: its thread's, and its own Message-ID, or else its
@@ -629,13 +661,13 @@ mod tests {
     fn the_open_messages_with_html_are_shown_as_emails() {
         let mut m = crate::data::inbox().remove(0);
         let keys = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true)
+            wanted(m, "t", all, true, &Default::default())
                 .into_iter()
                 .map(|w| w.key)
                 .collect()
         };
         let open = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true)
+            wanted(m, "t", all, true, &Default::default())
                 .into_iter()
                 .filter(|w| w.open)
                 .map(|w| w.key)
@@ -651,14 +683,18 @@ mod tests {
         // One without HTML is drawn by the reader instead.
         m.earlier[0].html = None;
         assert_eq!(keys(&m, true), ["t#0", "t#2"]);
-        assert!(wanted(&m, "t", false, true)[1].html.contains("first pass"));
+        assert!(
+            wanted(&m, "t", false, true, &Default::default())[1]
+                .html
+                .contains("first pass")
+        );
     }
 
     #[test]
     fn a_folded_latest_message_keeps_its_email_loaded_but_hidden() {
         let m = crate::data::inbox().remove(0);
         let latest = |all: bool, open: bool| {
-            wanted(&m, "t", all, open)
+            wanted(&m, "t", all, open, &Default::default())
                 .into_iter()
                 .find(|w| w.key == "t#0")
                 .map(|w| w.open)

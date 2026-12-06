@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### New
+- **Spam shows its unread count.** The Spam mailbox in the sidebar now has a count of its unread conversations, like the Inbox and labels, so a real message caught as spam does not go unnoticed. It goes up and down as you mark conversations spam or not spam, read or unread. Trash, Sent and All Mail still have no count. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Long reply chains fold away.** The earlier messages a reply quotes under what was written now fold behind a "•••" toggle under the message, as in Gmail, in the original view and in the reader. Click it to show them below. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Act on several conversations with No split.** Picking two or more conversations turns the list's header into the reading toolbar's actions: Done, Snooze, Select all, Star, Label, Move to, Trash, and More for read, unread and spam. Beside the list, the picked conversations show as a small stack above the count, and Undo says how many it brings back. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Starred first.** Settings › Appearance › Inbox Type now has Starred first: starred conversations get their own section at the top of the Inbox, All inboxes and the Split Inbox tabs, above everything else. Each section folds away, and with nothing starred the list is as before. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed

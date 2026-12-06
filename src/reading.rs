@@ -482,7 +482,13 @@ impl Nimbra {
             self.original_images = self.settings.load_images;
             self.html_shown = Some(thread.clone());
         }
-        let mut wanted = crate::mail_views::wanted(mail, &thread, false, !self.latest_folded(mail));
+        let mut wanted = crate::mail_views::wanted(
+            mail,
+            &thread,
+            false,
+            !self.latest_folded(mail),
+            &self.history_shown,
+        );
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -506,6 +512,7 @@ impl Nimbra {
                     latest: true,
                     // By field (not `account_of`): the views are changed below.
                     account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
+                    history: false,
                 });
             }
         }
@@ -1338,6 +1345,149 @@ impl Nimbra {
         }
     }
 
+    /// Done and Snooze, the reading toolbar's first actions (as words unless `narrow`), for
+    /// the open thread or the picked ones.
+    pub(super) fn first_actions(
+        &self,
+        d: Div,
+        t: &Theme,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        d.child(
+            action_button(t, "done", "Done", !narrow)
+                .id("mark-done")
+                .press(t)
+                .tooltip(tip(
+                    t.dark,
+                    "Mark done",
+                    crate::shortcuts::label("mark-done"),
+                ))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(
+                        *hovered,
+                        "Mark done",
+                        crate::shortcuts::label("mark-done"),
+                        cx,
+                    )
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.mark_done(cx))),
+        )
+        .child({
+            // Where the Snooze menu drops from, also when opened with H.
+            let anchor = self.snooze_anchor.clone();
+            action_button(t, "clock", "Snooze", !narrow)
+                .id("snooze")
+                .relative()
+                .press(t)
+                .tooltip(tip(t.dark, "Snooze", crate::shortcuts::label("snooze")))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, "Snooze", crate::shortcuts::label("snooze"), cx)
+                }))
+                .child(
+                    gpui::canvas(
+                        move |bounds, _, _| {
+                            anchor.set(Some(gpui::point(
+                                bounds.left(),
+                                bounds.bottom() + to_screen(6.),
+                            )))
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_snooze(this.snooze_anchor.get(), window, cx)
+                }))
+        })
+    }
+
+    /// Star (lit when `starred`), Label, Move to, Trash and More: the reading toolbar's
+    /// icons on its right, for the open thread or the picked ones.
+    pub(super) fn last_actions(
+        &self,
+        d: Div,
+        t: &Theme,
+        starred: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        d.child(
+            icon_button(t, "star")
+                .id("star")
+                .press(t)
+                .tooltip(tip(t.dark, "Star", crate::shortcuts::label("toggle-star")))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, "Star", crate::shortcuts::label("toggle-star"), cx)
+                }))
+                .when(starred, |d| d.bg(t.selected))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx))),
+        )
+        .child(
+            icon_button(t, "tag")
+                .id("label")
+                .relative()
+                .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
+                .press(t)
+                .tooltip(tip(t.dark, "Add a label", ""))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, "Add a label", "", cx)
+                }))
+                .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_menu(Menu::Labels, window, cx)),
+                ),
+        )
+        .child(
+            icon_button(t, "folder")
+                .id("move-to")
+                .relative()
+                .child(menus::anchor_for(&self.menu_anchors, Menu::MoveTo))
+                .press(t)
+                .tooltip(tip(t.dark, "Move to", ""))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, "Move to", "", cx)
+                }))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_menu(Menu::MoveTo, window, cx)),
+                ),
+        )
+        .child(
+            icon_button(t, "trash")
+                .id("trash")
+                .press(t)
+                .tooltip(tip(
+                    t.dark,
+                    "Move to trash",
+                    crate::shortcuts::label("trash"),
+                ))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(
+                        *hovered,
+                        "Move to trash",
+                        crate::shortcuts::label("trash"),
+                        cx,
+                    )
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.trash(cx))),
+        )
+        .child(
+            icon_button(t, "more")
+                .id("more")
+                .relative()
+                .child(menus::anchor_for(&self.menu_anchors, Menu::More))
+                .press(t)
+                .tooltip(tip(t.dark, "More actions", ""))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, "More actions", "", cx)
+                }))
+                .when(self.menu == Some(Menu::More), |d| d.bg(t.selected))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_menu(Menu::More, window, cx)),
+                ),
+        )
+    }
+
     pub(super) fn reading(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let m = &self.mails[self.selected];
         // The subject is broken into lines by hand (see `balance_title`), for the width the
@@ -1476,20 +1626,7 @@ impl Nimbra {
             .overflow_hidden()
             // Toolbar
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(dp(2.))
-                    // Nothing to clear: the window controls leave with the sidebar. The first
-                    // and last icons' glyphs sit as far from the edges as Compose does from
-                    // the list's line (LIST_RIGHT), past their buttons' own 7pt.
-                    .pl(dp(LIST_RIGHT - 7.))
-                    .pr(dp(LIST_RIGHT - 7.))
-                    .h(dp(crate::ui::top_bar()))
-                    .border_b_1()
-                    .border_color(t.border)
-                    .on_mouse_down(MouseButton::Left, drag_or_zoom)
+                toolbar(t)
                     .child({
                         // No split: back to the list it replaced (Esc).
                         let (glyph, what, keys) = if self.look.no_split {
@@ -1552,59 +1689,7 @@ impl Nimbra {
                                 )
                         })
                         .child(toolbar_rule(t, 7., if narrow { 7. } else { 9. }))
-                        // What is done to a thread: as words, which the narrow pane drops.
-                        .child(
-                            action_button(t, "done", "Done", !narrow)
-                                .id("mark-done")
-                                .press(t)
-                                .tooltip(tip(
-                                    t.dark,
-                                    "Mark done",
-                                    crate::shortcuts::label("mark-done"),
-                                ))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(
-                                        *hovered,
-                                        "Mark done",
-                                        crate::shortcuts::label("mark-done"),
-                                        cx,
-                                    )
-                                }))
-                                .on_click(cx.listener(|this, _, _, cx| this.mark_done(cx))),
-                        )
-                        .child({
-                            // Where the Snooze menu drops from, also when opened with H.
-                            let anchor = self.snooze_anchor.clone();
-                            action_button(t, "clock", "Snooze", !narrow)
-                                .id("snooze")
-                                .relative()
-                                .press(t)
-                                .tooltip(tip(t.dark, "Snooze", crate::shortcuts::label("snooze")))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(
-                                        *hovered,
-                                        "Snooze",
-                                        crate::shortcuts::label("snooze"),
-                                        cx,
-                                    )
-                                }))
-                                .child(
-                                    gpui::canvas(
-                                        move |bounds, _, _| {
-                                            anchor.set(Some(gpui::point(
-                                                bounds.left(),
-                                                bounds.bottom() + to_screen(6.),
-                                            )))
-                                        },
-                                        |_, _, _, _| {},
-                                    )
-                                    .absolute()
-                                    .size_full(),
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_snooze(this.snooze_anchor.get(), window, cx)
-                                }))
-                        })
+                        .map(|d| self.first_actions(d, t, narrow, cx))
                         .child(
                             action_button(t, "reply", "Reply", !narrow)
                                 .id("reply")
@@ -1665,90 +1750,7 @@ impl Nimbra {
                                 })),
                         )
                         .child(div().flex_1())
-                        // Where it goes and what it is, as icons.
-                        .child(
-                            icon_button(t, "star")
-                                .id("star")
-                                .press(t)
-                                .tooltip(tip(
-                                    t.dark,
-                                    "Star",
-                                    crate::shortcuts::label("toggle-star"),
-                                ))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(
-                                        *hovered,
-                                        "Star",
-                                        crate::shortcuts::label("toggle-star"),
-                                        cx,
-                                    )
-                                }))
-                                .when(m.starred, |d| d.bg(t.selected))
-                                .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx))),
-                        )
-                        .child(
-                            icon_button(t, "tag")
-                                .id("label")
-                                .relative()
-                                .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
-                                .press(t)
-                                .tooltip(tip(t.dark, "Add a label", ""))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(*hovered, "Add a label", "", cx)
-                                }))
-                                .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_menu(Menu::Labels, window, cx)
-                                })),
-                        )
-                        .child(
-                            icon_button(t, "folder")
-                                .id("move-to")
-                                .relative()
-                                .child(menus::anchor_for(&self.menu_anchors, Menu::MoveTo))
-                                .press(t)
-                                .tooltip(tip(t.dark, "Move to", ""))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(*hovered, "Move to", "", cx)
-                                }))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_menu(Menu::MoveTo, window, cx)
-                                })),
-                        )
-                        .child(
-                            icon_button(t, "trash")
-                                .id("trash")
-                                .press(t)
-                                .tooltip(tip(
-                                    t.dark,
-                                    "Move to trash",
-                                    crate::shortcuts::label("trash"),
-                                ))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(
-                                        *hovered,
-                                        "Move to trash",
-                                        crate::shortcuts::label("trash"),
-                                        cx,
-                                    )
-                                }))
-                                .on_click(cx.listener(|this, _, _, cx| this.trash(cx))),
-                        )
-                        .child(
-                            icon_button(t, "more")
-                                .id("more")
-                                .relative()
-                                .child(menus::anchor_for(&self.menu_anchors, Menu::More))
-                                .press(t)
-                                .tooltip(tip(t.dark, "More actions", ""))
-                                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                    this.set_hint(*hovered, "More actions", "", cx)
-                                }))
-                                .when(self.menu == Some(Menu::More), |d| d.bg(t.selected))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_menu(Menu::More, window, cx)
-                                })),
-                        )
+                        .map(|d| self.last_actions(d, t, m.starred, cx))
                         // The previous and next thread (also J and K, and the list).
                         .when(!narrow, |d| {
                             d.child(toolbar_rule(t, 7., 7.))
@@ -3403,8 +3405,13 @@ impl Nimbra {
         let slot = conv.emails.and_then(|(views, thread)| {
             views.slot(&crate::mail_views::message_key(thread, message_id, index))
         });
-        match slot {
-            Some(slot) => email_frame(
+        let thread = conv
+            .emails
+            .map_or_else(|| self.original_thread(m), |(_, thread)| thread.to_string());
+        let key = crate::mail_views::message_key(&thread, message_id, index);
+        let shown = self.history_shown.contains(&key);
+        let frame = |slot, gaps, line| {
+            email_frame(
                 slot,
                 ORIGINAL_SIDE,
                 gaps,
@@ -3412,19 +3419,75 @@ impl Nimbra {
                 Some(conv.fold_lead.clone()),
                 self.darkens_mail(),
                 self.folds_moving(),
+                line,
                 t,
-            ),
-            None => self
-                .message_body(
-                    t,
-                    blocks,
-                    index * 1000,
-                    conv.selectable,
-                    self.account_of(m),
-                    cx,
-                )
-                .pl(dp(40.)),
-        }
+            )
+        };
+        // The message, and when it has quoted history (`quoted.rs`), that history while
+        // shown, under the toggle; `indent` is where the toggle lines up with the text.
+        let (body, history, indent) = match slot {
+            Some(slot) => {
+                let has = slot.has_history();
+                // With history, the gap under the message is under its toggle instead.
+                let own = frame(slot, (gaps.0, if has { 0. } else { gaps.1 }), true);
+                let old = conv
+                    .emails
+                    .filter(|_| shown)
+                    .and_then(|(views, _)| views.slot(&crate::mail_views::history_key(&key)))
+                    .map(|slot| frame(slot, (FOLD_LINE_PAD, gaps.1), false));
+                (own, has.then_some(old), 0.)
+            }
+            None => {
+                let mut body = |blocks, base| {
+                    let account = self.account_of(m);
+                    self.message_body(t, blocks, base, conv.selectable, account, cx)
+                        .pl(dp(40.))
+                };
+                match crate::quoted::history_block(blocks) {
+                    Some(cut) => (
+                        body(&blocks[..cut], index * 1000),
+                        Some(shown.then(|| body(&blocks[cut..], index * 1000 + cut))),
+                        40.,
+                    ),
+                    None => (body(blocks, index * 1000), None, 40.),
+                }
+            }
+        };
+        let Some(history) = history else {
+            return body;
+        };
+        // A reply's quoted history, left out behind "•••" (`quoted.rs`), as Gmail has it.
+        let hint = if shown {
+            "Hide expanded content"
+        } else {
+            "Show trimmed content"
+        };
+        let toggle = div()
+            // Another id once clicked, so its tooltip goes and comes back with the new hint.
+            .id(("quoted-history", 2 * index + usize::from(shown)))
+            .flex()
+            .items_center()
+            .px(dp(5.))
+            .h(dp(14.))
+            .rounded(dp(7.))
+            .cursor_pointer()
+            .bg(t.border)
+            .hover(|s| s.bg(t.border_strong))
+            .child(icon("more", 16., t.text2))
+            .tooltip(tip(t.dark, hint, ""))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.history_shown.remove(&key) {
+                    this.history_shown.insert(key.clone());
+                }
+                cx.notify();
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(12.))
+            .child(body)
+            .child(div().flex().pl(dp(indent)).child(toggle))
+            .children(history)
     }
 
     /// The latest message's blocks as the reader draws them. In Drafts, the thread's draft
@@ -3953,6 +4016,8 @@ const GLYPH_INSET: f32 = 16. * 2. / 24.;
 ///
 /// `below` is where a message over it is opening or folding (`FoldLead`): an email under
 /// it moves with it a frame ahead, as for `lead`, so it does not shake.
+///
+/// `line`: the line over it (not over a message's quoted history, under its toggle).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn email_frame(
     slot: std::rc::Rc<crate::mail_views::Slot>,
@@ -3962,6 +4027,7 @@ pub(super) fn email_frame(
     below: Option<FoldLead>,
     darkened: bool,
     moving: bool,
+    line: bool,
     t: &Theme,
 ) -> Div {
     // While it opens, the web view keeps its full height and only that much shows.
@@ -3978,8 +4044,7 @@ pub(super) fn email_frame(
         .mr(dp(-side))
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border);
+        .when(line, |d| d.border_t_1().border_color(t.border));
     // Its page never drew, or its process kept going: said so, with a way to try again,
     // rather than a blank. Only then; while it loads, the reader's line says so.
     if slot.failed() {
@@ -4008,8 +4073,7 @@ pub(super) fn email_frame(
         // the pane; the email's page puts its own padding between the line and its text.
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border)
+        .when(line, |d| d.border_t_1().border_color(t.border))
         .child(
             div()
                 .relative()
@@ -4091,6 +4155,25 @@ pub(super) fn email_frame(
         )
 }
 
+/// The bar along the top of the reading pane: as tall as the list's header, with a line
+/// along its bottom, and like the window's title bar to drag or double-click.
+pub(super) fn toolbar(t: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(dp(2.))
+        // Nothing to clear: the window controls leave with the sidebar. The first and last
+        // icons' glyphs sit as far from the edges as Compose does from the list's line
+        // (LIST_RIGHT), past their buttons' own 7pt.
+        .pl(dp(LIST_RIGHT - 7.))
+        .pr(dp(LIST_RIGHT - 7.))
+        .h(dp(crate::ui::top_bar()))
+        .border_b_1()
+        .border_color(t.border)
+        .on_mouse_down(MouseButton::Left, drag_or_zoom)
+}
+
 pub(super) fn toolbar_rule(t: &Theme, before: f32, after: f32) -> Div {
     div()
         .flex_none()
@@ -4131,9 +4214,6 @@ fn fit_text(text: &str, size: f32, room: f32, cx: &App) -> String {
 /// out: its padding, the icons, the two lines and the 2pt gaps between them.
 fn worded_toolbar(draft: bool, cx: &App) -> f32 {
     let word = |label: &str| worded_action(label, cx);
-    let rule = |before: f32, after: f32| {
-        1. + (LIST_RIGHT - before - 2. - GLYPH_INSET) + (LIST_RIGHT - after - 2. - GLYPH_INSET)
-    };
     // The list button, the three words, Reply all and Forward, the five icons on the right,
     // the arrows, the two lines and the space that pushes the right icons over (16 in all).
     let mut width = 2. * (LIST_RIGHT - 7.)
@@ -4154,6 +4234,25 @@ fn worded_toolbar(draft: bool, cx: &App) -> f32 {
         width += 6. + button + after + 3. * 2.;
     }
     width
+}
+
+/// How wide a `toolbar_rule` is, with its room on either side.
+fn rule(before: f32, after: f32) -> f32 {
+    1. + (LIST_RIGHT - before - 2. - GLYPH_INSET) + (LIST_RIGHT - after - 2. - GLYPH_INSET)
+}
+
+/// How wide the toolbar for several picked threads is with Done and Snooze as words, and
+/// `extra` (how many are picked, Select all) before the space that pushes the icons over:
+/// a pane narrower than this drops the words.
+pub(super) fn worded_bulk(extra: f32, cx: &App) -> f32 {
+    2. * (LIST_RIGHT - 7.)
+        + 30.
+        + rule(7., 9.)
+        + worded_action("Done", cx)
+        + worded_action("Snooze", cx)
+        + extra
+        + 5. * 30.
+        + 11. * 2.
 }
 
 /// How wide an `action_button` is with its word: its padding, icon and gap, and the word
