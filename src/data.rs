@@ -123,7 +123,19 @@ impl Mail {
         self.html.is_some() || self.earlier.iter().any(|e| e.html.is_some())
     }
 
-    /// An earlier message's avatar colour, initials and time label.
+    /// The latest message's time as the reader shows it (`when::sent`).
+    pub fn latest_time(&self) -> SharedString {
+        let at = match self.header.date_ms {
+            0 => self.timestamp_ms,
+            at => at,
+        };
+        match crate::when::sent(at, chrono::Local::now()) {
+            sent if sent.is_empty() => self.time.clone(),
+            sent => sent.into(),
+        }
+    }
+
+    /// An earlier message's avatar colour, initials and time, as the reader shows it.
     pub fn earlier_look(&self, k: usize) -> (Tone, SharedString, SharedString) {
         let Some(e) = self.earlier.get(k) else {
             return (
@@ -134,7 +146,10 @@ impl Mail {
         };
         let (tone, when) = match self.sample.get(k) {
             Some((tone, when)) => (*tone, when.to_string()),
-            None => (tone_for(&e.sender), format_time(e.header.date_ms).0),
+            None => (
+                tone_for(&e.sender),
+                crate::when::sent(e.header.date_ms, chrono::Local::now()),
+            ),
         };
         (tone, initials(&e.sender).into(), when.into())
     }

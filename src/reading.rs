@@ -1868,7 +1868,7 @@ impl Nimbra {
                 &self.latest_from(m),
                 &m.snippet,
                 has_files(&m.header) || m.rich,
-                &m.time,
+                &m.latest_time(),
                 self.fold_turn(&(self.thread_key(m), LATEST), !latest_folded),
             )
         };
@@ -2258,7 +2258,7 @@ impl Nimbra {
                 self.latest_from(mail),
                 mail.tone,
                 mail.initials.clone(),
-                mail.time.clone(),
+                mail.latest_time(),
             ),
             k => {
                 let e = &mail.earlier[k - 1];
