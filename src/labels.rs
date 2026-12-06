@@ -113,7 +113,10 @@ impl Nimbra {
                     this.labels_asked = None;
                     return;
                 }
-                if same_labels(&this.labels, &listed) {
+                // Kept in an order from before (`label_order`): put in order.
+                if same_labels(&this.labels, &listed)
+                    && this.labels.is_sorted_by_key(|l| label_order(&l.name))
+                {
                     return;
                 }
                 this.change_labels(|labels| *labels = listed, cx);
@@ -1641,7 +1644,7 @@ pub(super) fn leave_blocked_now(
 pub(super) const ONE_ACCOUNT: &str =
     "A label belongs to one account: pick conversations from one account to label them.";
 
-use nimbra_core::listing::same_labels;
+use nimbra_core::listing::{label_order, same_labels};
 
 /// "Nest under" with no label picked: at the top.
 const NO_PARENT: &str = "No parent label";
@@ -1670,8 +1673,8 @@ fn nest_choices(labels: &[mail::Label], editing: Option<&str>) -> Vec<(String, u
         .map(|l| l.name.as_str())
         .filter(|name| !inside(name))
         .collect();
-    // A parent just before the labels inside it ("/" first, before any other letter).
-    names.sort_by_key(|name| name.to_lowercase().replace('/', "\u{0}"));
+    // As the sidebar lists them: a parent just before the labels inside it.
+    names.sort_by_key(|name| label_order(name));
     names.dedup();
     names
         .iter()
