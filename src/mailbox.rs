@@ -2400,7 +2400,7 @@ impl Nimbra {
 
     /// The open mailbox, when it is listed whole (every row in, no next page), gives its
     /// own sidebar count: Drafts its rows, the inbox, its tabs and the labels their unread
-    /// rows in the inbox. Under every account's mailbox, each account listed whole gives
+    /// rows in the inbox (a folder, its own unread rows: none is in the inbox). Under every account's mailbox, each account listed whole gives
     /// its own. The server's count is for what changed elsewhere, and comes later.
     pub(super) fn count_listed(&mut self) {
         let view = self.mailbox;
@@ -2416,7 +2416,7 @@ impl Nimbra {
         let Some((label, total)) = listing::count_of(view, label_id.as_deref()) else {
             return;
         };
-        let in_inbox = matches!(view.base(), View::Label(_));
+        let in_inbox = matches!(view.base(), View::Label(_)) && !self.own_servers();
         // The accounts listed whole here.
         let whole: Vec<String> = if view.is_every() {
             let more = self.all_next.get(&view);
