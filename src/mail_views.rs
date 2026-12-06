@@ -48,6 +48,8 @@ pub struct Wanted<'a> {
     pub latest: bool,
     /// The account it is in, for the `mailto:` links in it (`None`: the window's).
     pub account: Option<&'a str>,
+    /// With its quoted history (`quoted.rs`), which is otherwise left out.
+    pub history: bool,
 }
 
 pub enum Event {
@@ -101,7 +103,10 @@ pub struct Slot {
     snapshot: std::cell::RefCell<Option<Snapshot>>,
     /// The column's width as last placed, shared by the window's views.
     column: Rc<Cell<f32>>,
-    page: Cell<Option<Look>>,
+    /// The look and history (`Wanted::history`) its page was loaded with.
+    page: Cell<Option<(Look, bool)>>,
+    /// Its email has quoted history to leave out.
+    has_history: Cell<bool>,
     /// Its page's process went too often (`RESTARTS`): it is not made again by itself.
     gave_up: Cell<bool>,
     tell: UnboundedSender<Event>,
@@ -127,6 +132,11 @@ impl Slot {
     /// Tells it from the window's other views (for element ids).
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    /// Its email has quoted history to leave out (`quoted.rs`).
+    pub fn has_history(&self) -> bool {
+        self.has_history.get()
     }
 
     /// The email's height in points; 0 until it has been measured.
@@ -294,6 +304,7 @@ impl MailViews {
             open,
             latest,
             account: own,
+            history,
         } in wanted
         {
             let slot = match self.slots.get(&key) {
@@ -332,6 +343,7 @@ impl MailViews {
                         snapshot: std::cell::RefCell::new(None),
                         column: self.column.clone(),
                         page: Cell::new(None),
+                        has_history: Cell::new(false),
                         gave_up: Cell::new(false),
                         tell,
                     });
@@ -345,14 +357,22 @@ impl MailViews {
                 slot.view.set_visible(false);
                 continue;
             }
-            if slot.page.get() != Some(look) {
+            if slot.page.get() != Some((look, history)) {
                 // Another page: its picture is of the old one.
                 slot.loaded.set(false);
                 slot.snapshot.borrow_mut().take();
                 slot.view.set_dark(look.dark, look.darkened);
+                // Whether it has history is known from its first page.
+                let without = (!history || slot.page.get().is_none())
+                    .then(|| crate::quoted::without_history(html))
+                    .flatten();
+                if slot.page.get().is_none() {
+                    slot.has_history.set(without.is_some());
+                }
+                let page = without.as_deref().filter(|_| !history).unwrap_or(html);
                 slot.view
-                    .show(html, look.images, Some(own.unwrap_or(account)));
-                slot.page.set(Some(look));
+                    .show(page, look.images, Some(own.unwrap_or(account)));
+                slot.page.set(Some((look, history)));
             }
             slot.view.set_zoom(zoom);
             // Measured at another zoom (or kept while the zoom changed): measured again.
@@ -573,12 +593,14 @@ const AHEAD: usize = 12;
 
 /// The messages of `mail` with HTML to have as emails: the open ones, shown, and the
 /// latest folded ones, hidden (`all`: every message open, as a message window shows them;
-/// `latest_open`: the latest message is not folded).
+/// `latest_open`: the latest message is not folded; `history`: the keys of the messages
+/// shown with their quoted history).
 pub fn wanted<'a>(
     mail: &'a crate::data::Mail,
     thread: &str,
     all: bool,
     latest_open: bool,
+    history: &std::collections::HashSet<String>,
 ) -> Vec<Wanted<'a>> {
     let latest = mail
         .html
@@ -593,13 +615,17 @@ pub fn wanted<'a>(
     latest
         .into_iter()
         .chain(earlier)
-        .map(|(index, id, html, open)| Wanted {
-            key: message_key(thread, id, index),
-            html,
-            open,
-            // In a window of its own every message is open at once: none grows into place.
-            latest: index == 0 || all,
-            account: None,
+        .map(|(index, id, html, open)| {
+            let key = message_key(thread, id, index);
+            Wanted {
+                history: history.contains(&key),
+                key,
+                html,
+                open,
+                // In a window of its own every message is open at once: none grows into place.
+                latest: index == 0 || all,
+                account: None,
+            }
         })
         .collect()
 }
@@ -629,13 +655,13 @@ mod tests {
     fn the_open_messages_with_html_are_shown_as_emails() {
         let mut m = crate::data::inbox().remove(0);
         let keys = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true)
+            wanted(m, "t", all, true, &Default::default())
                 .into_iter()
                 .map(|w| w.key)
                 .collect()
         };
         let open = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true)
+            wanted(m, "t", all, true, &Default::default())
                 .into_iter()
                 .filter(|w| w.open)
                 .map(|w| w.key)
@@ -651,14 +677,18 @@ mod tests {
         // One without HTML is drawn by the reader instead.
         m.earlier[0].html = None;
         assert_eq!(keys(&m, true), ["t#0", "t#2"]);
-        assert!(wanted(&m, "t", false, true)[1].html.contains("first pass"));
+        assert!(
+            wanted(&m, "t", false, true, &Default::default())[1]
+                .html
+                .contains("first pass")
+        );
     }
 
     #[test]
     fn a_folded_latest_message_keeps_its_email_loaded_but_hidden() {
         let m = crate::data::inbox().remove(0);
         let latest = |all: bool, open: bool| {
-            wanted(&m, "t", all, open)
+            wanted(&m, "t", all, open, &Default::default())
                 .into_iter()
                 .find(|w| w.key == "t#0")
                 .map(|w| w.open)

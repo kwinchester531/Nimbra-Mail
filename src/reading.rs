@@ -482,7 +482,13 @@ impl Nimbra {
             self.original_images = self.settings.load_images;
             self.html_shown = Some(thread.clone());
         }
-        let mut wanted = crate::mail_views::wanted(mail, &thread, false, !self.latest_folded(mail));
+        let mut wanted = crate::mail_views::wanted(
+            mail,
+            &thread,
+            false,
+            !self.latest_folded(mail),
+            &self.history_shown,
+        );
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -506,6 +512,7 @@ impl Nimbra {
                     latest: true,
                     // By field (not `account_of`): the views are changed below.
                     account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
+                    history: false,
                 });
             }
         }
@@ -3403,28 +3410,74 @@ impl Nimbra {
         let slot = conv.emails.and_then(|(views, thread)| {
             views.slot(&crate::mail_views::message_key(thread, message_id, index))
         });
-        match slot {
-            Some(slot) => email_frame(
-                slot,
-                ORIGINAL_SIDE,
-                gaps,
-                conv.lead,
-                Some(conv.fold_lead.clone()),
-                self.darkens_mail(),
-                self.folds_moving(),
-                t,
-            ),
-            None => self
-                .message_body(
+        let thread = conv
+            .emails
+            .map_or_else(|| self.original_thread(m), |(_, thread)| thread.to_string());
+        let key = crate::mail_views::message_key(&thread, message_id, index);
+        let shown = self.history_shown.contains(&key);
+        let (body, history, under) = match slot {
+            Some(slot) => {
+                let history = slot.has_history();
+                let frame = email_frame(
+                    slot,
+                    ORIGINAL_SIDE,
+                    gaps,
+                    conv.lead,
+                    Some(conv.fold_lead.clone()),
+                    self.darkens_mail(),
+                    self.folds_moving(),
+                    t,
+                );
+                // Under the email, which takes the gap under it.
+                (frame, history, (0., gaps.1))
+            }
+            None => {
+                let cut = crate::quoted::history_block(blocks);
+                let blocks = &blocks[..cut.filter(|_| !shown).unwrap_or(blocks.len())];
+                let body = self.message_body(
                     t,
                     blocks,
                     index * 1000,
                     conv.selectable,
                     self.account_of(m),
                     cx,
-                )
-                .pl(dp(40.)),
+                );
+                (body.pl(dp(40.)), cut.is_some(), (40., 0.))
+            }
+        };
+        if !history {
+            return body;
         }
+        // A reply's quoted history, left out behind "•••" (`quoted.rs`), as Gmail has it.
+        let hint = if shown {
+            "Hide expanded content"
+        } else {
+            "Show trimmed content"
+        };
+        let toggle = div()
+            .id(("quoted-history", index))
+            .flex()
+            .items_center()
+            .px(dp(5.))
+            .h(dp(14.))
+            .rounded(dp(7.))
+            .cursor_pointer()
+            .bg(t.border)
+            .hover(|s| s.bg(t.border_strong))
+            .child(icon("more", 16., t.text2))
+            .tooltip(tip(t.dark, hint, ""))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.history_shown.remove(&key) {
+                    this.history_shown.insert(key.clone());
+                }
+                cx.notify();
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(12.))
+            .child(body)
+            .child(div().flex().pl(dp(under.0)).mt(dp(under.1)).child(toggle))
     }
 
     /// The latest message's blocks as the reader draws them. In Drafts, the thread's draft
