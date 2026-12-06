@@ -703,20 +703,7 @@ impl Nimbra {
         let width = self.list_w();
         let line = ((width - 120.) / text.char_w()).max(8.) as usize;
         // On a narrow list the tag gives way so the sender's name stays readable.
-        let tag = m
-            .tag
-            .clone()
-            .or_else(|| {
-                let accents = [
-                    Accent::Violet,
-                    Accent::Rose,
-                    Accent::Amber,
-                    Accent::Sky,
-                    Accent::Mint,
-                ];
-                self.first_label(m)
-                    .map(|(index, label)| (short(&label.name, 18), accents[index % accents.len()]))
-            })
+        let tag = row_tag(m, self.first_label(m))
             // By the list's width, not the text's: the pill keeps its own size.
             .filter(|_| width - 120. >= 36. * 7.4);
         // In search results, the mailbox each one is in (Inbox, Done, Sent…), before its
@@ -2035,16 +2022,36 @@ impl HeaderFit {
     }
 }
 
+/// A row's tag: the sample mail's own, else the label given (with its position in the
+/// label list, for a tint).
+pub(super) fn row_tag(
+    m: &Mail,
+    label: Option<(usize, &mail::Label)>,
+) -> Option<(SharedString, Accent)> {
+    const ACCENTS: [Accent; 5] = [
+        Accent::Violet,
+        Accent::Rose,
+        Accent::Amber,
+        Accent::Sky,
+        Accent::Mint,
+    ];
+    m.tag.clone().or_else(|| {
+        label.map(|(index, label)| (short(&label.name, 18), ACCENTS[index % ACCENTS.len()]))
+    })
+}
+
 /// The mailbox a search result is in, as the sidebar names it and with its icon, from the
 /// labels every account gives a thread (an IMAP account's folders are given Gmail's): where
-/// it really is first (Trash, Spam), then Inbox, Drafts, Sent, and otherwise Done. A thread
-/// with no labels at all is not guessed at.
-fn mailbox_of(labels: &[String]) -> Option<(&'static str, &'static str)> {
+/// it really is first (Scheduled to send from here, Trash, Spam), then Inbox, Drafts, Sent,
+/// and otherwise Done. A thread with no labels at all is not guessed at.
+pub(super) fn mailbox_of(labels: &[String]) -> Option<(&'static str, &'static str)> {
     if labels.is_empty() {
         return None;
     }
     let has = |label: &str| labels.iter().any(|l| l == label);
-    Some(if has("TRASH") {
+    Some(if has(SCHEDULED_LABEL) {
+        ("clock-arrow-up", "Scheduled")
+    } else if has("TRASH") {
         ("trash", "Trash")
     } else if has("SPAM") {
         ("ban", "Spam")
@@ -2060,7 +2067,7 @@ fn mailbox_of(labels: &[String]) -> Option<(&'static str, &'static str)> {
 }
 
 /// A search result's mailbox: shaped as a label's pill, with the mailbox's icon for its dot.
-fn place_chip(t: &Theme, icon_name: &str, name: &str) -> Div {
+pub(super) fn place_chip(t: &Theme, icon_name: &str, name: &str) -> Div {
     div()
         .flex()
         .flex_none()
@@ -2495,6 +2502,8 @@ mod tests {
         assert_eq!(of(&["DRAFT"]), Some("Drafts"));
         assert_eq!(of(&["TRASH", "INBOX"]), Some("Trash"));
         assert_eq!(of(&["SPAM"]), Some("Spam"));
+        // Waiting in this app to be sent (the quick search finds those too).
+        assert_eq!(of(&[SCHEDULED_LABEL]), Some("Scheduled"));
         // Archived: none of the mailboxes, only a label or a category.
         assert_eq!(of(&["Label_7", "CATEGORY_UPDATES"]), Some("Done"));
         assert_eq!(of(&[]), None);

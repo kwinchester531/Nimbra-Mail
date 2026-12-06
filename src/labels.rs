@@ -514,7 +514,10 @@ impl Nimbra {
 
     /// The labels on a thread, of its own account: label ids are each account's own, and
     /// the same id in another account would be another label.
-    fn labels_on<'a>(&'a self, mail: &'a Mail) -> impl Iterator<Item = (usize, &'a mail::Label)> {
+    pub(super) fn labels_on<'a>(
+        &'a self,
+        mail: &'a Mail,
+    ) -> impl Iterator<Item = (usize, &'a mail::Label)> {
         self.labels_of(self.account_of(mail))
             .iter()
             .enumerate()

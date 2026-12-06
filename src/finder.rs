@@ -1346,6 +1346,21 @@ impl Nimbra {
                                         .when(hit.unread, |d| {
                                             d.child(div().size(dp(6.)).rounded_full().bg(t.mint))
                                         })
+                                        // Where it is, as in the full results: its mailbox,
+                                        // then its label (any open one included: results
+                                        // come from everywhere).
+                                        .children(super::list::mailbox_of(&hit.mail.labels).map(
+                                            |(icon_name, name)| {
+                                                super::list::place_chip(t, icon_name, name)
+                                            },
+                                        ))
+                                        .children(
+                                            super::list::row_tag(
+                                                &hit.mail,
+                                                self.labels_on(&hit.mail).next(),
+                                            )
+                                            .map(|(label, a)| pill(t, &label, t.accent(a))),
+                                        )
                                         .child(div().flex_1())
                                         .child(mono(hit.time.clone(), t.text3)),
                                 )
