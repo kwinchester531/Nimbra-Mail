@@ -237,6 +237,23 @@ impl Age {
     }
 }
 
+/// When a message of a thread came, as the reader shows it: "9:41 PM" today, "Fri, Nov 21,
+/// 9:41 PM" this year, "Fri, Nov 21, 2025 at 9:41 PM" before; empty when unknown.
+pub fn sent(timestamp_ms: i64, now: DateTime<Local>) -> String {
+    let Some(when) = Local
+        .timestamp_millis_opt(timestamp_ms)
+        .single()
+        .filter(|_| timestamp_ms > 0)
+    else {
+        return String::new();
+    };
+    match Age::of(when, now, week_start()) {
+        Age::Today => local(when, TIME),
+        Age::Year(_) => local(when, LONG),
+        _ => local(when, WEEKDAY_DAY_TIME),
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod mac {
@@ -507,5 +524,26 @@ mod tests {
         let text = clock(21, 41, TIME);
         assert!(text.contains("41"), "{text}");
         assert!(text.contains('9') || text.contains("21"), "{text}");
+    }
+
+    #[test]
+    fn a_message_shows_its_time_and_its_day_unless_today() {
+        let at = |y, m, d, h| Local.with_ymd_and_hms(y, m, d, h, 4, 0).unwrap();
+        let now = at(2026, 12, 5, 18);
+        let ms = |when: DateTime<Local>| when.timestamp_millis();
+        assert_eq!(
+            sent(ms(at(2026, 12, 5, 9)), now),
+            local(at(2026, 12, 5, 9), TIME)
+        );
+        assert_eq!(
+            sent(ms(at(2026, 12, 4, 9)), now),
+            local(at(2026, 12, 4, 9), WEEKDAY_DAY_TIME)
+        );
+        assert_eq!(
+            sent(ms(at(2025, 12, 4, 9)), now),
+            local(at(2025, 12, 4, 9), LONG)
+        );
+        assert_eq!(sent(0, now), "");
+        assert_eq!(sent(i64::MAX, now), "");
     }
 }

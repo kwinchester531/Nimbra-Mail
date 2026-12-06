@@ -1,5 +1,34 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Fixed
+- **Home and End in a message on Windows and Linux.** In the message you write, Home and End now move to the start or end of the line, and Ctrl+Home or Ctrl+End to the top or bottom of the message; with Shift they select, and Page Up and Page Down move the cursor a page. Before, they only scrolled the message, as on a Mac. The Mac keeps its own keys: Home and End scroll, ⌘← and ⌘→ go to the line's start or end.
+
+## [0.1.34] - 2026-12-06
+
+### New
+- **Folders inside folders on every account.** IMAP, Microsoft and JMAP accounts now nest their folders as Gmail accounts nest labels: "New label inside…" makes one inside another, and Edit's "Nest under" moves one inside another folder or back to the top, with everything inside it. It works with each server's own way of writing folders inside folders, including servers that keep every folder inside the inbox.
+- **Edit a label in All inboxes.** A label in All inboxes' sidebar can now be renamed or moved: Edit changes it in every account that has a label by that name.
+- **New label in All inboxes picks its accounts.** The New label sheet opened from All inboxes' sidebar now has the same account pills as Search. All accounts, the default, makes the label in every account that does not have it yet, on their mail servers and in Gmail; one account makes it there alone, and Nest under lists that account's labels. A server that refuses the name is named, and the label is made in the others. Before, it was made in the account last shown, without saying which.
+
+### Changed
+- **App Icon is for the Mac only.** On Windows and Linux, Settings › Appearance offered other app icons, but picking one changed nothing: the taskbar and the dock take the installed program's icon. It is no longer shown there.
+
+### Fixed
+- **A new label shows in All inboxes at once.** A label made while All inboxes was open (from the sidebar or a conversation's Labels menu) only appeared in the sidebar after a refresh. It now shows as soon as it is made.
+- **The update notices end in "…".** In a narrow sidebar, "Nimbra … just updated" and the update card were cut off mid-letter; they now end in "…" where they run out of room.
+- **Sharp app icons in Settings.** The icons in Settings › Appearance looked jagged on a standard-resolution display and soft at a larger interface size. Each is now made at the exact pixels it is drawn at.
+
+## [0.1.33] - 2026-12-06
+
+### Fixed
+- **The loading list matches your layout.** With No split, the list's loading placeholder drew a reading pane beside it and always used Default rows, so everything moved when the mail arrived. It now spans the window and follows the list's density. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Every message in a conversation shows its time.** A message's header and folded line showed only "Yesterday", a weekday or a date for anything before today, so messages from the same day looked alike. They now show the time, with the weekday and date unless it is today, and the year for older mail. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **An open folder keeps its unread count.** Opening a folder of an IMAP account dropped its unread count in the sidebar to nothing. It now shows the folder's unread messages. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Gmail forwards show the forwarded message.** A forwarded email showed only the note above it; the message it forwards now shows too, with everything in it. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Every folder gets its unread count.** IMAP and JMAP accounts showed a count for only their first 8 folders in the sidebar. Every folder is counted now. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.32] - 2026-12-06
 
 ### New

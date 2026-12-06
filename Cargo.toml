@@ -1,13 +1,13 @@
 [package]
 name = "nimbra"
-version = "0.1.32"
+version = "0.1.34"
 edition = "2024"
 
 [dependencies]
 # The mail engine, shared with the iOS app (github.com/nimbra-mail/core), pinned to a
 # release tag. To build against a local checkout in ../core instead, run
 # `scripts/local-core.sh on` (a gitignored Cargo patch; see docs/development.md).
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.31" }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.33" }
 anyhow = "1.0.105"
 base64 = "0.22"
 chrono = "0.4.45"
@@ -21,7 +21,7 @@ getrandom = "0.2"
 gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders", "windows-manifest", "x11"] }
 # Already built for gpui (same version and formats): pictures are laid onto white once,
 # when they arrive (`pictures::on_white`).
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 # GPUI's log, printed with NIMBRA_LOG set (`src/logging.rs`).
 log = "0.4"
 raw-window-handle = "0.6"
@@ -35,7 +35,7 @@ url = "2.5.9"
 
 [dev-dependencies]
 # The same engine with its test helpers (temporary stores), for the app's own tests.
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.31", features = ["test-support"] }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.33", features = ["test-support"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2"
@@ -107,4 +107,4 @@ wry = "0.58"
 gpui = { path = "third_party/gpui" }
 # imap-proto 0.16.7 with the NIL transfer encoding iCloud sends accepted, from nimbra-core
 # (its vendor/imap-proto/NIMBRA.md). Drop it once the imap crate uses imap-proto 0.17.
-imap-proto = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.31" }
+imap-proto = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.32" }
