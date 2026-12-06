@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Read without the split, and pick how dense the list is.** Settings › Appearance has two new choices, each picked from a preview as Theme is. Reading pane: Right of list, as before, or No split, where the list spans the window and a conversation opens in its place (Esc or the back arrow returns; J and K move without opening). Density: Default, Comfortable or Compact. Beside the reading pane, rows only tighten; with No split, Comfortable and Compact show each row on one line, with a column for the sender. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Changed
 - **A label's own chip stays off its rows.** In a label's mailbox every row has that label, so its chip only took room from the sender's name. Rows there now show their next label, or none, as Gmail does; in All inboxes the same goes for each account's label by that name. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
