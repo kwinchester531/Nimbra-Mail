@@ -25,15 +25,55 @@ impl Nimbra {
         row: AnyElement,
     ) -> Option<AnyElement> {
         let open = self.section_open(key);
-        let moving = self
-            .folding
-            .get(key)
-            .filter(|(at, _)| at.elapsed() < FOLD)
-            .map(|(_, n)| *n);
+        let moving = self.fold_moving(key);
         if keep || (open && moving.is_none()) {
             return Some(row);
         }
-        Some(folding_row(row, ("fold-row", moving? * 1000 + id), open))
+        Some(folding_row(
+            row,
+            ("fold-row", moving? * 1000 + id),
+            open,
+            NAV_ROW,
+        ))
+    }
+
+    /// The fold's number while the section `key` folds or unfolds right now.
+    pub(super) fn fold_moving(&self, key: &str) -> Option<usize> {
+        self.folding
+            .get(key)
+            .filter(|(at, _)| at.elapsed() < FOLD)
+            .map(|(_, n)| *n)
+    }
+
+    /// Folds the section `key` away, or back (remembered in the settings), its rows
+    /// shrinking or growing as they fade (`folding_row`).
+    pub(super) fn toggle_fold(&mut self, key: &'static str, cx: &mut Context<Self>) {
+        if self.section_open(key) {
+            self.settings.collapsed.push(key.to_string());
+        } else {
+            self.settings.collapsed.retain(|k| k != key);
+        }
+        self.fold_gen += 1;
+        self.save_settings(cx);
+        if crate::system::reduces_motion() {
+            cx.notify();
+            return;
+        }
+        self.folding
+            .insert(key, (std::time::Instant::now(), self.fold_gen));
+        // Once folded, the rows leave the layout.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(FOLD + Duration::from_millis(20))
+                .await;
+            this.update(cx, |this, cx| {
+                this.folding.retain(|_, (at, _)| at.elapsed() < FOLD);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Folds the labels under a label away, or back (remembered in the settings), as a
@@ -114,39 +154,9 @@ impl Nimbra {
             .child(fold_chevron(
                 icon("down", 11., t.text3).group_hover("section", move |s| s.text_color(bright)),
                 open,
-                self.folding
-                    .get(key)
-                    .filter(|(at, _)| at.elapsed() < FOLD)
-                    .map(|(_, n)| ("section-arrow", *n)),
+                self.fold_moving(key).map(|n| ("section-arrow", n)),
             ))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this.section_open(key) {
-                    this.settings.collapsed.push(key.to_string());
-                } else {
-                    this.settings.collapsed.retain(|k| k != key);
-                }
-                this.fold_gen += 1;
-                this.save_settings(cx);
-                if crate::system::reduces_motion() {
-                    cx.notify();
-                    return;
-                }
-                this.folding
-                    .insert(key, (std::time::Instant::now(), this.fold_gen));
-                // Once folded, the rows leave the layout.
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(FOLD + Duration::from_millis(20))
-                        .await;
-                    this.update(cx, |this, cx| {
-                        this.folding.retain(|_, (at, _)| at.elapsed() < FOLD);
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(key, cx)))
     }
 
     /// The sidebar's count of every account's `view`: each account's count of it summed,
@@ -1400,6 +1410,7 @@ impl Nimbra {
                                     row,
                                     ("label-fold-row", n * 1000 + view_key(view)),
                                     open,
+                                    NAV_ROW,
                                 ),
                                 None => row,
                             };
@@ -1872,9 +1883,14 @@ pub(super) fn nav(
     nav_in(t, name, label, count, selected, tint, 0., None)
 }
 
-/// A sidebar row folding away (`open` false) or back: growing to or shrinking from
+/// A row `height` tall folding away (`open` false) or back: growing to or shrinking from
 /// nothing as it fades.
-fn folding_row(row: AnyElement, id: (&'static str, usize), open: bool) -> AnyElement {
+pub(super) fn folding_row(
+    row: AnyElement,
+    id: (&'static str, usize),
+    open: bool,
+    height: f32,
+) -> AnyElement {
     div()
         .flex_none()
         .overflow_hidden()
@@ -1884,7 +1900,7 @@ fn folding_row(row: AnyElement, id: (&'static str, usize), open: bool) -> AnyEle
             let eased = super::reading::ease_in_out(delta);
             let shown = if open { eased } else { 1. - eased };
             // The text fades well before the row gets thin, so no slivers show.
-            d.h(dp(NAV_ROW * shown)).opacity(shown.powi(3))
+            d.h(dp(height * shown)).opacity(shown.powi(3))
         })
         .into_any_element()
 }

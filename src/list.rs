@@ -1190,6 +1190,11 @@ impl Nimbra {
                 )))
         });
         let first = range.start;
+        // The section the first entry built is in, for a folding section's rows.
+        let mut section = slots[..first].iter().rev().find_map(|s| match *s {
+            Slot::Section(section) => Some(section),
+            _ => None,
+        });
         let rows = div()
             .id("rows")
             .flex()
@@ -1206,6 +1211,9 @@ impl Nimbra {
             .children(pull.map(|strip| div().flex_none().mb(dp(SLOT_GAP)).child(strip)))
             .child(div().flex_none().h(dp(above)))
             .children(slots[range].iter().enumerate().map(|(n, slot)| {
+                if let Slot::Section(next) = *slot {
+                    section = Some(next);
+                }
                 let el = match *slot {
                     Slot::Section(section) => self.section_heading(t, section, cx),
                     Slot::Header(age) => group(age).into_any_element(),
@@ -1214,10 +1222,21 @@ impl Nimbra {
                     // page loads (it starts on its own as the end of the list comes near).
                     Slot::Waiting(n) => waiting_row(t, n),
                 };
-                div()
-                    .flex_none()
-                    .when(first + n > 0, |d| d.pt(dp(SLOT_GAP)))
-                    .child(el)
+                let gap = if first + n > 0 { SLOT_GAP } else { 0. };
+                let el = div().flex_none().pt(dp(gap)).child(el).into_any_element();
+                // A section folding or unfolding: its rows shrink or grow as they fade.
+                match section
+                    .filter(|_| !matches!(slot, Slot::Section(_)))
+                    .and_then(|s| Some((s, self.fold_moving(s.fold_key())?)))
+                {
+                    Some((s, fold)) => super::sidebar::folding_row(
+                        el,
+                        ("list-fold-row", fold * 100_000 + first + n),
+                        !self.folded(s),
+                        slot.height(row_h) + gap,
+                    ),
+                    None => el,
+                }
             }))
             .child(div().flex_none().h(dp(below)));
         div()
@@ -1250,19 +1269,19 @@ impl Nimbra {
             .any(|k| k == section.fold_key())
     }
 
-    /// Folds a section away, or back (remembered in the settings). An open thread folded
+    /// Folded and done folding: its rows are out of the list.
+    pub(super) fn folded_away(&self, section: Section) -> bool {
+        self.folded(section) && self.fold_moving(section.fold_key()).is_none()
+    }
+
+    /// Folds a section away, or back, as a sidebar section folds. An open thread folded
     /// away stays open, as the sidebar's open mailbox stays.
     fn toggle_section(&mut self, section: Section, cx: &mut Context<Self>) {
-        let key = section.fold_key();
-        if self.folded(section) {
-            self.settings.collapsed.retain(|k| k != key);
-        } else {
-            self.settings.collapsed.push(key.to_string());
+        if !self.folded(section) {
             self.picked
                 .retain(|i| Section::of(self.mails[*i].starred) != section);
         }
-        self.save_settings(cx);
-        cx.notify();
+        self.toggle_fold(section.fold_key(), cx);
     }
 
     /// A section's heading: its title and the arrow that folds it, as a sidebar section's.
@@ -1288,7 +1307,8 @@ impl Nimbra {
                 icon("down", 11., t.text3)
                     .group_hover("list-section", move |s| s.text_color(bright)),
                 !self.folded(section),
-                None,
+                self.fold_moving(section.fold_key())
+                    .map(|n| ("list-section-arrow", 2 * n + section as usize)),
             ))
             .child(section.title())
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_section(section, cx)))
@@ -1302,7 +1322,7 @@ impl Nimbra {
                 visible
                     .iter()
                     .map(|&i| (i, self.mails[i].starred, self.mails[i].age)),
-                |section| self.folded(section),
+                |section| self.folded_away(section),
                 self.more().is_some(),
             );
         }

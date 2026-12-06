@@ -2597,7 +2597,7 @@ impl Nimbra {
         // thread stays open), so the keys move from one section to the next.
         if self.in_sections() {
             rows.retain(|&i| {
-                i == self.selected || !self.folded(list::Section::of(self.mails[i].starred))
+                i == self.selected || !self.folded_away(list::Section::of(self.mails[i].starred))
             });
             rows.sort_by_key(|&i| !self.mails[i].starred);
         }
@@ -3418,7 +3418,7 @@ impl Nimbra {
         // Not under a folded Everything else (Starred first): its rows are not shown.
         if self.more().is_some()
             && !self.loading_more
-            && !(self.in_sections() && self.folded(list::Section::Rest))
+            && !(self.in_sections() && self.folded_away(list::Section::Rest))
             && (!self.list_laid_out() || self.near_list_end() || self.next_page_coming())
         {
             // Decided once this frame is laid out: until then a list that has just arrived
