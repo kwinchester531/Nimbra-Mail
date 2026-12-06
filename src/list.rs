@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::list_look::Density;
+use crate::when::Age;
 
 /// Pull-to-refresh distances, in points: where a release triggers a refresh, where the
 /// indicator rests while refreshing, and the distance the resistance is scaled to.
@@ -1159,17 +1160,38 @@ impl Nimbra {
         let tallest = from_screen(window.viewport_size().height);
         let (range, above, below) =
             window_of(slots, scroll - OVERDRAW, scroll + tallest + OVERDRAW, row_h);
-        let group = |label: &'static str| {
+        let group = |age: Age| {
             div()
                 .flex_none()
                 .h(dp(HEADER_H))
                 .pl(dp(14.))
                 .pt(dp(14.))
                 .pb(dp(6.))
-                .child(overline(label, t.faint))
+                .child(overline(age.heading(), t.faint))
         };
+        // The group scrolled past stays pinned at the top until the next heading pushes it
+        // out of view.
+        let pinned = pinned_header(slots, scroll, row_h).map(|(age, top, past)| {
+            // The fade comes in over the first rows scrolled past the heading, not all at once.
+            let fade = Hsla {
+                a: t.surface.a * (past / (PINNED_FADE / 2.)).clamp(0., 1.),
+                ..t.surface
+            };
+            div()
+                .absolute()
+                .top(dp(top))
+                .left(dp(LIST_LEFT))
+                .right(dp(LIST_RIGHT))
+                .child(div().bg(t.surface).child(group(age)))
+                // Rows fade out under it rather than end at a hard edge.
+                .child(div().h(dp(PINNED_FADE)).bg(crate::theme::gradient(
+                    180.,
+                    fade,
+                    Hsla { a: 0., ..t.surface },
+                )))
+        });
         let first = range.start;
-        div()
+        let rows = div()
             .id("rows")
             .flex()
             .flex_col()
@@ -1186,8 +1208,7 @@ impl Nimbra {
             .child(div().flex_none().h(dp(above)))
             .children(slots[range].iter().enumerate().map(|(n, slot)| {
                 let el = match *slot {
-                    Slot::Header(false) => group("TODAY").into_any_element(),
-                    Slot::Header(true) => group("EARLIER").into_any_element(),
+                    Slot::Header(age) => group(age).into_any_element(),
                     Slot::Row(i) => self.row(t, i, cx).into_any_element(),
                     // More is on its way: placeholder rows that breathe while the next
                     // page loads (it starts on its own as the end of the list comes near).
@@ -1198,16 +1219,26 @@ impl Nimbra {
                     .when(first + n > 0, |d| d.pt(dp(SLOT_GAP)))
                     .child(el)
             }))
-            .child(div().flex_none().h(dp(below)))
+            .child(div().flex_none().h(dp(below)));
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(dp(0.))
+            // A pinned heading pushed up goes under the header, not over it.
+            .overflow_hidden()
+            .child(rows)
+            .children(pinned)
     }
 
     /// The list's entries for the `visible` rows.
     fn list_slots(&self, visible: &[usize]) -> Vec<Slot> {
         let mut slots = slots(
-            visible.iter().map(|&i| (i, self.mails[i].yesterday)),
+            visible.iter().map(|&i| (i, self.mails[i].age)),
             self.more().is_some(),
         );
-        // Scheduled is ahead in time, soonest first: no Today or Earlier over it.
+        // Scheduled is ahead in time, soonest first: no groups over it.
         if self.in_scheduled() {
             slots.retain(|slot| !matches!(slot, Slot::Header(_)));
         }
@@ -1875,14 +1906,16 @@ impl RowText {
 const HEADER_H: f32 = 14. + 12. + 6.;
 const WAITING_H: f32 = 14. + 3. + 9. + 8. + 9. + 14.;
 const SLOT_GAP: f32 = 2.;
+/// How far below a pinned heading the rows fade out.
+const PINNED_FADE: f32 = 24.;
 /// How far past the visible rows they are built, so a fast scroll never shows a gap.
 const OVERDRAW: f32 = 400.;
 
-/// One entry of the list: a heading (Earlier when true), a thread by its row, or one of
-/// the placeholder rows for the next page.
+/// One entry of the list: a group's heading, a thread by its row, or one of the
+/// placeholder rows for the next page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Slot {
-    Header(bool),
+    Header(Age),
     Row(usize),
     Waiting(usize),
 }
@@ -1898,21 +1931,41 @@ impl Slot {
     }
 }
 
-/// The list's entries for these rows (each with whether it is from before today): Today's,
-/// then Earlier's, each under its heading, and two placeholders when more is coming.
-pub(super) fn slots(rows: impl Iterator<Item = (usize, bool)> + Clone, more: bool) -> Vec<Slot> {
+/// The list's entries for these rows (each with how old it is): each group, newest first,
+/// under its heading, and two placeholders when more is coming.
+pub(super) fn slots(rows: impl Iterator<Item = (usize, Age)>, more: bool) -> Vec<Slot> {
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort_by_key(|(_, age)| age.rank());
     let mut slots = Vec::new();
-    for earlier in [false, true] {
-        let mut group = rows.clone().filter(|(_, e)| *e == earlier).peekable();
-        if group.peek().is_some() {
-            slots.push(Slot::Header(earlier));
-            slots.extend(group.map(|(i, _)| Slot::Row(i)));
+    for (k, &(i, age)) in rows.iter().enumerate() {
+        if k == 0 || rows[k - 1].1 != age {
+            slots.push(Slot::Header(age));
         }
+        slots.push(Slot::Row(i));
     }
     if more {
         slots.extend([Slot::Waiting(0), Slot::Waiting(1)]);
     }
     slots
+}
+
+/// The heading to pin at the top of the list scrolled `scroll` down, where it goes (above 0
+/// once the next heading pushes it up), and how far the list has scrolled past its own
+/// heading. None while its own heading is in place.
+fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f32)> {
+    let mut top = 0.;
+    let mut pinned = None;
+    for slot in slots {
+        if let Slot::Header(age) = *slot {
+            if top > scroll {
+                return pinned
+                    .map(|(age, at)| (age, (top - scroll - HEADER_H).min(0.), scroll - at));
+            }
+            pinned = (top < scroll).then_some((age, top));
+        }
+        top += slot.height(row_h) + SLOT_GAP;
+    }
+    pinned.map(|(age, at)| (age, 0., scroll - at))
 }
 
 /// Where entry `k` starts, from the top of the first.
@@ -2098,22 +2151,55 @@ mod tests {
     use chrono::{FixedOffset, TimeZone, Utc};
 
     fn sample() -> Vec<Slot> {
-        // Rows 0..3 today, 3..50 earlier, more to come.
-        slots((0..50).map(|i| (i, i >= 3)), true)
+        // Rows 0..3 today, 3..50 last week, more to come.
+        slots(
+            (0..50).map(|i| (i, if i < 3 { Age::Today } else { Age::LastWeek })),
+            true,
+        )
     }
 
     #[test]
-    fn slots_put_today_then_earlier_under_headings_and_placeholders_last() {
+    fn slots_put_each_group_newest_first_under_its_heading_and_placeholders_last() {
         let s = sample();
-        assert_eq!(s[0], Slot::Header(false));
+        assert_eq!(s[0], Slot::Header(Age::Today));
         assert_eq!(s[1..4], [Slot::Row(0), Slot::Row(1), Slot::Row(2)]);
-        assert_eq!(s[4], Slot::Header(true));
+        assert_eq!(s[4], Slot::Header(Age::LastWeek));
         assert_eq!(s[s.len() - 2..], [Slot::Waiting(0), Slot::Waiting(1)]);
+        // Only groups with rows get a heading, in order whatever order the rows came in.
+        let ages = [Age::Year(2025), Age::Month(10), Age::Year(2025), Age::Today];
         assert_eq!(
-            slots((0..2).map(|i| (i, true)), false)[0],
-            Slot::Header(true)
+            slots(ages.into_iter().enumerate(), false),
+            [
+                Slot::Header(Age::Today),
+                Slot::Row(3),
+                Slot::Header(Age::Month(10)),
+                Slot::Row(1),
+                Slot::Header(Age::Year(2025)),
+                Slot::Row(0),
+                Slot::Row(2),
+            ]
         );
         assert!(slots(std::iter::empty(), false).is_empty());
+    }
+
+    #[test]
+    fn the_group_scrolled_past_is_pinned_until_the_next_heading_pushes_it_up() {
+        let s = sample();
+        let step = |slot: Slot| slot.height(ROW_H) + SLOT_GAP;
+        // At the top, the first heading is in its own place.
+        assert_eq!(pinned_header(&s, 0., ROW_H), None);
+        assert_eq!(pinned_header(&s, 10., ROW_H), Some((Age::Today, 0., 10.)));
+        // The next heading comes up under it and pushes it out.
+        let next = slot_top(&s, 4, ROW_H);
+        assert_eq!(
+            pinned_header(&s, next - HEADER_H / 2., ROW_H),
+            Some((Age::Today, -HEADER_H / 2., next - HEADER_H / 2.))
+        );
+        assert_eq!(pinned_header(&s, next, ROW_H), None);
+        assert_eq!(
+            pinned_header(&s, next + step(s[4]), ROW_H),
+            Some((Age::LastWeek, 0., step(s[4])))
+        );
     }
 
     #[test]
@@ -2148,13 +2234,16 @@ mod tests {
     #[test]
     fn holding_the_anchor_keeps_it_where_it_was_on_screen_when_rows_come_in_above() {
         // Rows 0..5, all earlier; row 3 is open and in view.
-        let before = slots((0..5).map(|i| (i, true)), false);
+        let before = slots((0..5).map(|i| (i, Age::LastWeek)), false);
         let at = before.iter().position(|s| *s == Slot::Row(3)).unwrap();
         let scroll = slot_top(&before, at, ROW_H) - 50.;
         let k = anchor_slot(&before, 3, scroll, 400., ROW_H).unwrap();
         assert_eq!(before[k], Slot::Row(3));
         // Two late rows come in above it, one today: it is row 5 now, under a new heading.
-        let after = slots((0..7).map(|i| (i, i != 0)), false);
+        let after = slots(
+            (0..7).map(|i| (i, if i == 0 { Age::Today } else { Age::LastWeek })),
+            false,
+        );
         let now = after.iter().position(|s| *s == Slot::Row(5)).unwrap();
         let held = scroll + slot_top(&after, now, ROW_H) - slot_top(&before, k, ROW_H);
         assert!((slot_top(&after, now, ROW_H) - held - 50.).abs() < 0.01);

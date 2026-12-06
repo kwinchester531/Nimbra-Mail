@@ -3,7 +3,7 @@
 //! Time). Each pattern is a template, such as "jmm" (hour and minute, in the hour cycle the
 //! Mac uses); macOS orders and spells it for the user's region. Elsewhere a fixed fallback.
 
-use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Weekday};
 
 /// What to show of a time: a template for macOS and the format used without it.
 #[derive(Clone, Copy)]
@@ -24,15 +24,30 @@ pub const HOUR: Pattern = Pattern {
     template: "j",
     fallback: "%H",
 };
-/// "Fri".
-pub const WEEKDAY: Pattern = Pattern {
-    template: "EEE",
-    fallback: "%a",
+/// "Friday".
+pub const FULL_WEEKDAY: Pattern = Pattern {
+    template: "EEEE",
+    fallback: "%A",
 };
 /// "Nov 21".
 pub const DAY_MONTH: Pattern = Pattern {
     template: "MMMd",
     fallback: "%b %-d",
+};
+/// "Nov 21, 2025".
+pub const DAY_MONTH_YEAR: Pattern = Pattern {
+    template: "yMMMd",
+    fallback: "%b %-d, %Y",
+};
+/// "Friday, Nov 21".
+pub const FULL_WEEKDAY_DAY_MONTH: Pattern = Pattern {
+    template: "EEEEMMMd",
+    fallback: "%A, %b %-d",
+};
+/// "November".
+pub const MONTH: Pattern = Pattern {
+    template: "MMMM",
+    fallback: "%B",
 };
 /// "Fri 9:41 PM".
 pub const WEEKDAY_TIME: Pattern = Pattern {
@@ -116,7 +131,6 @@ pub enum Ahead {
 
 impl Ahead {
     pub fn of(when: DateTime<Local>, now: DateTime<Local>) -> Self {
-        use chrono::Datelike;
         match (when.date_naive() - now.date_naive()).num_days() {
             0 => Self::Today,
             1 => Self::Tomorrow,
@@ -137,6 +151,89 @@ pub fn soon(when: DateTime<Local>, now: DateTime<Local>) -> String {
         Ahead::ThisWeek => local(when, WEEKDAY_TIME),
         Ahead::ThisYear => local(when, WEEKDAY_DAY_TIME),
         Ahead::OtherYear => local(when, LONG),
+    }
+}
+
+/// The day weeks start on: the Mac's, as its region sets it (Sunday in the US); Monday
+/// elsewhere.
+pub fn week_start() -> Weekday {
+    #[cfg(target_os = "macos")]
+    {
+        mac::week_start()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Weekday::Mon
+    }
+}
+
+/// How long ago a time was, by the calendar: the list's group for it, and what its row says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Age {
+    /// Today, or ahead (a clock running fast).
+    #[default]
+    Today,
+    Yesterday,
+    /// Earlier this week.
+    ThisWeek,
+    LastWeek,
+    /// Earlier this year, by its month (1 to 12).
+    Month(u32),
+    /// A year before this one.
+    Year(i32),
+}
+
+impl Age {
+    pub fn of(when: DateTime<Local>, now: DateTime<Local>, week_start: Weekday) -> Self {
+        let (day, today) = (when.date_naive(), now.date_naive());
+        let this_week = today - chrono::Days::new(today.weekday().days_since(week_start) as u64);
+        match (today - day).num_days() {
+            ..=0 => Self::Today,
+            1 => Self::Yesterday,
+            _ if day >= this_week => Self::ThisWeek,
+            _ if day >= this_week - chrono::Days::new(7) => Self::LastWeek,
+            _ if day.year() == today.year() => Self::Month(day.month()),
+            _ => Self::Year(day.year()),
+        }
+    }
+
+    /// Where its group comes in the list: newest first.
+    pub fn rank(self) -> (u8, i32) {
+        match self {
+            Self::Today => (0, 0),
+            Self::Yesterday => (1, 0),
+            Self::ThisWeek => (2, 0),
+            Self::LastWeek => (3, 0),
+            Self::Month(month) => (4, -(month as i32)),
+            Self::Year(year) => (5, -year),
+        }
+    }
+
+    /// The group's heading: "TODAY", "LAST WEEK", "OCTOBER", "2025".
+    pub fn heading(self) -> String {
+        match self {
+            Self::Today => "TODAY".into(),
+            Self::Yesterday => "YESTERDAY".into(),
+            Self::ThisWeek => "THIS WEEK".into(),
+            Self::LastWeek => "LAST WEEK".into(),
+            Self::Month(month) => NaiveDate::from_ymd_opt(2000, month, 1)
+                .map(|first| day(first, MONTH).to_uppercase())
+                .unwrap_or_default(),
+            Self::Year(year) => year.to_string(),
+        }
+    }
+
+    /// What a row says of a time this old: "3:42 PM", "Yesterday", "Thursday", "Monday,
+    /// Nov 23", "Oct 15", "Oct 15, 2025".
+    pub fn label(self, when: DateTime<Local>) -> String {
+        match self {
+            Self::Today => local(when, TIME),
+            Self::Yesterday => "Yesterday".into(),
+            Self::ThisWeek => local(when, FULL_WEEKDAY),
+            Self::LastWeek => local(when, FULL_WEEKDAY_DAY_MONTH),
+            Self::Month(_) => local(when, DAY_MONTH),
+            Self::Year(_) => local(when, DAY_MONTH_YEAR),
+        }
     }
 }
 
@@ -202,6 +299,20 @@ mod mac {
         })
     }
 
+    /// The first day of the week in the user's region (NSCalendar counts Sunday as 1).
+    pub fn week_start() -> chrono::Weekday {
+        // SAFETY: Foundation's calendar for the user's settings, autoreleased; only read.
+        let first: usize = unsafe {
+            let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
+            let calendar: *mut Object = msg_send![class!(NSCalendar), autoupdatingCurrentCalendar];
+            let first: usize = msg_send![calendar, firstWeekday];
+            let _: () = msg_send![pool, drain];
+            first
+        };
+        // chrono counts from Monday as 0.
+        chrono::Weekday::try_from(((first + 5) % 7) as u8).unwrap_or(chrono::Weekday::Mon)
+    }
+
     /// A formatter for `template` in the user's language, region, clock and time zone,
     /// which follow the system as it changes.
     unsafe fn make(template: &str) -> Option<*mut Object> {
@@ -258,8 +369,11 @@ mod tests {
         for pattern in [
             TIME,
             HOUR,
-            WEEKDAY,
+            FULL_WEEKDAY,
             DAY_MONTH,
+            DAY_MONTH_YEAR,
+            FULL_WEEKDAY_DAY_MONTH,
+            MONTH,
             WEEKDAY_TIME,
             WEEKDAY_DAY_TIME,
             FULL_DAY,
@@ -305,6 +419,87 @@ mod tests {
         assert!(later.contains('7') && !later.contains("2026"), "{later}");
         let next_year = soon(at(2027, 1, 4, 9), now);
         assert!(next_year.contains("2027"), "{next_year}");
+    }
+
+    #[test]
+    fn a_time_gone_by_falls_in_its_day_week_month_or_year() {
+        let at = |y, m, d| Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap();
+        // Saturday, December 5: a week from Sunday the 29th, or from Monday the 30th.
+        let now = at(2026, 12, 5);
+        let age = |y, m, d, start| Age::of(at(y, m, d), now, start);
+        for start in [Weekday::Sun, Weekday::Mon] {
+            assert_eq!(age(2026, 12, 5, start), Age::Today);
+            assert_eq!(age(2026, 12, 6, start), Age::Today, "ahead");
+            assert_eq!(age(2026, 12, 4, start), Age::Yesterday);
+            assert_eq!(age(2026, 12, 1, start), Age::ThisWeek);
+            assert_eq!(age(2026, 11, 23, start), Age::LastWeek);
+            assert_eq!(age(2026, 11, 20, start), Age::Month(11));
+            assert_eq!(age(2026, 1, 1, start), Age::Month(1));
+            assert_eq!(age(2025, 12, 31, start), Age::Year(2025));
+        }
+        // Sunday the 29th: this week's first day from Sunday, last week's from Monday.
+        assert_eq!(age(2026, 11, 29, Weekday::Sun), Age::ThisWeek);
+        assert_eq!(age(2026, 11, 29, Weekday::Mon), Age::LastWeek);
+        assert_eq!(age(2026, 11, 22, Weekday::Sun), Age::LastWeek);
+        assert_eq!(age(2026, 11, 22, Weekday::Mon), Age::Month(11));
+        // On the week's first day, the day before is yesterday, not last week.
+        let monday = at(2026, 11, 30);
+        assert_eq!(
+            Age::of(at(2026, 11, 29), monday, Weekday::Mon),
+            Age::Yesterday
+        );
+        // Early January: last week reaches into December, older is last year.
+        let new_year = at(2027, 1, 2);
+        assert_eq!(
+            Age::of(at(2026, 12, 28), new_year, Weekday::Mon),
+            Age::ThisWeek
+        );
+        assert_eq!(
+            Age::of(at(2026, 12, 22), new_year, Weekday::Mon),
+            Age::LastWeek
+        );
+        assert_eq!(
+            Age::of(at(2026, 12, 20), new_year, Weekday::Mon),
+            Age::Year(2026)
+        );
+    }
+
+    #[test]
+    fn groups_go_newest_first_and_rows_say_their_age() {
+        let mut ages = [
+            Age::Year(2024),
+            Age::Month(3),
+            Age::Today,
+            Age::Year(2025),
+            Age::LastWeek,
+            Age::Month(10),
+            Age::Yesterday,
+            Age::ThisWeek,
+        ];
+        ages.sort_by_key(|a| a.rank());
+        assert_eq!(
+            ages,
+            [
+                Age::Today,
+                Age::Yesterday,
+                Age::ThisWeek,
+                Age::LastWeek,
+                Age::Month(10),
+                Age::Month(3),
+                Age::Year(2025),
+                Age::Year(2024),
+            ]
+        );
+        assert_eq!(Age::Year(2025).heading(), "2025");
+        assert_eq!(Age::LastWeek.heading(), "LAST WEEK");
+        assert!(!Age::Month(10).heading().is_empty());
+
+        let when = Local.with_ymd_and_hms(2025, 10, 15, 9, 41, 0).unwrap();
+        assert_eq!(Age::Yesterday.label(when), "Yesterday");
+        assert_eq!(Age::Today.label(when), local(when, TIME));
+        assert!(Age::Year(2025).label(when).contains("2025"));
+        assert!(!Age::Month(10).label(when).contains("2025"));
+        assert_ne!(Age::LastWeek.label(when), Age::ThisWeek.label(when));
     }
 
     #[test]

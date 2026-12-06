@@ -17,8 +17,8 @@ pub struct Mail {
     pub initials: SharedString,
     pub tone: Tone,
     pub time: SharedString,
-    /// Not from today; shown under the "Earlier" group.
-    pub yesterday: bool,
+    /// How old it is: the list group it is shown under.
+    pub age: crate::when::Age,
     pub tag: Option<(SharedString, Accent)>,
     /// AI summary. Empty when there is none (real mail has none yet).
     pub brief: SharedString,
@@ -57,12 +57,12 @@ impl AsMut<Row> for Mail {
 impl From<Row> for Mail {
     /// A stored or fresh row, with its avatar and the time label for today.
     fn from(row: Row) -> Self {
-        let (time, earlier) = format_time(row.timestamp_ms);
+        let (time, age) = format_time(row.timestamp_ms);
         Mail {
             initials: initials(&row.sender).into(),
             tone: tone_for(&row.sender),
             time: time.into(),
-            yesterday: earlier,
+            age,
             row,
             ..Mail::default()
         }
@@ -108,12 +108,12 @@ impl Mail {
         Row::from_summary(summary).into()
     }
 
-    /// Recomputes the time label and the Today / Earlier grouping for a stored thread.
+    /// Recomputes the time label and the list group for a stored thread.
     pub fn refresh_time(&mut self) {
         if self.timestamp_ms > 0 {
-            let (time, earlier) = format_time(self.timestamp_ms);
+            let (time, age) = format_time(self.timestamp_ms);
             self.time = time.into();
-            self.yesterday = earlier;
+            self.age = age;
         }
     }
 
@@ -176,23 +176,14 @@ pub fn tone_for(name: &str) -> Tone {
     TONES[hash as usize % TONES.len()]
 }
 
-/// A short label for a time, as the Mac shows times (`when`), and whether it falls before
-/// today. Within the last day it is the time, as Gmail shows it, then the weekday within
-/// the week, then the date.
-fn format_time(timestamp_ms: i64) -> (String, bool) {
+/// A short label for a time, as the Mac shows times (`when`), and how old it is.
+fn format_time(timestamp_ms: i64) -> (String, crate::when::Age) {
     use chrono::{Local, TimeZone};
     let Some(when) = Local.timestamp_millis_opt(timestamp_ms).single() else {
-        return (String::new(), true);
+        return (String::new(), crate::when::Age::Year(0));
     };
-    let now = Local::now();
-    let days = (now.date_naive() - when.date_naive()).num_days();
-    let within_a_day = days == 0 || (days == 1 && now - when < chrono::TimeDelta::hours(24));
-    let label = match days {
-        _ if within_a_day => crate::when::local(when, crate::when::TIME),
-        1..=6 => crate::when::local(when, crate::when::WEEKDAY),
-        _ => crate::when::local(when, crate::when::DAY_MONTH),
-    };
-    (label, days != 0)
+    let age = crate::when::Age::of(when, Local::now(), crate::when::week_start());
+    (age.label(when), age)
 }
 
 fn mail(
@@ -508,10 +499,10 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Rose,
                 "Nimbra moodboard",
                 "Pulled a few references for the aurora wallpaper and the serif.",
-                "Wed",
+                "Wednesday",
             );
             m.thread = Some("2".into());
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.participants = "Elena and you · 2 messages".into();
             m.sample = vec![(Tone::Graphite, "Mon")];
             m.earlier = vec![Earlier {
@@ -548,9 +539,9 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Graphite,
                 "Contract v3",
                 "Clause 4.2 updated per legal. Ready to countersign when you are.",
-                "Wed",
+                "Wednesday",
             );
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.body = paragraphs(&[
                 "Clause 4.2 is updated per legal. Ready to countersign when you are.",
             ])
@@ -564,9 +555,9 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Violet,
                 "Elena mentioned you",
                 "“Can the unread counts be a touch quieter?”",
-                "Wed",
+                "Wednesday",
             );
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.body = paragraphs(&["“Can the unread counts be a touch quieter?”"]).into();
             m
         },
@@ -577,9 +568,9 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Sky,
                 "Design crit moved",
                 "Now Thursday 2:00 PM, Studio B. Agenda attached.",
-                "Wed",
+                "Wednesday",
             );
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.body =
                 paragraphs(&["Design crit is now Thursday 2:00 PM in Studio B. Agenda attached."])
                     .into();
@@ -592,7 +583,7 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Amber,
                 "Weekly digest: everything that changed across the Design workspace this week",
                 "12 pages updated, 4 new comments in Roadmap 2027.",
-                "Tue",
+                "Tuesday",
             );
             m.header = Header {
                 from: person("Notion", "notify@mail.notion.so"),
@@ -600,7 +591,7 @@ fn sample_threads() -> Vec<Mail> {
                 unsubscribe: Some("https://example.com/unsubscribe".into()),
                 ..Header::default()
             };
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.body = paragraphs(&["12 pages updated and 4 new comments in Roadmap 2027."]).into();
             m
         },
@@ -613,9 +604,9 @@ fn sample_threads() -> Vec<Mail> {
                 Tone::Graphite,
                 "Re: Contract v3",
                 "Thanks Daniel, I will countersign this afternoon.",
-                "Wed",
+                "Wednesday",
             );
-            m.yesterday = true;
+            m.age = crate::when::Age::ThisWeek;
             m.labels = vec![SAMPLE_DRAFT_LABEL.into()];
             m.participants = "Daniel and you · 2 messages".into();
             m.header = Header {

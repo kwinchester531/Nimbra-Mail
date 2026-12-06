@@ -120,7 +120,7 @@ impl Nimbra {
         mail.initials = crate::data::initials(&first).into();
         mail.tone = crate::data::tone_for(&first);
         mail.time = scheduled_box::sends(w.item.at_ms).into();
-        mail.yesterday = false;
+        mail.age = crate::when::Age::Today;
         mail
     }
 
