@@ -48,7 +48,8 @@ pub struct Wanted<'a> {
     pub latest: bool,
     /// The account it is in, for the `mailto:` links in it (`None`: the window's).
     pub account: Option<&'a str>,
-    /// With its quoted history (`quoted.rs`), which is otherwise left out.
+    /// Its quoted history alone (`quoted.rs`), shown under the message's toggle; the
+    /// message's own view leaves it out.
     pub history: bool,
 }
 
@@ -103,8 +104,7 @@ pub struct Slot {
     snapshot: std::cell::RefCell<Option<Snapshot>>,
     /// The column's width as last placed, shared by the window's views.
     column: Rc<Cell<f32>>,
-    /// The look and history (`Wanted::history`) its page was loaded with.
-    page: Cell<Option<(Look, bool)>>,
+    page: Cell<Option<Look>>,
     /// Its email has quoted history to leave out.
     has_history: Cell<bool>,
     /// Its page's process went too often (`RESTARTS`): it is not made again by itself.
@@ -357,22 +357,20 @@ impl MailViews {
                 slot.view.set_visible(false);
                 continue;
             }
-            if slot.page.get() != Some((look, history)) {
+            if slot.page.get() != Some(look) {
                 // Another page: its picture is of the old one.
                 slot.loaded.set(false);
                 slot.snapshot.borrow_mut().take();
                 slot.view.set_dark(look.dark, look.darkened);
-                // Whether it has history is known from its first page.
-                let without = (!history || slot.page.get().is_none())
-                    .then(|| crate::quoted::without_history(html))
-                    .flatten();
-                if slot.page.get().is_none() {
-                    slot.has_history.set(without.is_some());
-                }
-                let page = without.as_deref().filter(|_| !history).unwrap_or(html);
-                slot.view
-                    .show(page, look.images, Some(own.unwrap_or(account)));
-                slot.page.set(Some((look, history)));
+                let parts = crate::quoted::split(html);
+                slot.has_history.set(!history && parts.is_some());
+                let page = parts.map(|(own, old)| if history { old } else { own });
+                slot.view.show(
+                    page.as_deref().unwrap_or(html),
+                    look.images,
+                    Some(own.unwrap_or(account)),
+                );
+                slot.page.set(Some(look));
             }
             slot.view.set_zoom(zoom);
             // Measured at another zoom (or kept while the zoom changed): measured again.
@@ -594,7 +592,7 @@ const AHEAD: usize = 12;
 /// The messages of `mail` with HTML to have as emails: the open ones, shown, and the
 /// latest folded ones, hidden (`all`: every message open, as a message window shows them;
 /// `latest_open`: the latest message is not folded; `history`: the keys of the messages
-/// shown with their quoted history).
+/// whose quoted history is shown, which have a view for it too, `history_key`).
 pub fn wanted<'a>(
     mail: &'a crate::data::Mail,
     thread: &str,
@@ -615,19 +613,27 @@ pub fn wanted<'a>(
     latest
         .into_iter()
         .chain(earlier)
-        .map(|(index, id, html, open)| {
+        .flat_map(|(index, id, html, open)| {
             let key = message_key(thread, id, index);
-            Wanted {
-                history: history.contains(&key),
-                key,
-                html,
-                open,
-                // In a window of its own every message is open at once: none grows into place.
-                latest: index == 0 || all,
-                account: None,
-            }
+            let old = history.contains(&key).then(|| (history_key(&key), true));
+            std::iter::once((key, false))
+                .chain(old)
+                .map(move |(key, history)| Wanted {
+                    history,
+                    key,
+                    html,
+                    open,
+                    // In a window of its own every message is open at once: none grows into place.
+                    latest: index == 0 || all,
+                    account: None,
+                })
         })
         .collect()
+}
+
+/// The key of the view of a message's quoted history, by the message's own key.
+pub fn history_key(key: &str) -> String {
+    format!("{key} history")
 }
 
 /// A message's key among the views: its thread's, and its own Message-ID, or else its

@@ -3415,39 +3415,52 @@ impl Nimbra {
             .map_or_else(|| self.original_thread(m), |(_, thread)| thread.to_string());
         let key = crate::mail_views::message_key(&thread, message_id, index);
         let shown = self.history_shown.contains(&key);
-        let (body, history, under) = match slot {
+        let frame = |slot, gaps, line| {
+            email_frame(
+                slot,
+                ORIGINAL_SIDE,
+                gaps,
+                conv.lead,
+                Some(conv.fold_lead.clone()),
+                self.darkens_mail(),
+                self.folds_moving(),
+                line,
+                t,
+            )
+        };
+        // The message, and when it has quoted history (`quoted.rs`), that history while
+        // shown, under the toggle; `indent` is where the toggle lines up with the text.
+        let (body, history, indent) = match slot {
             Some(slot) => {
-                let history = slot.has_history();
-                let frame = email_frame(
-                    slot,
-                    ORIGINAL_SIDE,
-                    gaps,
-                    conv.lead,
-                    Some(conv.fold_lead.clone()),
-                    self.darkens_mail(),
-                    self.folds_moving(),
-                    t,
-                );
-                // Under the email, which takes the gap under it.
-                (frame, history, (0., gaps.1))
+                let has = slot.has_history();
+                // With history, the gap under the message is under its toggle instead.
+                let own = frame(slot, (gaps.0, if has { 0. } else { gaps.1 }), true);
+                let old = conv
+                    .emails
+                    .filter(|_| shown)
+                    .and_then(|(views, _)| views.slot(&crate::mail_views::history_key(&key)))
+                    .map(|slot| frame(slot, (FOLD_LINE_PAD, gaps.1), false));
+                (own, has.then_some(old), 0.)
             }
             None => {
-                let cut = crate::quoted::history_block(blocks);
-                let blocks = &blocks[..cut.filter(|_| !shown).unwrap_or(blocks.len())];
-                let body = self.message_body(
-                    t,
-                    blocks,
-                    index * 1000,
-                    conv.selectable,
-                    self.account_of(m),
-                    cx,
-                );
-                (body.pl(dp(40.)), cut.is_some(), (40., 0.))
+                let mut body = |blocks, base| {
+                    let account = self.account_of(m);
+                    self.message_body(t, blocks, base, conv.selectable, account, cx)
+                        .pl(dp(40.))
+                };
+                match crate::quoted::history_block(blocks) {
+                    Some(cut) => (
+                        body(&blocks[..cut], index * 1000),
+                        Some(shown.then(|| body(&blocks[cut..], index * 1000 + cut))),
+                        40.,
+                    ),
+                    None => (body(blocks, index * 1000), None, 40.),
+                }
             }
         };
-        if !history {
+        let Some(history) = history else {
             return body;
-        }
+        };
         // A reply's quoted history, left out behind "•••" (`quoted.rs`), as Gmail has it.
         let hint = if shown {
             "Hide expanded content"
@@ -3455,7 +3468,8 @@ impl Nimbra {
             "Show trimmed content"
         };
         let toggle = div()
-            .id(("quoted-history", index))
+            // Another id once clicked, so its tooltip goes and comes back with the new hint.
+            .id(("quoted-history", 2 * index + usize::from(shown)))
             .flex()
             .items_center()
             .px(dp(5.))
@@ -3477,7 +3491,8 @@ impl Nimbra {
             .flex_col()
             .gap(dp(12.))
             .child(body)
-            .child(div().flex().pl(dp(under.0)).mt(dp(under.1)).child(toggle))
+            .child(div().flex().pl(dp(indent)).child(toggle))
+            .children(history)
     }
 
     /// The latest message's blocks as the reader draws them. In Drafts, the thread's draft
@@ -4006,6 +4021,8 @@ const GLYPH_INSET: f32 = 16. * 2. / 24.;
 ///
 /// `below` is where a message over it is opening or folding (`FoldLead`): an email under
 /// it moves with it a frame ahead, as for `lead`, so it does not shake.
+///
+/// `line`: the line over it (not over a message's quoted history, under its toggle).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn email_frame(
     slot: std::rc::Rc<crate::mail_views::Slot>,
@@ -4015,6 +4032,7 @@ pub(super) fn email_frame(
     below: Option<FoldLead>,
     darkened: bool,
     moving: bool,
+    line: bool,
     t: &Theme,
 ) -> Div {
     // While it opens, the web view keeps its full height and only that much shows.
@@ -4031,8 +4049,7 @@ pub(super) fn email_frame(
         .mr(dp(-side))
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border);
+        .when(line, |d| d.border_t_1().border_color(t.border));
     // Its page never drew, or its process kept going: said so, with a way to try again,
     // rather than a blank. Only then; while it loads, the reader's line says so.
     if slot.failed() {
@@ -4061,8 +4078,7 @@ pub(super) fn email_frame(
         // the pane; the email's page puts its own padding between the line and its text.
         .mt(dp(FOLD_LINE_PAD - gaps.0))
         .mb(dp(-gaps.1))
-        .border_t_1()
-        .border_color(t.border)
+        .when(line, |d| d.border_t_1().border_color(t.border))
         .child(
             div()
                 .relative()

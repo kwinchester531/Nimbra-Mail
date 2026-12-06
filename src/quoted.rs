@@ -118,32 +118,16 @@ fn history(lines: &[Line]) -> Option<usize> {
 /// "On Fri, 4 Dec 2026 at 09:04, Ana <ana@example.com> wrote:" and its translations: a
 /// line that ends in a colon, says "wrote" and has a date or an address in it.
 fn is_attribution(text: &str) -> bool {
-    const WROTE: &[&str] = &[
-        "wrote",
-        "schrieb",
-        "a écrit",
-        "escribió",
-        "ha scritto",
-        "schreef",
-        "escreveu",
-        "skrev",
-        "kirjoitti",
-        "napisał",
-        "napsal",
-        "написал",
-        "írta",
-        "yazdı",
-        "写道",
-        "寫道",
-        "が書きました",
-    ];
+    const WROTE: &str = "\
+        wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu|skrev|kirjoitti|napisał|\
+        napsal|написал|írta|yazdı|写道|寫道|が書きました";
     let text = text.trim_end();
     let Some(said) = text.strip_suffix([':', '：']) else {
         return false;
     };
     let said = said.to_lowercase();
     text.chars().count() <= 400
-        && WROTE.iter().any(|w| said.contains(w))
+        && WROTE.split('|').any(|w| said.contains(w))
         && said.contains(|c: char| c.is_ascii_digit() || c == '@')
 }
 
@@ -157,84 +141,20 @@ fn label(text: &str) -> Option<String> {
 /// An earlier message's header block as Outlook writes it: a "From:" line, then at least
 /// two more of its fields, in any of the common languages.
 fn is_header(lines: &[Line], i: usize) -> bool {
-    const FROM: &[&str] = &[
-        "from",
-        "von",
-        "de",
-        "van",
-        "da",
-        "från",
-        "fra",
-        "od",
-        "от",
-        "lähettäjä",
-        "kimden",
-        "发件人",
-        "寄件者",
-        "差出人",
-        "보낸 사람",
-    ];
-    const FIELDS: &[&str] = &[
-        "sent",
-        "date",
-        "to",
-        "cc",
-        "subject",
-        "gesendet",
-        "datum",
-        "an",
-        "betreff",
-        "envoyé",
-        "à",
-        "objet",
-        "enviado",
-        "enviado el",
-        "enviada em",
-        "fecha",
-        "data",
-        "para",
-        "asunto",
-        "assunto",
-        "verzonden",
-        "aan",
-        "onderwerp",
-        "inviato",
-        "a",
-        "oggetto",
-        "skickat",
-        "till",
-        "ämne",
-        "sendt",
-        "til",
-        "emne",
-        "wysłano",
-        "do",
-        "temat",
-        "отправлено",
-        "дата",
-        "кому",
-        "тема",
-        "lähetetty",
-        "vastaanottaja",
-        "aihe",
-        "gönderildi",
-        "tarih",
-        "kime",
-        "konu",
-        "发送时间",
-        "收件人",
-        "主题",
-        "日時",
-        "宛先",
-        "件名",
-    ];
-    if !label(&lines[i].text).is_some_and(|l| FROM.contains(&l.as_str())) {
+    const FROM: &str =
+        "from|von|de|van|da|från|fra|od|от|lähettäjä|kimden|发件人|寄件者|差出人|보낸 사람";
+    const FIELDS: &str = "\
+        sent|date|to|cc|subject|gesendet|datum|an|betreff|envoyé|à|objet|enviado|enviado el|\
+        enviada em|fecha|data|para|asunto|assunto|verzonden|aan|onderwerp|inviato|a|oggetto|\
+        skickat|till|ämne|sendt|til|emne|wysłano|do|temat|отправлено|дата|кому|тема|lähetetty|\
+        vastaanottaja|aihe|gönderildi|tarih|kime|konu|发送时间|收件人|主题|日時|宛先|件名";
+    if !label(&lines[i].text).is_some_and(|l| FROM.split('|').any(|f| f == l)) {
         return false;
     }
     lines[i + 1..]
         .iter()
         .filter(|line| !line.blank())
-        .take_while(|line| label(&line.text).is_some_and(|l| FIELDS.contains(&l.as_str())))
+        .take_while(|line| label(&line.text).is_some_and(|l| FIELDS.split('|').any(|f| f == l)))
         .count()
         >= 2
 }
@@ -254,21 +174,12 @@ fn is_forward_marker(text: &str) -> bool {
         .trim_matches(|c: char| c == '-' || c == ':' || c.is_whitespace())
         .to_lowercase();
     text.chars().count() <= 40
-        && [
-            "forwarded message",
-            "weitergeleitete nachricht",
-            "weitergeleiteten nachricht",
-            "message transféré",
-            "message réexpédié",
-            "mensaje reenviado",
-            "messaggio inoltrato",
-            "doorgestuurd bericht",
-            "mensagem encaminhada",
-            "mensagem reencaminhada",
-            "vidarebefordrat meddelande",
-        ]
-        .iter()
-        .any(|marker| text.ends_with(marker))
+        && "forwarded message|weitergeleitete nachricht|weitergeleiteten nachricht|\
+            message transféré|message réexpédié|mensaje reenviado|messaggio inoltrato|\
+            doorgestuurd bericht|mensagem encaminhada|mensagem reencaminhada|\
+            vidarebefordrat meddelande"
+            .split('|')
+            .any(|marker| text.ends_with(marker))
 }
 
 /// A line of only dashes or underscores, as plain text divides a reply from its history.
@@ -346,15 +257,15 @@ const BLOCKS: &[&str] = &[
 /// Classes of the blocks reply clients wrap the quoted message in.
 const QUOTE_CLASSES: &[&str] = &["gmail_quote", "yahoo_quoted", "protonmail_quote"];
 
-/// The email's HTML without its trailing history (see the module), or `None` when it has
-/// none to leave out.
-pub fn without_history(html: &str) -> Option<String> {
-    let mut document = Html::parse_document(html);
-    let (lines, starts) = lines_of(&document);
+/// The email's HTML in two pages: without its trailing history (see the module), and
+/// that history alone. `None` when it has none.
+pub fn split(html: &str) -> Option<(String, String)> {
+    let mut own = Html::parse_document(html);
+    let (lines, starts) = lines_of(&own);
     let mut cut = starts[history(&lines)?];
     // Its containers go with it while it is the first thing in them (Outlook's line over
     // the header, Gmail's quote block), short of the body.
-    while let Some(node) = document.tree.get(cut)
+    while let Some(node) = own.tree.get(cut)
         && let Some(parent) = node.parent()
         && parent
             .value()
@@ -368,19 +279,36 @@ pub fn without_history(html: &str) -> Option<String> {
     {
         cut = parent.id();
     }
-    // It, and all after it in the document.
-    let node = document.tree.get(cut)?;
-    let mut gone = vec![cut];
-    gone.extend(node.next_siblings().map(|n| n.id()));
-    for outer in node.ancestors() {
-        gone.extend(outer.next_siblings().map(|n| n.id()));
+    let mut history = own.clone();
+    cut_off(&mut own, cut, true);
+    cut_off(&mut history, cut, false);
+    Some((own.html(), history.html()))
+}
+
+/// Takes out of the body all after `cut` and `cut` itself (`after`), or all before it.
+fn cut_off(document: &mut Html, cut: ego_tree::NodeId, after: bool) {
+    let Some(node) = document.tree.get(cut) else {
+        return;
+    };
+    let mut gone: Vec<_> = after.then_some(cut).into_iter().collect();
+    for n in std::iter::once(node).chain(node.ancestors()) {
+        if n.value()
+            .as_element()
+            .is_some_and(|e| matches!(e.name(), "body" | "html"))
+        {
+            break;
+        }
+        if after {
+            gone.extend(n.next_siblings().map(|s| s.id()));
+        } else {
+            gone.extend(n.prev_siblings().map(|s| s.id()));
+        }
     }
     for id in gone {
         if let Some(mut node) = document.tree.get_mut(id) {
             node.detach();
         }
     }
-    Some(document.html())
 }
 
 /// The lines of an email's body, and the node each starts at (a block, a `<br>`, the
@@ -510,7 +438,7 @@ mod tests {
 
     /// The text an email shows once its history is left out.
     fn shown(html: &str) -> String {
-        let html = without_history(html).expect("history left out");
+        let (html, _) = split(html).expect("history left out");
         let document = Html::parse_document(&html);
         let text = document.root_element().text().collect::<Vec<_>>().join(" ");
         text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -524,8 +452,11 @@ mod tests {
             <blockquote class=\"gmail_quote\" style=\"margin:0px 0px 0px 0.8ex;border-left:1px solid \
             rgb(204,204,204);padding-left:1ex\"><div dir=\"ltr\">Lunch on Friday?</div></blockquote></div>";
         assert_eq!(shown(html), "Thanks, see you then. Ana");
-        let cut = without_history(html).unwrap();
+        let cut = split(html).unwrap().0;
         assert!(!cut.contains("gmail_quote") && !cut.contains("Lunch"));
+        // The history alone, for under the toggle.
+        let (_, history) = split(html).unwrap();
+        assert!(history.contains("Lunch") && !history.contains("Thanks"));
     }
 
     #[test]
@@ -548,7 +479,7 @@ mod tests {
             </div></div><p class=MsoNormal>Can we move the call?<o:p></o:p></p></div></body></html>";
         assert_eq!(shown(html), "Sounds good.");
         // The bordered line over the header goes too.
-        assert!(!without_history(html).unwrap().contains("border-top"));
+        assert!(!split(html).unwrap().0.contains("border-top"));
     }
 
     #[test]
@@ -559,7 +490,7 @@ mod tests {
             Friday, December 4, 2026 9:04 AM<br><b>To:</b> Ana Lima<br><b>Subject:</b> Re: Plan</font>\
             <div>&nbsp;</div></div><div>Old text</div>";
         assert_eq!(shown(html), "Noted.");
-        assert!(!without_history(html).unwrap().contains("<hr"));
+        assert!(!split(html).unwrap().0.contains("<hr"));
         let html = "<p>Danke.</p><p><b>Von:</b> Ben Ortiz<br><b>Gesendet:</b> Freitag, 4. Dezember \
             2026 09:04<br><b>An:</b> Ana Lima<br><b>Betreff:</b> Plan</p><p>Alt</p>";
         assert_eq!(shown(html), "Danke.");
@@ -628,7 +559,7 @@ mod tests {
              </b>December 4, 2026</div><div><b>To: </b>Ana</div><br><div>Your receipt</div>\
              </blockquote></div>",
         ] {
-            assert_eq!(without_history(html), None, "{html}");
+            assert_eq!(split(html), None, "{html}");
         }
     }
 
