@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### New
+- **Spam shows its unread count.** The Spam mailbox in the sidebar now has a count of its unread conversations, like the Inbox and labels, so a real message caught as spam does not go unnoticed. It goes up and down as you mark conversations spam or not spam, read or unread. Trash, Sent and All Mail still have no count. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Long reply chains fold away.** The earlier messages a reply quotes under what was written now fold behind a "•••" toggle under the message, as in Gmail, in the original view and in the reader. Click it to show them below. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
