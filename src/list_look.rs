@@ -1,5 +1,6 @@
 //! How the message list is laid out (Settings › Appearance): beside the reading pane or
-//! across the window (no split), and how tall its rows are. Kept next to the settings.
+//! across the window (no split), how tall its rows are, and whether the inbox lists its
+//! starred threads first. Kept next to the settings.
 
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,8 @@ pub struct ListLook {
     /// The list across the window; an opened conversation takes its place until Esc.
     pub no_split: bool,
     pub density: Density,
+    /// Inbox type: the inbox's starred threads in a section of their own, above the rest.
+    pub starred_first: bool,
 }
 
 fn path() -> Option<std::path::PathBuf> {
@@ -70,5 +73,6 @@ mod tests {
             serde_json::from_str(r#"{"no_split":true,"density":"compact"}"#).unwrap();
         assert!(kept.no_split);
         assert_eq!(kept.density, Density::Compact);
+        assert!(!kept.starred_first);
     }
 }

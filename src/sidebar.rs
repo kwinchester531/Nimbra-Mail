@@ -709,11 +709,7 @@ impl Nimbra {
                     .cloned()
             })
             .flatten();
-        let unread = self
-            .visible()
-            .iter()
-            .filter(|i| self.mails[**i].unread)
-            .count();
+        let unread = self.unread_listed();
         // The other mailboxes are not connected yet, so their counts only show in the demo.
         let demo = self.is_demo();
         let fake = |n: &str| demo.then(|| n.to_string());
@@ -1896,7 +1892,11 @@ fn folding_row(row: AnyElement, id: (&'static str, usize), open: bool) -> AnyEle
 /// The arrow after a section's title or a label with labels inside: down when open,
 /// pointing at the name when folded, turning between the two while its rows fold (`moving`,
 /// the fold's id), as a message's arrow turns in a thread.
-fn fold_chevron(arrow: gpui::Svg, open: bool, moving: Option<(&'static str, usize)>) -> AnyElement {
+pub(super) fn fold_chevron(
+    arrow: gpui::Svg,
+    open: bool,
+    moving: Option<(&'static str, usize)>,
+) -> AnyElement {
     // A quarter turn back from down is right.
     let turned = |shown: f32| {
         gpui::Transformation::rotate(gpui::radians(-(1. - shown) * std::f32::consts::FRAC_PI_2))

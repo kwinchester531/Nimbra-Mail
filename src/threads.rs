@@ -1345,6 +1345,8 @@ impl Nimbra {
             mail::Change::Unstar
         };
         self.sync(index, change, false, cx);
+        // Starred first moves its row to the other section: kept in view.
+        self.reveal_row.set(true);
         cx.notify();
     }
 
