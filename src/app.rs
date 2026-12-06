@@ -954,6 +954,8 @@ pub struct Nimbra {
     /// The thread the original view last showed, so another starts with its own images
     /// setting.
     html_shown: Option<String>,
+    /// The messages whose quoted history is shown ("•••"), by key (`message_key`).
+    history_shown: HashSet<String>,
     /// The message being written, if the composer is open: the one of the desk in use
     /// (`desk.rs`), the window it belongs to being `desk_at`.
     compose: Option<Composer>,
@@ -1465,6 +1467,7 @@ impl Nimbra {
             original_images: true,
             mail_views,
             html_shown: None,
+            history_shown: HashSet::new(),
             print_view: None,
             compose: None,
             pending_focus: None,
