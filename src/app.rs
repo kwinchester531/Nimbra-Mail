@@ -2603,9 +2603,26 @@ impl Nimbra {
 
     fn visible(&self) -> Vec<usize> {
         let query = self.demo_query();
-        (0..self.mails.len())
+        let mut rows: Vec<usize> = (0..self.mails.len())
             .filter(|&i| self.shows(i, &query))
-            .collect()
+            .collect();
+        // Starred first: in the list's order, a folded section's rows left out (the open
+        // thread stays open), so the keys move from one section to the next.
+        if self.in_sections() {
+            rows.retain(|&i| {
+                i == self.selected || !self.folded_away(list::Section::of(self.mails[i].starred))
+            });
+            rows.sort_by_key(|&i| !self.mails[i].starred);
+        }
+        rows
+    }
+
+    /// How many listed threads are unread, a folded section's too.
+    fn unread_listed(&self) -> usize {
+        let query = self.demo_query();
+        (0..self.mails.len())
+            .filter(|&i| self.mails[i].unread && self.shows(i, &query))
+            .count()
     }
 
     /// Whether any thread is listed, without collecting them.
@@ -3411,8 +3428,10 @@ impl Nimbra {
         // list (or straight away when the list does not fill the pane yet), and one page is
         // kept ahead: a page that lands within that reach asks for the next one. A check
         // running meanwhile does not hold it up (`load_more` drops a page it outdated).
+        // Not under a folded Everything else (Starred first): its rows are not shown.
         if self.more().is_some()
             && !self.loading_more
+            && !(self.in_sections() && self.folded_away(list::Section::Rest))
             && (!self.list_laid_out() || self.near_list_end() || self.next_page_coming())
         {
             // Decided once this frame is laid out: until then a list that has just arrived

@@ -2264,9 +2264,35 @@ impl SettingsWindow {
                 this.owner.update(cx, |n, cx| n.set_look(next, cx));
             }
         };
-        // Each picture shows the other setting as it is: the pane's at the density chosen,
-        // the density's in the pane chosen.
-        let pane = |no_split: bool, density: Density| window_picture(t, no_split, density);
+        // Each picture shows the other settings as they are: the pane's at the density
+        // chosen, the density's in the pane chosen, and so on.
+        let pane = |no_split: bool, density: Density| {
+            window_picture(
+                t,
+                ListLook {
+                    no_split,
+                    density,
+                    ..look
+                },
+            )
+        };
+        let inbox = |starred_first: bool| {
+            window_picture(
+                t,
+                ListLook {
+                    starred_first,
+                    ..look
+                },
+            )
+        };
+        let inbox_tiles = self.picture_tiles(
+            t,
+            "inbox-type",
+            vec![("Default", inbox(false)), ("Starred first", inbox(true))],
+            usize::from(look.starred_first),
+            cx,
+            pick_look(|look, i| look.starred_first = i == 1),
+        );
         let pane_tiles = self.picture_tiles(
             t,
             "reading-pane",
@@ -2317,6 +2343,7 @@ impl SettingsWindow {
         .into_iter()
         .chain(icons)
         .chain([
+            group(t, Some("Inbox Type"), vec![inbox_tiles]),
             group(t, Some("Reading Pane"), vec![pane_tiles]),
             group(t, Some("Density"), vec![density_tiles]),
             group(t, None, lines_row.into_iter().chain([order_row]).collect()),
@@ -5360,9 +5387,14 @@ fn bar(color: gpui::Hsla) -> Div {
     div().flex_none().h(dp(4.)).rounded_full().bg(color)
 }
 
-/// A picture of the window in the current theme: the sidebar, and the list's rows at
-/// `density`, across the window with no split, else beside a conversation.
-fn window_picture(t: &Theme, no_split: bool, density: Density) -> Div {
+/// A picture of the window in the current theme: the sidebar, and the list's rows as
+/// `look` lays them out, across the window with no split, else beside a conversation.
+fn window_picture(t: &Theme, look: ListLook) -> Div {
+    let ListLook {
+        no_split,
+        density,
+        starred_first,
+    } = look;
     // Beside the reading pane rows stay stacked, only closer together (`RowText`).
     let (lines, pad) = match density {
         Density::Default => (2, 6.),
@@ -5371,7 +5403,7 @@ fn window_picture(t: &Theme, no_split: bool, density: Density) -> Div {
         Density::Comfortable => (2, 4.),
         Density::Compact => (2, 2.),
     };
-    let list = list_picture(t, lines, pad);
+    let list = list_picture(t, lines, pad, starred_first);
     let content = if no_split {
         list
     } else {
@@ -5415,9 +5447,10 @@ fn window_picture(t: &Theme, no_split: bool, density: Density) -> Div {
 }
 
 /// Rows of the message list in a picture: `lines` of text each (one: the subject beside
-/// the sender), `pad` above and below.
-fn list_picture(t: &Theme, lines: usize, pad: f32) -> Div {
-    let row = || {
+/// the sender), `pad` above and below. Starred first, two starred rows go above the rest,
+/// each part under its section's title.
+fn list_picture(t: &Theme, lines: usize, pad: f32, starred_first: bool) -> Div {
+    let row = |starred: bool| {
         let text = if lines == 1 {
             div()
                 .flex()
@@ -5452,12 +5485,24 @@ fn list_picture(t: &Theme, lines: usize, pad: f32) -> Div {
                     .bg(t.border_strong),
             )
             .child(text)
+            .when(starred, |d| d.child(icon("star", 7., t.amber)))
     };
-    div()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .children((0..10).map(|_| row()))
+    let title = || {
+        div()
+            .flex_none()
+            .px(dp(7.))
+            .py(dp(4.))
+            .child(bar(t.text2).w(dp(18.)))
+    };
+    let list = div().flex().flex_col().overflow_hidden();
+    if starred_first {
+        list.child(title())
+            .children((0..2).map(|_| row(true)))
+            .child(title())
+            .children((0..8).map(|_| row(false)))
+    } else {
+        list.children((0..10).map(|_| row(false)))
+    }
 }
 
 fn label_width(cx: &App, text: &str, size: f32) -> f32 {

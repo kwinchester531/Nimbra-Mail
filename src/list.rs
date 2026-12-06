@@ -914,9 +914,8 @@ impl Nimbra {
     }
 
     fn list(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let visible = self.visible();
-        let unread = visible.iter().filter(|i| self.mails[**i].unread).count();
-        let slots = self.list_slots(&visible);
+        let unread = self.unread_listed();
+        let slots = self.list_slots(&self.visible());
 
         // The filters are the toolbar's actions (an icon and a word, 30pt tall): each has a
         // fixed width, so the active look behind them can slide from one to the other (and
@@ -1191,6 +1190,11 @@ impl Nimbra {
                 )))
         });
         let first = range.start;
+        // The section the first entry built is in, for a folding section's rows.
+        let mut section = slots[..first].iter().rev().find_map(|s| match *s {
+            Slot::Section(section) => Some(section),
+            _ => None,
+        });
         let rows = div()
             .id("rows")
             .flex()
@@ -1207,17 +1211,32 @@ impl Nimbra {
             .children(pull.map(|strip| div().flex_none().mb(dp(SLOT_GAP)).child(strip)))
             .child(div().flex_none().h(dp(above)))
             .children(slots[range].iter().enumerate().map(|(n, slot)| {
+                if let Slot::Section(next) = *slot {
+                    section = Some(next);
+                }
                 let el = match *slot {
+                    Slot::Section(section) => self.section_heading(t, section, cx),
                     Slot::Header(age) => group(age).into_any_element(),
                     Slot::Row(i) => self.row(t, i, cx).into_any_element(),
                     // More is on its way: placeholder rows that breathe while the next
                     // page loads (it starts on its own as the end of the list comes near).
                     Slot::Waiting(n) => waiting_row(t, n),
                 };
-                div()
-                    .flex_none()
-                    .when(first + n > 0, |d| d.pt(dp(SLOT_GAP)))
-                    .child(el)
+                let gap = if first + n > 0 { SLOT_GAP } else { 0. };
+                let el = div().flex_none().pt(dp(gap)).child(el).into_any_element();
+                // A section folding or unfolding: its rows shrink or grow as they fade.
+                match section
+                    .filter(|_| !matches!(slot, Slot::Section(_)))
+                    .and_then(|s| Some((s, self.fold_moving(s.fold_key())?)))
+                {
+                    Some((s, fold)) => super::sidebar::folding_row(
+                        el,
+                        ("list-fold-row", fold * 100_000 + first + n),
+                        !self.folded(s),
+                        slot.height(row_h) + gap,
+                    ),
+                    None => el,
+                }
             }))
             .child(div().flex_none().h(dp(below)));
         div()
@@ -1232,8 +1251,81 @@ impl Nimbra {
             .children(pinned)
     }
 
+    /// Whether the list is in sections: Starred first (Settings › Appearance), in an inbox
+    /// (All inboxes and Split Inbox's tabs too) with starred threads listed. Without any,
+    /// it is the plain list.
+    pub(super) fn in_sections(&self) -> bool {
+        if !self.look.starred_first || !inbox_like(self.mailbox) {
+            return false;
+        }
+        let query = self.demo_query();
+        (0..self.mails.len()).any(|i| self.mails[i].starred && self.shows(i, &query))
+    }
+
+    pub(super) fn folded(&self, section: Section) -> bool {
+        self.settings
+            .collapsed
+            .iter()
+            .any(|k| k == section.fold_key())
+    }
+
+    /// Folded and done folding: its rows are out of the list.
+    pub(super) fn folded_away(&self, section: Section) -> bool {
+        self.folded(section) && self.fold_moving(section.fold_key()).is_none()
+    }
+
+    /// Folds a section away, or back, as a sidebar section folds. An open thread folded
+    /// away stays open, as the sidebar's open mailbox stays.
+    fn toggle_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        if !self.folded(section) {
+            self.picked
+                .retain(|i| Section::of(self.mails[*i].starred) != section);
+        }
+        self.toggle_fold(section.fold_key(), cx);
+    }
+
+    /// A section's heading: its title, as the groups' headings are, and the arrow that
+    /// folds it, as a sidebar section's.
+    fn section_heading(&self, t: &Theme, section: Section, cx: &mut Context<Self>) -> AnyElement {
+        let bright = t.text2;
+        div()
+            .id(("list-section", section as usize))
+            .group("list-section")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(dp(4.))
+            .h(dp(HEADER_H))
+            .pl(dp(14.))
+            .pt(dp(14.))
+            .pb(dp(6.))
+            .cursor_pointer()
+            .child(
+                overline(section.title(), t.text3)
+                    .group_hover("list-section", move |s| s.text_color(bright)),
+            )
+            .child(super::sidebar::fold_chevron(
+                icon("down", 11., t.text3)
+                    .group_hover("list-section", move |s| s.text_color(bright)),
+                !self.folded(section),
+                self.fold_moving(section.fold_key())
+                    .map(|n| ("list-section-arrow", 2 * n + section as usize)),
+            ))
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle_section(section, cx)))
+            .into_any_element()
+    }
+
     /// The list's entries for the `visible` rows.
     fn list_slots(&self, visible: &[usize]) -> Vec<Slot> {
+        if self.in_sections() {
+            return sectioned(
+                visible
+                    .iter()
+                    .map(|&i| (i, self.mails[i].starred, self.mails[i].age)),
+                |section| self.folded_away(section),
+                self.more().is_some(),
+            );
+        }
         let mut slots = slots(
             visible.iter().map(|&i| (i, self.mails[i].age)),
             self.more().is_some(),
@@ -1917,10 +2009,11 @@ const PINNED_FADE: f32 = 24.;
 /// How far past the visible rows they are built, so a fast scroll never shows a gap.
 const OVERDRAW: f32 = 400.;
 
-/// One entry of the list: a group's heading, a thread by its row, or one of the
-/// placeholder rows for the next page.
+/// One entry of the list: a section's or a group's heading, a thread by its row, or one
+/// of the placeholder rows for the next page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Slot {
+    Section(Section),
     Header(Age),
     Row(usize),
     Waiting(usize),
@@ -1930,7 +2023,7 @@ impl Slot {
     /// Its height, with thread rows `row_h` tall (`RowText::height`).
     fn height(self, row_h: f32) -> f32 {
         match self {
-            Slot::Header(_) => HEADER_H,
+            Slot::Section(_) | Slot::Header(_) => HEADER_H,
             Slot::Row(_) => row_h,
             Slot::Waiting(_) => WAITING_H,
         }
@@ -1955,6 +2048,58 @@ pub(super) fn slots(rows: impl Iterator<Item = (usize, Age)>, more: bool) -> Vec
     slots
 }
 
+/// An inbox's two sections with Starred first (Settings › Appearance), each under its
+/// heading: the starred rows, newest first, then the rest in their groups (`slots`).
+/// Nothing under a folded one's heading.
+pub(super) fn sectioned(
+    rows: impl Iterator<Item = (usize, bool, Age)>,
+    folded: impl Fn(Section) -> bool,
+    more: bool,
+) -> Vec<Slot> {
+    let (starred, rest): (Vec<_>, Vec<_>) = rows.partition(|&(_, starred, _)| starred);
+    let mut out = vec![Slot::Section(Section::Starred)];
+    if !folded(Section::Starred) {
+        out.extend(starred.iter().map(|&(i, _, _)| Slot::Row(i)));
+    }
+    out.push(Slot::Section(Section::Rest));
+    if !folded(Section::Rest) {
+        out.extend(slots(rest.into_iter().map(|(i, _, age)| (i, age)), more));
+    }
+    out
+}
+
+/// The inbox's sections with Starred first: its starred threads, and everything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Section {
+    Starred,
+    Rest,
+}
+
+impl Section {
+    pub(super) fn of(starred: bool) -> Self {
+        if starred {
+            Section::Starred
+        } else {
+            Section::Rest
+        }
+    }
+
+    /// Its key among the folded (`Settings::collapsed`), as the sidebar's sections have.
+    pub(super) fn fold_key(self) -> &'static str {
+        match self {
+            Section::Starred => "list:starred",
+            Section::Rest => "list:rest",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Section::Starred => "STARRED",
+            Section::Rest => "EVERYTHING ELSE",
+        }
+    }
+}
+
 /// The heading to pin at the top of the list scrolled `scroll` down, where it goes (above 0
 /// once the next heading pushes it up), and how far the list has scrolled past its own
 /// heading. None while its own heading is in place.
@@ -1962,12 +2107,18 @@ fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f
     let mut top = 0.;
     let mut pinned = None;
     for slot in slots {
-        if let Slot::Header(age) = *slot {
+        // A section's heading pushes it up as the next group's does, and starts anew.
+        let heading = match *slot {
+            Slot::Header(age) => Some(Some(age)),
+            Slot::Section(_) => Some(None),
+            _ => None,
+        };
+        if let Some(age) = heading {
             if top > scroll {
                 return pinned
                     .map(|(age, at)| (age, (top - scroll - HEADER_H).min(0.), scroll - at));
             }
-            pinned = (top < scroll).then_some((age, top));
+            pinned = age.filter(|_| top < scroll).map(|age| (age, top));
         }
         top += slot.height(row_h) + SLOT_GAP;
     }
@@ -2205,6 +2356,68 @@ mod tests {
         assert_eq!(
             pinned_header(&s, next + step(s[4]), ROW_H),
             Some((Age::LastWeek, 0., step(s[4])))
+        );
+    }
+
+    #[test]
+    fn starred_first_puts_the_starred_above_the_rest_and_folds_either_away() {
+        let rows = [
+            (0, false, Age::Today),
+            (1, true, Age::Today),
+            (2, false, Age::LastWeek),
+            (3, true, Age::Year(2025)),
+        ];
+        // Starred rows without groups, newest first; the rest in theirs, then what is coming.
+        assert_eq!(
+            sectioned(rows.into_iter(), |_| false, true),
+            vec![
+                Slot::Section(Section::Starred),
+                Slot::Row(1),
+                Slot::Row(3),
+                Slot::Section(Section::Rest),
+                Slot::Header(Age::Today),
+                Slot::Row(0),
+                Slot::Header(Age::LastWeek),
+                Slot::Row(2),
+                Slot::Waiting(0),
+                Slot::Waiting(1),
+            ]
+        );
+        // Folded, a section keeps its heading only.
+        assert_eq!(
+            sectioned(rows.into_iter(), |s| s == Section::Rest, true),
+            vec![
+                Slot::Section(Section::Starred),
+                Slot::Row(1),
+                Slot::Row(3),
+                Slot::Section(Section::Rest),
+            ]
+        );
+        assert_eq!(
+            sectioned(rows.into_iter(), |s| s == Section::Starred, false)[..2],
+            [
+                Slot::Section(Section::Starred),
+                Slot::Section(Section::Rest)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sections_heading_pushes_the_pinned_group_up_and_none_is_pinned_over_starred() {
+        let s = sectioned(
+            (0..20).map(|i| (i, i < 10, if i < 15 { Age::Today } else { Age::LastWeek })),
+            |_| false,
+            false,
+        );
+        let step = |slot: Slot| slot.height(ROW_H) + SLOT_GAP;
+        // Over the starred rows nothing is pinned.
+        assert_eq!(pinned_header(&s, 5. * ROW_H, ROW_H), None);
+        // Past Everything else's first group heading, it is pinned.
+        let today = slot_top(&s, 12, ROW_H);
+        let past = today + step(s[12]) + 10.;
+        assert_eq!(
+            pinned_header(&s, past, ROW_H).map(|(age, top, _)| (age, top)),
+            Some((Age::Today, 0.))
         );
     }
 
