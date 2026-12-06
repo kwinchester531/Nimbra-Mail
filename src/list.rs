@@ -460,7 +460,7 @@ impl Nimbra {
     }
 
     /// The list's width: as dragged beside the reading pane, else what the sidebar leaves.
-    fn list_w(&self) -> f32 {
+    pub(super) fn list_w(&self) -> f32 {
         if self.list_fills() {
             self.frame
                 .map_or(self.list_width, |f| from_screen(f.size.width))
@@ -563,7 +563,7 @@ impl Nimbra {
         let extras = extras + if clip { clip_chars(text.char_w()) } else { 0 };
         // On one line the sender has a column of its own, so subjects line up; the
         // subject and the start of the email have what the column and the extras leave.
-        let sender_w = ((width - 120.) * 0.3).clamp(90., 220.);
+        let sender_w = sender_column(width);
         let (sender_max, line) = if text.one_line {
             let column = (sender_w / text.char_w()) as usize;
             (column, line.saturating_sub(column + extras).max(8))
@@ -1247,7 +1247,7 @@ impl Nimbra {
 
     /// A thread row's text: the mail text size is the emails' alone, the list keeps its
     /// size (the interface zoom makes it bigger).
-    fn row_text(&self) -> RowText {
+    pub(super) fn row_text(&self) -> RowText {
         RowText::of(crate::settings::TextSize::Default)
             .with_own_lines(self.settings.subject_own_line)
             .with_density(self.look.density, self.look.no_split)
@@ -1793,11 +1793,17 @@ fn place_chip(t: &Theme, icon_name: &str, name: &str) -> Div {
 /// The list's fixed heights, so the rows out of view can be left out and stood in for
 /// exactly: a thread's row (its padding, its two lines and the gap between them), a day's
 /// heading, a placeholder row while the next page loads, and the space between any two.
-pub(super) const ROW_H: f32 = 12. + 22. + LINE_GAP + 18. + 12.;
+#[cfg(test)]
+const ROW_H: f32 = 12. + 22. + LINE_GAP + 18. + 12.;
 
 /// Between a row's two lines: with the room above the subject's letters, as much as a
 /// label on the first line has beside it (8).
 pub(super) const LINE_GAP: f32 = 5.;
+/// The sender's column on one-line rows, in a list `width` wide, so subjects line up.
+pub(super) fn sender_column(width: f32) -> f32 {
+    ((width - 120.) * 0.3).clamp(90., 220.)
+}
+
 /// The fewest characters of a subject kept beside the paperclip: a narrower list drops the
 /// paperclip instead.
 const MIN_SUBJECT: usize = 10;
@@ -1880,7 +1886,7 @@ impl RowText {
     }
 
     /// The height the avatar is centred in: the sender's line and the subject's.
-    fn beside(self) -> f32 {
+    pub(super) fn beside(self) -> f32 {
         if self.one_line {
             self.first
         } else {

@@ -2,7 +2,8 @@
 //!
 //! The bars along the top are the real components, dimmed and out of reach, and everything
 //! under them has the real layout's margins and line heights, so nothing moves when the mail
-//! arrives. A slow, faint wave of light runs down both panes.
+//! arrives. A slow, faint wave of light runs down both panes. With no split, the list has
+//! the window and its rows are at the list's density.
 //!
 //! It is all in the two greys of `inks`, in soft rounded lines: no accent colours, no pictures,
 //! labels or buttons, and nothing marked as open or unread, so that it reads as a place
@@ -10,8 +11,6 @@
 
 use super::*;
 
-/// A row's height with the 2pt under it: its padding and two lines of text.
-const ROW_H: f32 = super::list::ROW_H + 2.;
 /// The rows above EARLIER.
 const TODAY: usize = 4;
 /// How dim the bars' controls are until there is mail to use them on.
@@ -102,7 +101,7 @@ impl Nimbra {
             .h_full()
             .bg(t.surface)
             .when(self.list_open, |d| d.child(self.skeleton_list(t)))
-            .child(self.skeleton_reading(t))
+            .when(!self.list_fills(), |d| d.child(self.skeleton_reading(t)))
     }
 
     fn skeleton_list(&self, t: &Theme) -> Div {
@@ -111,7 +110,8 @@ impl Nimbra {
         // the active look; Unread without its count, not known yet.
         let options = [("inbox", "All", 58.), ("mail", "Unread", 86.)];
         let switch_w = options.iter().map(|(_, _, w)| w).sum::<f32>() + 2.;
-        let room = self.list_width - 1. - LIST_LEFT - LIST_RIGHT;
+        let width = self.list_w();
+        let room = width - 1. - LIST_LEFT - LIST_RIGHT;
         let compose = HeaderFit::new(room, switch_w, None).compose;
         let switch =
             div()
@@ -146,33 +146,65 @@ impl Nimbra {
                 .pb(dp(6.))
                 .child(ink(px(width), 8., 12., soft))
         };
+        // As the list draws its rows (`list.rs`): their density, and on one line the
+        // sender's column.
+        let text = self.row_text();
+        let sender_w = super::list::sender_column(width);
         // Only those that fit: the wave draws each one again every frame.
         let height = self.frame.map_or(920., |f| from_screen(f.size.height));
-        let fitting = ((height - crate::ui::top_bar()) / ROW_H).ceil().max(1.) as usize;
+        let fitting = ((height - crate::ui::top_bar()) / (text.height() + 2.))
+            .ceil()
+            .max(1.) as usize;
         let rows = (0..fitting).flat_map(|i| {
             let mail = &MAIL[i % MAIL.len()];
-            let top_line = div()
-                .flex()
-                .items_center()
-                .gap(dp(8.))
-                .h(dp(22.))
-                .child(ink(relative(mail.sender), 11., 22., strong))
-                .child(div().flex_1())
-                .child(ink(dp(26.), 8., 22., soft).flex_none());
+            // Across the window a name is as long as beside the pane, not stretched.
+            let name: gpui::Length = if self.list_fills() {
+                dp(360. * mail.sender).into()
+            } else {
+                relative(mail.sender).into()
+            };
+            let subject = ink(relative(mail.subject), 10., text.second, strong);
+            let snippet = ink(relative(mail.snippet), 10., text.second, soft);
+            let line = |height: f32| div().flex().items_center().gap(dp(6.)).h(dp(height));
+            let top_line = div().flex().items_center().gap(dp(8.)).h(dp(text.first));
+            let sender = ink(name, 11., text.first, strong);
+            // On one line the sender has its column, and the subject and the start of the
+            // email are beside it.
+            let (top_line, under) = if text.one_line {
+                let words = line(text.first).flex_1().min_w(dp(0.));
+                (
+                    top_line
+                        .child(div().flex().flex_none().w(dp(sender_w)).child(sender))
+                        .child(words.child(subject).child(snippet)),
+                    vec![],
+                )
+            } else {
+                let under = if text.own_lines {
+                    vec![
+                        line(text.second).child(subject),
+                        line(text.second).child(snippet),
+                    ]
+                } else {
+                    vec![line(text.second).child(subject).child(snippet)]
+                };
+                (top_line.child(sender).child(div().flex_1()), under)
+            };
+            let top_line = top_line.child(ink(dp(26.), 8., text.first, soft).flex_none());
             let row = div()
                 .relative()
                 .flex()
                 .flex_none()
                 .gap(dp(ROW_PAD))
                 .px(dp(ROW_PAD))
-                .py(dp(12.))
+                .py(dp(text.pad))
                 .rounded(dp(12.))
                 .child(
                     div()
                         .flex()
                         .flex_none()
                         .items_center()
-                        .child(div().size(dp(28.)).rounded_full().bg(soft)),
+                        .h(dp(text.beside()))
+                        .child(div().size(dp(text.avatar)).rounded_full().bg(soft)),
                 )
                 .child(
                     div()
@@ -182,13 +214,7 @@ impl Nimbra {
                         .min_w(dp(0.))
                         .gap(dp(super::list::LINE_GAP))
                         .child(top_line)
-                        .child(
-                            div()
-                                .flex()
-                                .gap(dp(6.))
-                                .child(ink(relative(mail.subject), 10., 18., strong))
-                                .child(ink(relative(mail.snippet), 10., 18., soft)),
-                        ),
+                        .children(under),
                 );
             let before = match i {
                 0 => Some(heading(34.).into_any_element()),
@@ -202,7 +228,7 @@ impl Nimbra {
             .flex()
             .flex_col()
             .flex_none()
-            .w(dp(self.list_width))
+            .w(dp(width))
             .h_full()
             .overflow_hidden()
             .border_r_1()
