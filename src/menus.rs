@@ -483,11 +483,35 @@ pub(super) struct MenuPopup {
     pub(super) _activation: gpui::Subscription,
     /// The row ↑ and ↓ are on, if they were pressed.
     pub(super) active: Option<usize>,
+    /// Labels and Move to, with labels: a search over them, as a tree.
+    pub(super) picker: Option<Picker>,
     /// The keys, while it is open: ↑ and ↓ move, Return or Space picks, Esc closes. A
     /// pop-up never has the keyboard itself, so they are taken on their way to the window
     /// that has it, before its own keys (Esc would close the composer too).
     pub(super) _keys: gpui::Subscription,
 }
+
+/// The labels of the Labels and Move to menus: the first items, as the sidebar's tree,
+/// narrowed by what is typed in its search. The items after them always show.
+pub(super) struct Picker {
+    pub(super) tree: Vec<PickLabel>,
+    /// The first item that is not a label.
+    pub(super) rest: usize,
+    pub(super) search: Entity<crate::input::TextInput>,
+    /// The labels whose labels inside show, by item.
+    pub(super) open: HashSet<usize>,
+    pub(super) scroll: gpui::ScrollHandle,
+    /// The menu's width, which its rows' names are cut to.
+    pub(super) width: f32,
+    pub(super) _typing: gpui::Subscription,
+}
+
+/// How many labels the picker shows before its list scrolls.
+const PICK_ROWS: usize = 8;
+/// A plain menu row's height: its padding (7) and line (18).
+const MENU_ROW: f32 = 32.;
+/// The widest the picker grows for its labels' names.
+const PICK_WIDTH: f32 = 320.;
 
 /// Where an update's progress is shown: over the main window's `frame`, in its look, and
 /// as big as the notice that takes its place when the update is ready.
@@ -1031,15 +1055,44 @@ impl MenuPopup {
         window.remove_window();
     }
 
-    /// How many rows the keyboard can move through.
-    fn rows(&self) -> usize {
+    /// The rows the keyboard moves through, top to bottom, by item.
+    fn order(&self, cx: &App) -> Vec<usize> {
         if !self.from.is_empty() {
-            self.from.len()
-        } else if self.enabled {
-            self.items.len()
-        } else {
-            0
+            return (0..self.from.len()).collect();
         }
+        if !self.enabled {
+            return Vec::new();
+        }
+        match &self.picker {
+            Some(picker) => {
+                let query = picker.search.read(cx).text();
+                pick_rows(&picker.tree, &picker.open, &query)
+                    .iter()
+                    .map(|l| l.item)
+                    .chain(picker.rest..self.items.len())
+                    .collect()
+            }
+            None => (0..self.items.len()).collect(),
+        }
+    }
+
+    /// The search changed: the first row left is lit, so Return picks it.
+    fn searched(&mut self, cx: &mut Context<Self>) {
+        self.active = self.order(cx).first().copied();
+        if let Some(picker) = &self.picker {
+            picker.scroll.scroll_to_item(0);
+        }
+        cx.notify();
+    }
+
+    /// Shows the labels inside the label `item`, or folds them away.
+    fn toggle_open(&mut self, item: usize, cx: &mut Context<Self>) {
+        if let Some(picker) = &mut self.picker
+            && !picker.open.remove(&item)
+        {
+            picker.open.insert(item);
+        }
+        cx.notify();
     }
 
     /// Picks row `index`, as a click on it does.
@@ -1070,20 +1123,26 @@ impl MenuPopup {
         if keystroke.modifiers.modified() {
             return false;
         }
-        let rows = self.rows();
+        let order = self.order(cx);
+        let rows = order.len();
         match keystroke.key.as_str() {
             "escape" => self.dismiss(window, cx),
             "down" | "up" if rows > 0 => {
                 let by = if keystroke.key == "down" { 1 } else { rows - 1 };
-                self.active = Some(match self.active {
+                let next = match self.active.and_then(|a| order.iter().position(|i| *i == a)) {
                     Some(at) => (at + by) % rows,
                     None if by == 1 => 0,
                     None => rows - 1,
-                });
+                };
+                self.active = Some(order[next]);
+                if let Some(picker) = &self.picker {
+                    picker.scroll.scroll_to_item(next);
+                }
                 cx.notify();
             }
-            "enter" | "space" => {
-                if let Some(index) = self.active.filter(|i| *i < rows) {
+            // Space types in the picker's search.
+            "enter" | "space" if keystroke.key == "enter" || self.picker.is_none() => {
+                if let Some(index) = self.active.filter(|i| order.contains(i)) {
                     self.choose(index, window, cx)
                 }
             }
@@ -1201,12 +1260,24 @@ impl Render for MenuPopup {
         // Every window draws at the interface zoom.
         crate::ui::apply_zoom(window);
         let t = Theme::of(self.dark);
-        let active = self.active;
         if !self.from.is_empty() {
             return self.draw_from(&t, cx).into_any_element();
         }
-        let hover = t.hover;
-        let enabled = self.enabled;
+        let card = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .p(dp(6.))
+            .rounded(dp(12.))
+            .bg(t.raised)
+            .border_1()
+            .border_color(t.border_strong)
+            .shadow(vec![popup_shadow(&t)]);
+        let card = match &self.picker {
+            Some(picker) => self.draw_picker(picker, card, &t, cx),
+            None => card
+                .children((0..self.items.len()).map(|index| self.row(index, None, None, &t, cx))),
+        };
         div()
             .size_full()
             .p(dp(MENU_MARGIN))
@@ -1214,50 +1285,154 @@ impl Render for MenuPopup {
             .text_size(dp(13.))
             .line_height(dp(18.))
             .text_color(t.text)
+            .child(card)
+            .into_any_element()
+    }
+}
+
+impl MenuPopup {
+    /// The row of item `index`: its icon and label (or `name`), and `after` it: a label's
+    /// fold arrow, or the labels it is in.
+    fn row(
+        &self,
+        index: usize,
+        name: Option<String>,
+        after: Option<AnyElement>,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (icon_name, label, tint) = &self.items[index];
+        let label = name.map_or_else(|| label.clone(), SharedString::from);
+        let enabled = self.enabled;
+        let hover = t.hover;
+        div()
+            .id(("menu-item", index))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(dp(10.))
+            .px(dp(10.))
+            .py(dp(7.))
+            .rounded(dp(8.))
+            .child(icon(icon_name, 16., *tint))
             .child(
                 div()
+                    .flex_1()
+                    .min_w(dp(0.))
                     .flex()
-                    .flex_col()
-                    .size_full()
-                    .p(dp(6.))
-                    .rounded(dp(12.))
-                    .bg(t.raised)
-                    .border_1()
-                    .border_color(t.border_strong)
-                    .shadow(vec![popup_shadow(&t)])
-                    .children(
-                        self.items
-                            .iter()
-                            .enumerate()
-                            .map(|(index, (name, label, tint))| {
-                                div()
-                                    .id(("menu-item", index))
-                                    .flex()
-                                    .items_center()
-                                    .gap(dp(10.))
-                                    .px(dp(10.))
-                                    .py(dp(7.))
-                                    .rounded(dp(8.))
-                                    .child(icon(name, 16., *tint))
-                                    .child(div().flex_1().child(label.clone()))
-                                    .when(!enabled, |d| d.text_color(t.text3))
-                                    .when(enabled && active == Some(index), |d| d.bg(hover))
-                                    .when(enabled, |d| {
-                                        d.cursor_pointer()
-                                            .on_hover(cx.listener(
-                                                move |this, hovered: &bool, _, cx| {
-                                                    this.hover_row(index, *hovered, cx)
-                                                },
-                                            ))
-                                            .press(&t)
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                this.choose(index, window, cx)
-                                            }))
-                                    })
-                            }),
-                    ),
+                    .items_center()
+                    .gap(dp(4.))
+                    .child(div().min_w(dp(0.)).truncate().child(label))
+                    .children(after),
             )
-            .into_any_element()
+            .when(!enabled, |d| d.text_color(t.text3))
+            .when(enabled && self.active == Some(index), |d| d.bg(hover))
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        this.hover_row(index, *hovered, cx)
+                    }))
+                    .press(t)
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.choose(index, window, cx)),
+                    )
+            })
+    }
+
+    /// Labels and Move to with labels: the search, the labels (a tree, or flat by their
+    /// whole names while searching) scrolling under it, then the rest.
+    fn draw_picker(&self, picker: &Picker, card: Div, t: &Theme, cx: &mut Context<Self>) -> Div {
+        let query = picker.search.read(cx).text();
+        let searching = !query.trim().is_empty();
+        let line = || div().flex_none().my(dp(4.)).h(dp(1.)).bg(t.border);
+        let labels = pick_rows(&picker.tree, &picker.open, &query)
+            .into_iter()
+            .map(|label| {
+                let item = label.item;
+                let arrow = (label.parent && !searching).then(|| {
+                    let bright = t.text2;
+                    div()
+                        .id(("pick-fold", item))
+                        .flex_none()
+                        .cursor_pointer()
+                        .child(sidebar::fold_chevron(
+                            icon("down", sidebar::FOLD_ARROW, t.text3)
+                                .hover(move |s| s.text_color(bright)),
+                            picker.open.contains(&item),
+                            None,
+                        ))
+                        // Not a click on the row, which picks it.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_open(item, cx)
+                        }))
+                        .into_any_element()
+                });
+                // Cut to the row's room: text in a scrolling list is not cut off by itself.
+                let fit = |text: &str, room: f32| sidebar::fit_at(text, room, 13., cx);
+                if searching {
+                    // Its own name, then the labels it is in, dimmed and cut off first.
+                    let room = picker.width - MENU_ROW_CHROME;
+                    let path = label.whole.strip_suffix(&label.own).unwrap_or_default();
+                    let path = path.trim_end_matches('/');
+                    let left = room - text_width(&label.own, 13., crate::theme::SANS, cx) - 4.;
+                    let within = (!path.is_empty() && left > 0.).then(|| {
+                        div()
+                            .text_color(t.text3)
+                            .child(fit(path, left))
+                            .into_any_element()
+                    });
+                    self.row(item, Some(fit(&label.own, room)), within, t, cx)
+                } else {
+                    // Its own part of the name, in from the label it is under.
+                    let room = picker.width
+                        - MENU_ROW_CHROME
+                        - sidebar::LABEL_INDENT * label.depth as f32
+                        - if label.parent {
+                            sidebar::FOLD_ARROW + 4.
+                        } else {
+                            0.
+                        };
+                    self.row(item, Some(fit(&label.own, room)), arrow, t, cx)
+                        .pl(dp(10. + sidebar::LABEL_INDENT * label.depth as f32))
+                }
+            })
+            .collect::<Vec<_>>();
+        card.child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(10.))
+                .px(dp(10.))
+                .h(dp(MENU_ROW))
+                .child(icon("search", 16., t.text3))
+                .child(div().flex_1().child(picker.search.clone())),
+        )
+        .child(line())
+        .child(
+            div()
+                .id("pick-labels")
+                .flex()
+                .flex_col()
+                .flex_none()
+                .h(dp(MENU_ROW * picker.tree.len().min(PICK_ROWS) as f32))
+                .overflow_y_scroll()
+                .track_scroll(&picker.scroll)
+                .when(labels.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .px(dp(10.))
+                            .py(dp(7.))
+                            .text_color(t.text3)
+                            .child("No matches"),
+                    )
+                })
+                .children(labels),
+        )
+        .when(picker.rest < self.items.len(), |d| d.child(line()))
+        .children((picker.rest..self.items.len()).map(|index| self.row(index, None, None, t, cx)))
     }
 }
 
@@ -1287,7 +1462,7 @@ impl Nimbra {
         let targets_account = self.targets_account();
         let account_labels: Vec<mail::Label> = targets_account
             .as_deref()
-            .map(|account| self.labels_of(account).iter().take(12).cloned().collect())
+            .map(|account| self.labels_of(account).to_vec())
             .unwrap_or_default();
         self.menu_labels = match menu {
             Menu::Labels => account_labels.clone(),
@@ -1296,6 +1471,20 @@ impl Nimbra {
         };
         let t = self.theme();
         let tints = [t.violet, t.rose, t.amber, t.sky, t.mint];
+        // Labels and Move to list the labels as the sidebar's tree, each in the colour of
+        // the one at the top of its branch, then what is not a label.
+        let tree = pick_tree(&account_labels);
+        let mut tops: Vec<usize> = (0..account_labels.len()).collect();
+        for label in &tree {
+            if let Some(&top) = label.above.first() {
+                tops[label.item] = top;
+            }
+        }
+        let label_item = |icon_name: &'static str, index: usize, name: &str| {
+            let tint = tints[tops[index] % tints.len()];
+            (icon_name, SharedString::from(name.to_string()), tint)
+        };
+        let mut nowhere = false;
         let items: Vec<(&'static str, SharedString, Hsla)> = match menu {
             Menu::Labels if self.is_demo() => {
                 vec![("tag", "Labels need a connected account.".into(), t.text3)]
@@ -1310,11 +1499,14 @@ impl Nimbra {
             Menu::Labels => account_labels
                 .iter()
                 .enumerate()
-                .map(|(index, label)| ("tag", short(&label.name, 28), tints[index % tints.len()]))
-                .chain(std::iter::once(("tag", "New label…".into(), t.text2)))
+                .map(|(index, label)| label_item("tag", index, &label.name))
+                .chain(std::iter::once(("tag", "Create new…".into(), t.text2)))
                 .collect(),
             Menu::MoveTo => {
-                let mut targets = Vec::new();
+                let mut targets: Vec<MoveTarget> = account_labels
+                    .iter()
+                    .map(|l| MoveTarget::Label(l.id.clone()))
+                    .collect();
                 if matches!(
                     self.mailbox.base(),
                     View::Done
@@ -1328,32 +1520,27 @@ impl Nimbra {
                 ) {
                     targets.push(MoveTarget::Inbox);
                 }
-                targets.extend(
-                    account_labels
-                        .iter()
-                        .map(|l| MoveTarget::Label(l.id.clone())),
-                );
                 if self.mailbox.base() != View::Spam && !self.is_demo() {
                     targets.push(MoveTarget::Spam);
                 }
-                let items = targets
+                let mut items = targets
                     .iter()
-                    .map(|target| match target {
+                    .enumerate()
+                    .map(|(index, target)| match target {
                         MoveTarget::Inbox => ("inbox", "Inbox".into(), t.text2),
                         MoveTarget::Spam => ("ban", "Spam".into(), t.text2),
-                        MoveTarget::Label(id) => {
-                            let index =
-                                account_labels.iter().position(|l| &l.id == id).unwrap_or(0);
-                            let name = account_labels
-                                .get(index)
-                                .map(|l| l.name.clone())
-                                .unwrap_or_default();
-                            ("folder", short(&name, 28), tints[index % tints.len()])
+                        MoveTarget::Label(_) => {
+                            label_item("folder", index, &account_labels[index].name)
                         }
                     })
                     .collect::<Vec<_>>();
                 self.move_targets = targets;
-                if items.is_empty() {
+                // Into a label made for it (after `move_targets`).
+                if targets_account.is_some() && !self.is_demo() {
+                    items.push(("folder", "Create new…".into(), t.text2));
+                }
+                nowhere = items.is_empty();
+                if nowhere {
                     vec![("folder", "Nowhere to move this to yet.".into(), t.text3)]
                 } else {
                     items
@@ -1548,8 +1735,10 @@ impl Nimbra {
         } else {
             Vec::new()
         };
-        let enabled = !(menu == Menu::Labels && self.is_demo())
-            && !(menu == Menu::MoveTo && self.move_targets.is_empty());
+        let enabled = !(menu == Menu::Labels && self.is_demo()) && !nowhere;
+        // The labels the menu lists first, as a tree with a search.
+        let picking = (matches!(menu, Menu::Labels | Menu::MoveTo) && enabled && !tree.is_empty())
+            .then_some((tree, account_labels.len()));
 
         // Where the menu goes, in window coordinates: under its button.
         let viewport = window.viewport_size();
@@ -1583,15 +1772,27 @@ impl Nimbra {
                 .iter()
                 .map(|(_, label, _)| text_width(label, 13., crate::theme::SANS, cx))
                 .fold(0., f32::max);
-            MENU_WIDTH.max((longest + MENU_ROW_CHROME).ceil())
+            let width = MENU_WIDTH.max((longest + MENU_ROW_CHROME).ceil());
+            // A label's whole name can be long: the picker cuts it off.
+            if picking.is_some() {
+                width.min(PICK_WIDTH)
+            } else {
+                width
+            }
         };
-        let height = if menu == Menu::From {
+        let height = if let Some((tree, rest)) = &picking {
+            // Its search, the labels it shows before scrolling, and the rest after a line.
+            let lines = if *rest < items.len() { 2. } else { 1. };
+            (1 + tree.len().min(PICK_ROWS) + items.len() - rest) as f32 * MENU_ROW
+                + lines * 9.
+                + 14.
+        } else if menu == Menu::From {
             let dividers = (0..from_rows.len())
                 .filter(|&i| divider_before(&from_rows, i))
                 .count();
             from_rows.len() as f32 * FROM_ROW + dividers as f32 * FROM_DIVIDER + 2. * (1. + 6.)
         } else {
-            items.len() as f32 * 32. + 14.
+            items.len() as f32 * MENU_ROW + 14.
         };
         let anchored = self
             .menu_anchors
@@ -1651,7 +1852,28 @@ impl Nimbra {
             cx.new(|cx| {
                 // Closes on any click outside it (`popup::close_on_outside_click`).
                 crate::popup::close_on_outside_click(window, cx, MENU_MARGIN, MenuPopup::dismiss);
+                let picker = picking.map(|(tree, rest)| {
+                    let t = Theme::of(dark);
+                    let search =
+                        cx.new(|cx| crate::input::TextInput::new(cx, "Search", t.faint, t.violet));
+                    window.focus(&search.focus_handle(cx));
+                    let _typing = cx.subscribe(&search, |this: &mut MenuPopup, _, event, cx| {
+                        if matches!(event, InputEvent::Changed) {
+                            this.searched(cx);
+                        }
+                    });
+                    Picker {
+                        tree,
+                        rest,
+                        search,
+                        open: HashSet::new(),
+                        scroll: gpui::ScrollHandle::new(),
+                        width,
+                        _typing,
+                    }
+                });
                 MenuPopup {
+                    picker,
                     owner,
                     menu,
                     items,
@@ -1788,7 +2010,9 @@ impl Nimbra {
         match (menu, index) {
             // From several accounts, the menu only said to pick from one.
             (Menu::Labels, _) if self.targets_account().is_none() => {}
-            (Menu::Labels, index) if index == self.menu_labels.len() => self.open_new_label(cx),
+            (Menu::Labels, index) if index == self.menu_labels.len() => {
+                self.open_new_label(false, cx)
+            }
             (Menu::Labels, index) => {
                 let id = self.menu_labels.get(index).map(|l| l.id.clone());
                 let account = self.targets_account().unwrap_or_default();
@@ -1819,6 +2043,9 @@ impl Nimbra {
                 if let Some(label) = self.every_labels.get(index).cloned() {
                     self.ask_delete_every_label(label, cx);
                 }
+            }
+            (Menu::MoveTo, index) if index == self.move_targets.len() => {
+                self.open_new_label(true, cx)
             }
             (Menu::MoveTo, index) => {
                 if let Some(target) = self.move_targets.get(index).cloned() {

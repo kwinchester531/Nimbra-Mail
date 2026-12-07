@@ -621,9 +621,11 @@ impl Nimbra {
         self.label_parent = Some(parent);
     }
 
-    /// Opens the New label sheet (from the Labels menu: also labels the open thread).
-    pub(super) fn open_new_label(&mut self, cx: &mut Context<Self>) {
+    /// Opens the New label sheet from the Labels menu, which also labels the open thread,
+    /// or from Move to (`moves`), which moves it there.
+    pub(super) fn open_new_label(&mut self, moves: bool, cx: &mut Context<Self>) {
         self.label_for = Some(self.meant_for(&self.targets()));
+        self.label_moves = moves;
         self.open_label_sheet(LabelSheet::New { apply: true }, cx);
     }
 
@@ -744,7 +746,7 @@ impl Nimbra {
             self.close_new_label(cx);
             let meant = self.label_for.clone();
             if apply && self.still_meant(&meant, cx) {
-                self.apply_label(existing, cx);
+                self.label_new(existing, cx);
             }
             return;
         }
@@ -772,7 +774,7 @@ impl Nimbra {
                     }
                     if apply {
                         if this.still_meant(&meant, cx) {
-                            this.apply_label(id, cx);
+                            this.label_new(id, cx);
                         }
                     } else {
                         this.notice = Some(format!("Created “{}”.", short(&name, 30)).into());
@@ -784,6 +786,16 @@ impl Nimbra {
             .ok();
         })
         .detach();
+    }
+
+    /// Puts the label just made (or found by its name) on the threads it was made for, or
+    /// moves them into it.
+    fn label_new(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.label_moves {
+            self.move_selected(MoveTarget::Label(id), cx);
+        } else {
+            self.apply_label(id, cx);
+        }
     }
 
     /// The New label sheet.
@@ -1678,6 +1690,69 @@ fn nest_choices(labels: &[mail::Label], editing: Option<&str>) -> Vec<(String, u
         .collect()
 }
 
+/// A label of the Label and Move to menus' tree (`pick_tree`).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PickLabel {
+    /// Its place in the account's labels, which is its item in the menu.
+    pub(super) item: usize,
+    /// How far in: 0 at the top.
+    pub(super) depth: usize,
+    /// Its own part of the name, as the sidebar's tree shows it.
+    pub(super) own: String,
+    pub(super) whole: String,
+    /// The labels it is under (their items), the top one first.
+    pub(super) above: Vec<usize>,
+    /// Labels are under it.
+    pub(super) parent: bool,
+}
+
+/// An account's labels as a tree, as the sidebar has them: each parent just before the
+/// labels inside it.
+pub(super) fn pick_tree(labels: &[mail::Label]) -> Vec<PickLabel> {
+    let mut tree: Vec<PickLabel> = Vec::new();
+    for (whole, depth, own) in nest_choices(labels, None) {
+        let Some(item) = labels.iter().position(|l| l.name == whole) else {
+            continue;
+        };
+        let parent = tree.iter().rposition(|l| l.depth + 1 == depth);
+        let above = match parent.filter(|_| depth > 0) {
+            Some(at) => {
+                tree[at].parent = true;
+                [tree[at].above.as_slice(), &[tree[at].item]].concat()
+            }
+            None => Vec::new(),
+        };
+        tree.push(PickLabel {
+            item,
+            depth,
+            own,
+            whole,
+            above,
+            parent: false,
+        });
+    }
+    tree
+}
+
+/// The rows of `tree` the menu shows: those not under a folded label (not in `open`), or,
+/// while searching, every label whose whole name has `query` in it.
+pub(super) fn pick_rows<'a>(
+    tree: &'a [PickLabel],
+    open: &std::collections::HashSet<usize>,
+    query: &str,
+) -> Vec<&'a PickLabel> {
+    let query = query.trim().to_lowercase();
+    tree.iter()
+        .filter(|l| {
+            if query.is_empty() {
+                l.above.iter().all(|a| open.contains(a))
+            } else {
+                l.whole.to_lowercase().contains(&query)
+            }
+        })
+        .collect()
+}
+
 /// `name` once `old` is `new`: itself or a label inside it, moved along; `None` for any
 /// other.
 fn renamed_path(name: &str, old: &str, new: &str) -> Option<String> {
@@ -1704,6 +1779,41 @@ mod blocked_tests {
                 name: name.to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn the_menus_list_labels_as_a_tree_that_folds_and_searches() {
+        let all = labels(&[
+            "Travel",
+            "Finance/Investing",
+            "Finance",
+            "Finance/Investing/UBS",
+        ]);
+        let tree = pick_tree(&all);
+        let names = |rows: Vec<&PickLabel>| -> Vec<String> {
+            rows.iter()
+                .map(|l| format!("{}{}", "-".repeat(l.depth), l.own))
+                .collect()
+        };
+        assert_eq!(
+            names(tree.iter().collect()),
+            ["Finance", "-Investing", "--UBS", "Travel"]
+        );
+        assert_eq!(tree[1].above, [2]);
+        assert_eq!(tree[2].above, [2, 1]);
+        assert!(tree[0].parent && tree[1].parent && !tree[2].parent && !tree[3].parent);
+        let mut open = std::collections::HashSet::new();
+        assert_eq!(names(pick_rows(&tree, &open, "")), ["Finance", "Travel"]);
+        open.insert(2);
+        assert_eq!(
+            names(pick_rows(&tree, &open, "")),
+            ["Finance", "-Investing", "Travel"]
+        );
+        let found: Vec<&str> = pick_rows(&tree, &open, " invest")
+            .iter()
+            .map(|l| l.whole.as_str())
+            .collect();
+        assert_eq!(found, ["Finance/Investing", "Finance/Investing/UBS"]);
     }
 
     #[test]

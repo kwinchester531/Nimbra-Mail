@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### New
+- **Search the Labels and Move to menus.** Both menus listed only your first 12 labels, with nested ones as flat paths. They now list every label as the sidebar's tree, with nested labels folded under their parent, and a search field at the top: type to narrow them by name, and Return picks the first match. Move to also has Create new…, which makes a label and moves the conversation into it. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.37] - 2026-12-06
 
 ### Fixed

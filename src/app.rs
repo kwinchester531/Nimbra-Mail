@@ -875,6 +875,8 @@ pub struct Nimbra {
     menu_for: Option<MeantFor>,
     palette_for: Option<MeantFor>,
     label_for: Option<MeantFor>,
+    /// Those threads go into it rather than only taking it (made from Move to).
+    label_moves: bool,
     /// The Add account sheet (an address that is not Gmail), when it is open.
     account_sheet: Option<AccountSheet>,
     /// Text selected in the reader.
@@ -1431,6 +1433,7 @@ impl Nimbra {
             menu_for: None,
             palette_for: None,
             label_for: None,
+            label_moves: false,
             menu_labels: Vec::new(),
             labels_asked: None,
             send_as_asked: HashMap::new(),

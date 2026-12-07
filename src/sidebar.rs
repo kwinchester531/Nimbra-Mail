@@ -1962,9 +1962,9 @@ pub(super) fn fold_chevron(
 }
 
 /// How far in a nested label's row starts, for each label it is under.
-const LABEL_INDENT: f32 = 16.;
+pub(super) const LABEL_INDENT: f32 = 16.;
 /// The arrow after a label with labels under it, as after a section's title.
-const FOLD_ARROW: f32 = 11.;
+pub(super) const FOLD_ARROW: f32 = 11.;
 
 /// As `nav`, `indent` further in (a nested label), with `after` just after its words (the
 /// arrow that folds the labels under it).
