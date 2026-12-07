@@ -1163,7 +1163,7 @@ impl Nimbra {
 
     /// Takes one thread off the list and sends the change. Opens nothing.
     fn remove_row(&mut self, index: usize, change: mail::Change, cx: &mut Context<Self>) {
-        // Out of Blocked, its sender is unblocked too (`leave_blocked`): the pill says so.
+        // Out of Blocked, its sender is unblocked too (`leave_label`): the pill says so.
         let unblocks = change == mail::Change::Unarchive && self.blocked_to_leave(index).is_some();
         self.take_out_row(index, change);
         self.sync(index, change, true, cx);
@@ -1305,20 +1305,22 @@ impl Nimbra {
                     .detach();
             }
         }
+        // Moved out of a label to the inbox (`leave_label`): back in the label.
+        let left = self.mails[index]
+            .id
+            .clone()
+            .and_then(|thread| self.left_label.remove(&thread));
         // Counted back once the label it was moved to is off again, as it was before.
         if let Some(inverse) = change.inverse() {
             self.recount(index, inverse);
-            self.sync(index, inverse, false, cx);
-        }
-        // Moved out of Blocked to the inbox: back in Blocked too (`leave_blocked`).
-        if let Some(thread) = self.mails[index].id.clone()
-            && let Some((label, unblocked)) = self.left_blocked.remove(&thread)
-        {
-            self.label_row(index, label, None, cx);
-            if let Some(address) = unblocked {
-                let account = self.account_of(&self.mails[index]).to_string();
-                self.block_again(&account, address, cx);
+            match &left {
+                Some((label, _)) => self.back_to_label(index, label.clone(), cx),
+                None => self.sync(index, inverse, false, cx),
             }
+        }
+        if let Some((_, Some(address))) = left {
+            let account = self.account_of(&self.mails[index]).to_string();
+            self.block_again(&account, address, cx);
         }
     }
 

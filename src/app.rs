@@ -827,7 +827,7 @@ pub struct Nimbra {
     moved: HashMap<String, String>,
     /// Threads moved out of Blocked to the inbox, with that label and the sender it
     /// unblocked (once known), so Undo puts the label back and blocks them again.
-    left_blocked: HashMap<String, (String, Option<String>)>,
+    left_label: HashMap<String, (String, Option<String>)>,
     /// A question waiting for a yes (delete forever, delete a label).
     confirm: Option<Ask>,
     /// What the label sheet is for.
@@ -1356,7 +1356,7 @@ impl Nimbra {
             body_failed: HashSet::new(),
             loading_more: false,
             moved: HashMap::new(),
-            left_blocked: HashMap::new(),
+            left_label: HashMap::new(),
             confirm: None,
             label_sheet: LabelSheet::New { apply: true },
             new_label: None,
