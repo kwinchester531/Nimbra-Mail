@@ -1247,6 +1247,7 @@ impl Nimbra {
         }
         self.shifted.insert(self.mailbox);
         self.left_label.insert(id.clone(), (label.clone(), None));
+        self.leaving.insert(id.clone());
         let store = self
             .store_of(&account)
             .filter(|_| self.blocked_label(index).as_ref() == Some(&label));
@@ -1264,12 +1265,14 @@ impl Nimbra {
                 .await;
             this.update(cx, |this, cx| {
                 this.tally.touch(&account);
+                this.leaving.remove(&id);
                 let error = match result {
                     Ok(unblocked) => {
                         match this.left_label.get_mut(&id) {
                             Some(left) => left.1 = unblocked,
-                            // Undone while it was on its way: blocked again.
+                            // Undone while it was on its way: back now, blocked again.
                             None => {
+                                this.send_back(&account, id, label, cx);
                                 if let Some(address) = unblocked {
                                     this.block_again(&account, address, cx);
                                 }
@@ -1306,12 +1309,10 @@ impl Nimbra {
     }
 
     /// Undo of `leave_label`: back in `label` and out of the inbox, in one change (archived
-    /// first and labelled after, an IMAP message would be left in Archive too).
+    /// first and labelled after, an IMAP message would be left in Archive too). A move
+    /// still on its way is sent back once it is done, or the two would cross.
     pub(super) fn back_to_label(&mut self, index: usize, label: String, cx: &mut Context<Self>) {
-        let (Some(client), Some(id)) = (
-            self.client_at(index),
-            self.mails.get(index).and_then(|m| m.id.clone()),
-        ) else {
+        let Some(id) = self.mails.get(index).and_then(|m| m.id.clone()) else {
             return;
         };
         let account = self.account_of(&self.mails[index]).to_string();
@@ -1323,6 +1324,17 @@ impl Nimbra {
         if let Some(db) = self.db_of(&account) {
             db.relabel_soon(&id, vec![label.clone()], vec!["INBOX".into()]);
         }
+        if !self.leaving.contains(&id) {
+            self.send_back(&account, id, label, cx);
+        }
+    }
+
+    /// `back_to_label`'s change, on the server.
+    fn send_back(&mut self, account: &str, id: String, label: String, cx: &mut Context<Self>) {
+        let Some(client) = self.client_for(Some(account)) else {
+            return;
+        };
+        let account = account.to_string();
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
             let result = cx
