@@ -4231,7 +4231,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.46"
-source = "git+https://github.com/nimbra-mail/core?tag=v0.1.46#4c4dd7b8de9f8f8bbdf4009ccfe0ae592d26de23"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Flabel-colors#f5a23900f06fe805721dcd62b47f04169f3f01fd"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
