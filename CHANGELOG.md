@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Fixed
+- **Dropping conversations on a label moves them there.** A drop only added the label, so on IMAP accounts the conversation stayed in the inbox until the next refresh. It now does what Move to does: out of the inbox at once, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.43] - 2026-12-08
 
 ### Fixed
