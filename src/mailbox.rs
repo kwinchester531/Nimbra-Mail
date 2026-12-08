@@ -2731,12 +2731,12 @@ impl Nimbra {
         ) else {
             return;
         };
-        // Out of Blocked to the inbox: out of the label too, or it would be put back.
+        // Out of a label to the inbox: out of the label too (`label_to_leave`).
         if change == mail::Change::Unarchive
             && removed
-            && let Some(label) = self.blocked_to_leave(index)
+            && let Some(label) = self.label_to_leave(index)
         {
-            self.leave_blocked(index, label, cx);
+            self.leave_label(index, label, cx);
             return;
         }
         let account = self.account_of(&self.mails[index]).to_string();

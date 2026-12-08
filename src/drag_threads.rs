@@ -1,7 +1,7 @@
 //! Conversations dragged from the list onto the sidebar: the inbox (one account's, every
 //! account's, or an account's row) brings them back, Done archives, Trash and Spam move them
-//! there, Starred stars them, Snoozed opens the snooze picker, and a label adds it. What
-//! they do is what the same keys and buttons do, with the same Undo.
+//! there, Starred stars them, Snoozed opens the snooze picker, and a label moves them there
+//! (Move to). What they do is what the same keys and buttons do, with the same Undo.
 
 use super::*;
 
@@ -149,7 +149,7 @@ impl Nimbra {
             }
             View::Label(index) if !onto.is_every() => {
                 if let Some(id) = self.labels.get(index).map(|l| l.id.clone()) {
-                    self.apply_label(id, cx);
+                    self.move_selected(MoveTarget::Label(id), cx);
                 }
             }
             _ => {}
