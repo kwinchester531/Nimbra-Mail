@@ -746,7 +746,7 @@ impl Nimbra {
         let files = files_beside_subject(m.has_attachments, line, text.char_w()).filter(|_| !clip);
         let subject_max = line - files.unwrap_or(0);
         let subject = m.shown_subject();
-        let subject = short(subject.split(',').next().unwrap_or(&subject), subject_max);
+        let subject = short(&subject, subject_max);
         let sender = m.shown_sender(self.mailbox.base() == View::Drafts);
         // On a line of its own the start of the email has the whole line; beside the
         // subject, what the subject leaves.
