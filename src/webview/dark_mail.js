@@ -9,7 +9,8 @@
 // Colours keep their hue and have their lightness flipped (in OKLab). A light backdrop goes
 // dark, and text changes only where its backdrop did. Pictures, form fields and whatever
 // sits on a background image stay as sent, and so does a light box (a button, a card) on a
-// dark background the mail painted itself: it was designed for the dark.
+// dark background the mail painted itself: it was designed for the dark. Unless its text is
+// light as well: then the mail's dark styles missed the box, and it takes the dark around it.
 (() => {
   'use strict';
 
@@ -29,10 +30,12 @@
   const styleOf = getter(HTMLElement.prototype, 'style');
   const tagOf = getter(Element.prototype, 'localName');
   const setSheets = Object.getOwnPropertyDescriptor(Document.prototype, 'adoptedStyleSheets').set;
+  const dataOf = getter(CharacterData.prototype, 'data');
   const queryAll = Document.prototype.querySelectorAll;
   const createWalker = Document.prototype.createTreeWalker;
   const attribute = Element.prototype.getAttribute;
   const setProperty = CSSStyleDeclaration.prototype.setProperty;
+  const rectsOf = Element.prototype.getClientRects;
 
   const toLinear = (v) => {
     const x = v / 255;
@@ -117,6 +120,18 @@
   const CONTROLS = new Set(['input', 'textarea', 'select', 'button', 'meter', 'progress']);
   const SIDES = ['top', 'right', 'bottom', 'left'];
 
+  /// The colour of the first text that shows in `box`, or null.
+  const firstText = (box) => {
+    const walker = createWalker.call(document, box, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const holder = parentOf.call(node);
+      if (/\S/.test(dataOf.call(node)) && rectsOf.call(holder).length > 0) {
+        return parse(getComputedStyle(holder).color);
+      }
+    }
+    return null;
+  };
+
   const declaresDark = (root) => {
     if (getComputedStyle(root).colorScheme.includes('dark')) return true;
     for (const meta of queryAll.call(document, 'meta[name="color-scheme" i]')) {
@@ -190,10 +205,17 @@
         was = over(back.rgb, back.alpha, up.was);
         dark = toLab(was)[0] < 0.62;
         if (!kept && up.dark && !dark && !PICTURES.has(tag)) {
-          // Light on the mail's own dark: designed for the dark, so left as sent.
-          now = was;
-          set.push(['background-color', css(was)]);
-          kept = true;
+          const words = firstText(el);
+          if (words && contrast(over(words.rgb, words.alpha, was), was) < 3) {
+            // Light text on light: the mail's dark styles missed this box.
+            ({ was, now, dark } = up);
+            set.push(['background-color', 'transparent']);
+          } else {
+            // Light on the mail's own dark: designed for the dark, so left as sent.
+            now = was;
+            set.push(['background-color', css(was)]);
+            kept = true;
+          }
         } else if (kept || PICTURES.has(tag)) {
           now = over(back.rgb, back.alpha, up.now);
         } else {
