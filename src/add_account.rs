@@ -1992,8 +1992,18 @@ fn provider_fan(t: &Theme) -> AnyElement {
             .child(logo);
         let tile = if front {
             tile.bg(primary_fill(0.)).shadow(vec![
-                shadow(c(0x8b7cff, if t.dark { 0.55 } else { 0.4 }), 12., 56., -4.),
-                shadow(c(0xff7ab6, if t.dark { 0.3 } else { 0.22 }), 24., 80., -8.),
+                shadow(
+                    c(crate::theme::primary().0, if t.dark { 0.55 } else { 0.4 }),
+                    12.,
+                    56.,
+                    -4.,
+                ),
+                shadow(
+                    c(crate::theme::primary().1, if t.dark { 0.3 } else { 0.22 }),
+                    24.,
+                    80.,
+                    -8.,
+                ),
             ])
         } else {
             tile.bg(t.raised).shadow(vec![side_shadow.clone()])

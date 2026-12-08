@@ -317,7 +317,10 @@ mod tests {
     #[test]
     fn the_open_mailbox_tint_keeps_the_sidebar_see_through() {
         // The sidebar's open row: the accent's tint, as see-through as the sidebar around it.
-        for theme in [crate::theme::Theme::dark(), crate::theme::Theme::light()] {
+        for theme in [
+            crate::theme::Theme::of(true),
+            crate::theme::Theme::of(false),
+        ] {
             let (material, tint) = (theme.sidebar.a, theme.selected.a);
             let erased = thinned(material, tint, material);
             assert!((material * (1. - erased) + tint - material).abs() < 1e-4);

@@ -1276,7 +1276,11 @@ impl Nimbra {
                             .justify_center()
                             .size(dp(ROW_AVATAR))
                             .rounded(dp(8.))
-                            .bg(gradient(135., c(0x8b7cff, 1.), c(0xff7ab6, 1.)))
+                            .bg(gradient(
+                                135.,
+                                c(crate::theme::primary().0, 1.),
+                                c(crate::theme::primary().1, 1.),
+                            ))
                             .child(icon("search", 15., gpui::white())),
                     )
                     .child(
@@ -1550,7 +1554,7 @@ impl Nimbra {
                     .border_1()
                     .border_color(t.border_strong)
                     .shadow(vec![
-                        shadow(c(0x8b7cff, 0.22), 0., 120., 10.),
+                        shadow(c(crate::theme::primary().0, 0.22), 0., 120., 10.),
                         shadow(c(0x000000, if t.dark { 0.6 } else { 0.2 }), 30., 80., -10.),
                     ])
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

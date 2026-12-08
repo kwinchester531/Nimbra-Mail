@@ -271,9 +271,20 @@ fn head(mark: &str, darkened: bool) -> String {
 /// `dark_mail.js`, made to darken only a page with `mark`.
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 fn dark_script(mark: &str) -> String {
-    DARK_MAIL.replacen(
+    dark_mail().replacen(
         "const ONLY_WITH = null;",
         &format!("const ONLY_WITH = '{mark}';"),
+        1,
+    )
+}
+
+/// `dark_mail.js` with the dark surface of the colours chosen.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+fn dark_mail() -> String {
+    let [r, g, b] = crate::theme::Theme::dark_surface();
+    DARK_MAIL.replacen(
+        "const SURFACE = [14, 14, 20];",
+        &format!("const SURFACE = [{r}, {g}, {b}];"),
         1,
     )
 }
@@ -432,8 +443,11 @@ mod tests {
             assert!(!code.contains(sink), "{sink}");
         }
         assert!(!DARK_MAIL.contains('\0'));
-        // The page it paints is the surface around it.
-        assert!(code.contains("const SURFACE = [14, 14, 20]"));
+        // The page it paints is the surface around it, in the colours chosen (`dark_mail`).
+        assert_eq!(
+            DARK_MAIL.matches("const SURFACE = [14, 14, 20];").count(),
+            1
+        );
     }
 
     #[test]

@@ -1225,8 +1225,17 @@ impl Nimbra {
         div()
             .p(dp(1.))
             .rounded(dp(14.))
-            .bg(gradient(100., c(0x8b7cff, 0.75), c(0xffb86b, 0.3)))
-            .shadow(vec![shadow(c(0x8b7cff, 0.16), 12., 40., -12.)])
+            .bg(gradient(
+                100.,
+                c(crate::theme::primary().0, 0.75),
+                c(0xffb86b, 0.3),
+            ))
+            .shadow(vec![shadow(
+                c(crate::theme::primary().0, 0.16),
+                12.,
+                40.,
+                -12.,
+            )])
             .child(
                 div()
                     .flex()

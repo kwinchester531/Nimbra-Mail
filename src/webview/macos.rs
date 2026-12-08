@@ -617,7 +617,7 @@ mod restyle {
                 Class::get("NSString"),
                 Class::get("WKContentWorld"),
                 Class::get("WKUserScript"),
-                std::ffi::CString::new(super::super::DARK_MAIL),
+                std::ffi::CString::new(super::super::dark_mail()),
             ) else {
                 return false;
             };

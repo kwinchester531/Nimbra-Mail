@@ -28,6 +28,8 @@ pub struct ListLook {
     pub density: Density,
     /// Inbox type: the inbox's starred threads in a section of their own, above the rest.
     pub starred_first: bool,
+    /// The colours of the light and dark themes.
+    pub colors: crate::theme::Colors,
 }
 
 fn path() -> Option<std::path::PathBuf> {

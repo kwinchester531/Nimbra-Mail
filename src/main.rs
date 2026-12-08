@@ -623,6 +623,8 @@ fn main() {
 
         // The interface zoom, before anything is sized for it.
         crate::ui::set_zoom(crate::settings::load().zoom());
+        // And the colours, before anything is drawn.
+        crate::theme::set_colors(crate::list_look::load().colors);
         const MIN_SIZE: (f32, f32) = (1120., 720.);
         // Back where it was, on the same display, if that is still connected.
         let saved = window_frame::load().and_then(|saved| {
