@@ -1609,13 +1609,16 @@ impl Nimbra {
                 self.signature_choices = choices;
                 items
             }
-            Menu::Label(_) => {
-                vec![
-                    ("tag", "Edit…".into(), t.text2),
-                    ("tag", "New label inside…".into(), t.text2),
-                    ("trash", "Delete label…".into(), t.rose),
-                ]
-            }
+            Menu::Label(_) if self.shows_folders() => vec![
+                ("tag", "Edit…".into(), t.text2),
+                ("tag", "New folder inside…".into(), t.text2),
+                ("trash", "Delete folder…".into(), t.rose),
+            ],
+            Menu::Label(_) => vec![
+                ("tag", "Edit…".into(), t.text2),
+                ("tag", "New label inside…".into(), t.text2),
+                ("trash", "Delete label…".into(), t.rose),
+            ],
             Menu::EveryLabel(_) => vec![
                 ("tag", "Edit…".into(), t.text2),
                 ("trash", "Delete label…".into(), t.rose),

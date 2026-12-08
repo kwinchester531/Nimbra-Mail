@@ -401,14 +401,16 @@ impl Nimbra {
                     )
                     .child(
                         row_of_actions()
-                            .child(
-                                action("bulk-label", "tag", "Label")
-                                    .relative()
-                                    .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.toggle_menu(Menu::Labels, window, cx)
-                                    })),
-                            )
+                            .when(!self.targets_in_folders(), |d| {
+                                d.child(
+                                    action("bulk-label", "tag", "Label")
+                                        .relative()
+                                        .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.toggle_menu(Menu::Labels, window, cx)
+                                        })),
+                                )
+                            })
                             .child(
                                 action("bulk-move", "folder", "Move to")
                                     .relative()

@@ -1409,7 +1409,8 @@ impl Nimbra {
     }
 
     /// Star (lit when `starred`), Label, Move to, Trash and More: the reading toolbar's
-    /// icons on its right, for the open thread or the picked ones.
+    /// icons on its right, for the open thread or the picked ones. No Label where they are
+    /// in folders.
     pub(super) fn last_actions(
         &self,
         d: Div,
@@ -1428,21 +1429,23 @@ impl Nimbra {
                 .when(starred, |d| d.bg(t.selected))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx))),
         )
-        .child(
-            icon_button(t, "tag")
-                .id("label")
-                .relative()
-                .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
-                .press(t)
-                .tooltip(tip(t.dark, "Add a label", ""))
-                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                    this.set_hint(*hovered, "Add a label", "", cx)
-                }))
-                .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
-                .on_click(
-                    cx.listener(|this, _, window, cx| this.toggle_menu(Menu::Labels, window, cx)),
-                ),
-        )
+        .when(!self.targets_in_folders(), |d| {
+            d.child(
+                icon_button(t, "tag")
+                    .id("label")
+                    .relative()
+                    .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
+                    .press(t)
+                    .tooltip(tip(t.dark, "Add a label", ""))
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        this.set_hint(*hovered, "Add a label", "", cx)
+                    }))
+                    .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.toggle_menu(Menu::Labels, window, cx)
+                    })),
+            )
+        })
         .child(
             icon_button(t, "folder")
                 .id("move-to")

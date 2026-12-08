@@ -199,6 +199,12 @@ impl Nimbra {
         !self.is_demo() && self.settings.accounts.len() >= 2 && self.mailbox.is_every()
     }
 
+    /// The sidebar's labels are the shown account's folders: not every account's (which
+    /// mix both kinds) or sample data's.
+    pub(super) fn shows_folders(&self) -> bool {
+        !self.is_demo() && !self.every_mode() && self.has_folders(&self.account_id)
+    }
+
     /// What the sidebar shows now, for the keyboard.
     pub(super) fn sidebar_now(&self) -> keyboard::Sidebar<'_> {
         let every = self.every_mode();
@@ -880,20 +886,11 @@ impl Nimbra {
             Vec::new()
         };
         let mailbox_toggle = self.section_toggle(t, "mailbox", "MAILBOX", cx);
+        let say_folder = self.shows_folders();
         let labels_toggle = self.section_toggle(
             t,
             "labels",
-            // A JMAP account's mailboxes work as Gmail's labels do: a message can have several.
-            if !demo
-                && matches!(
-                    self.kind_of(&self.account_id),
-                    Some(AccountKind::Imap | AccountKind::Microsoft)
-                )
-            {
-                "FOLDERS"
-            } else {
-                "LABELS"
-            },
+            if say_folder { "FOLDERS" } else { "LABELS" },
             cx,
         );
         let bar = self.sidebar_now();
@@ -1221,7 +1218,15 @@ impl Nimbra {
                                 .cursor_pointer()
                                 .text_color(t.text3)
                                 .hover(move |s| s.bg(hover))
-                                .tooltip(tip(t.dark, "New label", ""))
+                                .tooltip(tip(
+                                    t.dark,
+                                    if say_folder {
+                                        "New folder"
+                                    } else {
+                                        "New label"
+                                    },
+                                    "",
+                                ))
                                 .child("+")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_label_sheet(LabelSheet::New { apply: false }, cx)
@@ -1342,10 +1347,11 @@ impl Nimbra {
                                     ))
                                     .tooltip(tip(
                                         t.dark,
-                                        if label.folded {
-                                            "Show labels inside"
-                                        } else {
-                                            "Hide labels inside"
+                                        match (label.folded, say_folder) {
+                                            (true, true) => "Show folders inside",
+                                            (true, false) => "Show labels inside",
+                                            (false, true) => "Hide folders inside",
+                                            (false, false) => "Hide labels inside",
                                         },
                                         "",
                                     ))

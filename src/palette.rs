@@ -265,6 +265,7 @@ impl Nimbra {
     /// The commands, mailboxes and labels `query` finds, and a search of mail for it.
     fn command_rows(&self, query: &str) -> Vec<PaletteRow> {
         let open = !self.targets().is_empty() && !self.in_scheduled();
+        let folders = self.targets_in_folders();
         let row = |icon: &'static str, label: String, key: SharedString, run| PaletteRow {
             head: None,
             icon,
@@ -278,6 +279,8 @@ impl Nimbra {
         let (this, app): (Vec<_>, Vec<_>) = COMMANDS
             .iter()
             .filter(|(_, _, conversation)| open || !conversation)
+            // Where the mail is in folders, a label would only move it, as Move to does.
+            .filter(|(id, _, _)| !(folders && *id == "label"))
             .filter_map(|&(id, icon, conversation)| {
                 let (name, run) = match id {
                     "move-to" => ("Move to…", PaletteRun::MoveMode),
@@ -426,11 +429,15 @@ impl Nimbra {
             let all: Vec<PaletteRow> = everywhere.iter().cloned().filter_map(place).collect();
             rows.extend(headed(ranked(all, words), "Move to"));
         }
-        if account.is_some() && !self.is_demo() {
+        if let Some(account) = account.filter(|_| !self.is_demo()) {
             rows.push(PaletteRow {
                 head: None,
                 icon: "tag",
-                label: "New label…".into(),
+                label: if self.has_folders(&account) {
+                    "New folder…".into()
+                } else {
+                    "New label…".into()
+                },
                 path: 0,
                 lit: Vec::new(),
                 hint: String::new(),
