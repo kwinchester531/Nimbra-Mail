@@ -373,7 +373,12 @@ impl Nimbra {
                         }
                     }
                     this.merge_every_labels();
-                    this.notice = Some("Label deleted.".into());
+                    let deleted = if this.has_folders(&account) {
+                        "Folder deleted."
+                    } else {
+                        "Label deleted."
+                    };
+                    this.notice = Some(deleted.into());
                     this.persist(cx);
                     cx.notify();
                 }
@@ -539,6 +544,13 @@ impl Nimbra {
         accounts.all(|a| a == first).then_some(first)
     }
 
+    /// They are in one account that keeps folders, where a label would only move them, as
+    /// Move to does: no Label button for them.
+    pub(super) fn targets_in_folders(&self) -> bool {
+        self.targets_account()
+            .is_some_and(|account| self.has_folders(&account))
+    }
+
     /// The first of them, which a row shows as its tag: not the label whose mailbox is
     /// open, as every row there has it (Gmail's way).
     pub(super) fn first_label<'a>(&'a self, mail: &'a Mail) -> Option<(usize, &'a mail::Label)> {
@@ -654,7 +666,12 @@ impl Nimbra {
             return;
         }
         let t = self.theme();
-        let input = cx.new(|cx| TextInput::new(cx, "Label name", t.faint, t.violet));
+        let name = if self.sheet_folders() {
+            "Folder name"
+        } else {
+            "Label name"
+        };
+        let input = cx.new(|cx| TextInput::new(cx, name, t.faint, t.violet));
         let subscription = cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Enter) {
                 this.create_label(cx);
@@ -807,6 +824,17 @@ impl Nimbra {
         }
     }
 
+    /// The sheet makes or edits one account's folder, not a label or every account's.
+    fn sheet_folders(&self) -> bool {
+        match (&self.label_account, &self.label_sheet) {
+            (Some(LabelAccounts::One(account)), _) => self.has_folders(account),
+            (Some(LabelAccounts::Every), _) | (None, LabelSheet::EditEvery(_)) => {
+                self.shows_folders()
+            }
+            (None, _) => self.has_folders(&self.account_id),
+        }
+    }
+
     /// The New label sheet.
     pub(super) fn new_label_view(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let input = self.new_label.clone();
@@ -816,6 +844,7 @@ impl Nimbra {
             _ => self.account_id.as_str(),
         };
         let everywhere = self.label_account == Some(LabelAccounts::Every);
+        let folders = self.sheet_folders();
         div()
             .id("new-label-scrim")
             .absolute()
@@ -849,10 +878,11 @@ impl Nimbra {
                     )])
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(serif(
-                        if self.label_sheet.edits() {
-                            "Edit label"
-                        } else {
-                            "New label"
+                        match (self.label_sheet.edits(), folders) {
+                            (true, true) => "Edit folder",
+                            (true, false) => "Edit label",
+                            (false, true) => "New folder",
+                            (false, false) => "New label",
                         },
                         28.,
                         t.text,
@@ -876,9 +906,10 @@ impl Nimbra {
                         match self.label_sheet {
                             LabelSheet::EditEvery(_) => "Renamed in every account that has it, on their mail servers too. The labels inside it move with it.",
                             LabelSheet::New { .. } if everywhere => "Made in every account that does not have it yet: on their mail servers, and in Gmail.",
+                            LabelSheet::Edit(_) if folders => "Renamed and moved on your mail server too. The folders inside it move with it.",
                             LabelSheet::Edit(_) if self.own_servers() => "Renamed and moved on your mail server too. The labels inside it move with it.",
                             _ if self.kind_of(sheet_account) == Some(AccountKind::Jmap) => "Labels are kept on your mail server: it is made there too.",
-                            _ if self.not_gmail(sheet_account) => "Labels are folders on your mail server: it is made there too.",
+                            _ if folders => "It is made on your mail server too.",
                             LabelSheet::Edit(_) => "Changed in Gmail too. The labels inside it move with it.",
                             LabelSheet::New { apply: true } => "It is added to this conversation and to Gmail’s label list.",
                             LabelSheet::New { apply: false } => "It is added to Gmail’s label list.",
@@ -1062,6 +1093,11 @@ impl Nimbra {
         } else {
             &self.labels
         };
+        let (none, glyph) = if self.sheet_folders() {
+            ("No parent folder", "folder")
+        } else {
+            ("No parent label", "tag")
+        };
         let picked = self.label_parent.clone();
         let picking = self.label_picking;
         let hover = t.hover;
@@ -1078,14 +1114,14 @@ impl Nimbra {
             .border_color(t.border)
             .cursor_pointer()
             .text_size(dp(13.))
-            .child(icon("tag", 14., t.text3))
+            .child(icon(glyph, 14., t.text3))
             .child(
                 div()
                     .flex_1()
                     .min_w(dp(0.))
                     .text_color(if picked.is_some() { t.text } else { t.text3 })
                     .truncate()
-                    .child(picked.clone().unwrap_or_else(|| NO_PARENT.to_string())),
+                    .child(picked.clone().unwrap_or_else(|| none.to_string())),
             )
             .child(icon(if picking { "up" } else { "down" }, 14., t.text3))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -1094,7 +1130,7 @@ impl Nimbra {
             }));
         let mut choices: Vec<AnyElement> = Vec::new();
         if picking {
-            let mut rows = vec![(None, 0, NO_PARENT.to_string())];
+            let mut rows = vec![(None, 0, none.to_string())];
             rows.extend(
                 nest_choices(labels, editing.as_deref())
                     .into_iter()
@@ -1118,7 +1154,7 @@ impl Nimbra {
                         .text_size(dp(13.))
                         .text_color(if chosen { t.text } else { t.text2 })
                         .child(icon(
-                            if whole.is_some() { "tag" } else { "x" },
+                            if whole.is_some() { glyph } else { "x" },
                             14.,
                             t.text3,
                         ))
@@ -1716,9 +1752,6 @@ pub(super) const ONE_ACCOUNT: &str =
     "A label belongs to one account: pick conversations from one account to label them.";
 
 use nimbra_core::listing::{label_order, same_labels};
-
-/// "Nest under" with no label picked: at the top.
-const NO_PARENT: &str = "No parent label";
 
 /// The label a label is inside, as the sidebar's tree has it (the nearest of `names` its
 /// name starts with, then "/"), and its own part of the name; none and the whole name at

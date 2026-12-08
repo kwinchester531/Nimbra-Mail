@@ -2121,7 +2121,11 @@ impl Nimbra {
                 } else {
                     "The label is removed from Gmail. The mail it was on stays where it is.".into()
                 },
-                "Delete label",
+                if self.shows_folders() {
+                    "Delete folder"
+                } else {
+                    "Delete label"
+                },
             ),
             Some(Ask::DeleteEveryLabel(name, accounts)) => (
                 format!("Delete “{}”?", short(name, 30)),
@@ -2133,7 +2137,11 @@ impl Nimbra {
                         accounts.len()
                     )
                 },
-                "Delete label",
+                if self.shows_folders() {
+                    "Delete folder"
+                } else {
+                    "Delete label"
+                },
             ),
             None => (String::new(), String::new(), ""),
         };

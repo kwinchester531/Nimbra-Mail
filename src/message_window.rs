@@ -358,7 +358,7 @@ impl Render for MessageWindow {
         });
         self.fold_lead.set(None);
         let m = self.mail(cx);
-        let (dark, darkened, images, text_scale, latest_open, moving) = {
+        let (dark, darkened, images, text_scale, latest_open, moving, folders) = {
             let n = self.owner.read(cx);
             (
                 n.dark,
@@ -367,6 +367,7 @@ impl Render for MessageWindow {
                 crate::webview::zoom_for(n.settings.reader_text),
                 !n.latest_folded(&m),
                 n.folds_moving(),
+                n.has_folders(&self.account),
             )
         };
         let t = Theme::of(dark);
@@ -525,19 +526,22 @@ impl Render for MessageWindow {
                     .when(m.starred, |d| d.bg(t.selected))
                     .on_click(cx.listener(|this, _, window, cx| this.star(window, cx))),
             )
-            .child(
-                icon_button(&t, "tag")
-                    .id("message-window-label")
-                    .relative()
-                    .child(menus::anchor_for(&anchors, Menu::Labels))
-                    .press(&t)
-                    .tooltip(tip(t.dark, "Add a label", ""))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.on_thread(window, cx, |n, window, cx| {
-                            n.toggle_menu(Menu::Labels, window, cx)
-                        })
-                    })),
-            )
+            // No Label where the mail is in folders: there it would move it, as Move to does.
+            .when(!folders, |d| {
+                d.child(
+                    icon_button(&t, "tag")
+                        .id("message-window-label")
+                        .relative()
+                        .child(menus::anchor_for(&anchors, Menu::Labels))
+                        .press(&t)
+                        .tooltip(tip(t.dark, "Add a label", ""))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.on_thread(window, cx, |n, window, cx| {
+                                n.toggle_menu(Menu::Labels, window, cx)
+                            })
+                        })),
+                )
+            })
             .child(
                 icon_button(&t, "folder")
                     .id("message-window-move")
