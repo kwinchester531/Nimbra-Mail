@@ -199,10 +199,17 @@ impl Nimbra {
         !self.is_demo() && self.settings.accounts.len() >= 2 && self.mailbox.is_every()
     }
 
-    /// The sidebar's labels are the shown account's folders: not every account's (which
-    /// mix both kinds) or sample data's.
+    /// The sidebar's labels are folders: the shown account's, or under All inboxes every
+    /// account's (not when any has labels). Sample data has labels.
     pub(super) fn shows_folders(&self) -> bool {
-        !self.is_demo() && !self.every_mode() && self.has_folders(&self.account_id)
+        if self.every_mode() {
+            self.settings
+                .accounts
+                .iter()
+                .all(|a| self.has_folders(&a.id))
+        } else {
+            !self.is_demo() && self.has_folders(&self.account_id)
+        }
     }
 
     /// What the sidebar shows now, for the keyboard.
@@ -1367,7 +1374,7 @@ impl Nimbra {
                             });
                             let row = nav_in(
                                 t,
-                                "tag",
+                                if say_folder { "folder" } else { "tag" },
                                 &shown,
                                 count,
                                 selected,

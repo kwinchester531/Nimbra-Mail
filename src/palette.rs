@@ -312,7 +312,11 @@ impl Nimbra {
                         }
                         _ => String::new(),
                     };
-                    (view_icon(*view), title, hint)
+                    let icon = match view.base() {
+                        View::Label(_) if self.shows_folders() => "folder",
+                        _ => view_icon(*view),
+                    };
+                    (icon, title, hint)
                 }
                 SidebarRow::Search | SidebarRow::Settings => continue,
             };
@@ -430,10 +434,11 @@ impl Nimbra {
             rows.extend(headed(ranked(all, words), "Move to"));
         }
         if let Some(account) = account.filter(|_| !self.is_demo()) {
+            let folders = self.has_folders(&account);
             rows.push(PaletteRow {
                 head: None,
-                icon: "tag",
-                label: if self.has_folders(&account) {
+                icon: if folders { "folder" } else { "tag" },
+                label: if folders {
                     "New folder…".into()
                 } else {
                     "New label…".into()

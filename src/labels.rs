@@ -825,7 +825,9 @@ impl Nimbra {
     fn sheet_folders(&self) -> bool {
         match (&self.label_account, &self.label_sheet) {
             (Some(LabelAccounts::One(account)), _) => self.has_folders(account),
-            (Some(LabelAccounts::Every), _) | (None, LabelSheet::EditEvery(_)) => false,
+            (Some(LabelAccounts::Every), _) | (None, LabelSheet::EditEvery(_)) => {
+                self.shows_folders()
+            }
             (None, _) => self.has_folders(&self.account_id),
         }
     }
@@ -1088,10 +1090,10 @@ impl Nimbra {
         } else {
             &self.labels
         };
-        let none = if self.sheet_folders() {
-            "No parent folder"
+        let (none, glyph) = if self.sheet_folders() {
+            ("No parent folder", "folder")
         } else {
-            "No parent label"
+            ("No parent label", "tag")
         };
         let picked = self.label_parent.clone();
         let picking = self.label_picking;
@@ -1109,7 +1111,7 @@ impl Nimbra {
             .border_color(t.border)
             .cursor_pointer()
             .text_size(dp(13.))
-            .child(icon("tag", 14., t.text3))
+            .child(icon(glyph, 14., t.text3))
             .child(
                 div()
                     .flex_1()
@@ -1149,7 +1151,7 @@ impl Nimbra {
                         .text_size(dp(13.))
                         .text_color(if chosen { t.text } else { t.text2 })
                         .child(icon(
-                            if whole.is_some() { "tag" } else { "x" },
+                            if whole.is_some() { glyph } else { "x" },
                             14.,
                             t.text3,
                         ))

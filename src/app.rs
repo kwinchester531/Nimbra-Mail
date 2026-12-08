@@ -2137,7 +2137,11 @@ impl Nimbra {
                         accounts.len()
                     )
                 },
-                "Delete label",
+                if self.shows_folders() {
+                    "Delete folder"
+                } else {
+                    "Delete label"
+                },
             ),
             None => (String::new(), String::new(), ""),
         };
