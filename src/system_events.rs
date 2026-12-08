@@ -766,6 +766,17 @@ impl Nimbra {
         self.apply_theme(cx);
     }
 
+    pub(super) fn set_theme_colors(
+        &mut self,
+        colors: crate::theme::Colors,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings.theme_colors = colors;
+        self.save_settings(cx);
+        crate::theme::set_colors(colors);
+        cx.refresh_windows();
+    }
+
     /// Makes every window, and AppKit's own panels and window buttons, follow the choice.
     pub(super) fn apply_theme(&mut self, cx: &mut Context<Self>) {
         let forced = match self.settings.theme {

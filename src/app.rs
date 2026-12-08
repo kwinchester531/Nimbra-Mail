@@ -548,7 +548,7 @@ pub struct Nimbra {
     /// Which composer the editor shows.
     editor_shown: Option<u64>,
     /// The colours and layout last given to the editor.
-    editor_theme: Option<(bool, bool)>,
+    editor_theme: Option<(bool, bool, crate::theme::Colors)>,
     /// GPUI's keyboard focus while typing in the editor (its "Editor" key context).
     editor_focus: FocusHandle,
     /// "Save this draft?" over the composer: holds the keyboard while it shows (Esc
@@ -3367,7 +3367,14 @@ fn welcome_icon(t: &Theme, motion: bool) -> AnyElement {
         settings_window::APP_ICON.clone()
     })
     .size_full();
-    let glow = |level: f32| shadow(c(0x8b7cff, 0.28 + 0.2 * level), 16., 40. + 16. * level, -8.);
+    let glow = |level: f32| {
+        shadow(
+            c(crate::theme::primary().0, 0.28 + 0.2 * level),
+            16.,
+            40. + 16. * level,
+            -8.,
+        )
+    };
     let icon = div()
         .size(dp(SIZE))
         .rounded(dp(SIZE / 4.))
