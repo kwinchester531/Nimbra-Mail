@@ -58,6 +58,7 @@ const SIDEBAR_ALPHA: f32 = if cfg!(target_os = "linux") { 1. } else { 0.88 };
 pub enum Colors {
     #[default]
     Nimbra,
+    Mono,
     One,
     Nord,
     JetBrains,
@@ -77,8 +78,9 @@ struct Palette {
 }
 
 impl Colors {
-    pub const ALL: [Colors; 5] = [
+    pub const ALL: [Colors; 6] = [
         Colors::Nimbra,
+        Colors::Mono,
         Colors::One,
         Colors::Nord,
         Colors::JetBrains,
@@ -88,6 +90,7 @@ impl Colors {
     pub fn name(self) -> &'static str {
         match self {
             Colors::Nimbra => "Nimbra",
+            Colors::Mono => "Mono",
             Colors::One => "One",
             Colors::Nord => "Nord",
             Colors::JetBrains => "JetBrains",
@@ -123,6 +126,25 @@ impl Colors {
                 [0x6e5cf6, 0xe4528f, 0xe58a2e, 0x1faf7c, 0x2b93e0],
                 0x1a1233,
                 0xe7e3dd,
+            ),
+            // Black, white and greys; red only for what deletes.
+            (Colors::Mono, true) => p(
+                0x0a0a0a,
+                0x000000,
+                0x111111,
+                [0xededed, 0xb4b4b4, 0x8f8f8f, 0x5a5a5a],
+                [0x808080, 0xe5484d, 0xa1a1a1, 0x8f8f8f, 0xb4b4b4],
+                0x000000,
+                0x000000,
+            ),
+            (Colors::Mono, false) => p(
+                0xfafafa,
+                0xffffff,
+                0xffffff,
+                [0x0a0a0a, 0x404040, 0x737373, 0xa3a3a3],
+                [0x171717, 0xdc2626, 0x737373, 0x525252, 0x8a8a8a],
+                0x000000,
+                0xf5f5f5,
             ),
             // Atom's One Dark and One Light.
             (Colors::One, true) => p(
@@ -208,6 +230,7 @@ impl Colors {
 pub fn primary() -> (u32, u32) {
     match colors() {
         Colors::Nimbra => (0x8b7cff, 0xff7ab6),
+        Colors::Mono => (0x404040, 0x262626),
         Colors::One => (0x61afef, 0xc678dd),
         Colors::Nord => (0x5e81ac, 0x81a1c1),
         Colors::JetBrains => (0x3574f0, 0x3574f0),
