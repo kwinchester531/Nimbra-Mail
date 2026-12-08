@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Fixed
+- **Dark emails no longer show a blank white box.** In the dark theme, an email with its own dark styles that missed a light box inside showed that box white with white text. The box now takes the dark around it; light boxes with dark text, such as white buttons, stay as sent. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.43] - 2026-12-08
 
 ### Fixed
