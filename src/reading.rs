@@ -1225,8 +1225,17 @@ impl Nimbra {
         div()
             .p(dp(1.))
             .rounded(dp(14.))
-            .bg(gradient(100., c(0x8b7cff, 0.75), c(0xffb86b, 0.3)))
-            .shadow(vec![shadow(c(0x8b7cff, 0.16), 12., 40., -12.)])
+            .bg(gradient(
+                100.,
+                c(crate::theme::primary().0, 0.75),
+                c(0xffb86b, 0.3),
+            ))
+            .shadow(vec![shadow(
+                c(crate::theme::primary().0, 0.16),
+                12.,
+                40.,
+                -12.,
+            )])
             .child(
                 div()
                     .flex()
@@ -3185,7 +3194,7 @@ impl Nimbra {
         let listed = self.row_of(&key, &account).is_some();
         let spam = (listed && self.mailbox.base() == View::Spam) || (has("SPAM") && !inbox);
         let trash = (listed && self.mailbox.base() == View::Trash) || (has("TRASH") && !inbox);
-        let tints = [t.violet, t.rose, t.amber, t.sky, t.mint];
+        let tints = t.tints;
         // Label ids are each account's own: another account's would get the wrong names.
         let labels = if account == self.account_id {
             self.thread_labels(mail)

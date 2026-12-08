@@ -842,7 +842,7 @@ impl Nimbra {
         self.editor_keys = focused;
         let t = self.theme();
         let full = self.compose.as_ref().is_some_and(|c| c.full);
-        if self.editor_theme != Some((self.dark, full)) {
+        if self.editor_theme != Some((self.dark, full, crate::theme::colors())) {
             let css = |color: Hsla| {
                 let c = color.to_rgb();
                 format!(
@@ -863,7 +863,7 @@ impl Nimbra {
                 "--max": if full { "860px" } else { "none" },
                 "--pad": if full { "24px" } else { "14px" },
             }));
-            self.editor_theme = Some((self.dark, full));
+            self.editor_theme = Some((self.dark, full, crate::theme::colors()));
         }
         let shown = self.editor_shown;
         let Some(composer) = self.compose.as_mut() else {

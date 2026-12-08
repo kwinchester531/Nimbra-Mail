@@ -336,17 +336,19 @@ pub fn button(t: &Theme, kind: ButtonKind, label: &str, key: Option<&str>) -> Di
 /// The primary button's gradient, from at rest (0) to hovered (1): brighter on hover,
 /// inside the button. (A glow around it would spill onto whatever is behind.)
 pub fn primary_fill(level: f32) -> gpui::Background {
-    let mix = |rest: u32, hover: u32| {
-        let (a, b) = (gpui::rgb(rest), gpui::rgb(hover));
-        let lerp = |x: f32, y: f32| x + (y - x) * level;
+    // A fifth of the way to white when hovered.
+    let mix = |rest: u32| {
+        let a = gpui::rgb(rest);
+        let lerp = |x: f32| x + (1. - x) * 0.21 * level;
         gpui::Hsla::from(gpui::Rgba {
-            r: lerp(a.r, b.r),
-            g: lerp(a.g, b.g),
-            b: lerp(a.b, b.b),
+            r: lerp(a.r),
+            g: lerp(a.g),
+            b: lerp(a.b),
             a: 1.,
         })
     };
-    gradient(90., mix(0x8b7cff, 0xa397ff), mix(0xff7ab6, 0xff95c6))
+    let (from, to) = crate::theme::primary();
+    gradient(90., mix(from), mix(to))
 }
 
 /// Each primary button's glow, by key: whether the pointer is on it, and the fade toward
@@ -600,7 +602,11 @@ impl LoadingLine {
                         .h_full()
                         .w(gpui::relative(BAR))
                         .rounded_full()
-                        .bg(gradient(90., c(0x8b7cff, 0.), c(0xff7ab6, 1.)))
+                        .bg(gradient(
+                            90.,
+                            c(crate::theme::primary().0, 0.),
+                            c(crate::theme::primary().1, 1.),
+                        ))
                         .left(gpui::relative(Self::bar_left(shown, now))),
                 )
             },

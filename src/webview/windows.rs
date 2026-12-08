@@ -41,10 +41,14 @@ pub const SNAPSHOT_FORMAT: image::ImageFormat = image::ImageFormat::Png;
 /// As tall as `mail_views` takes pictures of, so a picture is always of the whole email.
 const TALLEST: f32 = 4000.;
 
+const WHITE: wry::RGBA = (255, 255, 255, 255);
+
 /// The page under a darkened email before it is recoloured: the app's dark surface, which
 /// is what shows under a Mac's see-through view (`Theme::dark().surface`, as `dark_mail.js`).
-const DARK_SURFACE: wry::RGBA = (14, 14, 20, 255);
-const WHITE: wry::RGBA = (255, 255, 255, 255);
+fn dark_surface() -> wry::RGBA {
+    let [r, g, b] = crate::theme::Theme::dark_surface();
+    (r, g, b, 255)
+}
 
 /// The corner radius of a hole (points), as the Mac's.
 const HOLE_RADIUS: f32 = 18.;
@@ -454,7 +458,7 @@ impl HtmlView {
         self.darkened.set(darkened);
         let _ = self
             .view
-            .set_background_color(if darkened { DARK_SURFACE } else { WHITE });
+            .set_background_color(if darkened { dark_surface() } else { WHITE });
         let scheme = if dark { "dark" } else { "light" };
         devtools(
             &self.view,

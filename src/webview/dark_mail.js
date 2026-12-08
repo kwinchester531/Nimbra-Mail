@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const SURFACE = [14, 14, 20]; // Theme::dark().surface
+  const SURFACE = [14, 14, 20]; // Theme::dark().surface, in the colours chosen (webview/mod.rs)
   const WHITE = [255, 255, 255];
   const DARK_CANVAS = [30, 30, 30]; // WebKit's own page for mail that declares it can be dark
   const MAX_ELEMENTS = 15000;

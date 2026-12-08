@@ -11,6 +11,7 @@ use super::settings_keys::{
 use super::*;
 use crate::list_look::{Density, ListLook};
 use crate::settings::{MarkRead, TextSize, ThemeChoice};
+use crate::theme::Colors;
 
 #[path = "swipe_settings.rs"]
 mod swipe_settings;
@@ -2310,8 +2311,9 @@ impl SettingsWindow {
 
     fn appearance(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (theme, size, zoom, newest_first, subject_own_line, look) = (
+        let (theme, colors, size, zoom, newest_first, subject_own_line, look) = (
             n.settings.theme,
+            n.settings.theme_colors,
             n.settings.reader_text,
             (n.settings.zoom() * 100.).round() as u16,
             n.settings.newest_first,
@@ -2341,7 +2343,9 @@ impl SettingsWindow {
                         .bg(th.sidebar)
                         .when(left, |d| d.rounded_l(dp(INNER)))
                         .border_r_1()
-                        .border_color(th.border),
+                        .border_color(th.border)
+                        .p(dp(6.))
+                        .child(bar(th.violet).w_full()),
                 )
                 .child(
                     div()
@@ -2356,12 +2360,13 @@ impl SettingsWindow {
                         .child(bar(th.border_strong).w(dp(48.))),
                 )
         };
-        let both = |light: bool, dark: bool| {
+        let both = |colors: Colors, light: bool, dark: bool| {
+            let th = |dark| Theme::of_colors(colors, dark);
             div()
                 .flex()
                 .size_full()
-                .when(light, |d| d.child(half(Theme::light(), true, !dark)))
-                .when(dark, |d| d.child(half(Theme::dark(), !light, true)))
+                .when(light, |d| d.child(half(th(false), true, !dark)))
+                .when(dark, |d| d.child(half(th(true), !light, true)))
         };
         const THEMES: [ThemeChoice; 3] =
             [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
@@ -2369,13 +2374,29 @@ impl SettingsWindow {
             t,
             "theme-tile",
             vec![
-                ("System", both(true, true)),
-                ("Light", both(true, false)),
-                ("Dark", both(false, true)),
+                ("System", both(colors, true, true)),
+                ("Light", both(colors, true, false)),
+                ("Dark", both(colors, false, true)),
             ],
             THEMES.iter().position(|c| *c == theme).unwrap_or(0),
             cx,
             |this, i, cx| this.owner.update(cx, |n, cx| n.set_theme(THEMES[i], cx)),
+        );
+        // Each in light and dark, as the Theme above shows it.
+        let shown = (theme != ThemeChoice::Dark, theme != ThemeChoice::Light);
+        let colors_tiles = self.picture_tiles(
+            t,
+            "colors-tile",
+            Colors::ALL
+                .iter()
+                .map(|c| (c.name(), both(*c, shown.0, shown.1)))
+                .collect(),
+            Colors::ALL.iter().position(|c| *c == colors).unwrap_or(0),
+            cx,
+            |this, i, cx| {
+                this.owner
+                    .update(cx, |n, cx| n.set_theme_colors(Colors::ALL[i], cx))
+            },
         );
         // The same slider as the Aa button's over each message.
         let size_row = row(
@@ -2525,6 +2546,7 @@ impl SettingsWindow {
             .then(|| group(t, Some("App Icon"), vec![self.app_icons(t, cx)]));
         [
             group(t, Some("Theme"), vec![tiles]),
+            group(t, Some("Colors"), vec![colors_tiles]),
             group(t, None, vec![zoom_row, size_row]),
         ]
         .into_iter()
@@ -5558,7 +5580,12 @@ impl SettingsWindow {
                         .size(dp(ABOUT_ICON))
                         // The glow follows the icon's own shape, which the image brings.
                         .rounded(dp(ABOUT_ICON / 4.))
-                        .shadow(vec![shadow(c(0x8b7cff, 0.45), 14., 40., -6.)])
+                        .shadow(vec![shadow(
+                            c(crate::theme::primary().0, 0.45),
+                            14.,
+                            40.,
+                            -6.,
+                        )])
                         // The icon as macOS shows it in the same appearance.
                         .child(
                             gpui::img(if t.dark {

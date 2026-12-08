@@ -621,8 +621,10 @@ fn main() {
             MenuItem::action("Sent", DockSent),
         ]);
 
-        // The interface zoom, before anything is sized for it.
-        crate::ui::set_zoom(crate::settings::load().zoom());
+        // The interface zoom and colours, before anything is sized or drawn.
+        let settings = crate::settings::load();
+        crate::ui::set_zoom(settings.zoom());
+        crate::theme::set_colors(settings.theme_colors);
         const MIN_SIZE: (f32, f32) = (1120., 720.);
         // Back where it was, on the same display, if that is still connected.
         let saved = window_frame::load().and_then(|saved| {
