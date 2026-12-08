@@ -482,13 +482,7 @@ impl Nimbra {
             self.original_images = self.settings.load_images;
             self.html_shown = Some(thread.clone());
         }
-        let mut wanted = crate::mail_views::wanted(
-            mail,
-            &thread,
-            false,
-            !self.latest_folded(mail),
-            &self.history_shown,
-        );
+        let mut wanted = crate::mail_views::wanted(mail, &thread, false, &self.history_shown);
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -580,7 +574,7 @@ impl Nimbra {
         let chosen: Vec<usize> = match scope {
             // Oldest first: `earlier` is newest first, and the latest ends it.
             print::Scope::Conversation if count > 1 => (1..count).rev().chain([0]).collect(),
-            _ => vec![self.message_read(mail)],
+            _ => vec![0],
         };
         let scope = if chosen.len() > 1 {
             print::Scope::Conversation
@@ -644,18 +638,6 @@ impl Nimbra {
             .ok();
         })
         .detach();
-    }
-
-    /// The message being read in the open thread: the latest, or when it is folded the
-    /// newest one opened.
-    fn message_read(&self, mail: &Mail) -> usize {
-        if !self.latest_folded(mail) {
-            return 0;
-        }
-        mail.earlier
-            .iter()
-            .position(|e| e.expanded)
-            .map_or(0, |k| k + 1)
     }
 
     /// One message of `mail` for the printed page (`index` as in `print_selected`).
@@ -1872,26 +1854,12 @@ impl Nimbra {
         let trailing = !m.header.attachments.is_empty() || m.rich;
         let email_last = original && !trailing;
         let divider = || div().h(dp(1.)).bg(t.border);
-        // The latest message folded to its line (only in a conversation).
-        let latest_folded = self.latest_folded(m);
         // The conversation's order (Settings › Appearance), and whether the message the
-        // stack ends with is folded: the latest's, or the oldest's when it comes first.
+        // stack ends with is folded: only the oldest can, when it comes last.
         let newest_first = self.settings.newest_first;
-        let last_folded = stack_ends_folded(m, latest_folded, newest_first);
-        let target = self.fold_target(m);
-        let hidden = hidden(m, self.revealed.contains(&self.thread_key(m)));
-        let latest_line = || {
-            self.folded_line(
-                t,
-                column,
-                self.sender_avatar(m, self.in_drafts(), 28.),
-                &self.latest_from(m),
-                &m.snippet,
-                has_files(&m.header) || m.rich,
-                &m.latest_time(),
-                self.fold_turn(&(self.thread_key(m), LATEST), !latest_folded),
-            )
-        };
+        let last_folded = newest_first && m.earlier.last().is_some_and(|e| !e.expanded);
+        let target = self.thread_key(m);
+        let hidden = hidden(m, self.revealed.contains(&target));
 
         let earlier =
             |face: AnyElement, name: &str, snippet: &str, files: bool, when: &str, turn: f32| {
@@ -1974,8 +1942,9 @@ impl Nimbra {
             .children(self.thread_banners(t, m, cx))
             .children(under)
             // A conversation's messages, each under a line, oldest first and the latest
-            // last (or the latest first, Settings › Appearance), which fold to their lines
-            // and open again alike (a single message is drawn on its own below).
+            // last (or the latest first, Settings › Appearance): the earlier ones fold to
+            // their lines and open again, the latest stays open (a single message is drawn
+            // on its own below).
             .when(!m.earlier.is_empty(), |d| {
                 // In the original view the lines run across the pane, as the one over each
                 // email does.
@@ -2081,71 +2050,46 @@ impl Nimbra {
                                     ))
                                 })
                                 .collect();
-                            // The latest, laid out as the earlier ones are, so it folds and
-                            // opens the same way and nothing around it moves.
-                            let latest_entry: AnyElement = {
-                                let line = latest_line().px(dp(across));
-                                if latest_folded {
-                                    self.folded_message(line, &target, LATEST, cx)
-                                        .into_any_element()
-                                } else {
-                                    let body = div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(dp(12.))
-                                        .pt(dp(FOLD_LINE_PAD))
-                                        .pb(dp(14.))
-                                        .px(dp(across))
-                                        .border_t_1()
-                                        .border_color(t.border)
-                                        .child(self.message_header(t, m, 0, original, cx))
-                                        .child(
-                                            self.message_text(
-                                                t,
-                                                conv,
-                                                0,
-                                                (
-                                                    12.,
-                                                    if trailing {
-                                                        12. - ORIGINAL_SIDE
-                                                    } else {
-                                                        14.
-                                                    },
-                                                ),
-                                                cx,
-                                            )
-                                            .when(!m.loaded, |d| {
-                                                d.child(self.loading_line(t, m, cx.entity()))
-                                            })
-                                            .when(no_content(m), |d| d.child(no_content_line(t))),
-                                        )
-                                        .when(!m.header.attachments.is_empty(), |d| {
-                                            d.child(
-                                                self.attachment_row(
-                                                    t,
-                                                    &m.header.attachments,
-                                                    0,
-                                                    content_width
-                                                        - attachments_indent(
-                                                            original && m.html.is_some(),
-                                                        ),
-                                                    m.account.as_deref(),
-                                                    cx,
-                                                )
-                                                .pl(dp(attachments_indent(
-                                                    original && m.html.is_some(),
-                                                ))),
-                                            )
-                                        })
-                                        .when(m.rich, |d| d.child(sample_files()));
-                                    self.fold_block(
-                                        (self.thread_key(m), LATEST),
-                                        body,
-                                        line,
-                                        conv.fold_lead,
+                            // The latest, always open, laid out as the earlier ones are.
+                            let latest_entry = div()
+                                .flex()
+                                .flex_col()
+                                .gap(dp(12.))
+                                .pt(dp(FOLD_LINE_PAD))
+                                .pb(dp(14.))
+                                .px(dp(across))
+                                .border_t_1()
+                                .border_color(t.border)
+                                .child(self.message_header(t, m, 0, original, cx))
+                                .child(
+                                    self.message_text(
+                                        t,
+                                        conv,
+                                        0,
+                                        (12., if trailing { 12. - ORIGINAL_SIDE } else { 14. }),
+                                        cx,
                                     )
-                                }
-                            };
+                                    .when(!m.loaded, |d| {
+                                        d.child(self.loading_line(t, m, cx.entity()))
+                                    })
+                                    .when(no_content(m), |d| d.child(no_content_line(t))),
+                                )
+                                .when(!m.header.attachments.is_empty(), |d| {
+                                    d.child(
+                                        self.attachment_row(
+                                            t,
+                                            &m.header.attachments,
+                                            0,
+                                            content_width
+                                                - attachments_indent(original && m.html.is_some()),
+                                            m.account.as_deref(),
+                                            cx,
+                                        )
+                                        .pl(dp(attachments_indent(original && m.html.is_some()))),
+                                    )
+                                })
+                                .when(m.rich, |d| d.child(sample_files()))
+                                .into_any_element();
                             let mut latest_entry = Some(latest_entry);
                             // The hidden messages' line, where the first of them would be.
                             let mut hidden_entry = (!hidden.is_empty()).then(|| {
@@ -2241,7 +2185,6 @@ impl Nimbra {
             return true;
         }
         self.original_on()
-            && !self.latest_folded(m)
             && self
                 .mail_views
                 .slot(&crate::mail_views::message_key(
@@ -2371,8 +2314,8 @@ impl Nimbra {
             };
         // An open message in a conversation folds again from its header row, as it opened
         // from its line (its buttons and recipients keep their own clicks).
-        let foldable = index > 0 || !mail.earlier.is_empty();
-        let target = self.fold_target(mail);
+        let foldable = index > 0;
+        let target = self.thread_key(mail);
         // The details card needs an address to show.
         let has_details = !header.from.address.is_empty();
         div()
@@ -2390,8 +2333,7 @@ impl Nimbra {
                     .when(foldable, |d| {
                         d.cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                let k = index.checked_sub(1).unwrap_or(LATEST);
-                                this.fold(&target, k, true, cx)
+                                this.fold(&target, index - 1, true, cx)
                             }))
                     })
                     .child(if index == 0 {
@@ -2622,10 +2564,7 @@ impl Nimbra {
                     )
                     // Folds as its line opened it: the arrow turns back as it does.
                     .when(foldable, |d| {
-                        let key = (
-                            self.thread_key(mail),
-                            index.checked_sub(1).unwrap_or(LATEST),
-                        );
+                        let key = (self.thread_key(mail), index - 1);
                         d.child(
                             div()
                                 .flex()
@@ -3412,7 +3351,7 @@ impl Nimbra {
                 )
             })
             .when(conversation, |d| {
-                let target = self.fold_target(mail);
+                let target = self.thread_key(mail);
                 let expanded: Vec<bool> = mail.earlier.iter().map(|e| e.expanded).collect();
                 // All open once every message is: the latest always is.
                 let open = !expanded.iter().all(|e| *e);
@@ -3594,26 +3533,17 @@ impl Nimbra {
         }
     }
 
-    /// What opening and folding the messages of `mail` go by (`FoldTarget`).
-    pub(super) fn fold_target(&self, mail: &Mail) -> FoldTarget {
-        FoldTarget {
-            thread: self.thread_key(mail),
-            latest: mail.header.message_id.clone(),
-        }
-    }
-
-    /// Opens (`folded` false) or folds message `k` of a conversation: `earlier[k]`, or the
-    /// latest (`LATEST`). Unless motion is reduced, the message grows from its line or
+    /// Opens (`folded` false) or folds message `k` of a conversation, `earlier[k]`. Unless motion is reduced, the message grows from its line or
     /// shrinks back to it (`fold_block`); a folding message is folded once it is back to
     /// its line (`settle_folds`).
     pub(super) fn fold(
         &mut self,
-        target: &FoldTarget,
+        target: &ThreadKey,
         k: usize,
         folded: bool,
         cx: &mut Context<Self>,
     ) {
-        let key = (target.thread.clone(), k);
+        let key = (target.clone(), k);
         let animate = !crate::integration::display_options().reduce_motion;
         let line = self.fold_line.get();
         let now = std::time::Instant::now();
@@ -3638,7 +3568,6 @@ impl Nimbra {
                     start: now,
                     closing: true,
                     done: false,
-                    latest: target.latest.clone(),
                 },
             );
             cx.notify();
@@ -3657,7 +3586,6 @@ impl Nimbra {
                     start: now,
                     closing: false,
                     done: false,
-                    latest: target.latest.clone(),
                 },
             );
         }
@@ -3666,38 +3594,27 @@ impl Nimbra {
 
     /// Opens or folds message `k` of a conversation: `earlier[k]` of the thread's copy a
     /// message window reads first (the open mailbox's, else a cached list's), or when the
-    /// app has none, its window's own (`opened_elsewhere`); or the latest (`LATEST`), which
-    /// is folded by its Message-ID so that a newer message comes in open.
-    fn set_open(&mut self, target: &FoldTarget, k: usize, open: bool) {
-        let (key, account) = &target.thread;
-        if k != LATEST {
-            let shown = &self.account_id;
-            let copy = self
-                .mails
-                .iter_mut()
-                .chain(self.cache.values_mut().flatten())
-                .find(|m| {
-                    message_window::key_of(m) == *key
-                        && m.account.as_deref().unwrap_or(shown) == account
-                });
-            match copy {
-                Some(m) => {
-                    if let Some(e) = m.earlier.get_mut(k) {
-                        e.expanded = open;
-                    }
-                }
-                None => {
-                    self.opened_elsewhere
-                        .insert((target.thread.clone(), k), open);
+    /// app has none, its window's own (`opened_elsewhere`).
+    fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
+        let (key, account) = target;
+        let shown = &self.account_id;
+        let copy = self
+            .mails
+            .iter_mut()
+            .chain(self.cache.values_mut().flatten())
+            .find(|m| {
+                message_window::key_of(m) == *key
+                    && m.account.as_deref().unwrap_or(shown) == account
+            });
+        match copy {
+            Some(m) => {
+                if let Some(e) = m.earlier.get_mut(k) {
+                    e.expanded = open;
                 }
             }
-            return;
-        }
-        let latest = (key.clone(), account.clone(), target.latest.clone());
-        if open {
-            self.latest_folded.remove(&latest);
-        } else {
-            self.latest_folded.insert(latest);
+            None => {
+                self.opened_elsewhere.insert((target.clone(), k), open);
+            }
         }
     }
 
@@ -3723,16 +3640,6 @@ impl Nimbra {
         }
     }
 
-    /// Whether the open thread's latest message is folded: only in a conversation.
-    pub(super) fn latest_folded(&self, m: &Mail) -> bool {
-        !m.earlier.is_empty()
-            && self.latest_folded.contains(&(
-                message_window::key_of(m),
-                self.account_of(m).to_string(),
-                m.header.message_id.clone(),
-            ))
-    }
-
     /// Whether a message is opening or folding anywhere now.
     pub(super) fn folds_moving(&self) -> bool {
         self.folds.borrow().values().any(|fold| !fold.done)
@@ -3745,15 +3652,15 @@ impl Nimbra {
             .borrow()
             .iter()
             .filter(|(_, f)| f.done)
-            .map(|(key, f)| (key.clone(), f.closing, f.latest.clone()))
+            .map(|(key, f)| (key.clone(), f.closing))
             .collect();
-        for (key, closing, latest) in done {
+        for (key, closing) in done {
             self.folds.borrow_mut().remove(&key);
             if !closing {
                 continue;
             }
             let (thread, k) = key;
-            self.set_open(&FoldTarget { thread, latest }, k, false);
+            self.set_open(&thread, k, false);
         }
     }
 
@@ -3832,15 +3739,15 @@ impl Nimbra {
     /// `expanded` is whether each earlier message is open now.
     fn open_all(
         &mut self,
-        target: &FoldTarget,
+        target: &ThreadKey,
         expanded: &[bool],
         open: bool,
         cx: &mut Context<Self>,
     ) {
         if open {
-            self.revealed.insert(target.thread.clone());
+            self.revealed.insert(target.clone());
         } else {
-            self.revealed.remove(&target.thread);
+            self.revealed.remove(target);
         }
         for (k, _) in expanded.iter().enumerate().filter(|(_, e)| **e != open) {
             self.fold(target, k, !open, cx);
@@ -3853,7 +3760,7 @@ impl Nimbra {
     fn folded_message(
         &self,
         line: Div,
-        target: &FoldTarget,
+        target: &ThreadKey,
         k: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -3998,14 +3905,6 @@ pub(super) struct Conversation<'a> {
     pub(super) fold_lead: &'a FoldLead,
 }
 
-/// What opening and folding a conversation's messages go by: its thread, and its latest
-/// message's Message-ID (the latest is folded by it, so a newer one comes in open).
-#[derive(Clone)]
-pub(super) struct FoldTarget {
-    thread: ThreadKey,
-    latest: String,
-}
-
 /// The messages of a conversation as the stack shows them, top to bottom, by their place
 /// (0 the latest, `k + 1` for `earlier[k]`, which is newest first): oldest first and the
 /// latest last, or the latest first (Settings › Appearance).
@@ -4028,15 +3927,6 @@ fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
     middle
 }
 
-/// Whether the message at the bottom of a conversation's stack is folded.
-fn stack_ends_folded(m: &Mail, latest_folded: bool, newest_first: bool) -> bool {
-    if newest_first {
-        m.earlier.last().is_some_and(|e| !e.expanded)
-    } else {
-        latest_folded
-    }
-}
-
 /// Opens and folds `mail`'s earlier messages as noted for its `thread`, by their place.
 fn reopen(mail: &mut Mail, thread: &ThreadKey, opened: &HashMap<(ThreadKey, usize), bool>) {
     for (k, e) in mail.earlier.iter_mut().enumerate() {
@@ -4056,8 +3946,6 @@ pub(super) struct Fold {
     closing: bool,
     /// There: `settle_folds` takes it away, and folds the message if it was folding.
     done: bool,
-    /// The thread's latest Message-ID, by which the latest is folded (`FoldTarget`).
-    latest: String,
 }
 
 /// The space before a details chip's copy button.
@@ -4126,9 +4014,6 @@ pub(super) fn fold_arrow(turn: f32, color: Hsla) -> gpui::Svg {
         turn * std::f32::consts::PI,
     )))
 }
-
-/// The latest message, among a thread's folds (the earlier ones are by their place).
-pub(super) const LATEST: usize = usize::MAX;
 
 /// Slow out, slow in (cubic): no jump at the start, none at the end.
 pub(super) fn ease_in_out(t: f32) -> f32 {
@@ -4638,19 +4523,6 @@ mod tests {
         assert_eq!(stack_order(2, true), [0, 1, 2]);
         assert_eq!(stack_order(0, false), [0]);
         assert_eq!(stack_order(0, true), [0]);
-    }
-
-    #[test]
-    fn the_stack_ends_folded_as_its_bottom_message_is() {
-        let mut m = crate::data::inbox().remove(0);
-        assert_eq!(m.earlier.len(), 2);
-        // Oldest first: the latest ends it.
-        assert!(stack_ends_folded(&m, true, false));
-        assert!(!stack_ends_folded(&m, false, false));
-        // Newest first: the oldest ends it, folded until opened.
-        assert!(stack_ends_folded(&m, false, true));
-        m.earlier[1].expanded = true;
-        assert!(!stack_ends_folded(&m, true, true));
     }
 
     #[test]

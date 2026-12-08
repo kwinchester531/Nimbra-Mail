@@ -958,19 +958,18 @@ const AHEAD: usize = 4;
 
 /// The messages of `mail` with HTML to have as emails: the open ones, shown, and the
 /// latest folded ones, hidden (`all`: every message open, as a message window shows them;
-/// `latest_open`: the latest message is not folded; `history`: the keys of the messages
+/// `history`: the keys of the messages
 /// whose quoted history is shown, which have a view for it too, `history_key`).
 pub fn wanted<'a>(
     mail: &'a crate::data::Mail,
     thread: &str,
     all: bool,
-    latest_open: bool,
     history: &std::collections::HashSet<String>,
 ) -> Vec<Wanted<'a>> {
     let latest = mail
         .html
         .as_deref()
-        .map(|html| (0, mail.header.message_id.as_str(), html, all || latest_open));
+        .map(|html| (0, mail.header.message_id.as_str(), html, true));
     // Newest first, so the ones loaded ahead are the latest.
     let earlier = mail.earlier.iter().enumerate().filter_map(|(k, e)| {
         let open = all || e.expanded;
@@ -1072,13 +1071,13 @@ mod tests {
     fn the_open_messages_with_html_are_shown_as_emails() {
         let mut m = crate::data::inbox().remove(0);
         let keys = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true, &Default::default())
+            wanted(m, "t", all, &Default::default())
                 .into_iter()
                 .map(|w| w.key)
                 .collect()
         };
         let open = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, true, &Default::default())
+            wanted(m, "t", all, &Default::default())
                 .into_iter()
                 .filter(|w| w.open)
                 .map(|w| w.key)
@@ -1095,24 +1094,9 @@ mod tests {
         m.earlier[0].html = None;
         assert_eq!(keys(&m, true), ["t#0", "t#2"]);
         assert!(
-            wanted(&m, "t", false, true, &Default::default())[1]
+            wanted(&m, "t", false, &Default::default())[1]
                 .html
                 .contains("first pass")
         );
-    }
-
-    #[test]
-    fn a_folded_latest_message_keeps_its_email_loaded_but_hidden() {
-        let m = crate::data::inbox().remove(0);
-        let latest = |all: bool, open: bool| {
-            wanted(&m, "t", all, open, &Default::default())
-                .into_iter()
-                .find(|w| w.key == "t#0")
-                .map(|w| w.open)
-        };
-        assert_eq!(latest(false, false), Some(false));
-        assert_eq!(latest(false, true), Some(true));
-        // Its own window shows it whatever the reader does.
-        assert_eq!(latest(true, false), Some(true));
     }
 }

@@ -521,8 +521,6 @@ pub struct Nimbra {
     /// Rows a change here took out of the lists kept for a return (`reflect`), for Undo
     /// to put back, by (thread id, account).
     pruned: HashMap<ThreadKey, Vec<(View, Mail)>>,
-    /// The latest messages folded in their conversations: thread, account, Message-ID.
-    latest_folded: std::collections::HashSet<(String, String, String)>,
     /// The height of an open earlier message as last laid out, by thread and place.
     fold_heights: reading::FoldHeights,
     /// A folded message's line, as last laid out: where one opens from and folds to.
@@ -1468,7 +1466,6 @@ impl Nimbra {
             hidden_drafts: HashMap::new(),
             saved_drafts: HashMap::new(),
             pruned: HashMap::new(),
-            latest_folded: Default::default(),
             fold_heights: Default::default(),
             fold_line: std::rc::Rc::new(std::cell::Cell::new(53.)),
             fold_lead: Default::default(),
