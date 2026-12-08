@@ -41,6 +41,8 @@ pub struct Theme {
     pub amber: Hsla,
     pub mint: Hsla,
     pub sky: Hsla,
+    /// Labels' colours, in turn: the accents, or Mono's plain icon colour.
+    pub tints: [Hsla; 5],
     pub kbd_bg: Hsla,
     pub kbd_border: Hsla,
     pub shadow: Hsla,
@@ -269,6 +271,11 @@ impl Theme {
         } else {
             (0.035, 0.09, 0.07, 0.12, 0.04, 0.09, 0.14, 0.6)
         };
+        let tints = if colors == Colors::Mono {
+            [text2; 5]
+        } else {
+            [violet, rose, amber, sky, mint]
+        };
         Self {
             dark,
             sidebar: c(p.sidebar, SIDEBAR_ALPHA),
@@ -287,6 +294,7 @@ impl Theme {
             amber,
             mint,
             sky,
+            tints,
             kbd_bg: c(ink, kbd_bg),
             kbd_border: c(ink, kbd_border),
             shadow: c(p.shadow, shadow),
@@ -310,13 +318,14 @@ impl Theme {
         gpui::white()
     }
 
+    /// A label chip's colour.
     pub fn accent(&self, a: Accent) -> Hsla {
         match a {
-            Accent::Violet => self.violet,
-            Accent::Rose => self.rose,
-            Accent::Amber => self.amber,
-            Accent::Mint => self.mint,
-            Accent::Sky => self.sky,
+            Accent::Violet => self.tints[0],
+            Accent::Rose => self.tints[1],
+            Accent::Amber => self.tints[2],
+            Accent::Sky => self.tints[3],
+            Accent::Mint => self.tints[4],
         }
     }
 }

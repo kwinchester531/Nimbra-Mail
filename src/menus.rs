@@ -1510,7 +1510,7 @@ impl Nimbra {
             _ => Vec::new(),
         };
         let t = self.theme();
-        let tints = [t.violet, t.rose, t.amber, t.sky, t.mint];
+        let tints = t.tints;
         // Labels and Move to list the labels as the sidebar's tree, each in the colour of
         // the one at the top of its branch, then what is not a label.
         let tree = pick_tree(&account_labels);
@@ -2581,7 +2581,7 @@ impl Nimbra {
                 return None;
             }
             Menu::Labels => {
-                let tints = [t.violet, t.rose, t.amber, t.sky, t.mint];
+                let tints = t.tints;
                 panel
                     .left(dp(150.))
                     .when(self.labels.is_empty(), |d| {

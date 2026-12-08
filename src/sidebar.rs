@@ -1234,29 +1234,29 @@ impl Nimbra {
                     "labels",
                     false,
                     920,
-                    nav(t, "tag", "Product", None, false, Some(t.violet)).into_any_element(),
+                    nav(t, "tag", "Product", None, false, Some(t.tints[0])).into_any_element(),
                 ))
                 .children(self.fold_row(
                     "labels",
                     false,
                     921,
-                    nav(t, "tag", "Design", None, false, Some(t.rose)).into_any_element(),
+                    nav(t, "tag", "Design", None, false, Some(t.tints[1])).into_any_element(),
                 ))
                 .children(self.fold_row(
                     "labels",
                     false,
                     922,
-                    nav(t, "tag", "Finance", None, false, Some(t.amber)).into_any_element(),
+                    nav(t, "tag", "Finance", None, false, Some(t.tints[2])).into_any_element(),
                 ))
                 .children(self.fold_row(
                     "labels",
                     false,
                     923,
-                    nav(t, "tag", "Travel", None, false, Some(t.sky)).into_any_element(),
+                    nav(t, "tag", "Travel", None, false, Some(t.tints[3])).into_any_element(),
                 ))
             })
             .when(!demo, |d| {
-                let tints = [t.violet, t.rose, t.amber, t.sky, t.mint];
+                let tints = t.tints;
                 // In the order dragged (each account its own). Under All inboxes, every
                 // account's labels by name, with no count and nothing to rename.
                 // As a tree: nested labels under theirs, in their colour, folding away.
