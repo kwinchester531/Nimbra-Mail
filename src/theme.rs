@@ -221,6 +221,41 @@ pub fn colors() -> Colors {
     Colors::ALL[COLORS.load(std::sync::atomic::Ordering::Relaxed) as usize]
 }
 
+/// A colour picked for a label (`settings::LABEL_COLORS`), as drawn in the light theme or
+/// the dark one; `None` for a name this version doesn't offer.
+pub fn label_color(name: &str, dark: bool) -> Option<Hsla> {
+    let (light, night) = match name {
+        "red" => (0xdc2626, 0xf87171),
+        "orange" => (0xea580c, 0xfb923c),
+        "amber" => (0xd97706, 0xf59e0b),
+        "yellow" => (0xeab308, 0xfde047),
+        "green" => (0x16a34a, 0x4ade80),
+        "teal" => (0x0d9488, 0x2dd4bf),
+        "sky" => (0x0284c7, 0x38bdf8),
+        "blue" => (0x2563eb, 0x60a5fa),
+        "violet" => (0x7c3aed, 0xa78bfa),
+        "pink" => (0xdb2777, 0xf472b6),
+        "brown" => (0x92603a, 0xc8956a),
+        "grey" => (0x6b7280, 0x9ca3af),
+        _ => return None,
+    };
+    Some(c(if dark { night } else { light }, 1.))
+}
+
+/// A label's colour from its server (Gmail's `#rrggbb`), kept off the background: Gmail's
+/// palette runs from white to black, so the palest are darkened in the light theme and the
+/// darkest lightened in the dark one.
+pub fn server_color(hex: &str, dark: bool) -> Option<Hsla> {
+    let value = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
+    let mut color = c(value, 1.);
+    color.l = if dark {
+        color.l.max(0.6)
+    } else {
+        color.l.min(0.5)
+    };
+    Some(color)
+}
+
 impl Theme {
     /// The dark theme, or the light one, in the colours chosen.
     pub fn of(dark: bool) -> Self {
@@ -349,3 +384,27 @@ pub const DISABLED: f32 = 0.5;
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
 pub const SERIF: &str = "Instrument Serif";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_offered_label_color_is_drawn() {
+        for name in crate::settings::LABEL_COLORS {
+            assert!(label_color(name, false).is_some() && label_color(name, true).is_some());
+        }
+        assert!(label_color("chartreuse", false).is_none());
+    }
+
+    #[test]
+    fn server_colors_stay_off_the_background() {
+        assert!(server_color("#ffffff", false).unwrap().l <= 0.5);
+        assert!(server_color("#000000", true).unwrap().l >= 0.6);
+        // A middle colour is kept as it is.
+        let green = server_color("#16a766", false).unwrap();
+        assert_eq!(green, c(0x16a766, 1.));
+        assert!(server_color("fb4c2f", false).is_none());
+        assert!(server_color("#zzzzzz", false).is_none());
+    }
+}

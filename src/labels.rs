@@ -242,6 +242,9 @@ impl Nimbra {
                 }
                 if !renamed.is_empty() {
                     this.move_folds(&renamed, &old, &name);
+                    for account in &renamed {
+                        this.settings.rename_label_colors(account, &old, &name);
+                    }
                     this.merge_every_labels();
                     this.counted = None;
                     this.save_settings(cx);
@@ -517,6 +520,78 @@ impl Nimbra {
             .collect()
     }
 
+    /// The colour of `account`'s label at `index` (in `labels_of`).
+    pub(super) fn label_tint(&self, t: &Theme, account: &str, index: usize) -> Hsla {
+        let labels = self.labels_of(account);
+        let Some(label) = labels.get(index) else {
+            return t.tints[index % t.tints.len()];
+        };
+        self.tint_by_name(t, &label.name, |name| {
+            let at = labels.iter().position(|l| l.name == name)?;
+            Some((at, vec![(account, &labels[at])]))
+        })
+    }
+
+    /// The colour of All inboxes' label at `index` (in `every_labels`): as each account
+    /// that has it gives it, the first one's that has one.
+    pub(super) fn every_label_tint(&self, t: &Theme, index: usize) -> Hsla {
+        let Some(label) = self.every_labels.get(index) else {
+            return t.tints[index % t.tints.len()];
+        };
+        self.tint_by_name(t, &label.name, |name| {
+            let at = self
+                .every_labels
+                .iter()
+                .position(|l| l.name.eq_ignore_ascii_case(name))?;
+            let owners = self.every_labels[at]
+                .ids
+                .iter()
+                .filter_map(|(account, id)| {
+                    let label = self.labels_of(account).iter().find(|l| &l.id == id)?;
+                    Some((account.as_str(), label))
+                })
+                .collect();
+            Some((at, owners))
+        })
+    }
+
+    /// The colour of the label named `name`: the one picked for it here, else the one its
+    /// server gives it (Gmail's), else that of the label it is inside, and with none up its
+    /// branch the theme's tint for the place of the label at the top. `find` gives a name's
+    /// place in the list and each account's label by that name.
+    fn tint_by_name<'a>(
+        &'a self,
+        t: &Theme,
+        name: &str,
+        find: impl Fn(&str) -> Option<(usize, Vec<(&'a str, &'a mail::Label)>)>,
+    ) -> Hsla {
+        let mut top = None;
+        let mut path = name;
+        loop {
+            if let Some((at, owners)) = find(path) {
+                for (account, label) in owners {
+                    let picked = self.settings.label_color(account, &label.name);
+                    if let Some(color) = picked
+                        .and_then(|picked| crate::theme::label_color(picked, t.dark))
+                        .or_else(|| {
+                            let server = label.color.as_deref()?;
+                            crate::theme::server_color(server, t.dark)
+                        })
+                    {
+                        return color;
+                    }
+                }
+                top = Some(at);
+            }
+            match path.rsplit_once('/') {
+                Some((up, _)) => path = up,
+                None => break,
+            }
+        }
+        let top = top.unwrap_or_default();
+        t.tints[top % t.tints.len()]
+    }
+
     /// The labels on a thread, of its own account: label ids are each account's own, and
     /// the same id in another account would be another label.
     pub(super) fn labels_on<'a>(
@@ -557,6 +632,16 @@ impl Nimbra {
         let open = self.open_label(self.account_of(mail));
         self.labels_on(mail)
             .find(|(_, label)| open != Some(label.id.as_str()))
+    }
+
+    /// `first_label`, in its colour.
+    pub(super) fn first_label_tinted<'a>(
+        &'a self,
+        t: &Theme,
+        mail: &'a Mail,
+    ) -> Option<(Hsla, &'a mail::Label)> {
+        let (index, label) = self.first_label(mail)?;
+        Some((self.label_tint(t, self.account_of(mail), index), label))
     }
 
     /// The id of the label whose mailbox is open, in `account` (every account's view of a
@@ -610,6 +695,7 @@ impl Nimbra {
             return;
         };
         self.open_label_sheet(LabelSheet::Edit(label.id), cx);
+        self.label_color = self.settings.label_color(&self.account_id, &label.name);
         let names: Vec<&str> = self.labels.iter().map(|l| l.name.as_str()).collect();
         let (parent, own) = parent_of(&label.name, &names);
         self.label_parent = parent;
@@ -625,6 +711,10 @@ impl Nimbra {
             return;
         };
         self.open_label_sheet(LabelSheet::EditEvery(label.clone()), cx);
+        self.label_color = self
+            .every_owners(&label)
+            .into_iter()
+            .find_map(|(account, name)| self.settings.label_color(&account, &name));
         let names: Vec<&str> = self.every_labels.iter().map(|l| l.name.as_str()).collect();
         let (parent, own) = parent_of(&label, &names);
         self.label_parent = parent;
@@ -660,6 +750,7 @@ impl Nimbra {
         self.label_sheet = sheet;
         self.label_parent = None;
         self.label_picking = false;
+        self.label_color = None;
         if self.connection.is_none() {
             self.notice = Some("Labels need a connected account.".into());
             cx.notify();
@@ -722,8 +813,9 @@ impl Nimbra {
                 else {
                     return;
                 };
+                let account = self.account_id.clone();
+                self.keep_label_color(&[(account.clone(), old.clone())], cx);
                 if old != name {
-                    let account = self.account_id.clone();
                     self.edit_label(vec![(account, id)], old, name, cx);
                 }
                 return;
@@ -733,6 +825,8 @@ impl Nimbra {
                 let Some(label) = self.every_labels.iter().find(|l| l.name == old).cloned() else {
                     return;
                 };
+                let owners = self.every_owners(&old);
+                self.keep_label_color(&owners, cx);
                 if old != name {
                     self.edit_label(label.ids, old, name, cx);
                 }
@@ -770,6 +864,9 @@ impl Nimbra {
             .map(|found| found.id.clone())
         {
             self.close_new_label(cx);
+            if self.label_color.is_some() {
+                self.keep_label_color(&[(account.clone(), name.clone())], cx);
+            }
             let meant = self.label_for.clone();
             if apply && self.still_meant(&meant, cx) {
                 self.label_new(existing, cx);
@@ -777,6 +874,7 @@ impl Nimbra {
             return;
         }
         self.close_new_label(cx);
+        let color = self.label_color;
         let (meant, generation) = (self.label_for.clone(), self.account_gen);
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
@@ -793,6 +891,10 @@ impl Nimbra {
                 Ok(label) => {
                     let id = label.id.clone();
                     let name = label.name.clone();
+                    if color.is_some() {
+                        this.settings.set_label_color(&account, &name, color);
+                        this.save_settings(cx);
+                    }
                     if account == this.account_id {
                         this.change_labels(|labels| labels.push(label), cx);
                     } else {
@@ -902,6 +1004,7 @@ impl Nimbra {
                         d.child(self.account_choice(t, &chosen, cx))
                     })
                     .child(self.nest_under(t, cx))
+                    .child(self.color_choice(t, cx))
                     .child(meta(
                         match self.label_sheet {
                             LabelSheet::EditEvery(_) => "Renamed in every account that has it, on their mail servers too. The labels inside it move with it.",
@@ -1014,6 +1117,7 @@ impl Nimbra {
             return;
         }
         let generation = self.account_gen;
+        let color = self.label_color;
         let working = self.writes.begin();
         let made_name = name.clone();
         cx.spawn(async move |this, cx| {
@@ -1037,6 +1141,9 @@ impl Nimbra {
                     match result {
                         Ok(label) => {
                             made += 1;
+                            if color.is_some() {
+                                this.settings.set_label_color(&account, &label.name, color);
+                            }
                             if account == this.account_id && this.account_gen == generation {
                                 this.change_labels(|labels| labels.push(label), cx);
                             } else {
@@ -1054,12 +1161,105 @@ impl Nimbra {
                         format!("Created “{name}”, but not in {}", refused.join(" ")).into()
                     }
                 });
+                this.save_settings(cx);
                 this.persist(cx);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Each account's own name for All inboxes' label `name`, with the account.
+    fn every_owners(&self, name: &str) -> Vec<(String, String)> {
+        self.every_labels
+            .iter()
+            .filter(|l| l.name == name)
+            .flat_map(|l| &l.ids)
+            .filter_map(|(account, id)| {
+                let label = self.labels_of(account).iter().find(|l| &l.id == id)?;
+                Some((account.clone(), label.name.clone()))
+            })
+            .collect()
+    }
+
+    /// Keeps the colour picked in the sheet for these labels (account, whole name).
+    fn keep_label_color(&mut self, labels: &[(String, String)], cx: &mut Context<Self>) {
+        for (account, name) in labels {
+            self.settings
+                .set_label_color(account, name, self.label_color);
+        }
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// The sheet's "Color": Auto (Gmail's colour, else that of the label it is inside,
+    /// else one by its place), or one of `LABEL_COLORS`.
+    fn color_choice(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let picked = self.label_color;
+        let auto = div()
+            .id("label-color-auto")
+            .h(dp(24.))
+            .px(dp(9.))
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(t.hover)
+            .border_1()
+            .border_color(if picked.is_none() { t.text3 } else { t.border })
+            .cursor_pointer()
+            .child(meta(
+                "Auto",
+                if picked.is_none() { t.text } else { t.text3 },
+            ))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.label_color = None;
+                cx.notify();
+            }));
+        let swatches = crate::settings::LABEL_COLORS
+            .into_iter()
+            .enumerate()
+            .filter_map(|(n, name)| {
+                let color = crate::theme::label_color(name, t.dark)?;
+                let mut title = name.to_string();
+                title[..1].make_ascii_uppercase();
+                Some(
+                    div()
+                        .id(("label-color", n))
+                        .size(dp(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .border_2()
+                        .border_color(if picked == Some(name) {
+                            color
+                        } else {
+                            gpui::transparent_black()
+                        })
+                        .cursor_pointer()
+                        .child(div().size(dp(14.)).rounded_full().bg(color))
+                        .tooltip(tip(t.dark, title, ""))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.label_color = Some(name);
+                            cx.notify();
+                        })),
+                )
+            });
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(6.))
+            .child(meta("Color", t.text3))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(2.))
+                    .child(auto)
+                    .child(div().w(dp(4.)))
+                    .children(swatches),
+            )
     }
 
     /// The sheet's "Nest under": the label it goes inside, and, once clicked, every label
@@ -1085,6 +1285,7 @@ impl Nimbra {
                 .map(|l| mail::Label {
                     id: l.name.clone(),
                     name: l.name.clone(),
+                    color: None,
                 })
                 .collect();
             &every
@@ -1501,6 +1702,7 @@ impl Nimbra {
                                 let made = mail::Label {
                                     id: label.clone(),
                                     name: crate::blocking::LABEL.into(),
+                                    color: None,
                                 };
                                 this.change_labels(|labels| labels.push(made), cx);
                             }
@@ -1884,6 +2086,7 @@ mod blocked_tests {
             .map(|(i, name)| mail::Label {
                 id: format!("Label_{i}"),
                 name: name.to_string(),
+                color: None,
             })
             .collect()
     }

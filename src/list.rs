@@ -705,7 +705,7 @@ impl Nimbra {
         let width = self.list_w();
         let line = ((width - 120.) / text.char_w()).max(8.) as usize;
         // On a narrow list the tag gives way so the sender's name stays readable.
-        let tag = row_tag(m, self.first_label(m))
+        let tag = row_tag(t, m, self.first_label_tinted(t, m))
             // By the list's width, not the text's: the pill keeps its own size.
             .filter(|_| width - 120. >= 36. * 7.4);
         // In search results, the mailbox each one is in (Inbox, Done, Sent…), before its
@@ -927,8 +927,8 @@ impl Nimbra {
                             .children(place.map(|(icon_name, name)| {
                                 place_chip(t, icon_name, name).relative().top(dp(-0.5))
                             }))
-                            .children(tag.map(|(label, a)| {
-                                pill(t, &label, t.accent(a)).relative().top(dp(-0.5))
+                            .children(tag.map(|(label, tint)| {
+                                pill(t, &label, tint).relative().top(dp(-0.5))
                             }))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
@@ -2024,22 +2024,16 @@ impl HeaderFit {
     }
 }
 
-/// A row's tag: the sample mail's own, else the label given (with its position in the
-/// label list, for a tint).
+/// A row's tag: the sample mail's own, else the label given, in its colour.
 pub(super) fn row_tag(
+    t: &Theme,
     m: &Mail,
-    label: Option<(usize, &mail::Label)>,
-) -> Option<(SharedString, Accent)> {
-    const ACCENTS: [Accent; 5] = [
-        Accent::Violet,
-        Accent::Rose,
-        Accent::Amber,
-        Accent::Sky,
-        Accent::Mint,
-    ];
-    m.tag.clone().or_else(|| {
-        label.map(|(index, label)| (short(&label.name, 18), ACCENTS[index % ACCENTS.len()]))
-    })
+    label: Option<(Hsla, &mail::Label)>,
+) -> Option<(SharedString, Hsla)> {
+    m.tag
+        .clone()
+        .map(|(name, accent)| (name, t.accent(accent)))
+        .or_else(|| label.map(|(tint, label)| (short(&label.name, 18), tint)))
 }
 
 /// The mailbox a search result is in, as the sidebar names it and with its icon, from the

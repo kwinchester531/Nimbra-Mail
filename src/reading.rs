@@ -3197,7 +3197,6 @@ impl Nimbra {
         let listed = self.row_of(&key, &account).is_some();
         let spam = (listed && self.mailbox.base() == View::Spam) || (has("SPAM") && !inbox);
         let trash = (listed && self.mailbox.base() == View::Trash) || (has("TRASH") && !inbox);
-        let tints = t.tints;
         // Label ids are each account's own: another account's would get the wrong names.
         let labels = if account == self.account_id {
             self.thread_labels(mail)
@@ -3238,7 +3237,7 @@ impl Nimbra {
                                     div()
                                         .size(dp(6.))
                                         .rounded_full()
-                                        .bg(tints[index % tints.len()]),
+                                        .bg(self.label_tint(t, &account, index)),
                                 )
                                 .child(meta(short(&label.name, 30), t.text2))
                                 .child(

@@ -1510,18 +1510,13 @@ impl Nimbra {
             _ => Vec::new(),
         };
         let t = self.theme();
-        let tints = t.tints;
-        // Labels and Move to list the labels as the sidebar's tree, each in the colour of
-        // the one at the top of its branch, then what is not a label.
+        // Labels and Move to list the labels as the sidebar's tree, each in its colour
+        // there, then what is not a label.
         let tree = pick_tree(&account_labels);
-        let mut tops: Vec<usize> = (0..account_labels.len()).collect();
-        for label in &tree {
-            if let Some(&top) = label.above.first() {
-                tops[label.item] = top;
-            }
-        }
         let label_item = |icon_name: &'static str, index: usize, name: &str| {
-            let tint = tints[tops[index] % tints.len()];
+            let tint = targets_account
+                .as_deref()
+                .map_or(t.tints[0], |account| self.label_tint(&t, account, index));
             (icon_name, SharedString::from(name.to_string()), tint)
         };
         let mut nowhere = false;
@@ -2587,37 +2582,34 @@ impl Nimbra {
             | Menu::Mailbox(_) => {
                 return None;
             }
-            Menu::Labels => {
-                let tints = t.tints;
-                panel
-                    .left(dp(150.))
-                    .when(self.labels.is_empty(), |d| {
-                        d.child(div().px(dp(10.)).py(dp(7.)).text_color(t.text3).child(
-                            if self.is_demo() {
-                                "Labels need a connected account."
-                            } else {
-                                "You have no labels yet."
-                            },
-                        ))
-                    })
-                    .children(
-                        self.labels
-                            .iter()
-                            .enumerate()
-                            .take(12)
-                            .map(|(index, label)| {
-                                item(
-                                    index,
-                                    "tag",
-                                    short(&label.name, 28),
-                                    tints[index % tints.len()],
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| this.menu_choice(Menu::Labels, index, cx),
-                                ))
-                            }),
-                    )
-            }
+            Menu::Labels => panel
+                .left(dp(150.))
+                .when(self.labels.is_empty(), |d| {
+                    d.child(div().px(dp(10.)).py(dp(7.)).text_color(t.text3).child(
+                        if self.is_demo() {
+                            "Labels need a connected account."
+                        } else {
+                            "You have no labels yet."
+                        },
+                    ))
+                })
+                .children(
+                    self.labels
+                        .iter()
+                        .enumerate()
+                        .take(12)
+                        .map(|(index, label)| {
+                            item(
+                                index,
+                                "tag",
+                                short(&label.name, 28),
+                                self.label_tint(t, &self.account_id, index),
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| this.menu_choice(Menu::Labels, index, cx),
+                            ))
+                        }),
+                ),
             Menu::More => {
                 panel
                     .right(dp(20.))

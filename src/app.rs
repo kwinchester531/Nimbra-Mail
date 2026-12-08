@@ -21,7 +21,7 @@ use crate::rich::{self, Block, Kind};
 use crate::scheduled::{self, Outcome, Scheduled};
 use crate::sending::{Job, QueuedMail, Stage};
 use crate::settings::AliasSource;
-use crate::theme::{Accent, SERIF, Theme, Tone, c, fade, gradient};
+use crate::theme::{SERIF, Theme, Tone, c, fade, gradient};
 use crate::toast::{self, Toast};
 use crate::ui::{
     ATTACHMENT_PILL_WIDTH, ButtonKind, Press, attachment_pill, avatar, button, dp, from_screen,
@@ -846,6 +846,8 @@ pub struct Nimbra {
     label_parent: Option<String>,
     /// The sheet's list of labels to nest it under is open.
     label_picking: bool,
+    /// The colour picked in the sheet (`settings::LABEL_COLORS`), or none for its own.
+    label_color: Option<&'static str>,
     /// Where a label made from All inboxes' sidebar goes, picked in the sheet: every
     /// account, or one; none elsewhere (the account shown, or the threads' own).
     label_account: Option<LabelAccounts>,
@@ -1401,6 +1403,7 @@ impl Nimbra {
             new_label: None,
             label_parent: None,
             label_picking: false,
+            label_color: None,
             label_account: None,
             _new_label_subscription: None,
             move_targets: Vec::new(),

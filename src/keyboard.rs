@@ -67,8 +67,6 @@ pub struct TreeLabel {
     /// What its row says: its own part of the name under a label listed above it, else the
     /// whole name.
     pub name: String,
-    /// The label at the top of its branch: its colour is that one's.
-    pub top: View,
     /// Labels are under it.
     pub parent: bool,
     /// Those labels are folded away.
@@ -292,12 +290,12 @@ impl Sidebar<'_> {
         let key = self.order_key("labels");
         let mut tree = Vec::with_capacity(views.len());
         // Depth first: each label, then the labels under it.
-        let mut stack: Vec<(usize, usize, usize, Vec<String>)> = (0..views.len())
+        let mut stack: Vec<(usize, usize, Vec<String>)> = (0..views.len())
             .rev()
             .filter(|i| parent[*i].is_none())
-            .map(|i| (i, 0, i, Vec::new()))
+            .map(|i| (i, 0, Vec::new()))
             .collect();
-        while let Some((i, depth, top, above)) = stack.pop() {
+        while let Some((i, depth, above)) = stack.pop() {
             let under: Vec<usize> = (0..views.len()).filter(|c| parent[*c] == Some(i)).collect();
             let fold_key = format!("fold:{key}:{}", names[i]);
             let name = match parent[i] {
@@ -308,7 +306,6 @@ impl Sidebar<'_> {
                 view: views[i],
                 depth,
                 name,
-                top: views[top],
                 parent: !under.is_empty(),
                 folded: !under.is_empty() && self.collapsed.contains(&fold_key),
                 fold_key: fold_key.clone(),
@@ -320,7 +317,7 @@ impl Sidebar<'_> {
                 under
                     .into_iter()
                     .rev()
-                    .map(|c| (c, depth + 1, top, inside.clone())),
+                    .map(|c| (c, depth + 1, inside.clone())),
             );
         }
         tree
@@ -726,8 +723,7 @@ mod tests {
                 (0, "Travel/2026"),
             ]
         );
-        // In the colour of the top of their branch; only those with labels under them fold.
-        assert!(tree[2..5].iter().all(|l| l.top == View::Label(2)));
+        // Only those with labels under them fold.
         let parents: Vec<&str> = tree
             .iter()
             .filter(|l| l.parent)

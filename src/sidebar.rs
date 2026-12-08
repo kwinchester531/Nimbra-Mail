@@ -1268,7 +1268,6 @@ impl Nimbra {
                 ))
             })
             .when(!demo, |d| {
-                let tints = t.tints;
                 // In the order dragged (each account its own). Under All inboxes, every
                 // account's labels by name, with no count and nothing to rename.
                 // As a tree: nested labels under theirs, in their colour, folding away.
@@ -1327,10 +1326,11 @@ impl Nimbra {
                                 label_room(self.side_w(), count.as_deref(), cx) - indent - arrow,
                                 |s| text_width_in(s, 13., crate::theme::SANS, weight, cx),
                             );
-                            // A nested label is in the colour of the one at the top of its branch.
-                            let top = match label.top.base() {
-                                View::Label(top) => top,
-                                _ => index,
+                            // Its own colour, or that of the label it is inside.
+                            let tint = if own {
+                                self.label_tint(t, &self.account_id, index)
+                            } else {
+                                self.every_label_tint(t, index)
                             };
                             // After a parent's name, as after a section's title: folds the labels
                             // under it away and back (remembered).
@@ -1378,7 +1378,7 @@ impl Nimbra {
                                 &shown,
                                 count,
                                 selected,
-                                Some(tints[top % tints.len()]),
+                                Some(tint),
                                 indent,
                                 fold,
                             )
