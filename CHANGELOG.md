@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- **Move to › Inbox from a label moves the conversation.** On IMAP accounts, where a label is a folder, it copied the message to the inbox and left it in the folder, or did nothing on servers that keep a message in one folder. It now takes the label off as the conversation goes to the inbox, as Gmail's Move to does, and Undo puts it back in the folder only. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Dropping conversations on a label moves them there.** A drop only added the label, so on IMAP accounts the conversation stayed in the inbox until the next refresh. It now does what Move to does: out of the inbox at once, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.43] - 2026-12-08
