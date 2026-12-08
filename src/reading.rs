@@ -1879,6 +1879,7 @@ impl Nimbra {
         let newest_first = self.settings.newest_first;
         let last_folded = stack_ends_folded(m, latest_folded, newest_first);
         let target = self.fold_target(m);
+        let hidden = hidden(m, self.revealed.contains(&self.thread_key(m)));
         let latest_line = || {
             self.folded_line(
                 t,
@@ -1993,6 +1994,9 @@ impl Nimbra {
                                 .iter()
                                 .enumerate()
                                 .map(|(k, e)| {
+                                    if hidden.contains(&k) {
+                                        return None;
+                                    }
                                     let (tone, initials, when) = m.earlier_look(k);
                                     // Click a folded message to read it in full; open, its
                                     // header stands in for its line, and the change is
@@ -2143,10 +2147,17 @@ impl Nimbra {
                                 }
                             };
                             let mut latest_entry = Some(latest_entry);
+                            // The hidden messages' line, where the first of them would be.
+                            let mut hidden_entry = (!hidden.is_empty()).then(|| {
+                                self.hidden_line(t, hidden.len(), self.thread_key(m), cx)
+                                    .px(dp(across))
+                                    .into_any_element()
+                            });
                             stack_order(m.earlier.len(), newest_first)
                                 .into_iter()
                                 .filter_map(|index| match index {
                                     0 => latest_entry.take(),
+                                    k if hidden.contains(&(k - 1)) => hidden_entry.take(),
                                     k => earlier_entries[k - 1].take(),
                                 })
                                 .collect::<Vec<_>>()
@@ -3346,7 +3357,10 @@ impl Nimbra {
         const BUTTON_H: f32 = 32.;
         const GAP: f32 = 16.;
         let link = mail.header.unsubscribe.clone();
-        let taken = if link.is_some() { BUTTON_W + GAP } else { 0. };
+        // A conversation opens all its messages, or puts them back as it first shows.
+        let conversation = !mail.earlier.is_empty();
+        let taken = if link.is_some() { BUTTON_W + GAP } else { 0. }
+            + if conversation { 30. + GAP } else { 0. };
         let title = balance_title(&mail.shown_subject(), size, (width - taken).max(0.), cx);
         let account = mail.account.clone();
         // Selectable as the messages' text is, ahead of it (`selection::SUBJECT`).
@@ -3394,6 +3408,25 @@ impl Nimbra {
                                 .flatten()
                                 .map(|_| window.window_handle());
                             this.unsubscribe(&link, account.clone(), host, cx)
+                        })),
+                )
+            })
+            .when(conversation, |d| {
+                let target = self.fold_target(mail);
+                let expanded: Vec<bool> = mail.earlier.iter().map(|e| e.expanded).collect();
+                // All open once every message is: the latest always is.
+                let open = !expanded.iter().all(|e| *e);
+                let (name, hint) = if open {
+                    ("unfold", "Expand all")
+                } else {
+                    ("fold", "Collapse all")
+                };
+                d.child(
+                    icon_button(t, name)
+                        .id("open-all")
+                        .tooltip(tip(t.dark, hint, ""))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_all(&target, &expanded, open, cx)
                         })),
                 )
             })
@@ -3731,6 +3764,90 @@ impl Nimbra {
         reopen(mail, &thread, &self.opened_elsewhere);
     }
 
+    /// The line standing in for a long conversation's middle messages (`hidden`): how many,
+    /// in a circle where the avatars are. A click shows them, folded.
+    fn hidden_line(
+        &self,
+        t: &Theme,
+        count: usize,
+        thread: ThreadKey,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let row_text = super::list::RowText::of(crate::settings::TextSize::Default);
+        let (hover, bright) = (t.hover, t.text);
+        div()
+            .id("hidden-messages")
+            .group("hidden-messages")
+            .flex()
+            .items_center()
+            .gap(dp(12.))
+            .py(dp(10.))
+            .text_size(dp(row_text.size))
+            .line_height(dp(row_text.line))
+            .border_t_1()
+            .border_color(t.border)
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(dp(28.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(t.border_strong)
+                    .bg(t.surface)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(t.text2)
+                    .relative()
+                    .group_hover("hidden-messages", move |s| s.bg(hover))
+                    // The count, and over it on hover the arrows that say a click shows them.
+                    .child(
+                        div()
+                            .group_hover("hidden-messages", |s| s.invisible())
+                            .child(count.to_string()),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .invisible()
+                            .group_hover("hidden-messages", |s| s.visible())
+                            .child(icon("unfold", 14., bright)),
+                    ),
+            )
+            .child(div().text_color(t.text3).child("hidden messages"))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.revealed.insert(thread.clone());
+                cx.notify();
+            }))
+    }
+
+    /// Opens every message of a conversation, its hidden ones shown (`open`), or puts it
+    /// back as it first shows: the earlier messages folded and the middle hidden again.
+    /// `expanded` is whether each earlier message is open now.
+    fn open_all(
+        &mut self,
+        target: &FoldTarget,
+        expanded: &[bool],
+        open: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if open {
+            self.revealed.insert(target.thread.clone());
+        } else {
+            self.revealed.remove(&target.thread);
+        }
+        for (k, _) in expanded.iter().enumerate().filter(|(_, e)| **e != open) {
+            self.fold(target, k, !open, cx);
+        }
+        cx.notify();
+    }
+
     /// A folded message: its line, which opens it on a click, and whose height is noted
     /// for opening from and folding to.
     fn folded_message(
@@ -3898,6 +4015,17 @@ fn stack_order(earlier: usize, newest_first: bool) -> Vec<usize> {
     } else {
         (1..=earlier).rev().chain([0]).collect()
     }
+}
+
+/// The earlier messages (by place in `earlier`, newest first) a conversation of five or
+/// more hides behind one line: all but the oldest and the one before the latest, until
+/// they are shown (`revealed`) or one of them is open.
+fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
+    let middle = 1..m.earlier.len().saturating_sub(1);
+    if revealed || middle.len() < 2 || m.earlier[middle.clone()].iter().any(|e| e.expanded) {
+        return 0..0;
+    }
+    middle
 }
 
 /// Whether the message at the bottom of a conversation's stack is folded.
@@ -4523,6 +4651,37 @@ mod tests {
         assert!(stack_ends_folded(&m, false, true));
         m.earlier[1].expanded = true;
         assert!(!stack_ends_folded(&m, true, true));
+    }
+
+    #[test]
+    fn a_long_conversation_hides_its_middle_until_shown_or_opened() {
+        let mut m = crate::data::inbox().remove(0);
+        // Up to four messages, none is hidden.
+        assert_eq!(hidden(&m, false), 0..0);
+        m.earlier = m
+            .earlier
+            .iter()
+            .cycle()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        assert_eq!(hidden(&m, false), 0..0);
+        // Five or more: all but the oldest and the one before the latest.
+        m.earlier = m
+            .earlier
+            .iter()
+            .cycle()
+            .take(6)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        assert_eq!(hidden(&m, false), 1..5);
+        assert_eq!(hidden(&m, true), 0..0);
+        m.earlier[0].expanded = true;
+        assert_eq!(hidden(&m, false), 1..5);
+        m.earlier[2].expanded = true;
+        assert_eq!(hidden(&m, false), 0..0);
     }
 
     #[test]

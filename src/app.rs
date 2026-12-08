@@ -532,6 +532,8 @@ pub struct Nimbra {
     /// Earlier messages opened or folded in a message window whose thread the app has no
     /// copy of (`MessageWindow::current`), by thread and place.
     opened_elsewhere: HashMap<(ThreadKey, usize), bool>,
+    /// Conversations whose middle messages were shown (`reading::hidden`), by thread.
+    revealed: std::collections::HashSet<ThreadKey>,
     /// The display the main window is on (`popup::display_of`).
     display: Option<gpui::DisplayId>,
     /// Changes to other mailboxes than the one on screen, until they list them (`pending`).
@@ -1471,6 +1473,7 @@ impl Nimbra {
             fold_line: std::rc::Rc::new(std::cell::Cell::new(53.)),
             fold_lead: Default::default(),
             opened_elsewhere: HashMap::new(),
+            revealed: Default::default(),
             display: None,
             pending: Default::default(),
             store: None,
