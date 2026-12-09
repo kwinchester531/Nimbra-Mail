@@ -2093,7 +2093,7 @@ impl Nimbra {
                             let mut latest_entry = Some(latest_entry);
                             // The hidden messages' line, where the first of them would be.
                             let mut hidden_entry = (!hidden.is_empty()).then(|| {
-                                self.hidden_line(t, hidden.len(), self.thread_key(m), cx)
+                                self.hidden_line(t, m, hidden.clone(), cx)
                                     .px(dp(across))
                                     .into_any_element()
                             });
@@ -3671,17 +3671,61 @@ impl Nimbra {
         reopen(mail, &thread, &self.opened_elsewhere);
     }
 
-    /// The line standing in for a long conversation's middle messages (`hidden`): how many,
-    /// in a circle where the avatars are. A click shows them, folded.
+    /// The line standing in for a long conversation's middle messages (`hidden`): their
+    /// senders' faces, overlapping, how many there are and who from. A click shows them,
+    /// folded.
     fn hidden_line(
         &self,
         t: &Theme,
-        count: usize,
-        thread: ThreadKey,
+        m: &Mail,
+        hidden: std::ops::Range<usize>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        // Each face in a ring of the pane's colour, overlapping the one before it.
+        const FACE: f32 = 22.;
+        const RING: f32 = 2.;
+        const OVERLAP: f32 = 8.;
         let row_text = super::list::RowText::of(crate::settings::TextSize::Default);
-        let (hover, bright) = (t.hover, t.text);
+        // Each sender once, oldest first (`earlier` is newest first).
+        let mut senders: Vec<usize> = Vec::new();
+        for k in hidden.clone().rev() {
+            let from = &m.earlier[k].header.from.address;
+            if !senders
+                .iter()
+                .any(|&s| m.earlier[s].header.from.address == *from)
+            {
+                senders.push(k);
+            }
+        }
+        let first_name = |k: usize| {
+            let sender = m.earlier[k].sender.trim();
+            let name = sender.split_whitespace().next().unwrap_or(sender);
+            name.split('@').next().unwrap_or(name).to_string()
+        };
+        let names: Vec<String> = senders.iter().take(3).map(|&k| first_name(k)).collect();
+        let from = match (names.as_slice(), senders.len()) {
+            ([one], _) => one.clone(),
+            ([a, b], _) => format!("{a} and {b}"),
+            ([a, b, c], 3) => format!("{a}, {b} and {c}"),
+            ([a, b, _], more) => format!("{a}, {b} and {} others", more - 2),
+            _ => String::new(),
+        };
+        let shown = senders.len().min(3) as f32;
+        let faces = senders.iter().take(3).enumerate().map(|(i, &k)| {
+            let e = &m.earlier[k];
+            let (tone, initials, _) = m.earlier_look(k);
+            let held = super::pictures::held(e.header.own_copy, e.header.authenticity);
+            div()
+                .absolute()
+                .top_0()
+                .left(dp(i as f32 * (FACE + 2. * RING - OVERLAP)))
+                .rounded_full()
+                .border(dp(RING))
+                .border_color(t.surface)
+                .child(self.face_held(&e.header.from.address, held, tone, &initials, FACE))
+        });
+        let thread = self.thread_key(m);
+        let (count, bright) = (hidden.len(), t.text);
         div()
             .id("hidden-messages")
             .group("hidden-messages")
@@ -3694,40 +3738,39 @@ impl Nimbra {
             .border_t_1()
             .border_color(t.border)
             .cursor_pointer()
+            // From where the avatars' column starts.
             .child(
                 div()
-                    .flex()
+                    .relative()
                     .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(dp(28.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(t.border_strong)
-                    .bg(t.surface)
+                    .ml(dp(-RING))
+                    .w(dp(FACE
+                        + 2. * RING
+                        + (shown - 1.) * (FACE + 2. * RING - OVERLAP)))
+                    .h(dp(FACE + 2. * RING))
+                    .children(faces),
+            )
+            .child(
+                div()
+                    .flex_none()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.text2)
-                    .relative()
-                    .group_hover("hidden-messages", move |s| s.bg(hover))
-                    // The count, and over it on hover the arrows that say a click shows them.
-                    .child(
-                        div()
-                            .group_hover("hidden-messages", |s| s.invisible())
-                            .child(count.to_string()),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .invisible()
-                            .group_hover("hidden-messages", |s| s.visible())
-                            .child(icon("unfold", 14., bright)),
-                    ),
+                    .child(format!("{count} hidden messages")),
             )
-            .child(div().text_color(t.text3).child("hidden messages"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(dp(0.))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .text_color(t.text3)
+                    .child(format!("from {from}")),
+            )
+            .child(
+                icon("unfold", 14., t.faint)
+                    .group_hover("hidden-messages", move |s| s.text_color(bright)),
+            )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.revealed.insert(thread.clone());
                 cx.notify();
@@ -3736,7 +3779,8 @@ impl Nimbra {
 
     /// Opens every message of a conversation, its hidden ones shown (`open`), or puts it
     /// back as it first shows: the earlier messages folded and the middle hidden again.
-    /// `expanded` is whether each earlier message is open now.
+    /// `expanded` is whether each earlier message is open now. The middle ones fold at once,
+    /// being hidden.
     fn open_all(
         &mut self,
         target: &ThreadKey,
@@ -3749,8 +3793,13 @@ impl Nimbra {
         } else {
             self.revealed.remove(target);
         }
+        let middle = 1..expanded.len().saturating_sub(1);
         for (k, _) in expanded.iter().enumerate().filter(|(_, e)| **e != open) {
-            self.fold(target, k, !open, cx);
+            if open || !middle.contains(&k) {
+                self.fold(target, k, !open, cx);
+            } else {
+                self.set_open(target, k, false);
+            }
         }
         cx.notify();
     }
@@ -3918,10 +3967,10 @@ fn stack_order(earlier: usize, newest_first: bool) -> Vec<usize> {
 
 /// The earlier messages (by place in `earlier`, newest first) a conversation of five or
 /// more hides behind one line: all but the oldest and the one before the latest, until
-/// they are shown (`revealed`) or one of them is open.
+/// they are shown (`revealed`).
 fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
     let middle = 1..m.earlier.len().saturating_sub(1);
-    if revealed || middle.len() < 2 || m.earlier[middle.clone()].iter().any(|e| e.expanded) {
+    if revealed || middle.len() < 2 {
         return 0..0;
     }
     middle
@@ -4526,7 +4575,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_conversation_hides_its_middle_until_shown_or_opened() {
+    fn a_long_conversation_hides_its_middle_until_shown() {
         let mut m = crate::data::inbox().remove(0);
         // Up to four messages, none is hidden.
         assert_eq!(hidden(&m, false), 0..0);
@@ -4550,10 +4599,6 @@ mod tests {
             .into();
         assert_eq!(hidden(&m, false), 1..5);
         assert_eq!(hidden(&m, true), 0..0);
-        m.earlier[0].expanded = true;
-        assert_eq!(hidden(&m, false), 1..5);
-        m.earlier[2].expanded = true;
-        assert_eq!(hidden(&m, false), 0..0);
     }
 
     #[test]

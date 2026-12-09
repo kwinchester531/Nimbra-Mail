@@ -2570,6 +2570,9 @@ impl Nimbra {
         let Some(mail) = self.mails.get(self.selected) else {
             return;
         };
+        // A conversation opens with its middle hidden again (`reading::hidden`).
+        let thread = self.thread_key(mail);
+        self.revealed.retain(|shown| *shown == thread);
         let (false, Some(id)) = (mail.loaded, mail.id.clone()) else {
             return;
         };

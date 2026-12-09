@@ -530,7 +530,8 @@ pub struct Nimbra {
     /// Earlier messages opened or folded in a message window whose thread the app has no
     /// copy of (`MessageWindow::current`), by thread and place.
     opened_elsewhere: HashMap<(ThreadKey, usize), bool>,
-    /// Conversations whose middle messages were shown (`reading::hidden`), by thread.
+    /// Conversations whose middle messages were shown (`reading::hidden`), by thread: only
+    /// the open one's, so they are hidden again once another is opened.
     revealed: std::collections::HashSet<ThreadKey>,
     /// The display the main window is on (`popup::display_of`).
     display: Option<gpui::DisplayId>,
