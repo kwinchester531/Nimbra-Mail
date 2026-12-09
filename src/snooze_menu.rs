@@ -1176,9 +1176,12 @@ impl Nimbra {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((full, size, position)) =
-            self.compose.as_ref().map(|c| (c.full, c.size, c.position))
-        else {
+        // Docked, where it was last drawn.
+        let docked = self.compose_docked();
+        let Some((full, size, position)) = self.compose.as_ref().map(|c| match c.dock_rect.get() {
+            Some((x, y, w, h)) if docked => (false, (w, h), Some((x, y))),
+            _ => (c.full, c.size, c.position),
+        }) else {
             return;
         };
         if self.snooze_window.is_some() {

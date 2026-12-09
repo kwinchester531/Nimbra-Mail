@@ -461,7 +461,6 @@ impl Nimbra {
         let covered = self.palette
             || self.finder_open
             || self.picked.len() >= 2
-            || self.compose.is_some()
             || self.new_label.is_some()
             || self.account_sheet_over_main()
             || self.confirm.is_some()
@@ -567,10 +566,19 @@ impl Nimbra {
         } else {
             0.
         };
-        let cover = self
-            .sidebar_place(ahead)
-            .filter(|place| place.inset > 0.)
-            .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w()));
+        // A message floating over them: they show around it, as in a message window.
+        let floating = self
+            .compose
+            .as_ref()
+            .filter(|_| self.compose_host.is_none() && !self.compose_docked())
+            .and_then(|c| c.position.map(|(x, y)| (x, y, c.size.0, c.size.1)));
+        let cover = match floating {
+            Some(card) => Some(crate::mail_views::Cover::Hole(card)),
+            None => self
+                .sidebar_place(ahead)
+                .filter(|place| place.inset > 0.)
+                .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w())),
+        };
         let account = self.account_of(mail).to_string();
         let shown = self.original_shown();
         if !self
@@ -1921,6 +1929,39 @@ impl Nimbra {
                             }))
                         })
                         .child(self.conversation(t, &conversation, under, cx)),
+                )
+            })
+            // A reply being written, under the conversation it answers.
+            .when(self.compose_docked(), |d| {
+                let viewport = self.frame.map_or((0., 0.), |f| {
+                    (from_screen(f.size.width), from_screen(f.size.height))
+                });
+                d.on_mouse_move(
+                    cx.listener(move |this, event, _, cx| this.drag_composer(event, viewport, cx)),
+                )
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if let Some(composer) = &mut this.compose {
+                            composer.grab = None;
+                            cx.notify();
+                        }
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .px(dp(16.))
+                        .pt(dp(8.))
+                        .pb(dp(16.))
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(dp(column))
+                                .child(self.compose_view(t, viewport, cx)),
+                        ),
                 )
             })
             .children(self.menu_view(t, cx))
