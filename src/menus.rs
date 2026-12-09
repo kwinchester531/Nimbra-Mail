@@ -36,7 +36,7 @@ impl RowAction {
     /// Icon and label for the menu.
     pub(super) fn label(self) -> (&'static str, &'static str) {
         match self {
-            RowAction::MarkRead => ("mail", "Mark as read"),
+            RowAction::MarkRead => ("mail-open", "Mark as read"),
             RowAction::MarkUnread => ("mail-dot", "Mark as unread"),
             RowAction::Star => ("star", "Star"),
             RowAction::Unstar => ("star", "Remove star"),
@@ -2009,7 +2009,7 @@ impl Nimbra {
             items.push((MoreAction::Print, "printer", "Print conversation…".into()));
             items.push((
                 MoreAction::PrintMessage,
-                "file",
+                "printer",
                 "Print this message…".into(),
             ));
         } else {
@@ -2025,7 +2025,7 @@ impl Nimbra {
             } else {
                 "Block sender"
             };
-            items.push((MoreAction::Block, "ban", block.into()));
+            items.push((MoreAction::Block, "user-round-x", block.into()));
         }
         items
     }
@@ -2637,7 +2637,7 @@ impl Nimbra {
 /// The ⋯ menu's read item: Mark as read for unread mail, else Mark as unread.
 fn read_item(unread: bool) -> (MoreAction, &'static str, SharedString) {
     if unread {
-        (MoreAction::ToggleRead, "mail", "Mark as read".into())
+        (MoreAction::ToggleRead, "mail-open", "Mark as read".into())
     } else {
         (MoreAction::ToggleRead, "mail-dot", "Mark as unread".into())
     }

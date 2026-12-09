@@ -202,7 +202,7 @@ impl Nimbra {
                 },
                 SwipeAction::Read => Button {
                     action,
-                    icon: if mail.unread { "mail" } else { "mail-dot" },
+                    icon: if mail.unread { "mail-open" } else { "mail-dot" },
                     label: if mail.unread { "Read" } else { "Unread" },
                     name: if mail.unread {
                         "Mark as read"

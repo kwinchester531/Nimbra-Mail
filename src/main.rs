@@ -152,6 +152,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "list",
     "mail",
     "mail-dot",
+    "mail-open",
+    "user-round-x",
     "expand",
     "shrink",
     "fold",
