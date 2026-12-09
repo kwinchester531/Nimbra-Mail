@@ -364,7 +364,8 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
       source.style.display = 'none';
       editor.style.display = 'block';
       editor.replaceChildren(clean(html));
-      quote.textContent = quoted || '';
+      // Its bar marks it quoted: no "> " before each line (the message sent has none).
+      quote.textContent = (quoted || '').replace(/^> ?/gm, '');
       quote.classList.remove('open');
       more.style.display = quoted ? 'inline-block' : 'none';
       window.scrollTo(0, 0);
