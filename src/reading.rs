@@ -2410,6 +2410,7 @@ impl Nimbra {
         // from its line (its buttons and recipients keep their own clicks).
         let foldable = index > 0;
         let target = self.thread_key(mail);
+        let middle = (2..mail.earlier.len()).contains(&index);
         // The details card needs an address to show.
         let has_details = !header.from.address.is_empty();
         div()
@@ -2427,6 +2428,11 @@ impl Nimbra {
                     .when(foldable, |d| {
                         d.cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                // A middle message open as it came (unread) stays in sight
+                                // folded, with the hidden ones around it.
+                                if middle {
+                                    this.revealed.insert(target.clone());
+                                }
                                 this.fold(&target, index - 1, true, cx)
                             }))
                     })
@@ -3734,24 +3740,35 @@ impl Nimbra {
     /// message window reads first (the open mailbox's, else a cached list's), or when the
     /// app has none, its window's own (`opened_elsewhere`).
     fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
-        let (key, account) = target;
+        let Some(m) = self.copies_of(target).next() else {
+            self.opened_elsewhere.insert((target.clone(), k), open);
+            return;
+        };
+        if let Some(e) = m.earlier.get_mut(k) {
+            e.expanded = open;
+        }
+    }
+
+    /// The app's copies of a thread: the open mailbox's, then cached lists'.
+    fn copies_of<'a>(&'a mut self, thread: &'a ThreadKey) -> impl Iterator<Item = &'a mut Mail> {
+        let (key, account) = thread;
         let shown = &self.account_id;
-        let copy = self
-            .mails
+        self.mails
             .iter_mut()
             .chain(self.cache.values_mut().flatten())
-            .find(|m| {
+            .filter(move |m| {
                 message_window::key_of(m) == *key
                     && m.account.as_deref().unwrap_or(shown) == account
-            });
-        match copy {
-            Some(m) => {
-                if let Some(e) = m.earlier.get_mut(k) {
-                    e.expanded = open;
-                }
-            }
-            None => {
-                self.opened_elsewhere.insert((target.clone(), k), open);
+            })
+    }
+
+    /// Puts a conversation back as it first shows, for when it is opened again: its earlier
+    /// messages folded (the unread ones came open) and its middle hidden.
+    pub(super) fn first_look(&mut self, thread: &ThreadKey) {
+        self.revealed.remove(thread);
+        for m in self.copies_of(thread) {
+            if m.earlier.iter().any(|e| e.expanded) {
+                m.earlier.iter_mut().for_each(|e| e.expanded = false);
             }
         }
     }
@@ -4105,13 +4122,18 @@ fn stack_order(earlier: usize, newest_first: bool) -> Vec<usize> {
 
 /// The earlier messages (by place in `earlier`, newest first) a conversation of five or
 /// more hides behind one line: all but the oldest and the one before the latest, until
-/// they are shown (`revealed`).
+/// they are shown (`revealed`). Those from the oldest open one on (unread, which come
+/// open) show.
 fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
-    let middle = 1..m.earlier.len().saturating_sub(1);
-    if revealed || middle.len() < 2 {
+    let end = m.earlier.len().saturating_sub(1);
+    let start = (1..end)
+        .rev()
+        .find(|&k| m.earlier[k].expanded)
+        .map_or(1, |k| k + 1);
+    if revealed || end.saturating_sub(start) < 2 {
         return 0..0;
     }
-    middle
+    start..end
 }
 
 /// Opens and folds `mail`'s earlier messages as noted for its `thread`, by their place.
@@ -4713,7 +4735,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_conversation_hides_its_middle_until_shown() {
+    fn a_long_conversation_hides_its_read_middle_until_shown() {
         let mut m = crate::data::inbox().remove(0);
         // Up to four messages, none is hidden.
         assert_eq!(hidden(&m, false), 0..0);
@@ -4737,6 +4759,11 @@ mod tests {
             .into();
         assert_eq!(hidden(&m, false), 1..5);
         assert_eq!(hidden(&m, true), 0..0);
+        // Unread ones come open: those from the oldest of them on show.
+        m.earlier[2].expanded = true;
+        assert_eq!(hidden(&m, false), 3..5);
+        m.earlier[3].expanded = true;
+        assert_eq!(hidden(&m, false), 0..0);
     }
 
     #[test]
