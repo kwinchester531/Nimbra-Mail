@@ -313,7 +313,6 @@ impl Nimbra {
             this.open_compose_from(kind, source, cx);
             if let Some(composer) = &mut this.compose {
                 // Floating over the message, as in the main window.
-                composer.full = false;
                 composer.position = None;
                 this.compose_host = Some(here);
                 this.compose_detached = false;
@@ -375,7 +374,7 @@ impl Render for MessageWindow {
         // A reply written here covers the message (and its web view, which is native).
         let compose = self.owner.update(cx, |n, cx| n.hosted_compose(window, cx));
         // A reply floating here: the email's web view (native, so above everything the app
-        // draws) keeps showing, with a hole where the reply is. A full-page reply hides it.
+        // draws) keeps showing, with a hole where the reply is.
         let reply_rect = self.owner.update(cx, |n, cx| n.hosted_card(window, cx));
         let full_reply = compose.is_some() && reply_rect.is_none();
         let original = self.original && m.has_html() && m.loaded;

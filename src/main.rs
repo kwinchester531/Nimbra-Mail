@@ -152,8 +152,6 @@ static ICONS: &[(&str, &[u8])] = icons![
     "reload",
     "list",
     "mail",
-    "expand",
-    "shrink",
     "bold",
     "italic",
     "underline",
@@ -327,7 +325,7 @@ fn fixed_name(action: &str) -> &'static str {
     match action.rsplit("::").next().unwrap_or(action) {
         "SendMail" => "Send",
         "SaveDraft" => "Save draft",
-        "ToggleFullCompose" => "Full page composer",
+        "ToggleFullCompose" => "Open in its own window",
         "Undo" => "Undo",
         "Copy" => "Copy",
         "Dismiss" => "Close or go back",
