@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### New
+- **Long conversations open shorter.** A conversation of five or more messages shows its first message, one line for the ones in between with their senders' faces ("4 hidden messages from Ana, Jonah and Mira"), and its last two, the newest open. Click the line to show them. An icon beside the subject opens every message at once (Expand all) and folds them back (Collapse all), and the newest message now always stays open. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Fixed
 - **One's buttons are blue.** With the One colors, primary buttons (Send, Restart, the update pill) went from blue to purple and looked like Nimbra's own. They are now One's blue. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Deleting a draft deletes it.** In Drafts, Delete (the toolbar, Backspace, the row menu) moved the whole conversation to Trash, on Gmail with its other messages. It now deletes only the draft once the Undo delay is over, as Discard does, and the conversation's other messages stay where they are. Thanks, [kwinchester531](https://github.com/kwinchester531).
