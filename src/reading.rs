@@ -1524,6 +1524,12 @@ impl Nimbra {
         starred: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        // In Drafts it deletes the draft itself (`sync`).
+        let trash = if self.mailbox.base() == View::Drafts {
+            "Discard draft"
+        } else {
+            "Move to trash"
+        };
         d.child(
             icon_button(t, "star")
                 .id("star")
@@ -1570,18 +1576,9 @@ impl Nimbra {
             icon_button(t, "trash")
                 .id("trash")
                 .press(t)
-                .tooltip(tip(
-                    t.dark,
-                    "Move to trash",
-                    crate::shortcuts::label("trash"),
-                ))
-                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                    this.set_hint(
-                        *hovered,
-                        "Move to trash",
-                        crate::shortcuts::label("trash"),
-                        cx,
-                    )
+                .tooltip(tip(t.dark, trash, crate::shortcuts::label("trash")))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, trash, crate::shortcuts::label("trash"), cx)
                 }))
                 .on_click(cx.listener(|this, _, _, cx| this.trash(cx))),
         )

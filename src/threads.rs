@@ -231,6 +231,7 @@ impl Nimbra {
         self.after_removed(cx);
         // With how many, as one Undo brings them all back.
         let did = match change {
+            mail::Change::Trash if self.mailbox.base() == View::Drafts => "discarded",
             mail::Change::Trash => "moved to trash",
             mail::Change::Unarchive | mail::Change::NotSpam => "moved to inbox",
             mail::Change::Spam => "reported as spam",
@@ -1162,11 +1163,13 @@ impl Nimbra {
     fn remove_row(&mut self, index: usize, change: mail::Change, cx: &mut Context<Self>) {
         // Out of Blocked, its sender is unblocked too (`leave_label`): the pill says so.
         let unblocks = change == mail::Change::Unarchive && self.blocked_to_leave(index).is_some();
+        let drafts = self.mailbox.base() == View::Drafts;
         self.take_out_row(index, change);
         self.sync(index, change, true, cx);
         self.offer_undo(
             match change {
                 _ if unblocks => super::labels::MOVED_UNBLOCKED,
+                mail::Change::Trash if drafts => "Draft discarded",
                 mail::Change::Trash => "Moved to trash",
                 mail::Change::Unarchive | mail::Change::NotSpam => "Moved to inbox",
                 mail::Change::Spam => "Reported as spam",

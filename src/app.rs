@@ -514,6 +514,9 @@ pub struct Nimbra {
     /// Rows of discarded drafts, hidden through every listing (`install`) until a listing
     /// after their delete (`true` once it went through) no longer has them.
     hidden_drafts: HashMap<ThreadKey, bool>,
+    /// Rows deleted in Drafts whose drafts are deleted for good once Undo is over
+    /// (`discard_listed`); Undo takes them out.
+    discarding: HashSet<ThreadKey>,
     /// Drafts saved here this session, by the row (thread id, account) Drafts lists each in
     /// now: their draft ids, which stay the same across saves, so their rows are opened by
     /// id (`prefetch_draft`) rather than looked for in Drafts by a thread just changed.
@@ -1475,6 +1478,7 @@ impl Nimbra {
             draft_wanted: None,
             closed_drafts: Vec::new(),
             hidden_drafts: HashMap::new(),
+            discarding: HashSet::new(),
             saved_drafts: HashMap::new(),
             pruned: HashMap::new(),
             latest_folded: Default::default(),
