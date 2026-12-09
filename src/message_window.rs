@@ -358,14 +358,13 @@ impl Render for MessageWindow {
         });
         self.fold_lead.set(None);
         let m = self.mail(cx);
-        let (dark, darkened, images, text_scale, latest_open, moving, folders) = {
+        let (dark, darkened, images, text_scale, moving, folders) = {
             let n = self.owner.read(cx);
             (
                 n.dark,
                 n.darkens_mail(),
                 n.settings.load_images || self.images_loaded,
                 crate::webview::zoom_for(n.settings.reader_text),
-                !n.latest_folded(&m),
                 n.folds_moving(),
                 n.has_folders(&self.account),
             )
@@ -384,7 +383,7 @@ impl Render for MessageWindow {
         // main window.
         let wanted = if original {
             let history = &self.owner.read(cx).history_shown;
-            crate::mail_views::wanted(&m, &thread, false, latest_open, history)
+            crate::mail_views::wanted(&m, &thread, false, history)
         } else {
             Vec::new()
         };

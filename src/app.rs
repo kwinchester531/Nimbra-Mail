@@ -524,8 +524,6 @@ pub struct Nimbra {
     /// Rows a change here took out of the lists kept for a return (`reflect`), for Undo
     /// to put back, by (thread id, account).
     pruned: HashMap<ThreadKey, Vec<(View, Mail)>>,
-    /// The latest messages folded in their conversations: thread, account, Message-ID.
-    latest_folded: std::collections::HashSet<(String, String, String)>,
     /// The height of an open earlier message as last laid out, by thread and place.
     fold_heights: reading::FoldHeights,
     /// A folded message's line, as last laid out: where one opens from and folds to.
@@ -535,6 +533,9 @@ pub struct Nimbra {
     /// Earlier messages opened or folded in a message window whose thread the app has no
     /// copy of (`MessageWindow::current`), by thread and place.
     opened_elsewhere: HashMap<(ThreadKey, usize), bool>,
+    /// Conversations whose middle messages were shown (`reading::hidden`), by thread: only
+    /// the open one's, so they are hidden again once another is opened.
+    revealed: std::collections::HashSet<ThreadKey>,
     /// The display the main window is on (`popup::display_of`).
     display: Option<gpui::DisplayId>,
     /// Changes to other mailboxes than the one on screen, until they list them (`pending`).
@@ -1481,11 +1482,11 @@ impl Nimbra {
             discarding: HashSet::new(),
             saved_drafts: HashMap::new(),
             pruned: HashMap::new(),
-            latest_folded: Default::default(),
             fold_heights: Default::default(),
             fold_line: std::rc::Rc::new(std::cell::Cell::new(53.)),
             fold_lead: Default::default(),
             opened_elsewhere: HashMap::new(),
+            revealed: Default::default(),
             display: None,
             pending: Default::default(),
             store: None,
