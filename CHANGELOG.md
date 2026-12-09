@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Fixed
+- **One's buttons are blue.** With the One colors, primary buttons (Send, Restart, the update pill) went from blue to purple and looked like Nimbra's own. They are now One's blue. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.46] - 2026-12-09
 
 ### New
