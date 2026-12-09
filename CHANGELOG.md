@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### New
+- **Pick conversations without opening them.** Without the reading pane beside the list, no row is lit until the keyboard moves to one (J, K or an action key lights it first), and Esc puts the light out. A row's picture turns into a checkbox under the pointer, and on every row once one is picked, to pick it without opening; Shift-click adds a range, and right-clicking a picked row acts on all of them. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.48] - 2026-12-09
 
 ### New
