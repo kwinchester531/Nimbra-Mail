@@ -56,7 +56,8 @@ impl Nimbra {
         if by_account.is_empty() {
             return;
         }
-        // Out of the list now; there is no undo for this.
+        // Out of the list now; there is no undo for this. Kept out of it (`pending`) until
+        // a listing no longer has them: one made while the server deletes them still does.
         for index in 0..self.mails.len() {
             let mail = &self.mails[index];
             let account = self.account_of(mail);
@@ -67,6 +68,10 @@ impl Nimbra {
             {
                 self.done[index] = true;
             }
+        }
+        let view = self.mailbox;
+        for (id, account) in &ids {
+            self.pending.remove(view, account, id);
         }
         // Asked from a message window, it need not be what is picked or shown here.
         self.picked.retain(|i| !self.done[*i]);
@@ -118,6 +123,9 @@ impl Nimbra {
                     }
                     Err((_, account, error)) => {
                         // Put back what was not deleted.
+                        for (id, account) in &ids {
+                            this.pending.forget(view, account, id);
+                        }
                         this.refresh(cx);
                         if !error.is::<gmail::NeedsFullAccess>() {
                             this.fail(error, cx);
