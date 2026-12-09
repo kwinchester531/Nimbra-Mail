@@ -172,7 +172,10 @@ fn key_label(key: &str, color: Hsla) -> Div {
         if !run.is_empty() {
             row = row.child(mono(std::mem::take(&mut run), color));
         }
-        row = row.child(icon(name, 11., color));
+        // Up to the letters' line: GPUI sets Geist Mono's capitals a little above the middle
+        // of the line the icons are centred on, more so on a Mac.
+        let up = if cfg!(target_os = "macos") { 1. } else { 0.5 };
+        row = row.child(icon(name, 11., color).relative().top(dp(-up)));
     }
     if !run.is_empty() {
         row = row.child(mono(run, color));
