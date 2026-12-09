@@ -2735,6 +2735,24 @@ impl Nimbra {
         ) else {
             return;
         };
+        // In Drafts, deleting deletes the draft itself, for good once Undo is over, as
+        // Gmail does; its conversation's other messages stay where they are.
+        let key = (id.clone(), self.account_of(&self.mails[index]).to_string());
+        if change == mail::Change::Untrash && self.discarding.remove(&key) {
+            self.pending.forget(View::Drafts, &key.1, &id);
+            return;
+        }
+        if change == mail::Change::Trash && removed && self.mailbox.base() == View::Drafts {
+            self.pending.remove(View::Drafts, &key.1, &id);
+            self.discarding.insert(key.clone());
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(UNDO_DELAY).await;
+                this.update(cx, |this, cx| this.discard_listed(client, key, cx))
+                    .ok();
+            })
+            .detach();
+            return;
+        }
         // Out of a label to the inbox: out of the label too (`label_to_leave`).
         if change == mail::Change::Unarchive
             && removed
@@ -2747,6 +2765,48 @@ impl Nimbra {
         let mail = self.mails[index].clone();
         self.reflect(&account, &mail, change);
         self.sync_thread(client, account, id, change, removed, cx);
+    }
+
+    /// Deletes the draft behind a row deleted in Drafts (`sync`), unless Undo took it back.
+    fn discard_listed(
+        &mut self,
+        client: Arc<mail::Client>,
+        key: ThreadKey,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.discarding.remove(&key) {
+            return;
+        }
+        let (thread, account) = key;
+        let working = self.writes.begin();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn({
+                    let thread = thread.clone();
+                    async move {
+                        let _working = working;
+                        client
+                            .draft_for_thread(&thread)
+                            .and_then(|draft| client.delete_draft(&draft.id))
+                    }
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.tally.touch(&account);
+                if let Err(error) = result
+                    && !mail::is_gone(&error)
+                    && !error.is::<mail::DraftGone>()
+                {
+                    // Listed again in Drafts, where it still is.
+                    this.pending.forget(View::Drafts, &account, &thread);
+                    this.notice = Some(format!("The draft was not deleted: {error}").into());
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// What `change` to `mail` (of `account`) does to the other mailboxes, at once: the
