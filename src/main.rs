@@ -119,6 +119,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "x",
     "detach",
     "attach",
+    "pop-out",
+    "dock",
     "trash",
     "sign-out",
     "settings",

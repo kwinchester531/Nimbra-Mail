@@ -461,7 +461,7 @@ impl Nimbra {
         let covered = self.palette
             || self.finder_open
             || self.picked.len() >= 2
-            || self.compose.is_some()
+            || (self.compose.is_some() && !self.compose_docked())
             || self.new_label.is_some()
             || self.account_sheet_over_main()
             || self.confirm.is_some()
@@ -1921,6 +1921,39 @@ impl Nimbra {
                             }))
                         })
                         .child(self.conversation(t, &conversation, under, cx)),
+                )
+            })
+            // A reply being written, under the conversation it answers.
+            .when(self.compose_docked(), |d| {
+                let viewport = self.frame.map_or((0., 0.), |f| {
+                    (from_screen(f.size.width), from_screen(f.size.height))
+                });
+                d.on_mouse_move(
+                    cx.listener(move |this, event, _, cx| this.drag_composer(event, viewport, cx)),
+                )
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if let Some(composer) = &mut this.compose {
+                            composer.grab = None;
+                            cx.notify();
+                        }
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .px(dp(16.))
+                        .pt(dp(8.))
+                        .pb(dp(16.))
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(dp(column))
+                                .child(self.compose_view(t, viewport, cx)),
+                        ),
                 )
             })
             .children(self.menu_view(t, cx))
