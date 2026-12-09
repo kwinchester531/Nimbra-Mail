@@ -1,5 +1,11 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Key symbols line up in shortcut hints.** ⌘, ⌥, ⌃ and the other key symbols in tooltips, on the Send and Send later buttons and in the shortcuts window came from a fallback font, smaller than the letters and below their line. They are now drawn as icons the letters' height. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.47] - 2026-12-09
 
 ### New
