@@ -413,7 +413,7 @@ pub static TABLE: &[Shortcut] = {
         ),
         s(
             "full-compose",
-            "Full page composer",
+            "Open in its own window",
             Writing,
             &["cmd-shift-f", "ctrl-shift-f"],
             C,
@@ -710,7 +710,7 @@ pub fn bindings(overrides: &Overrides) -> Vec<KeyBinding> {
 }
 
 /// The keys the message editor's page runs itself, as GPUI writes them, by what the page
-/// calls them: Send, Send later, Save draft, Attach files and Full page composer (reported
+/// calls them: Send, Send later, Save draft, Attach files and Open in its own window (reported
 /// to the app) and the
 /// formatting. One-step keys only: the page sees one key at a time.
 pub fn editor_keys() -> serde_json::Value {

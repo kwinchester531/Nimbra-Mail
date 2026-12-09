@@ -1705,12 +1705,9 @@ impl Nimbra {
         // Compose does.
         if matches!(
             screen.as_str(),
-            "compose" | "compose-full" | "send-later" | "send-later-date"
+            "compose" | "send-later" | "send-later-date"
         ) {
             this.open_compose(ComposeKind::New, cx);
-            if let Some(composer) = &mut this.compose {
-                composer.full = screen == "compose-full";
-            }
         }
         // NIMBRA_SCREEN=offline: as if the network were gone (screenshots).
         // NIMBRA_SCREEN=up-to-date: Check for Updates, a moment after the window is up (the
@@ -3771,18 +3768,9 @@ impl Nimbra {
         let place = self.sidebar_place(0.);
         // 1 while the sidebar floats, down to 0 as it docks.
         let afloat = place.map_or(0., |place| place.inset / FLOAT_INSET);
-        // The traffic lights travel with the sidebar. A full-page composer has room of its
-        // own for them in its header.
-        let full_compose = !composing_elsewhere && self.compose.as_ref().is_some_and(|c| c.full);
-        crate::autohide::place_traffic_lights(
-            window,
-            if full_compose {
-                Some(18.)
-            } else {
-                // The inset is macOS's, the sidebar's place is design points.
-                place.map(|place| 18. + place.x * zoom())
-            },
-        );
+        // The traffic lights travel with the sidebar (the inset is macOS's, the sidebar's
+        // place is design points).
+        crate::autohide::place_traffic_lights(window, place.map(|place| 18. + place.x * zoom()));
         if self.peek.moving() || self.sidebar_sliding() {
             window.request_animation_frame();
         }
@@ -3905,9 +3893,7 @@ impl Nimbra {
             )
             .on_action(cx.listener(|this, _: &ToggleOriginal, _, cx| this.toggle_original(cx)))
             .on_action(cx.listener(|this, _: &FocusSearch, _, cx| this.focus_search(cx)))
-            .on_action(
-                cx.listener(|this, _: &ToggleFullCompose, _, cx| this.toggle_full_compose(cx)),
-            )
+            .on_action(cx.listener(|this, _: &ToggleFullCompose, _, cx| this.detach_compose(cx)))
             .on_action(cx.listener(|this, _: &ToggleStar, _, cx| {
                 if this.aim(cx) {
                     this.toggle_star(cx)
@@ -4265,9 +4251,10 @@ impl Nimbra {
                 .child(self.reload_control(&t, place.x, list_shown, cx))
             })
             .when(self.palette && !empty, |d| d.child(self.palette(&t, cx)))
-            .when(self.compose.is_some() && !composing_elsewhere, |d| {
-                d.child(self.compose_view(&t, viewport, cx))
-            })
+            .when(
+                self.compose.is_some() && !composing_elsewhere && !self.compose_docked(),
+                |d| d.child(self.compose_view(&t, viewport, cx)),
+            )
             .when(self.new_label.is_some(), |d| {
                 d.child(self.new_label_view(&t, cx))
             })

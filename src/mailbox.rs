@@ -1210,7 +1210,7 @@ impl Nimbra {
     /// inboxes for another account's), and opens it. If the list does not have it yet, it
     /// is fetched by its id and put in, and it opens as soon as a listing has it.
     pub(super) fn open_thread(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.compose.as_ref().is_some_and(|c| !c.full) {
+        if self.compose.is_some() {
             // Leave a message being written alone; just bring the app forward.
             return;
         }

@@ -545,7 +545,6 @@ impl Nimbra {
             && host.is_some()
         {
             // Floating over the message, as a reply there is.
-            composer.full = false;
             composer.position = None;
             self.compose_host = host;
             self.compose_detached = false;
