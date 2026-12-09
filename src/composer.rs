@@ -1362,6 +1362,10 @@ impl Nimbra {
             );
             if let Ok(handle) = opened {
                 let handle: gpui::AnyWindowHandle = handle.into();
+                // In front of the window it came from, which still has the keyboard.
+                handle
+                    .update(cx, |_, window, _| window.activate_window())
+                    .ok();
                 me.update(cx, |n, cx| {
                     n.on_serial(serial, cx, |n, cx| {
                         n.compose_host = Some(handle);
@@ -4995,8 +4999,6 @@ impl Nimbra {
             .flex()
             .items_start()
             .justify_center()
-            // Dimmed in the main window; over a message window the email stays readable.
-            .when(!full && self.compose_host.is_none(), |d| d.bg(t.scrim))
             // A grabbed composer follows the mouse anywhere in the window.
             .on_mouse_move(
                 cx.listener(move |this, event, _, cx| this.drag_composer(event, viewport, cx)),
@@ -5010,8 +5012,11 @@ impl Nimbra {
                     }
                 }),
             )
-            // Over a message window the email behind can still be scrolled.
-            .when(self.compose_host.is_none(), |d| d.occlude())
+            // The mail behind stays readable and scrolls, as over a message window; in the
+            // main window nothing else there is clicked meanwhile.
+            .when(self.compose_host.is_none(), |d| {
+                d.block_mouse_except_scroll()
+            })
             .child(card)
             .into_any_element()
     }
