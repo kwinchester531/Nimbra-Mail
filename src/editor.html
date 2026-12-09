@@ -10,7 +10,7 @@
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
 body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
 #wrap { box-sizing: border-box; max-width: var(--max); margin: 0 auto; padding: var(--pad) 20px 28px; }
-#editor { outline: none; min-height: 160px; overflow-wrap: break-word; caret-color: var(--accent); }
+#editor { outline: none; overflow-wrap: break-word; caret-color: var(--accent); }
 #editor:empty::before { content: attr(data-placeholder); color: var(--dim); pointer-events: none; }
 #editor a { color: var(--accent); }
 #editor blockquote { margin: 0 0 0 2px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
@@ -25,7 +25,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #sighandle svg { width: 10px; height: 10px; }
 #sighandle .label { display: none; }
 #sighandle.empty .label { display: inline; }
-#signature { display: none; margin-top: 6px; overflow-wrap: break-word; color: var(--dim); cursor: pointer; -webkit-user-select: none; user-select: none; }
+#signature { display: none; overflow-wrap: break-word; color: var(--dim); cursor: pointer; -webkit-user-select: none; user-select: none; }
 /* A preview of what is sent, in the page's colours: its own could be unreadable here. */
 #signature, #signature * { color: var(--dim) !important; background-color: transparent !important; border-color: var(--line) !important; }
 #signature a { color: var(--accent) !important; text-decoration: none; }
@@ -304,15 +304,27 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
     const empty = !sig.textContent.trim() && !sig.querySelector('img');
     sig.style.display = empty ? 'none' : 'block';
     handle.classList.toggle('empty', empty);
-    handle.style.display = 'flex';
+    // A signature shown is its own handle (a click opens the menu), right under the text.
+    handle.style.display = empty ? 'flex' : 'none';
   }
-  // Where the menu of signatures goes: under the handle.
+  // Where the menu of signatures goes: under what was clicked.
   function askSignature(event) {
     event.preventDefault();
-    const rect = handle.getBoundingClientRect();
+    const rect = event.currentTarget.getBoundingClientRect();
     post({ t: 'sig', s: session, x: Math.max(0, rect.left), y: Math.max(0, rect.bottom) });
   }
   handle.addEventListener('mousedown', (event) => event.preventDefault());
+  // The space under everything writes at the end of the text, as the text is only as tall
+  // as what is written.
+  document.addEventListener('mousedown', (event) => {
+    if (![document.documentElement, document.body, document.getElementById('wrap')].includes(event.target)) return;
+    const field = editor.style.display === 'none' ? source : editor;
+    event.preventDefault();
+    field.focus();
+    const selection = window.getSelection();
+    selection.selectAllChildren(field);
+    selection.collapseToEnd();
+  });
   handle.addEventListener('click', askSignature);
   sig.addEventListener('click', askSignature);
 
