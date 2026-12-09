@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### New
+
+- **A conversation opens on what is new.** Its unread messages show open where they are instead of folded, and leaving a conversation folds it back to how it first showed. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Fixed
 
 - **Key symbols line up in shortcut hints.** ⌘, ⌥, ⌃ and the other key symbols in tooltips, on the Send and Send later buttons and in the shortcuts window came from a fallback font, smaller than the letters and below their line. They are now drawn as icons the letters' height. Thanks, [kwinchester531](https://github.com/kwinchester531).
