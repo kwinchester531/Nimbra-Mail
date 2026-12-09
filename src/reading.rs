@@ -461,7 +461,6 @@ impl Nimbra {
         let covered = self.palette
             || self.finder_open
             || self.picked.len() >= 2
-            || (self.compose.is_some() && !self.compose_docked())
             || self.new_label.is_some()
             || self.account_sheet_over_main()
             || self.confirm.is_some()
@@ -573,10 +572,19 @@ impl Nimbra {
         } else {
             0.
         };
-        let cover = self
-            .sidebar_place(ahead)
-            .filter(|place| place.inset > 0.)
-            .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w()));
+        // A message floating over them: they show around it, as in a message window.
+        let floating = self
+            .compose
+            .as_ref()
+            .filter(|_| self.compose_host.is_none() && !self.compose_docked())
+            .and_then(|c| c.position.map(|(x, y)| (x, y, c.size.0, c.size.1)));
+        let cover = match floating {
+            Some(card) => Some(crate::mail_views::Cover::Hole(card)),
+            None => self
+                .sidebar_place(ahead)
+                .filter(|place| place.inset > 0.)
+                .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w())),
+        };
         let account = self.account_of(mail).to_string();
         let shown = self.original_shown();
         if !self
