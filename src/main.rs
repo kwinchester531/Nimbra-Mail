@@ -178,6 +178,17 @@ static ICONS: &[(&str, &[u8])] = icons![
     "music",
     "file-code",
     "film",
+    "key-command",
+    "key-shift",
+    "key-option",
+    "key-enter",
+    "key-backspace",
+    "key-delete",
+    "key-tab",
+    "key-up",
+    "key-down",
+    "key-left",
+    "key-right",
 ];
 
 struct Assets;

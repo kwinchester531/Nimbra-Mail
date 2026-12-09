@@ -141,7 +141,46 @@ pub fn kbd(t: &Theme, key: &str) -> Div {
         .bg(t.kbd_bg)
         .border_1()
         .border_color(t.kbd_border)
-        .child(mono(crate::shortcuts::shown(key), t.text2))
+        .child(key_label(key, t.text2))
+}
+
+/// A key hint as `mono` text, its key symbols drawn as icons the letters' height: Geist
+/// Mono has no ⌘, ⌥ or ⌃, so they came from a fallback font, smaller than the letters
+/// and off their line, and its own ⇧, ↵, ⌫ and arrows don't match them.
+fn key_label(key: &str, color: Hsla) -> Div {
+    let mut row = div().flex().flex_none().items_center();
+    let mut run = String::new();
+    for ch in crate::shortcuts::shown(key).chars() {
+        let name = match ch {
+            '⌘' => "key-command",
+            '⇧' => "key-shift",
+            '⌥' => "key-option",
+            '⌃' => "up",
+            '↵' => "key-enter",
+            '⌫' => "key-backspace",
+            '⌦' => "key-delete",
+            '⇥' => "key-tab",
+            '↑' => "key-up",
+            '↓' => "key-down",
+            '←' => "key-left",
+            '→' => "key-right",
+            _ => {
+                run.push(ch);
+                continue;
+            }
+        };
+        if !run.is_empty() {
+            row = row.child(mono(std::mem::take(&mut run), color));
+        }
+        // Up to the letters' line: GPUI sets Geist Mono's capitals a little above the middle
+        // of the line the icons are centred on, more so on a Mac.
+        let up = if cfg!(target_os = "macos") { 1. } else { 0.5 };
+        row = row.child(icon(name, 11., color).relative().top(dp(-up)));
+    }
+    if !run.is_empty() {
+        row = row.child(mono(run, color));
+    }
+    row
 }
 
 pub fn avatar(tone: Tone, initials: &str, size: f32) -> Div {
@@ -315,7 +354,7 @@ pub fn button(t: &Theme, kind: ButtonKind, label: &str, key: Option<&str>) -> Di
                     .py(dp(2.))
                     .rounded(dp(5.))
                     .bg(c(0xffffff, 0.18))
-                    .child(mono(crate::shortcuts::shown(k), gpui::white()))
+                    .child(key_label(k, gpui::white()))
             })),
         ButtonKind::Secondary => base
             .bg(t.hover)
