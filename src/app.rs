@@ -673,6 +673,9 @@ pub struct Nimbra {
     /// The open thread was just marked unread by the user: it stays unread until another
     /// thread is opened, even if its text is clicked.
     kept_unread: Option<String>,
+    /// The thread opened before its content was here: marked read once it is
+    /// (`load_body`), so the server still says which of its messages are unread.
+    read_on_load: Option<ThreadKey>,
     /// Attachments being downloaded (by attachment id, with what for), and the ones just
     /// saved. Shown on the attachment itself, not as a message at the bottom (which would
     /// hide the email's web view while it shows).
@@ -1346,6 +1349,7 @@ impl Nimbra {
             saves: Underway::default(),
             writes: Underway::default(),
             kept_unread: None,
+            read_on_load: None,
             attachment_busy: HashMap::new(),
             attachment_saved: HashMap::new(),
             attachment_files: HashMap::new(),

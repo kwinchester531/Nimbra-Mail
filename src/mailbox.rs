@@ -2525,8 +2525,19 @@ impl Nimbra {
     /// then; see `load_selected`.
     pub(super) fn open_selected(&mut self, cx: &mut Context<Self>) {
         self.kept_unread = None;
+        // One left before its content came is read now.
+        if let Some((id, account)) = self.read_on_load.take()
+            && let Some(row) = self.row_of(&id, &account)
+        {
+            self.set_unread(row, false, cx);
+        }
         match self.settings.mark_read {
-            crate::settings::MarkRead::Open => self.set_unread(self.selected, false, cx),
+            // Once its content is here when it is not yet: which of its messages are unread
+            // decides which come open (`listing::Earlier::expanded`).
+            crate::settings::MarkRead::Open => match self.mails.get(self.selected) {
+                Some(m) if !m.loaded && m.unread => self.read_on_load = Some(self.thread_key(m)),
+                _ => self.set_unread(self.selected, false, cx),
+            },
             crate::settings::MarkRead::Never => {}
             // Read once it has stayed open for two seconds.
             crate::settings::MarkRead::Delay => {
@@ -2610,6 +2621,7 @@ impl Nimbra {
         };
         let generation = self.account_gen;
         self.body_failed.remove(&key);
+        let opened = key.clone();
         cx.notify();
         // Kept on this Mac with the same snippet and message count: opened from there, at
         // once and offline too; else asked of the server, and kept.
@@ -2664,6 +2676,13 @@ impl Nimbra {
                 // A different account was opened meanwhile: this answer is not for it.
                 if this.account_gen != generation {
                     return;
+                }
+                // Unless marked unread meanwhile.
+                if this.read_on_load.take_if(|k| *k == opened).is_some()
+                    && this.kept_unread.as_ref() != Some(&opened.0)
+                    && let Some(row) = this.row_of(&opened.0, &opened.1)
+                {
+                    this.set_unread(row, false, cx);
                 }
                 let result = match result {
                     Ok(Opened::Kept(row)) => {
