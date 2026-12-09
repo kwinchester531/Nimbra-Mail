@@ -1493,7 +1493,7 @@ impl Nimbra {
             return;
         }
         self.menu_for = match menu {
-            Menu::Row(index) => Some(self.meant_for(&[index])),
+            Menu::Row(index) => Some(self.meant_for(&self.row_menu_rows(index))),
             Menu::Labels | Menu::MoveTo | Menu::More => Some(self.meant_for(&self.targets())),
             _ => None,
         };
@@ -1665,20 +1665,28 @@ impl Nimbra {
                     .collect()
             }
             Menu::Row(index) => {
-                let Some(mail) = self.mails.get(index) else {
+                let rows = self.row_menu_rows(index);
+                let Some(mails) = rows
+                    .iter()
+                    .map(|i| self.mails.get(*i))
+                    .collect::<Option<Vec<_>>>()
+                else {
                     return;
                 };
+                let many = rows.len() > 1;
                 // In the inbox; elsewhere (not Done, Spam or Trash, which offer Move to inbox)
                 // while the thread is still in its inbox.
                 let archivable = inbox_like(self.mailbox)
-                    || (self.done_change().is_none() && self.can_mark_done(index));
+                    || (self.done_change().is_none()
+                        && rows.iter().all(|i| self.can_mark_done(*i)));
+                // For several, as their toolbar's buttons and the keys do.
                 let mut actions = vec![
-                    if mail.unread {
+                    if mails.iter().all(|m| m.unread) {
                         RowAction::MarkRead
                     } else {
                         RowAction::MarkUnread
                     },
-                    if mail.starred {
+                    if mails.iter().all(|m| m.starred) {
                         RowAction::Unstar
                     } else {
                         RowAction::Star
@@ -1698,7 +1706,7 @@ impl Nimbra {
                 if !self.is_demo() && !matches!(self.mailbox.base(), View::Spam | View::Trash) {
                     actions.push(RowAction::ReportSpam);
                 }
-                if !self.is_demo() && self.gmail_at(index) {
+                if !many && !self.is_demo() && self.gmail_at(index) {
                     actions.push(RowAction::OpenInGmail);
                 }
                 let items = actions
@@ -2152,6 +2160,9 @@ impl Nimbra {
                     self.list_changed(cx);
                     return;
                 }
+                if meant.threads.len() > 1 {
+                    return self.picked_action(action, cx);
+                }
                 if let Some((key, account)) = meant.threads.first()
                     && let Some(row) = self.row_to_act_on(key, account, cx)
                 {
@@ -2185,6 +2196,27 @@ impl Nimbra {
         // A second right-click should always open the menu again, never just close it.
         self.menu_dismissed = None;
         self.toggle_menu(Menu::Row(index), window, cx);
+    }
+
+    /// What a row's right-click menu acts on: every picked one when it is one of them.
+    fn row_menu_rows(&self, index: usize) -> Vec<usize> {
+        if self.picked.len() > 1 && self.picked.contains(&index) {
+            self.targets()
+        } else {
+            vec![index]
+        }
+    }
+
+    /// Runs one action from a picked row's right-click menu on all of them.
+    fn picked_action(&mut self, action: RowAction, cx: &mut Context<Self>) {
+        match action {
+            RowAction::MarkRead | RowAction::MarkUnread => self.toggle_unread(cx),
+            RowAction::Star | RowAction::Unstar => self.toggle_star(cx),
+            RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
+            RowAction::Trash | RowAction::DeleteForever => self.trash(cx),
+            RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
+            RowAction::OpenInGmail => {}
+        }
     }
 
     /// Runs one action from a row's right-click menu on that row.

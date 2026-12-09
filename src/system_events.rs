@@ -133,8 +133,9 @@ impl Nimbra {
         // A sheet or dialog over the window: nothing under it is acted on from the menu bar
         // either.
         let modal = self.modal_open();
-        let open = !modal && self.visible().contains(&self.selected);
-        let targets = !modal && !self.palette && !self.targets().is_empty();
+        // No split with no row lit: nothing is aimed at (`aimless`).
+        let open = !modal && !self.aimless() && self.visible().contains(&self.selected);
+        let targets = !modal && !self.palette && !self.aimless() && !self.targets().is_empty();
         MenuState {
             open,
             answer: open && !self.palette && self.compose.is_none(),

@@ -1512,13 +1512,14 @@ impl Nimbra {
         } else {
             "Move to trash"
         };
+        let star = if starred { "Remove star" } else { "Star" };
         d.child(
             icon_button(t, "star")
                 .id("star")
                 .press(t)
-                .tooltip(tip(t.dark, "Star", crate::shortcuts::label("toggle-star")))
-                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                    this.set_hint(*hovered, "Star", crate::shortcuts::label("toggle-star"), cx)
+                .tooltip(tip(t.dark, star, crate::shortcuts::label("toggle-star")))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    this.set_hint(*hovered, star, crate::shortcuts::label("toggle-star"), cx)
                 }))
                 .when(starred, |d| d.bg(t.selected))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx))),
