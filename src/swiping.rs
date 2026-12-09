@@ -214,7 +214,7 @@ impl Nimbra {
                 },
                 SwipeAction::Star => Button {
                     action,
-                    icon: "star",
+                    icon: if mail.starred { "star-minus" } else { "star" },
                     label: if mail.starred { "Unstar" } else { "Star" },
                     name: if mail.starred { "Remove star" } else { "Star" },
                     shortcut: "toggle-star",

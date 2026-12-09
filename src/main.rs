@@ -111,6 +111,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "text-size",
     "star",
     "star-fill",
+    "star-minus",
     "clock",
     "clock-arrow-up",
     "send",

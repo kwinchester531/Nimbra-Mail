@@ -39,7 +39,7 @@ impl RowAction {
             RowAction::MarkRead => ("mail-open", "Mark as read"),
             RowAction::MarkUnread => ("mail-dot", "Mark as unread"),
             RowAction::Star => ("star", "Star"),
-            RowAction::Unstar => ("star", "Remove star"),
+            RowAction::Unstar => ("star-minus", "Remove star"),
             RowAction::Done => ("done", "Mark done"),
             RowAction::MoveToInbox => ("inbox", "Move to inbox"),
             RowAction::Trash => ("trash", "Move to trash"),
