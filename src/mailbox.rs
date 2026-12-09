@@ -214,6 +214,7 @@ impl Nimbra {
         // for before (a notification's sets it again after switching).
         self.restore_place = None;
         self.open_when_listed = None;
+        self.list_cursor = false;
         // A mailbox clicked before, whose list is still being read, is not wanted now.
         self.opening = None;
         if self.mailbox == view || matches!(self.status, Status::SignedOut | Status::SigningIn) {

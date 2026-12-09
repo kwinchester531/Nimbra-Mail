@@ -155,7 +155,7 @@ impl Nimbra {
         here || elsewhere
     }
 
-    /// Several threads picked with no split: the reading toolbar's actions, done to all of
+    /// Threads picked with no split: the reading toolbar's actions, done to all of
     /// them, with how many are picked and ways to pick all or none. It takes the list
     /// header's place, where the reader's toolbar is when one is open, `width` wide.
     fn bulk_bar(&self, t: &Theme, width: f32, cx: &mut Context<Self>) -> Div {
@@ -685,6 +685,75 @@ impl Nimbra {
         ))
     }
 
+    /// A row's sender picture, which turns into its checkbox under the pointer, and on
+    /// every row while any is picked. A click on it picks the row (or not) without opening it.
+    fn pick_box(
+        &self,
+        t: &Theme,
+        i: usize,
+        picked: bool,
+        size: f32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let m = &self.mails[i];
+        let picking = !self.picked.is_empty();
+        let side = (size * 0.64).round();
+        let mark = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(dp(side))
+            .rounded(dp(side * 0.3))
+            .map(|d| {
+                if picked {
+                    d.bg(t.violet)
+                        .child(icon("done", side * 0.75, gpui::white()))
+                } else {
+                    d.border_2().border_color(t.text3)
+                }
+            });
+        div()
+            .id(("pick", row_id(m, self.account_of(m))))
+            .relative()
+            .flex_none()
+            .size(dp(size))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(self.sender_avatar(m, self.in_drafts(), size))
+                    .map(|d| {
+                        if picking {
+                            d.invisible()
+                        } else {
+                            d.group_hover("row", |s| s.invisible())
+                        }
+                    }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(mark)
+                    .when(!picking, |d| {
+                        d.invisible().group_hover("row", |s| s.visible())
+                    }),
+            )
+            .tooltip(tip(t.dark, if picked { "Deselect" } else { "Select" }, ""))
+            // On press, kept from the row: it neither opens, nor stays lit as held.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.close_swipe(cx);
+                    this.toggle_pick(i, cx);
+                }),
+            )
+    }
+
     fn row(&self, t: &Theme, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let m = &self.mails[i];
         // Snoozed here: a clock (a bell for a reminder) and the day it comes back.
@@ -695,8 +764,10 @@ impl Nimbra {
             m.id.as_deref(),
         );
         let picked = self.picked.contains(&i);
-        let selected = i == self.selected && self.picked.len() < 2;
-        let quick = selected && !self.in_scheduled();
+        let selected = i == self.selected && self.picked.len() < 2 && !self.aimless();
+        // With no split, every row has them while none is picked: no row is open there.
+        let quick =
+            (selected || (self.list_fills() && self.picked.is_empty())) && !self.in_scheduled();
         let scheduled_at = self.scheduled_draft_at(m);
         let hover = t.hover;
         // How many characters fit on a row at the list's current width (the text is cut
@@ -884,7 +955,7 @@ impl Nimbra {
                     .flex_none()
                     .items_center()
                     .h(dp(text.beside()))
-                    .child(self.sender_avatar(m, self.in_drafts(), text.avatar)),
+                    .child(self.pick_box(t, i, picked, text.avatar, cx)),
             )
             .child(
                 div()
@@ -992,6 +1063,10 @@ impl Nimbra {
                                         .cursor_pointer()
                                         .hover(move |s| s.bg(hover))
                                         .press(t)
+                                        // Kept from the row, which would stay lit as held.
+                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                            cx.stop_propagation()
+                                        })
                                         .child(
                                             icon(name, 15., t.text2)
                                                 .group_hover("quick", move |s| {
@@ -1204,9 +1279,9 @@ impl Nimbra {
                         ),
                 )
             })
-            // With no split, several picked put their toolbar in the header's place, where
+            // With no split, any picked put their toolbar in the header's place, where
             // the reader's is when one is open.
-            .child(if self.list_fills() && self.picked.len() >= 2 {
+            .child(if self.list_fills() && !self.picked.is_empty() {
                 self.bulk_bar(t, self.list_w(), cx)
             } else {
                 // One row on the top line (y = 25): the filters, then Offline and Compose.

@@ -175,19 +175,16 @@ impl Nimbra {
             return;
         }
         if modifiers.platform || modifiers.control {
-            if self.picked.is_empty() && self.visible().contains(&self.selected) {
+            // Beside the reader, the open thread is picked with it; with no split, none is.
+            if self.picked.is_empty() && !self.aimless() && self.visible().contains(&self.selected)
+            {
                 self.picked.insert(self.selected);
             }
-            if !self.picked.remove(&i) {
-                self.picked.insert(i);
-            }
-            if self.picked.len() == 1 {
-                let only = *self.picked.iter().next().unwrap_or(&i);
-                self.picked.clear();
-                self.open(only);
-                self.open_selected(cx);
-            }
+            self.toggle_pick(i, cx);
         } else if modifiers.shift {
+            if self.aimless() {
+                return self.toggle_pick(i, cx);
+            }
             let visible = self.visible();
             let (Some(a), Some(b)) = (
                 visible.iter().position(|x| *x == self.selected),
@@ -198,11 +195,43 @@ impl Nimbra {
             self.picked = visible[a.min(b)..=a.max(b)].iter().copied().collect();
         } else {
             self.picked.clear();
+            self.list_cursor = false;
             self.open(i);
             self.open_selected(cx);
             self.show_list(false, cx);
         }
         cx.notify();
+    }
+
+    /// A row in or out of the picked ones (its checkbox, or ⌘-click). One left picked is
+    /// the thread the keys and the reader take, so Shift-click picks on from it.
+    pub(super) fn toggle_pick(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.picked.remove(&i) {
+            self.picked.insert(i);
+        }
+        self.pick_end = None;
+        if let [only] = self.picked.iter().copied().collect::<Vec<_>>()[..] {
+            self.selected = only;
+            self.load_selected(cx);
+        }
+        cx.notify();
+    }
+
+    /// No split, with no row lit and none picked: no thread is aimed at.
+    pub(super) fn aimless(&self) -> bool {
+        self.list_fills() && !self.list_cursor && self.picked.is_empty()
+    }
+
+    /// A key that acts on the thread under the cursor, while none is aimed at, lights the
+    /// row it would act on (as J does) instead. Whether the key goes on.
+    pub(super) fn aim(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.aimless() {
+            return true;
+        }
+        self.list_cursor = true;
+        self.reveal_row.set(true);
+        cx.notify();
+        false
     }
 
     /// Takes every picked thread out of the list at once; one Undo brings them all back.
@@ -957,6 +986,7 @@ impl Nimbra {
             self.picked.insert(self.selected);
         }
         self.pick_end = None;
+        self.list_cursor = true;
         cx.notify();
     }
 
@@ -977,6 +1007,7 @@ impl Nimbra {
         let (end, picked) = keyboard::extend(open, end, delta, visible.len());
         self.picked = picked.into_iter().map(|p| visible[p]).collect();
         self.pick_end = Some(visible[end]);
+        self.list_cursor = true;
         self.reveal_row.set(true);
         cx.notify();
     }

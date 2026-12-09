@@ -1076,6 +1076,9 @@ pub struct Nimbra {
     sidebar_for_keys: bool,
     /// The far end of a Shift-arrow pick (a thread's index).
     pick_end: Option<usize>,
+    /// No split: the list lights the row under the keyboard's cursor (`selected`) only once
+    /// the keyboard has moved to it; until then no row is lit and nothing is acted on.
+    list_cursor: bool,
     /// The next frame scrolls the list to the open thread (or the pick's end), or the
     /// sidebar to its cursor: set when the keyboard moves them.
     reveal_row: std::rc::Rc<std::cell::Cell<bool>>,
@@ -1634,6 +1637,7 @@ impl Nimbra {
             sidebar_cursor: 0,
             sidebar_for_keys: false,
             pick_end: None,
+            list_cursor: false,
             reveal_row: Default::default(),
             reveal_cursor: Default::default(),
             shortcuts_window: None,
@@ -2842,9 +2846,14 @@ impl Nimbra {
             let len = self.sidebar_now().rows().len();
             self.sidebar_cursor = keyboard::step(self.sidebar_cursor, delta, len);
             self.reveal_cursor.set(true);
+        } else if delta.abs() == 1 && self.aimless() {
+            // No split, no row lit: the first J or K lights the one it moves from.
+            self.list_cursor = true;
+            self.reveal_row.set(true);
         } else {
             self.picked.clear();
             self.pick_end = None;
+            self.list_cursor = true;
             // Moved on: a thread asked for earlier does not take over when it is listed.
             self.open_when_listed = None;
             let visible = self.visible();
@@ -3764,7 +3773,7 @@ impl Nimbra {
             .on_action(cx.listener(|this, _: &PickDown, _, cx| this.pick_more(1, cx)))
             .on_action(cx.listener(|this, _: &PickUp, _, cx| this.pick_more(-1, cx)))
             .on_action(cx.listener(|this, _: &OpenInWindow, _, cx| {
-                if !this.palette && this.visible().contains(&this.selected) {
+                if !this.palette && this.visible().contains(&this.selected) && this.aim(cx) {
                     // A draft opens to be written (as a double-click on it does).
                     if this.mailbox.base() == View::Drafts && !this.is_demo() {
                         this.open_draft(this.selected, true, cx)
@@ -3808,7 +3817,7 @@ impl Nimbra {
                 }),
             )
             .on_action(cx.listener(|this, _: &MarkDone, _, cx| {
-                if !this.palette {
+                if !this.palette && this.aim(cx) {
                     this.mark_done(cx)
                 }
             }))
@@ -3816,9 +3825,11 @@ impl Nimbra {
             .on_action(
                 cx.listener(|this, _: &Compose, _, cx| this.open_compose(ComposeKind::New, cx)),
             )
-            .on_action(
-                cx.listener(|this, _: &Reply, _, cx| this.open_compose(ComposeKind::Reply, cx)),
-            )
+            .on_action(cx.listener(|this, _: &Reply, _, cx| {
+                if this.aim(cx) {
+                    this.open_compose(ComposeKind::Reply, cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &SendMail, _, cx| this.send_mail(cx)))
             .on_action(cx.listener(|this, _: &SaveDraft, _, cx| this.save_draft(cx)))
             .on_action(cx.listener(|this, _: &AttachFiles, _, cx| {
@@ -3834,10 +3845,18 @@ impl Nimbra {
             .on_action(
                 cx.listener(|this, _: &ToggleFullCompose, _, cx| this.toggle_full_compose(cx)),
             )
-            .on_action(cx.listener(|this, _: &ToggleStar, _, cx| this.toggle_star(cx)))
-            .on_action(cx.listener(|this, _: &MarkUnread, _, cx| this.toggle_unread(cx)))
+            .on_action(cx.listener(|this, _: &ToggleStar, _, cx| {
+                if this.aim(cx) {
+                    this.toggle_star(cx)
+                }
+            }))
+            .on_action(cx.listener(|this, _: &MarkUnread, _, cx| {
+                if this.aim(cx) {
+                    this.toggle_unread(cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &Trash, _, cx| {
-                if !this.palette {
+                if !this.palette && this.aim(cx) {
                     this.trash(cx)
                 }
             }))
@@ -3849,13 +3868,14 @@ impl Nimbra {
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenSnooze, window, cx| {
-                if !this.palette && !this.visible().is_empty() && !this.modal_open() {
+                if !this.palette && !this.visible().is_empty() && !this.modal_open() && this.aim(cx)
+                {
                     this.leave_sidebar(cx);
                     this.open_snooze(None, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &MoveTo, _, cx| {
-                if !this.palette {
+                if !this.palette && this.aim(cx) {
                     this.open_palette(palette::PaletteMode::Move, cx);
                 }
             }))
@@ -3901,13 +3921,15 @@ impl Nimbra {
                     cx.listener(|this, _: &MenuToggleOriginal, _, cx| this.toggle_original(cx)),
                 )
             })
-            .on_action(
-                cx.listener(|this, _: &ReplyAll, _, cx| {
+            .on_action(cx.listener(|this, _: &ReplyAll, _, cx| {
+                if this.aim(cx) {
                     this.open_compose(ComposeKind::ReplyAll, cx)
-                }),
-            )
+                }
+            }))
             .on_action(cx.listener(|this, _: &ForwardMessage, _, cx| {
-                this.open_compose(ComposeKind::Forward, cx)
+                if this.aim(cx) {
+                    this.open_compose(ComposeKind::Forward, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MenuToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &MenuSearch, _, cx| this.focus_search(cx)))
@@ -3960,7 +3982,7 @@ impl Nimbra {
                     this.open_sidebar_row(cx);
                 } else if this.list_fills() {
                     // No split: the thread under the cursor, in the list's place.
-                    if this.visible().contains(&this.selected) {
+                    if this.visible().contains(&this.selected) && this.aim(cx) {
                         this.show_list(false, cx);
                         this.open_selected(cx);
                     }
