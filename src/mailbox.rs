@@ -2571,12 +2571,16 @@ impl Nimbra {
         if self.mailbox.base() == View::Drafts && !self.is_demo() {
             self.prefetch_draft(self.selected, cx);
         }
-        let Some(mail) = self.mails.get(self.selected) else {
+        let Some(thread) = self.mails.get(self.selected).map(|m| self.thread_key(m)) else {
             return;
         };
-        // A conversation opens with its middle hidden again (`reading::hidden`).
-        let thread = self.thread_key(mail);
-        self.revealed.retain(|shown| *shown == thread);
+        // The one left opens as it first showed, next time.
+        if self.opened.as_ref() != Some(&thread)
+            && let Some(left) = self.opened.replace(thread)
+        {
+            self.first_look(&left);
+        }
+        let mail = &self.mails[self.selected];
         let (false, Some(id)) = (mail.loaded, mail.id.clone()) else {
             return;
         };
