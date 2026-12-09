@@ -192,7 +192,9 @@ impl Nimbra {
             ) else {
                 return;
             };
-            self.picked = visible[a.min(b)..=a.max(b)].iter().copied().collect();
+            // Added to those already picked, as a checkbox adds one.
+            self.picked
+                .extend(visible[a.min(b)..=a.max(b)].iter().copied());
         } else {
             self.picked.clear();
             self.list_cursor = false;
@@ -203,15 +205,20 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// A row in or out of the picked ones (its checkbox, or ⌘-click). One left picked is
-    /// the thread the keys and the reader take, so Shift-click picks on from it.
+    /// A row in or out of the picked ones (its checkbox, or ⌘-click). The last picked is
+    /// where Shift-click picks on from, and one left picked is the thread the keys and the
+    /// reader take.
     pub(super) fn toggle_pick(&mut self, i: usize, cx: &mut Context<Self>) {
-        if !self.picked.remove(&i) {
-            self.picked.insert(i);
+        if self.picked.insert(i) {
+            self.selected = i;
+        } else {
+            self.picked.remove(&i);
         }
         self.pick_end = None;
         if let [only] = self.picked.iter().copied().collect::<Vec<_>>()[..] {
             self.selected = only;
+        }
+        if self.picked.len() == 1 {
             self.load_selected(cx);
         }
         cx.notify();

@@ -3956,6 +3956,10 @@ impl Nimbra {
                 } else if !this.picked.is_empty() && !this.palette {
                     this.picked.clear();
                     cx.notify();
+                } else if this.list_fills() && this.list_cursor && !this.palette {
+                    // No split: the keyboard's lit row goes dark, as when the list first shows.
+                    this.list_cursor = false;
+                    cx.notify();
                 } else if this.focus_restore.is_some() && !this.palette && this.compose.is_none() {
                     this.toggle_full_view(cx);
                 } else if let Some(composer) = this.compose.as_mut()

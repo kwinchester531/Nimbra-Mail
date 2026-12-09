@@ -746,10 +746,14 @@ impl Nimbra {
             // On press, kept from the row: it neither opens, nor stays lit as held.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     this.close_swipe(cx);
-                    this.toggle_pick(i, cx);
+                    if event.modifiers.shift {
+                        this.click_row(i, event.modifiers, 1, cx);
+                    } else {
+                        this.toggle_pick(i, cx);
+                    }
                 }),
             )
     }
