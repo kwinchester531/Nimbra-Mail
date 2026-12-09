@@ -4172,9 +4172,10 @@ impl Nimbra {
                 .child(self.reload_control(&t, place.x, list_shown, cx))
             })
             .when(self.palette && !empty, |d| d.child(self.palette(&t, cx)))
-            .when(self.compose.is_some() && !composing_elsewhere, |d| {
-                d.child(self.compose_view(&t, viewport, cx))
-            })
+            .when(
+                self.compose.is_some() && !composing_elsewhere && !self.compose_docked(),
+                |d| d.child(self.compose_view(&t, viewport, cx)),
+            )
             .when(self.new_label.is_some(), |d| {
                 d.child(self.new_label_view(&t, cx))
             })

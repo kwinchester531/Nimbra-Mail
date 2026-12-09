@@ -7,6 +7,9 @@ use super::*;
 /// A point or a size, in window points.
 type Xy = (f32, f32);
 
+/// Where something is drawn (x, y, width, height), in window points.
+type Area = (f32, f32, f32, f32);
+
 /// What a click on one of an attachment chip's buttons does.
 type OnClick = Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)>;
 
@@ -126,6 +129,14 @@ pub(super) struct Composer {
     pub(super) saved: bool,
     /// Fills the window instead of floating over the mail.
     pub(super) full: bool,
+    /// A reply's conversation, under which it is written in the main window's reading
+    /// pane while that conversation is open (`Nimbra::compose_docked`); `docked`: it is
+    /// there, not floating (the pop-out button).
+    pub(super) dock_on: Option<ThreadKey>,
+    pub(super) docked: bool,
+    /// Where the docked composer was last drawn, for the Send later menu to open by its
+    /// button.
+    pub(super) dock_rect: std::rc::Rc<std::cell::Cell<Option<Area>>>,
     /// Top-left corner of the floating card; `None` until it is first laid out, centred.
     pub(super) position: Option<(f32, f32)>,
     pub(super) size: (f32, f32),
@@ -157,6 +168,12 @@ pub(super) enum Grab {
 }
 
 pub(super) const COMPOSER_MIN: (f32, f32) = (460., 320.);
+
+/// How tall a docked composer is in a window this tall: at least its fields, a few lines
+/// and its footer, and never so tall that the conversation above it has no room.
+fn dock_height(height: f32, window: f32) -> f32 {
+    height.min(window - 240.).max(300.)
+}
 
 /// Address suggestions for one recipient field.
 pub(super) struct Suggest {
@@ -636,6 +653,12 @@ impl Nimbra {
             reply: None,
             reply_home: None,
             full: false,
+            // An answer goes under its conversation; a new message floats.
+            dock_on: (kind != ComposeKind::New)
+                .then(|| self.mails.get(self.selected).map(|m| self.thread_key(m)))
+                .flatten(),
+            docked: true,
+            dock_rect: Default::default(),
             position: None,
             size: (720., 520.),
             grab: None,
@@ -751,6 +774,14 @@ impl Nimbra {
         // Shown in the window it is written in (`desk.rs`), floating there.
         self.compose_host = self.desk_at;
         self.compose_detached = false;
+        // Docked: half the window at most, with the end of the conversation just above it.
+        if self.compose_docked() {
+            let window = self.frame.map_or(0., |f| from_screen(f.size.height));
+            if let Some(composer) = &mut self.compose {
+                composer.size.1 = composer.size.1.min(window / 2.);
+            }
+            self.reader_scroll.scroll_to_bottom();
+        }
         cx.notify();
     }
 
@@ -1064,12 +1095,13 @@ impl Nimbra {
     }
 
     /// Follows the mouse while the composer is grabbed, keeping it reachable on screen.
-    fn drag_composer(
+    pub(super) fn drag_composer(
         &mut self,
         event: &gpui::MouseMoveEvent,
         viewport: (f32, f32),
         cx: &mut Context<Self>,
     ) {
+        let docked = self.compose_docked();
         let Some(composer) = &mut self.compose else {
             return;
         };
@@ -1083,6 +1115,10 @@ impl Nimbra {
         let dx = from_screen(event.position.x) - start.0;
         let dy = from_screen(event.position.y) - start.1;
         match grab {
+            // Docked: its bottom stays and the top follows the mouse (`dock_height`).
+            Grab::Resize(_, _) if docked => {
+                composer.size.1 = dock_height(dock_height(size.1, viewport.1) - dy, viewport.1);
+            }
             Grab::Move => {
                 composer.position = Some((
                     (position.0 + dx).clamp(80. - size.0, viewport.0 - 80.),
@@ -1349,6 +1385,44 @@ impl Nimbra {
             crate::show_main_window(cx);
         }
         cx.notify();
+    }
+
+    /// A reply in the main window shows under its conversation, the mail above it still
+    /// readable, while that conversation is the one open; elsewhere (another one opened, the
+    /// list in its place, popped out, full page) it floats as a new message does.
+    pub(super) fn compose_docked(&self) -> bool {
+        self.compose.as_ref().is_some_and(|c| c.docked) && self.dock_here()
+    }
+
+    /// The composer is a reply whose conversation is open in the main window's reading pane,
+    /// where it can be docked.
+    fn dock_here(&self) -> bool {
+        let Some(composer) = &self.compose else {
+            return false;
+        };
+        !composer.full
+            && self.compose_host.is_none()
+            && matches!(self.status, Status::Demo | Status::Ready)
+            && !self.list_fills()
+            && self.picked.len() < 2
+            && self.visible().contains(&self.selected)
+            && composer.dock_on.as_ref().is_some_and(|key| {
+                self.mails
+                    .get(self.selected)
+                    .is_some_and(|m| self.thread_key(m) == *key)
+            })
+    }
+
+    /// Pops a docked reply out to float, or docks it under its conversation again.
+    fn toggle_dock(&mut self, cx: &mut Context<Self>) {
+        if let Some(composer) = &mut self.compose {
+            composer.docked = !composer.docked;
+            composer.grab = None;
+            if composer.docked {
+                self.reader_scroll.scroll_to_bottom();
+            }
+            cx.notify();
+        }
     }
 
     pub(super) fn toggle_full_compose(&mut self, cx: &mut Context<Self>) {
@@ -3480,7 +3554,13 @@ impl Nimbra {
             return div().into_any_element();
         };
         let full = composer.full;
+        let docked = self.compose_docked();
         let (width, height) = composer.size;
+        let height = if docked {
+            dock_height(height, viewport.1)
+        } else {
+            height
+        };
         let (left, top) = composer
             .position
             .unwrap_or((((viewport.0 - width) / 2.).max(0.), 96.));
@@ -3850,6 +3930,30 @@ impl Nimbra {
             // What it is (a draft being edited, or a reply), as a pill before
             // the buttons. A new message has none.
             .children(title.map(|title| pill(t, title, accent).mr(dp(4.))))
+            // A reply: out from under its conversation to float, or back under it.
+            .when(self.dock_here(), |d| {
+                d.child(
+                    icon_button(t, if docked { "pop-out" } else { "dock" })
+                        .id("compose-dock")
+                        .press(t)
+                        .tooltip(tip(
+                            t.dark,
+                            if docked {
+                                "Pop out"
+                            } else {
+                                "Under the conversation"
+                            },
+                            "",
+                        ))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.toggle_dock(cx)
+                            }),
+                        ),
+                )
+            })
             .when(!self.compose_detached, |d| {
                 d.child(
                     icon_button(t, "detach")
@@ -3932,7 +4036,34 @@ impl Nimbra {
             }))
             .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| style.border_color(accent))
             .when(full, |d| d.relative().size_full().bg(t.surface))
-            .when(!full, |d| {
+            // Under the conversation, as wide as its column.
+            .when(docked, |d| {
+                d.relative()
+                    .w_full()
+                    .h(dp(height))
+                    .rounded(dp(18.))
+                    .border_1()
+                    .border_color(t.border_strong)
+                    .child(
+                        gpui::canvas(
+                            {
+                                let at = composer.dock_rect.clone();
+                                move |bounds, _, _| {
+                                    at.set(Some((
+                                        from_screen(bounds.origin.x),
+                                        from_screen(bounds.origin.y),
+                                        from_screen(bounds.size.width),
+                                        from_screen(bounds.size.height),
+                                    )))
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+            })
+            .when(!full && !docked, |d| {
                 d.absolute()
                     .left(dp(left))
                     .top(dp(top))
@@ -3959,7 +4090,7 @@ impl Nimbra {
                     .when(full, |d| {
                         d.pt(dp(36.)).on_mouse_down(MouseButton::Left, drag_or_zoom)
                     })
-                    .when(!full, |d| {
+                    .when(!full && !docked, |d| {
                         d.cursor(gpui::CursorStyle::OpenHand).on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, event, _, cx| {
@@ -4669,8 +4800,27 @@ impl Nimbra {
             .children(
                 corner_controls.map(|controls| controls.absolute().top(dp(10.)).right(dp(16.))),
             )
+            // Docked, its top edge sets how tall it is.
+            .when(docked, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(dp(-8.))
+                        .left(dp(16.))
+                        .right(dp(16.))
+                        .h(dp(14.))
+                        .cursor(gpui::CursorStyle::ResizeUpDown)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event, _, cx| {
+                                cx.stop_propagation();
+                                this.grab_composer(Grab::Resize(0, -1), event, cx)
+                            }),
+                        ),
+                )
+            })
             // Every edge and corner resizes the floating card (no visible grip).
-            .when(!full, |d| {
+            .when(!full && !docked, |d| {
                 use gpui::CursorStyle as C;
                 // Each handle reaches a little past the card (where the mouse also comes to
                 // the app over a message window's email) and a little inside it.
@@ -4828,6 +4978,9 @@ impl Nimbra {
                         ),
                 )
             });
+        if docked {
+            return card.into_any_element();
+        }
         div()
             .id("compose-scrim")
             .absolute()
@@ -5031,6 +5184,16 @@ mod tests {
             alias_person(&account.aliases[0]),
             person("Hello Team", "Hi@Example.com")
         );
+    }
+
+    #[test]
+    fn a_docked_composer_leaves_the_conversation_room() {
+        // As asked for, while it fits.
+        assert_eq!(dock_height(400., 920.), 400.);
+        // Never so tall the conversation above has no room, nor shorter than its fields.
+        assert_eq!(dock_height(900., 920.), 680.);
+        assert_eq!(dock_height(100., 920.), 300.);
+        assert_eq!(dock_height(400., 500.), 300.);
     }
 
     /// Every place Tab reaches from To, in order, back to To.
