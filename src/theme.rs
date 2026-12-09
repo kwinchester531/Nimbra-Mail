@@ -210,7 +210,7 @@ pub fn primary() -> (u32, u32) {
     match colors() {
         Colors::Nimbra => (0x8b7cff, 0xff7ab6),
         Colors::Mono => (0x404040, 0x262626),
-        Colors::One => (0x61afef, 0xc678dd),
+        Colors::One => (0x4078f2, 0x528bff),
         Colors::Nord => (0x5e81ac, 0x81a1c1),
         Colors::JetBrains => (0x3574f0, 0x3574f0),
         Colors::Meridian => (0x3b608f, 0x6b8db8),
