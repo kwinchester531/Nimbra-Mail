@@ -1584,7 +1584,7 @@ impl Nimbra {
         };
         let star = if starred { "Remove star" } else { "Star" };
         d.child(
-            icon_button(t, "star")
+            icon_button(t, if starred { "star-fill" } else { "star" })
                 .id("star")
                 .press(t)
                 .tooltip(tip(t.dark, star, crate::shortcuts::label("toggle-star")))
@@ -1612,7 +1612,7 @@ impl Nimbra {
             )
         })
         .child(
-            icon_button(t, "folder")
+            icon_button(t, "folder-input")
                 .id("move-to")
                 .relative()
                 .child(menus::anchor_for(&self.menu_anchors, Menu::MoveTo))
