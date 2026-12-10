@@ -4,6 +4,7 @@
 
 ### New
 - **Write a reply under its conversation.** Reply, Reply all and Forward now open under the conversation, across the pane, so the email you're answering stays in view while you write. Drag its top edge to make it taller. A button in its header pops it out to float and docks it back, and opening another conversation floats it. A new message floats as before. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **See where a link goes before you click it.** Hover a link in an email and a pill at the bottom left of the reading pane shows its real address, with the site's name standing out, in the reader and in the original view. A link's text can say anything, so a look-alike site shows as the letters it really is, and an address hidden behind a name and an @ shows the site it really goes to. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 - **Open in its own window replaces Full page.** ⇧⌘F and the menu now open the message you're writing in a window of its own, in front, in the composer's colours. The floating composer no longer dims the mail: an HTML email shows around it and still scrolls. The signature sits right under what you write, a click below the text writes at its end, and the quoted message shows without "> " before each line. Thanks, [kwinchester531](https://github.com/kwinchester531).
