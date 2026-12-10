@@ -21,18 +21,18 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER,
     COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
-    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, ICoreWebView2_16,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, ICoreWebView2_12, ICoreWebView2_16,
 };
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler,
-    FocusChangedEventHandler, ProcessFailedEventHandler,
+    FocusChangedEventHandler, ProcessFailedEventHandler, StatusBarTextChangedEventHandler,
 };
 use windows::Win32::Foundation::HWND;
 use windows::core::{HSTRING, Interface as _};
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{Rect, WebView, WebViewBuilder, WebViewExtWindows as _};
 
-use super::{Bounds, anchor_for, dark_script, document_with, head, mark, visible_part};
+use super::{Bounds, anchor_for, dark_script, document_with, head, mark, peeked, visible_part};
 
 /// What `snapshot` answers in.
 pub const SNAPSHOT_FORMAT: image::ImageFormat = image::ImageFormat::Png;
@@ -124,15 +124,17 @@ impl HtmlView {
     /// Creates the (hidden) web view as a child of the app window, with `loaded` called
     /// each time a page has loaded (its images too).
     pub fn with_loaded(window: &gpui::Window, loaded: impl Fn() + 'static) -> Option<Self> {
-        Self::with_events(window, loaded, || {})
+        Self::with_events(window, loaded, || {}, |_| {})
     }
 
     /// As `with_loaded`, with `ended` called when the process drawing the page has gone:
-    /// the view is blank from then on, until a page is loaded in it again.
+    /// the view is blank from then on, until a page is loaded in it again. `hovered` gets
+    /// the link under the pointer each time that changes.
     pub fn with_events(
         window: &gpui::Window,
         loaded: impl Fn() + 'static,
         ended: impl Fn() + 'static,
+        hovered: impl Fn(Option<String>) + 'static,
     ) -> Option<Self> {
         let mark = mark();
         let account = Rc::new(RefCell::new(None::<String>));
@@ -170,7 +172,7 @@ impl HtmlView {
             let view = builder.build_as_child(window).ok()?;
             // Without the check there is no view at all (the reader shows the mail instead).
             let loads = click::watch(&view, account.clone(), from)?;
-            events::watch(&view, keyboard.clone(), ended);
+            events::watch(&view, keyboard.clone(), ended, hovered);
             Some((view, loads))
         })?;
         // SAFETY: the live window wry made, a child of the app's.
@@ -560,8 +562,14 @@ fn wheel(message: &str, zoom: f32, host: HWND) {
 /// What WebView2 tells: where the keyboard is, and the page's process going.
 mod events {
     use super::*;
+    use windows::core::PWSTR;
 
-    pub(super) fn watch(view: &WebView, keyboard: Rc<Cell<bool>>, ended: impl Fn() + 'static) {
+    pub(super) fn watch(
+        view: &WebView,
+        keyboard: Rc<Cell<bool>>,
+        ended: impl Fn() + 'static,
+        hovered: impl Fn(Option<String>) + 'static,
+    ) {
         let controller = view.controller();
         let webview = view.webview();
         let mut token = 0i64;
@@ -596,6 +604,28 @@ mod events {
             let _ = controller.add_LostFocus(&lost, &mut token);
             let _ = webview.add_ProcessFailed(&failed, &mut token);
         }
+        // The link under the pointer: WebView2's own status bubble is off (wry turns it
+        // off), and it says what the bubble would.
+        let status = StatusBarTextChangedEventHandler::create(Box::new(move |sender, _| {
+            let Some(sender) = sender else { return Ok(()) };
+            // SAFETY: WebView2 calls this on the UI thread with the live webview. The text
+            // is its allocation, which `take_pwstr` frees.
+            let text = unsafe {
+                let mut text = PWSTR::null();
+                sender
+                    .cast::<ICoreWebView2_12>()?
+                    .StatusBarText(&mut text)?;
+                webview2_com::take_pwstr(text)
+            };
+            hovered(peeked(Some(&text)));
+            Ok(())
+        }));
+        // SAFETY: as above.
+        unsafe {
+            if let Ok(webview) = webview.cast::<ICoreWebView2_12>() {
+                let _ = webview.add_StatusBarTextChanged(&status, &mut token);
+            }
+        }
     }
 }
 
@@ -624,6 +654,8 @@ mod region {
                 return;
             }
             if let Some((left, top, right, bottom)) = hole {
+                // No rounder than the hole is across.
+                let round = round.min(right - left).min(bottom - top);
                 // The rounded rectangle leaves out its right and bottom edges.
                 let cut = CreateRoundRectRgn(left, top, right + 1, bottom + 1, round, round);
                 if !cut.is_invalid() {

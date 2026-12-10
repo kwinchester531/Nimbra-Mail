@@ -257,6 +257,77 @@ fn clipped_note(
         )
 }
 
+/// Where a link goes, at the bottom left of the reader while the pointer is on it, as a
+/// browser shows it: the text of a link can say anything, its address cannot. The host
+/// stands out from the rest.
+pub(super) fn link_peek(t: &Theme, link: &str) -> Div {
+    let (before, host, after) = link_parts(link);
+    div()
+        .absolute()
+        .left(dp(8.))
+        .bottom(dp(8.))
+        .max_w(gpui::relative(0.8))
+        .flex()
+        .overflow_hidden()
+        .px(dp(10.))
+        .py(dp(3.))
+        .rounded_full()
+        .bg(t.raised)
+        .border_1()
+        .border_color(t.border_strong)
+        .text_size(dp(12.))
+        .whitespace_nowrap()
+        .text_color(t.text3)
+        .child(div().flex_none().child(before))
+        .child(div().flex_none().text_color(t.text).child(host))
+        .child(div().min_w(dp(0.)).truncate().child(after))
+}
+
+/// `link_peek` for the link under the pointer in an email in its own formatting, noting
+/// where it is drawn, for the hole the email leaves there.
+pub(super) fn emails_link_peek(t: &Theme, views: &crate::mail_views::MailViews) -> Option<Div> {
+    let drawn = views.peek.drawn.clone();
+    Some(
+        link_peek(t, views.link()?).child(
+            gpui::canvas(
+                // Moved: the hole follows at the next frame.
+                move |bounds, window, _| {
+                    if drawn.replace(Some(bounds)) != Some(bounds) {
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        ),
+    )
+}
+
+/// A link as what comes before its host (scheme, and any name and password), the host
+/// with its port, and the rest. One that names no host is all in the rest.
+fn link_parts(link: &str) -> (String, String, String) {
+    use url::Position::{AfterPort, BeforeHost};
+    match url::Url::parse(link) {
+        Ok(url) if url.has_host() => {
+            let rest = &url[AfterPort..];
+            let rest = if rest == "/" { "" } else { rest };
+            (
+                url[..BeforeHost].to_string(),
+                url[BeforeHost..AfterPort].to_string(),
+                rest.to_string(),
+            )
+        }
+        // An email address: who it goes to stands out.
+        Ok(url) if url.scheme() == "mailto" => (
+            "mailto:".into(),
+            url.path().to_string(),
+            url.query().map(|q| format!("?{q}")).unwrap_or_default(),
+        ),
+        _ => (String::new(), String::new(), link.to_string()),
+    }
+}
+
 /// The strip over an email whose remote images are held back (always in the reader view; in
 /// the original view with Settings › Reading › Load remote images off), with the button that
 /// loads them for that email.
@@ -1204,6 +1275,34 @@ impl Nimbra {
             )
     }
 
+    /// Notes the link under the pointer in text block `id` of `place` (`None`: none there).
+    fn peek_link(
+        &mut self,
+        place: &super::selection::Place,
+        id: usize,
+        link: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let ours =
+            |(at, block, _): &(super::selection::Place, usize, String)| at == place && *block == id;
+        let next = match link {
+            Some(link) => Some((place.clone(), id, link.to_string())),
+            // Only its own block takes it away: the next block may have set its link first.
+            None if self.link_peek.as_ref().is_some_and(ours) => None,
+            None => return,
+        };
+        if self.link_peek != next {
+            self.link_peek = next;
+            cx.notify();
+        }
+    }
+
+    /// The link under the pointer in `place`, while there is one.
+    pub(super) fn peeked_link(&self, place: &super::selection::Place) -> Option<&str> {
+        let (at, _, link) = self.link_peek.as_ref()?;
+        (at == place).then_some(link.as_str())
+    }
+
     fn block(
         &self,
         t: &Theme,
@@ -1250,24 +1349,42 @@ impl Nimbra {
                 .iter()
                 .filter_map(|span| Some((span.range.clone(), span.link.clone()?)))
                 .collect();
-            let inner = if links.is_empty() {
-                styled.into_any_element()
-            } else {
-                // Links open in the system browser; only http, https and mailto get this far.
-                let (ranges, urls): (Vec<_>, Vec<_>) = links.into_iter().unzip();
-                let account = account.to_string();
-                gpui::InteractiveText::new(("link-text", id), styled)
-                    .on_click(ranges, move |index, window, cx| {
-                        let link = &urls[index];
-                        let from = Some(account.clone());
-                        let here = Some(window.window_handle());
-                        if !crate::integration::mailto_from_mail(link, from, here) {
-                            cx.open_url(link);
-                        }
-                    })
-                    .into_any_element()
-            };
-            self.select_on_press(id, layout, selectable, cx)
+            let block = self.select_on_press(id, layout.clone(), selectable, cx);
+            if links.is_empty() {
+                return block.child(styled).into_any_element();
+            }
+            // Links open in the system browser; only http, https and mailto get this far.
+            let (ranges, urls): (Vec<_>, Vec<_>) = links.iter().cloned().unzip();
+            let account = account.to_string();
+            let inner = gpui::InteractiveText::new(("link-text", id), styled).on_click(
+                ranges,
+                move |index, window, cx| {
+                    let link = &urls[index];
+                    let from = Some(account.clone());
+                    let here = Some(window.window_handle());
+                    if !crate::integration::mailto_from_mail(link, from, here) {
+                        cx.open_url(link);
+                    }
+                },
+            );
+            // Where the link under the pointer goes, shown at the foot of the pane.
+            let place = selectable.place.clone();
+            block
+                .id(("link-block", id))
+                .on_mouse_move(cx.listener({
+                    let place = place.clone();
+                    move |this, event: &gpui::MouseMoveEvent, _, cx| {
+                        let at = layout.index_for_position(event.position).ok();
+                        let link =
+                            at.and_then(|at| links.iter().find(|(range, _)| range.contains(&at)));
+                        this.peek_link(&place, id, link.map(|(_, link)| link.as_str()), cx);
+                    }
+                }))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if !*hovered {
+                        this.peek_link(&place, id, None, cx);
+                    }
+                }))
                 .child(inner)
                 .into_any_element()
         };
@@ -1995,6 +2112,11 @@ impl Nimbra {
                 )
             })
             .children(self.menu_view(t, cx))
+            .children(
+                self.peeked_link(&selectable.place)
+                    .map(|link| link_peek(t, link))
+                    .or_else(|| emails_link_peek(t, &self.mail_views)),
+            )
     }
 
     /// A conversation as the reader draws it, in the main window's reading pane and in a
@@ -4790,6 +4912,36 @@ fn no_content_line(t: &Theme) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_shows_its_real_host() {
+        let parts = link_parts;
+        let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(
+            parts("https://example.com/a?b=1#c"),
+            s("https://", "example.com", "/a?b=1#c")
+        );
+        assert_eq!(
+            parts("https://example.com/"),
+            s("https://", "example.com", "")
+        );
+        assert_eq!(
+            parts("http://example.com:8080/x"),
+            s("http://", "example.com:8080", "/x")
+        );
+        // A name before an @ is not the host.
+        assert_eq!(
+            parts("https://bank.example@evil.test/login"),
+            s("https://bank.example@", "evil.test", "/login")
+        );
+        // A look-alike host shows as the letters it really is.
+        assert_eq!(parts("https://аpple.com/").1, "xn--pple-43d.com");
+        assert_eq!(
+            parts("mailto:a@b.co?subject=hi"),
+            s("mailto:", "a@b.co", "?subject=hi")
+        );
+        assert_eq!(parts("not a link"), s("", "", "not a link"));
+    }
 
     #[test]
     fn a_short_message_is_shown_whole() {

@@ -938,6 +938,9 @@ pub struct Nimbra {
     /// The reader's text blocks as last drawn, to find the one under the pointer while
     /// selecting.
     reader_layouts: std::rc::Rc<std::cell::RefCell<Vec<(usize, gpui::TextLayout)>>>,
+    /// The link under the pointer in a reader: where, the text block it is in, and where it
+    /// goes (`link_peek`).
+    link_peek: Option<(selection::Place, usize, String)>,
     /// The labels the open menu lists, as it lists them.
     menu_labels: Vec<mail::Label>,
     /// When Gmail was last asked for the label list, and for which connection
@@ -1540,6 +1543,7 @@ impl Nimbra {
             account_sheet: None,
             reader_selection: None,
             reader_layouts: Default::default(),
+            link_peek: None,
             menu_window: None,
             text_size_window: None,
             text_size_for: None,
@@ -4082,6 +4086,9 @@ impl Nimbra {
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &Quit, _, cx: &mut App| cx.quit())
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if this.mail_views.pointer_moved(event.position) {
+                    cx.notify();
+                }
                 let Some((start, width)) = this.list_grab else {
                     return;
                 };

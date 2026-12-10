@@ -33,6 +33,7 @@
 //! - give up and down scrolling over the email to the conversation;
 //! - follow the app's theme, and darken light mail when asked (`set_dark`);
 //! - say when its page has loaded, how tall it is, and when its process went;
+//! - say where the link under the pointer goes (`peeked`), for the app to show it;
 //! - take a picture of the email for the app to draw while things move (`snapshot`);
 //! - copy, print, and give the keyboard back to the app (`copy`, `print`, `blur`).
 //!
@@ -170,6 +171,14 @@ pub(crate) fn without_links(html: &str) -> String {
 /// Only web and mail links may leave the app.
 fn is_external_link(link: &str) -> bool {
     url::Url::parse(link).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
+}
+
+/// The link under the pointer, as a view tells the app (`with_events`): only one that may
+/// leave the app, as the native reader has only those.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
+fn peeked(link: Option<&str>) -> Option<String> {
+    link.filter(|link| is_external_link(link))
+        .map(str::to_string)
 }
 
 /// Nimbra's script that gives light mail a dark page; see the file.

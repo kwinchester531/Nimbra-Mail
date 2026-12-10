@@ -28,6 +28,7 @@ impl HtmlView {
         _window: &gpui::Window,
         _loaded: impl Fn() + 'static,
         _ended: impl Fn() + 'static,
+        _hovered: impl Fn(Option<String>) + 'static,
     ) -> Option<Self> {
         None
     }

@@ -26,8 +26,8 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use webkit2gtk::{
-    NavigationType, PolicyDecisionType, PrintOperationExt as _, SettingsExt as _, SnapshotOptions,
-    SnapshotRegion, WebViewExt as _,
+    HitTestResultExt as _, NavigationType, PolicyDecisionType, PrintOperationExt as _,
+    SettingsExt as _, SnapshotOptions, SnapshotRegion, WebViewExt as _,
 };
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{
@@ -37,7 +37,7 @@ use wry::{
 
 use super::{
     Bounds, Navigation, anchor_for, dark_script, document_with, follow_link, head, mark,
-    navigation, visible_part,
+    navigation, peeked, visible_part,
 };
 use crate::gtk_loop::{self, Parent, Waker, zoom_for_scales};
 
@@ -149,15 +149,17 @@ impl HtmlView {
     /// Creates the (hidden) web view inside the app window, with `loaded` called each time
     /// a page has loaded (its images too).
     pub fn with_loaded(window: &gpui::Window, loaded: impl Fn() + 'static) -> Option<Self> {
-        Self::with_events(window, loaded, || {})
+        Self::with_events(window, loaded, || {}, |_| {})
     }
 
     /// As `with_loaded`, with `ended` called when the process drawing the page has gone:
-    /// the view is blank from then on, until a page is loaded in it again.
+    /// the view is blank from then on, until a page is loaded in it again. `hovered` gets
+    /// the link under the pointer each time that changes.
     pub fn with_events(
         window: &gpui::Window,
         loaded: impl Fn() + 'static,
         ended: impl Fn() + 'static,
+        hovered: impl Fn(Option<String>) + 'static,
     ) -> Option<Self> {
         let _wake = Waker;
         let parent = Parent::of(window)?;
@@ -212,6 +214,9 @@ impl HtmlView {
         // Without the check there is no view at all (the reader shows the mail instead).
         click::watch(&webkit, loads.clone(), account.clone(), host);
         webkit.connect_web_process_terminated(move |_, _| ended());
+        webkit.connect_mouse_target_changed(move |_, hit, _| {
+            hovered(peeked(hit.link_uri().as_deref()));
+        });
         let (got, lost) = (keyboard.clone(), keyboard.clone());
         webkit.connect_focus_in_event(move |_, _| {
             got.set(true);

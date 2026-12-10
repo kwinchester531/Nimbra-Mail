@@ -4,7 +4,7 @@
 
 #![allow(unexpected_cfgs)] // emitted by the objc crate's macros
 
-use super::{document, follow_link, leaves_app};
+use super::{document, follow_link, leaves_app, peeked};
 use wry::NewWindowResponse;
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{Rect, WebView, WebViewBuilder, WebViewBuilderExtMacos as _};
@@ -92,16 +92,18 @@ impl HtmlView {
     /// Creates the (hidden) web view as a child of the app window, with `loaded` called
     /// each time a page has loaded (its images too).
     pub fn with_loaded(window: &gpui::Window, loaded: impl Fn() + 'static) -> Option<Self> {
-        Self::with_events(window, loaded, || {})
+        Self::with_events(window, loaded, || {}, |_| {})
     }
 
     /// As `with_loaded`, with `ended` called when the process drawing the page has
     /// gone (macOS ends one under memory pressure or after sleep): the view is blank
-    /// from then on, until a page is loaded in it again.
+    /// from then on, until a page is loaded in it again. `hovered` gets the link under
+    /// the pointer as it moves.
     pub fn with_events(
         window: &gpui::Window,
         loaded: impl Fn() + 'static,
         ended: impl Fn() + 'static,
+        hovered: impl Fn(Option<String>) + 'static,
     ) -> Option<Self> {
         // In memory only, shared with the other emails' views (`configuration`).
         let builder = WebViewBuilder::new()
@@ -152,6 +154,8 @@ impl HtmlView {
             let webview = &*webview as *const _ as *mut objc::runtime::Object;
             // SAFETY: main thread, a live WKWebView that wry has just given its delegate.
             unsafe { click::watch(webview) };
+            // SAFETY: as above.
+            unsafe { hover::watch(webview, std::rc::Rc::new(hovered)) };
             // SAFETY: a live object; the pointer is weak and reads as nil once it is gone.
             LAST.with(|last| last.replace(Some(unsafe { objc::rc::WeakPtr::new(webview) })));
         }
@@ -597,6 +601,119 @@ mod click {
     }
 }
 
+/// Where the link under the pointer goes. WebKit tells the view's UI delegate as the
+/// pointer moves (`_webView:mouseDidMoveOverElement:withFlags:userInfo:`, as Safari's
+/// status bar hears it), with the page's JavaScript off. wry's delegate has no such
+/// method, so it is given a subclass with one, as `click` does.
+#[allow(unexpected_cfgs)]
+mod hover {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use objc::declare::ClassDecl;
+    use objc::runtime::{Class, Object, Sel};
+    use objc::{msg_send, sel, sel_impl};
+
+    const HOVER: &str = "NimbraHoverGate";
+
+    type Heard = Rc<dyn Fn(Option<String>)>;
+
+    #[link(name = "objc")]
+    unsafe extern "C" {
+        fn object_setClass(object: *mut Object, class: *const Class) -> *const Class;
+    }
+
+    thread_local! {
+        /// Each view's listener, by its view.
+        static HEARD: RefCell<HashMap<usize, Heard>> = RefCell::new(HashMap::new());
+    }
+
+    extern "C" fn moved(
+        _: &Object,
+        _: Sel,
+        view: *mut Object,
+        hit: *mut Object,
+        _: usize,
+        _: *mut Object,
+    ) {
+        let Some(heard) = HEARD.with(|map| map.borrow().get(&(view as usize)).cloned()) else {
+            return;
+        };
+        // SAFETY: WebKit calls this on the main thread with a live _WKHitTestResult (or
+        // nil); its link is an NSURL or nil, and its text is copied before it can go.
+        let link = unsafe {
+            let url: *mut Object = if hit.is_null() {
+                std::ptr::null_mut()
+            } else {
+                msg_send![hit, absoluteLinkURL]
+            };
+            let text: *mut Object = if url.is_null() {
+                std::ptr::null_mut()
+            } else {
+                msg_send![url, absoluteString]
+            };
+            let utf8: *const std::ffi::c_char = if text.is_null() {
+                std::ptr::null()
+            } else {
+                msg_send![text, UTF8String]
+            };
+            (!utf8.is_null()).then(|| {
+                std::ffi::CStr::from_ptr(utf8)
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        };
+        heard(super::peeked(link.as_deref()));
+    }
+
+    /// # Safety
+    /// Main thread only, with a live WKWebView built by wry.
+    pub(super) unsafe fn watch(view: *mut Object, heard: Heard) {
+        unsafe {
+            let delegate: *mut Object = msg_send![view, UIDelegate];
+            if delegate.is_null() {
+                return;
+            }
+            let gate = match Class::get(HOVER) {
+                Some(gate) => gate,
+                None => {
+                    let Some(mut decl) = ClassDecl::new(HOVER, (*delegate).class()) else {
+                        return;
+                    };
+                    decl.add_method(
+                        sel!(_webView:mouseDidMoveOverElement:withFlags:userInfo:),
+                        moved
+                            as extern "C" fn(
+                                &Object,
+                                Sel,
+                                *mut Object,
+                                *mut Object,
+                                usize,
+                                *mut Object,
+                            ),
+                    );
+                    decl.register()
+                }
+            };
+            // Only a delegate of the class the gate extends: it adds no fields to it.
+            if gate.superclass() != Some((*delegate).class()) {
+                return;
+            }
+            object_setClass(delegate, gate);
+            // WebKit notes what a delegate answers when it is set: set again, it hears.
+            let none: *mut Object = std::ptr::null_mut();
+            let _: () = msg_send![view, setUIDelegate: none];
+            let _: () = msg_send![view, setUIDelegate: delegate];
+            HEARD.with(|map| map.borrow_mut().insert(view as usize, heard));
+        }
+    }
+
+    pub(super) fn forget(view: *mut Object) {
+        HEARD.with(|map| map.borrow_mut().remove(&(view as usize)));
+    }
+}
+
 /// Puts `dark_mail.js` in, or takes it out. wry's own script calls always run in the
 /// page's world, so this goes to WebKit directly for a world the mail cannot reach.
 #[allow(unexpected_cfgs)]
@@ -948,7 +1065,9 @@ mod hole {
                 };
                 let path = CGPathCreateMutable();
                 CGPathAddRect(path, std::ptr::null(), bounds);
-                CGPathAddRoundedRect(path, std::ptr::null(), rect(x, my, w, h), 18., 18.);
+                // CoreGraphics takes no corner more than half the hole across.
+                let round = 18f64.min(w / 2.).min(h / 2.);
+                CGPathAddRoundedRect(path, std::ptr::null(), rect(x, my, w, h), round, round);
                 let mask: *mut Object = msg_send![class!(CAShapeLayer), layer];
                 let _: () = msg_send![mask, setFrame: bounds];
                 let _: () = msg_send![mask, setPath: path];
@@ -1010,8 +1129,10 @@ impl Drop for HtmlView {
             self.blur();
         }
         let webview = self.view.webview();
+        let webview = &*webview as *const _ as *mut objc::runtime::Object;
+        hover::forget(webview);
         // SAFETY: main thread, live WKWebView; see `hole::remove`.
-        unsafe { hole::remove(&*webview as *const _ as *mut objc::runtime::Object) };
+        unsafe { hole::remove(webview) };
         if let Some(container) = self.clip.get() {
             // SAFETY: main thread, the container `place` made, which wry's web view
             // leaves with (its own drop takes it out of the container).
