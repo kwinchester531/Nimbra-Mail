@@ -189,8 +189,16 @@ impl crate::glide::Card for DraggedThreads {
 
     /// Where it was picked up; as it turns into the small card it shrinks toward the
     /// pointer, until the pointer holds it by its start (its picture), so it runs into the
-    /// window from there rather than off its edge.
+    /// window from there rather than off its edge. A card narrower than its row (no split)
+    /// is held at most its padding from its end.
     fn anchor(&self, grab: gpui::Point<gpui::Pixels>, morph: f32) -> gpui::Point<gpui::Pixels> {
+        let grab = match self.look.size {
+            Some(size) => gpui::point(
+                grab.x.min(size.width - crate::ui::to_screen(ROW_PAD)),
+                grab.y,
+            ),
+            None => grab,
+        };
         let start = gpui::point(
             grab.x.min(crate::ui::to_screen(20.)),
             crate::ui::to_screen(SMALL.1 / 2.),
@@ -222,7 +230,19 @@ impl Nimbra {
             .iter()
             .filter_map(|&r| Some(self.thread_key(self.mails.get(r)?)))
             .collect();
-        let text = self.row_text();
+        // Across the window (no split) a row is as wide as the window: its card is the row
+        // as it is beside the reading pane, so it stays a card under the pointer.
+        let (text, size) = if self.look.no_split {
+            let text = self.row_text_at(false);
+            let size = gpui::size(
+                crate::ui::to_screen(self.list_width),
+                crate::ui::to_screen(text.height()),
+            );
+            (text, Some(size))
+        } else {
+            let key = row_id(mail, self.account_of(mail)) as u64;
+            (self.row_text(), crate::glide::size_of(ROWS, key))
+        };
         let look = RowLook {
             face: self.sender_face(mail, self.in_drafts()),
             sender: mail.shown_sender(self.in_drafts()),
@@ -230,7 +250,7 @@ impl Nimbra {
             snippet: mail.snippet.clone().into(),
             time: mail.time.clone(),
             text,
-            size: crate::glide::size_of(ROWS, row_id(mail, self.account_of(mail)) as u64),
+            size,
         };
         Some(DraggedThreads {
             threads,

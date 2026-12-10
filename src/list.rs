@@ -1617,9 +1617,14 @@ impl Nimbra {
     /// A thread row's text: the mail text size is the emails' alone, the list keeps its
     /// size (the interface zoom makes it bigger).
     pub(super) fn row_text(&self) -> RowText {
+        self.row_text_at(self.look.no_split)
+    }
+
+    /// As `row_text`, across the window (`wide`, no split) or beside the reading pane.
+    pub(super) fn row_text_at(&self, wide: bool) -> RowText {
         RowText::of(crate::settings::TextSize::Default)
             .with_own_lines(self.settings.subject_own_line)
-            .with_density(self.look.density, self.look.no_split)
+            .with_density(self.look.density, wide)
     }
 
     /// A thread row's height, in points.
