@@ -66,6 +66,21 @@ pub enum Event {
     Ended(u64),
     /// The reader asked for that view's email again (`Slot::retry`).
     Retry(u64),
+    /// The link under the pointer in that view, or none.
+    Link(u64, Option<String>),
+}
+
+/// The link under the pointer in an email, for the window to show where it goes, and
+/// where it shows. It is drawn by the app, over a hole in the email (`hole`).
+#[derive(Default)]
+pub struct Peek {
+    /// The view it is in, and where it goes.
+    link: Option<(u64, String)>,
+    /// Where it was last drawn (window pixels), set as it is drawn.
+    pub drawn: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// The app heard the pointer move under an email: on the Mac it hears every move,
+    /// over the emails too (`pointer_moved`).
+    over_email: Rc<Cell<bool>>,
 }
 
 /// A picture of an email as drawn, and the size it was drawn at (`Slot::snapshot`).
@@ -404,6 +419,7 @@ pub struct MailViews {
     kept: Option<(String, f32, f32, f32, Look)>,
     /// Hidden emails not made yet, waiting for an open one to load (`sync`).
     deferred: bool,
+    pub peek: Peek,
 }
 
 impl Drop for Slot {
@@ -456,6 +472,7 @@ impl MailViews {
                 first_deferred: 0,
                 kept: None,
                 deferred: false,
+                peek: Peek::default(),
             },
             events,
         )
@@ -479,6 +496,8 @@ impl MailViews {
         for image in self.dropped.borrow_mut().drain(..) {
             let _ = window.drop_image(image);
         }
+        // Nothing else of the app's over the emails: a hole where the link shows.
+        let cover = cover.or_else(|| self.peek_hole());
         // Left now: hidden, and kept among the last few left; older ones go.
         let mut gone: Vec<String> = self
             .slots
@@ -531,7 +550,7 @@ impl MailViews {
                     let id = self.next;
                     self.next += 1;
                     let tell = self.tell.clone();
-                    let (loaded, ended) = (tell.clone(), tell.clone());
+                    let (loaded, ended, hovered) = (tell.clone(), tell.clone(), tell.clone());
                     let Some(view) = HtmlView::with_events(
                         window,
                         move || {
@@ -539,6 +558,9 @@ impl MailViews {
                         },
                         move || {
                             let _ = ended.unbounded_send(Event::Ended(id));
+                        },
+                        move |link| {
+                            let _ = hovered.unbounded_send(Event::Link(id, link));
                         },
                     ) else {
                         return false;
@@ -661,6 +683,52 @@ impl MailViews {
         self.slots.get(key).cloned()
     }
 
+    /// The link under the pointer in an email on screen.
+    pub fn link(&self) -> Option<&str> {
+        let (id, link) = self.peek.link.as_ref()?;
+        let open = self
+            .slots
+            .values()
+            .any(|slot| slot.id == *id && slot.open.get());
+        (self.shown && open).then_some(link.as_str())
+    }
+
+    /// Where the link shows, as a hole in the emails (window points).
+    fn peek_hole(&self) -> Option<Cover> {
+        let bounds = self.peek.drawn.get().filter(|_| self.link().is_some())?;
+        let (x, y) = (bounds.origin.x, bounds.origin.y);
+        let (w, h) = (bounds.size.width, bounds.size.height);
+        Some(Cover::Hole((
+            crate::ui::from_screen(x),
+            crate::ui::from_screen(y),
+            crate::ui::from_screen(w),
+            crate::ui::from_screen(h),
+        )))
+    }
+
+    /// The app's place for an email (`frame`), told when the pointer moves over it, and
+    /// with the hand over a link in it, which the app's cursor would otherwise replace.
+    pub fn under_emails(&self, frame: gpui::Div) -> gpui::Div {
+        use gpui::prelude::*;
+        let over = self.peek.over_email.clone();
+        frame
+            .on_mouse_move(move |_, _, _| over.set(true))
+            .when(self.link().is_some(), |d| d.cursor_pointer())
+    }
+
+    /// The pointer moved over the app's window, after the emails' places heard it: off
+    /// every email (not every view says when it leaves), the link goes, unless the
+    /// pointer is on it. True when it went.
+    pub fn pointer_moved(&mut self, at: gpui::Point<gpui::Pixels>) -> bool {
+        let on_it = self
+            .peek
+            .drawn
+            .get()
+            .is_some_and(|drawn| drawn.contains(&at));
+        let over_email = self.peek.over_email.replace(false);
+        !on_it && !over_email && self.peek.link.take().is_some()
+    }
+
     /// Takes an event in; true when a height changed, so the column is laid out again.
     pub fn handle(&mut self, event: Event) -> bool {
         match event {
@@ -721,6 +789,16 @@ impl MailViews {
                     height,
                 });
                 true
+            }
+            Event::Link(id, link) => {
+                // Only its own view takes it away: the next one may have said first.
+                let ours = self.peek.link.as_ref().is_none_or(|(at, _)| *at == id);
+                let next = link.map(|link| (id, link));
+                let changed = (next.is_some() || ours) && self.peek.link != next;
+                if changed {
+                    self.peek.link = next;
+                }
+                changed
             }
             Event::Height(id, height) => {
                 let Some(slot) = self.slots.values().find(|s| s.id == id) else {

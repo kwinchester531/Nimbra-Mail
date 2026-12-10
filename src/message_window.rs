@@ -740,5 +740,17 @@ impl Render for MessageWindow {
             .child(self.loading_line.view(&t, "window-loading"))
             .child(body)
             .children(compose)
+            .children(
+                self.owner
+                    .read(cx)
+                    .peeked_link(&super::selection::Place::Window(self.key.clone()))
+                    .map(|link| super::reading::link_peek(&t, link))
+                    .or_else(|| super::reading::emails_link_peek(&t, &self.mail_views)),
+            )
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if this.mail_views.pointer_moved(event.position) {
+                    cx.notify();
+                }
+            }))
     }
 }
