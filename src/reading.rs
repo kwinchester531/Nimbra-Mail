@@ -3785,7 +3785,7 @@ impl Nimbra {
         let key = crate::mail_views::message_key(&thread, message_id, index);
         let shown = self.history_shown.contains(&key);
         let frame = |slot, gaps, line| {
-            email_frame(
+            let frame = email_frame(
                 slot,
                 ORIGINAL_SIDE,
                 gaps,
@@ -3795,7 +3795,11 @@ impl Nimbra {
                 self.folds_moving(),
                 line,
                 t,
-            )
+            );
+            match conv.emails {
+                Some((views, _)) => views.under_emails(frame),
+                None => frame,
+            }
         };
         // The message, and when it has quoted history (`quoted.rs`), that history while
         // shown, under the toggle; `indent` is where the toggle lines up with the text.

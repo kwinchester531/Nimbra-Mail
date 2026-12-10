@@ -78,6 +78,9 @@ pub struct Peek {
     link: Option<(u64, String)>,
     /// Where it was last drawn (window pixels), set as it is drawn.
     pub drawn: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// The app heard the pointer move under an email: on the Mac it hears every move,
+    /// over the emails too (`pointer_moved`).
+    over_email: Rc<Cell<bool>>,
 }
 
 /// A picture of an email as drawn, and the size it was drawn at (`Slot::snapshot`).
@@ -703,15 +706,27 @@ impl MailViews {
         )))
     }
 
-    /// The pointer moved over the app's own drawing, so off every email (not every view
-    /// says when it leaves): the link goes, unless the pointer is on it. True when it went.
+    /// The app's place for an email (`frame`), told when the pointer moves over it, and
+    /// with the hand over a link in it, which the app's cursor would otherwise replace.
+    pub fn under_emails(&self, frame: gpui::Div) -> gpui::Div {
+        use gpui::prelude::*;
+        let over = self.peek.over_email.clone();
+        frame
+            .on_mouse_move(move |_, _, _| over.set(true))
+            .when(self.link().is_some(), |d| d.cursor_pointer())
+    }
+
+    /// The pointer moved over the app's window, after the emails' places heard it: off
+    /// every email (not every view says when it leaves), the link goes, unless the
+    /// pointer is on it. True when it went.
     pub fn pointer_moved(&mut self, at: gpui::Point<gpui::Pixels>) -> bool {
         let on_it = self
             .peek
             .drawn
             .get()
             .is_some_and(|drawn| drawn.contains(&at));
-        !on_it && self.peek.link.take().is_some()
+        let over_email = self.peek.over_email.replace(false);
+        !on_it && !over_email && self.peek.link.take().is_some()
     }
 
     /// Takes an event in; true when a height changed, so the column is laid out again.
