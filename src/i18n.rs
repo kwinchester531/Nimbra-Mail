@@ -50,10 +50,27 @@ pub enum Language {
     PortugueseBrazil,
     PortuguesePortugal,
     Albanian,
+    Dutch,
+    Danish,
+    Swedish,
+    Norwegian,
+    Polish,
+    Czech,
+    Turkish,
+    Russian,
+    Ukrainian,
+    Japanese,
+    Korean,
+    ChineseSimplified,
+    ChineseTraditional,
+    Finnish,
+    Hungarian,
+    Romanian,
+    Greek,
 }
 
 impl Language {
-    pub const ALL: [Language; 8] = [
+    pub const ALL: [Language; 25] = [
         Language::English,
         Language::German,
         Language::French,
@@ -62,6 +79,23 @@ impl Language {
         Language::PortugueseBrazil,
         Language::PortuguesePortugal,
         Language::Albanian,
+        Language::Dutch,
+        Language::Danish,
+        Language::Swedish,
+        Language::Norwegian,
+        Language::Polish,
+        Language::Czech,
+        Language::Turkish,
+        Language::Russian,
+        Language::Ukrainian,
+        Language::Japanese,
+        Language::Korean,
+        Language::ChineseSimplified,
+        Language::ChineseTraditional,
+        Language::Finnish,
+        Language::Hungarian,
+        Language::Romanian,
+        Language::Greek,
     ];
 
     /// Its folder under `locales/`, and what `Settings::language` keeps.
@@ -75,6 +109,23 @@ impl Language {
             Language::PortuguesePortugal => "pt-PT",
             Language::Albanian => "sq",
             Language::Italian => "it",
+            Language::Dutch => "nl",
+            Language::Danish => "da",
+            Language::Swedish => "sv",
+            Language::Norwegian => "nb",
+            Language::Polish => "pl",
+            Language::Czech => "cs",
+            Language::Turkish => "tr",
+            Language::Russian => "ru",
+            Language::Ukrainian => "uk",
+            Language::Japanese => "ja",
+            Language::Korean => "ko",
+            Language::ChineseSimplified => "zh-Hans",
+            Language::ChineseTraditional => "zh-Hant",
+            Language::Finnish => "fi",
+            Language::Hungarian => "hu",
+            Language::Romanian => "ro",
+            Language::Greek => "el",
         }
     }
 
@@ -89,6 +140,23 @@ impl Language {
             Language::PortuguesePortugal => "Português (Portugal)",
             Language::Albanian => "Shqip",
             Language::Italian => "Italiano",
+            Language::Dutch => "Nederlands",
+            Language::Danish => "Dansk",
+            Language::Swedish => "Svenska",
+            Language::Norwegian => "Norsk bokmål",
+            Language::Polish => "Polski",
+            Language::Czech => "Čeština",
+            Language::Turkish => "Türkçe",
+            Language::Russian => "Русский",
+            Language::Ukrainian => "Українська",
+            Language::Japanese => "日本語",
+            Language::Korean => "한국어",
+            Language::ChineseSimplified => "简体中文",
+            Language::ChineseTraditional => "繁體中文",
+            Language::Finnish => "Suomi",
+            Language::Hungarian => "Magyar",
+            Language::Romanian => "Română",
+            Language::Greek => "Ελληνικά",
         }
     }
 
@@ -103,6 +171,23 @@ impl Language {
             Language::PortuguesePortugal => langid!("pt-PT"),
             Language::Albanian => langid!("sq"),
             Language::Italian => langid!("it"),
+            Language::Dutch => langid!("nl"),
+            Language::Danish => langid!("da"),
+            Language::Swedish => langid!("sv"),
+            Language::Norwegian => langid!("nb"),
+            Language::Polish => langid!("pl"),
+            Language::Czech => langid!("cs"),
+            Language::Turkish => langid!("tr"),
+            Language::Russian => langid!("ru"),
+            Language::Ukrainian => langid!("uk"),
+            Language::Japanese => langid!("ja"),
+            Language::Korean => langid!("ko"),
+            Language::ChineseSimplified => langid!("zh-Hans"),
+            Language::ChineseTraditional => langid!("zh-Hant"),
+            Language::Finnish => langid!("fi"),
+            Language::Hungarian => langid!("hu"),
+            Language::Romanian => langid!("ro"),
+            Language::Greek => langid!("el"),
         }
     }
 
@@ -136,6 +221,34 @@ fn closest(locale: &str) -> Option<Language> {
         "pt" => Some(Language::PortugueseBrazil),
         "sq" => Some(Language::Albanian),
         "it" => Some(Language::Italian),
+        "nl" => Some(Language::Dutch),
+        "da" => Some(Language::Danish),
+        "sv" => Some(Language::Swedish),
+        // Bokmål, and Nynorsk and a bare "no", whose readers read Bokmål.
+        "nb" | "nn" | "no" => Some(Language::Norwegian),
+        "pl" => Some(Language::Polish),
+        "cs" => Some(Language::Czech),
+        "tr" => Some(Language::Turkish),
+        "ru" => Some(Language::Russian),
+        "uk" => Some(Language::Ukrainian),
+        "ja" => Some(Language::Japanese),
+        "ko" => Some(Language::Korean),
+        "fi" => Some(Language::Finnish),
+        "hu" => Some(Language::Hungarian),
+        "ro" => Some(Language::Romanian),
+        "el" => Some(Language::Greek),
+        // By its script when the locale names one ("zh-Hant-TW"), else by where: Taiwan,
+        // Hong Kong and Macau write Traditional, everywhere else Simplified.
+        "zh" => Some(
+            match parsed.script.map(|script| script.as_str().to_string()) {
+                Some(script) if script == "Hant" => Language::ChineseTraditional,
+                Some(script) if script == "Hans" => Language::ChineseSimplified,
+                _ if matches!(region.as_deref(), Some("TW" | "HK" | "MO")) => {
+                    Language::ChineseTraditional
+                }
+                _ => Language::ChineseSimplified,
+            },
+        ),
         _ => None,
     }
 }
@@ -159,9 +272,38 @@ pub fn set(language: Language) {
     ACTIVE.store(language as usize, Ordering::Relaxed);
 }
 
+/// `text` in capitals, for the headings drawn in them: as `to_uppercase`, except that Greek
+/// drops its accents in capitals ("Σήμερα" is "ΣΗΜΕΡΑ", never "ΣΉΜΕΡΑ"), as Greek
+/// typography and every Greek interface do.
+pub fn upper(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.to_uppercase().chars() {
+        match c {
+            'Ά' => out.push('Α'),
+            'Έ' => out.push('Ε'),
+            'Ή' => out.push('Η'),
+            'Ί' => out.push('Ι'),
+            'Ό' => out.push('Ο'),
+            'Ύ' => out.push('Υ'),
+            'Ώ' => out.push('Ω'),
+            // The acute that `to_uppercase` leaves on ΐ and ΰ (as Ϊ́, Ϋ́), after a Greek
+            // letter only: a Latin letter keeps its accent.
+            '\u{301}'
+                if out
+                    .chars()
+                    .last()
+                    .is_some_and(|last| matches!(last, '\u{308}' | 'Ͱ'..='Ͽ')) => {}
+            c => out.push(c),
+        }
+    }
+    // What is left of ΐ and ΰ, as the single letters Ϊ and Ϋ.
+    out.replace("Ι\u{308}", "Ϊ").replace("Υ\u{308}", "Ϋ")
+}
+
 /// A count with its thousands grouped the way the language shown writes them: 4120 is
-/// "4,120" in English, "4.120" in German, "4 120" in French. Spanish and European
-/// Portuguese leave a four-digit number whole, as their style guides (and CLDR) do.
+/// "4,120" in English, "4.120" in German, "4 120" in French. Spanish, European
+/// Portuguese and Polish leave a four-digit number whole, as their style guides (and CLDR)
+/// do.
 pub fn number(n: u64) -> String {
     number_in(language(), n)
 }
@@ -174,6 +316,23 @@ fn number_in(language: Language, n: u64) -> String {
         Language::PortuguesePortugal => ("\u{a0}", 5),
         Language::French => ("\u{202f}", 4),
         Language::Albanian => ("\u{a0}", 4),
+        Language::Dutch => (".", 4),
+        Language::Danish => (".", 4),
+        Language::Swedish => ("\u{a0}", 4),
+        Language::Norwegian => ("\u{a0}", 4),
+        Language::Polish => ("\u{a0}", 5),
+        Language::Czech => ("\u{a0}", 4),
+        Language::Turkish => (".", 4),
+        Language::Russian => ("\u{a0}", 4),
+        Language::Ukrainian => ("\u{a0}", 4),
+        Language::Japanese => (",", 4),
+        Language::Korean => (",", 4),
+        Language::ChineseSimplified => (",", 4),
+        Language::ChineseTraditional => (",", 4),
+        Language::Finnish => ("\u{a0}", 4),
+        Language::Hungarian => ("\u{a0}", 4),
+        Language::Romanian => (".", 4),
+        Language::Greek => (".", 4),
     };
     let digits = n.to_string();
     if digits.len() < from {

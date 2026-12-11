@@ -103,6 +103,23 @@ fn chrono_locale() -> chrono::Locale {
         Language::PortuguesePortugal => chrono::Locale::pt_PT,
         Language::Albanian => chrono::Locale::sq_AL,
         Language::Italian => chrono::Locale::it_IT,
+        Language::Dutch => chrono::Locale::nl_NL,
+        Language::Danish => chrono::Locale::da_DK,
+        Language::Swedish => chrono::Locale::sv_SE,
+        Language::Norwegian => chrono::Locale::nb_NO,
+        Language::Polish => chrono::Locale::pl_PL,
+        Language::Czech => chrono::Locale::cs_CZ,
+        Language::Turkish => chrono::Locale::tr_TR,
+        Language::Russian => chrono::Locale::ru_RU,
+        Language::Ukrainian => chrono::Locale::uk_UA,
+        Language::Japanese => chrono::Locale::ja_JP,
+        Language::Korean => chrono::Locale::ko_KR,
+        Language::ChineseSimplified => chrono::Locale::zh_CN,
+        Language::ChineseTraditional => chrono::Locale::zh_TW,
+        Language::Finnish => chrono::Locale::fi_FI,
+        Language::Hungarian => chrono::Locale::hu_HU,
+        Language::Romanian => chrono::Locale::ro_RO,
+        Language::Greek => chrono::Locale::el_GR,
     }
 }
 
@@ -231,12 +248,12 @@ impl Age {
     /// The group's heading: "TODAY", "LAST WEEK", "OCTOBER", "2025".
     pub fn heading(self) -> String {
         match self {
-            Self::Today => t!("date-today").to_uppercase(),
-            Self::Yesterday => t!("date-yesterday").to_uppercase(),
-            Self::ThisWeek => t!("date-this-week").to_uppercase(),
-            Self::LastWeek => t!("date-last-week").to_uppercase(),
+            Self::Today => crate::i18n::upper(&t!("date-today")),
+            Self::Yesterday => crate::i18n::upper(&t!("date-yesterday")),
+            Self::ThisWeek => crate::i18n::upper(&t!("date-this-week")),
+            Self::LastWeek => crate::i18n::upper(&t!("date-last-week")),
             Self::Month(month) => NaiveDate::from_ymd_opt(2000, month, 1)
-                .map(|first| day(first, MONTH).to_uppercase())
+                .map(|first| crate::i18n::upper(&day(first, MONTH)))
                 .unwrap_or_default(),
             Self::Year(year) => year.to_string(),
         }
