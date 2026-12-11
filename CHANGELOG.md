@@ -1,6 +1,6 @@
 # Nimbra changelog
 
-## [Unreleased]
+## [0.1.53] - 2026-12-11
 
 ### New
 - **Seventeen more languages.** Nimbra is now also in Dutch, Danish, Swedish, Norwegian, Finnish, Polish, Czech, Hungarian, Romanian, Greek, Turkish, Russian, Ukrainian, Japanese, Korean and Chinese (Simplified and Traditional), twenty-five languages in all. It follows your system's language when it is one of them, or pick one in Settings › General › Language. Dates and numbers follow the language you pick, and big titles use a serif that has its letters in Greek, Russian, Ukrainian, Japanese, Korean and Chinese. Translations by native speakers are welcome: see Translations in CONTRIBUTING.md.
