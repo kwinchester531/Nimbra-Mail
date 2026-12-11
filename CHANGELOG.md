@@ -1,6 +1,6 @@
 # Nimbra changelog
 
-## [Unreleased]
+## [0.1.52] - 2026-12-11
 
 ### New
 - **Nimbra speaks your language.** Nimbra is now in German, French, Spanish, Italian, Portuguese (Brazil and Portugal) and Albanian, as well as English. It follows your system's language, or pick one in Settings › General › Language, and every window switches at once. Dates follow it too. Something not translated yet shows in English; [help translate](https://github.com/nimbra-mail/desktop/blob/main/CONTRIBUTING.md#translations).
