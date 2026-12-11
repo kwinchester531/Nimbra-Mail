@@ -51,7 +51,7 @@
 - **Snooze and reminders,** undo send and send later, on every account.
 - **Your mail stays on your computer,** encrypted, and works offline.
 - **Light and dark,** with emails darkened to match.
-- **Eight languages,** following your system's.
+- **Speaks your language,** following your system's.
 
 [Everything it does](docs/guide.md#features)
 
