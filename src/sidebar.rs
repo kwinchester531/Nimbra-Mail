@@ -1685,6 +1685,61 @@ impl Nimbra {
                             .child(action),
                     )
             });
+        // Mail coming down in the background (`downloading`): how far, and one click opens
+        // Settings › Privacy & Security, on the account's page when it is one account's. Not
+        // beside the card of a new account's first download.
+        let downloading = self
+            .downloading()
+            .filter(|_| self.first_sync.is_none())
+            .map(|(fraction, only)| {
+                let hover = t.hover;
+                div()
+                    .id("downloading-mail")
+                    .flex()
+                    .flex_col()
+                    .gap(dp(5.))
+                    .mb(dp(6.))
+                    .px(dp(10.))
+                    .py(dp(6.))
+                    .rounded(dp(10.))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_settings_on(
+                            Some(settings_window::Tab::Privacy),
+                            only.clone(),
+                            cx,
+                        );
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(dp(8.))
+                            .child(one_line(meta(t!("sidebar-downloading"), t.text2)))
+                            .children(fraction.map(|f| {
+                                meta(
+                                    t!("sidebar-downloading-percent", percent = (f * 100.) as u32),
+                                    t.text3,
+                                )
+                            })),
+                    )
+                    .child(
+                        div()
+                            .h(dp(3.))
+                            .w_full()
+                            .rounded_full()
+                            .bg(t.hover)
+                            .children(fraction.map(|f| {
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .bg(t.violet)
+                                    .w(gpui::relative(f.clamp(0., 1.)))
+                            })),
+                    )
+            });
         // The first run after an update: one click reads what is new, or the X dismisses it.
         let updated = self.just_updated.clone().map(|version| {
             let (hover, close_hover) = (t.selected, t.hover);
@@ -1783,6 +1838,7 @@ impl Nimbra {
             .border_color(t.border_strong)
             .children(update)
             .children(updated)
+            .children(downloading)
             // The whole row opens Settings: the profile, its name and the gear. Light and
             // dark live in Settings › Appearance (and ⌘⇧L), not here.
             .child({

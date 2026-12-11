@@ -192,16 +192,16 @@ app-contacts-count = { $n ->
 app-kept-through = Kept through { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Filling in: { $count } thread so far
-       *[other] Filling in: { $count } threads so far
+        [one] Filling in: { $count } conversation so far
+       *[other] Filling in: { $count } conversations so far
     }
-# After the threads, their messages: how many threads still wait for theirs.
+# After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Downloading messages: { $count } thread left
-       *[other] Downloading messages: { $count } threads left
+        [one] Downloading messages: { $count } conversation left
+       *[other] Downloading messages: { $count } conversations left
     }
-# How much room the mail kept takes, every account's together. { $size } is "2.4 GB".
+# How much room the account's mail kept takes. { $size } is "2.4 GB".
 app-kept-size = { $size } used
 
 ## Where saved attachments go.

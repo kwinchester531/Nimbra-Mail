@@ -909,7 +909,7 @@ impl Nimbra {
             view,
             view_record: self.record_for(view),
             kept_label: self.kept_label(view),
-            window: kept::window_of(&self.settings),
+            window: kept::window_of(&self.settings, &self.account_id),
             client: self.connection.clone(),
         };
         let reading = self.read_keychain(cx);

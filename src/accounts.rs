@@ -478,7 +478,7 @@ impl Nimbra {
         let Some(client) = self.others.get(&account).cloned() else {
             return;
         };
-        let window = super::kept::window_of(&self.settings);
+        let window = super::kept::window_of(&self.settings, &account);
         cx.spawn(async move |this, cx| {
             let key = account.clone();
             let opened = cx
@@ -1317,6 +1317,36 @@ impl Nimbra {
         self.save_settings(cx);
         self.load_photo(id, cx);
         cx.notify();
+    }
+
+    /// Settings › Privacy › an account › Clear: forgets the mail kept on this Mac for it
+    /// (the server is untouched), and its fill starts again. For the account shown, as
+    /// `clear_local_mail`; for another, its store (the picture the user chose aside), its
+    /// mail database and the rows its connection holds.
+    pub(super) fn clear_kept_mail_of(&mut self, account: &str, cx: &mut Context<Self>) {
+        if let Some(fill) = self.fills.remove(account) {
+            fill.stop();
+        }
+        if account == self.account_id {
+            self.clear_local_mail(cx);
+        } else {
+            if let Some(store) = self.other_stores.get(account) {
+                let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
+                store.clear_soon();
+                if let Some(chosen) = chosen {
+                    store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
+                }
+            }
+            if let Some(db) = self.db_of(account) {
+                db.clear_soon();
+            }
+            if let Some(client) = self.others.get(account) {
+                client.forget_rows();
+            }
+            self.notice = Some(t!("accounts-cleared"));
+            cx.notify();
+        }
+        self.tend_fills(cx);
     }
 
     /// Settings › Privacy: forgets the mail kept on this Mac (Gmail is untouched) and loads

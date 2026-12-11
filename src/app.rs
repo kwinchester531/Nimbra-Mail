@@ -552,6 +552,9 @@ pub struct Nimbra {
     fills: HashMap<String, nimbra_core::mailstore::Backfill>,
     /// A mailbox was checked from the kept mail this session: the fills may start.
     fill_ready: bool,
+    /// The sidebar and Settings are redrawn now and then while a fill is under way
+    /// (`watch_fills`).
+    watching_fills: bool,
     /// Page loads in a row that failed (`page_failed`), tried again quietly at first.
     page_failures: u32,
     /// Background checks in a row the server asked to slow down (`check_failed`).
@@ -1394,6 +1397,7 @@ impl Nimbra {
             dbs: HashMap::new(),
             fills: HashMap::new(),
             fill_ready: false,
+            watching_fills: false,
             page_failures: 0,
             check_failures: 0,
             away_waiting: HashSet::new(),

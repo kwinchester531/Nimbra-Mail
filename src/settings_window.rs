@@ -245,6 +245,9 @@ pub(super) struct SettingsWindow {
     blocked_reading: bool,
     /// Privacy & Security shows its Blocked senders page (with Back) instead of itself.
     blocked_page: bool,
+    /// Privacy & Security shows the page of this account's mail kept on this Mac (with
+    /// Back) instead of itself.
+    kept_page: Option<String>,
     /// Diagnostics: the report as shown, made when the section shows (`read_diagnostics`);
     /// `None` while it is made.
     diagnostics: Option<SharedString>,
@@ -483,6 +486,7 @@ impl SettingsWindow {
             backup_note: None,
             confirm_import: None,
             blocked_page: false,
+            kept_page: None,
             _activation: None,
             titled_in: crate::i18n::language(),
             _subscriptions: subscriptions,
@@ -503,6 +507,8 @@ impl SettingsWindow {
         self.armed = None;
         self.blocked = None;
         self.blocked_page = false;
+        // Privacy & Security for an account: the page of its mail kept on this Mac.
+        self.kept_page = account.clone().filter(|_| tab == Tab::Privacy);
         if let Some(account) = account {
             if self.alias_account.as_ref() != Some(&account) {
                 self.alias_account = Some(account.clone());
@@ -1130,6 +1136,15 @@ impl Render for SettingsWindow {
         // A page under the section: the back link's label and the page's title.
         let subpage = match tab {
             Tab::Privacy if self.blocked_page => Some((tab.label(), t!("settings-blocked"))),
+            Tab::Privacy if self.kept_page.is_some() => {
+                let account = self.kept_page.as_deref().unwrap_or_default();
+                let n = self.owner.read(cx);
+                let email = n.settings.accounts.iter().find(|a| a.id == account);
+                Some((
+                    tab.label(),
+                    email.map(|a| a.email.clone()).unwrap_or_default().into(),
+                ))
+            }
             Tab::Accounts => self.owner.read(cx).account_settings_title(),
             _ => None,
         };
@@ -1406,6 +1421,34 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
         )
         .child(control)
         .into_any_element()
+}
+
+/// How far an account's mail is kept and the room it takes, with a bar while its
+/// messages download (`fraction`, done of all).
+fn kept_status(t: &Theme, hint: &str, fraction: Option<f32>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(dp(6.))
+        .w_full()
+        .child(meta(hint.to_string(), t.text3))
+        .when_some(fraction, |d, fraction| {
+            d.child(
+                div()
+                    .w_full()
+                    .max_w(dp(320.))
+                    .h(dp(4.))
+                    .rounded_full()
+                    .bg(t.hover)
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(t.violet)
+                            .w(gpui::relative(fraction.clamp(0., 1.))),
+                    ),
+            )
+        })
 }
 
 /// A row whose label is more than its words (a button beside them, say).
@@ -2078,8 +2121,9 @@ impl SettingsWindow {
             .account_sheet
             .as_ref()
             .is_some_and(|sheet| sheet.in_settings);
-        let on_page = self.blocked_page || adding;
+        let on_page = self.blocked_page || self.kept_page.is_some() || adding;
         self.blocked_page = false;
+        self.kept_page = None;
         self.owner.update(cx, |n, cx| n.account_settings_back(cx));
         cx.notify();
         on_page
@@ -5614,17 +5658,141 @@ impl SettingsWindow {
         ]
     }
 
+    /// Mail on this Mac: a row for each account, with how far its mail is kept and the room
+    /// it takes, that opens its page (`kept_mail`).
+    fn kept_rows(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let n = self.owner.read(cx);
+        let accounts: Vec<(String, String, String, Option<f32>)> = n
+            .settings
+            .accounts
+            .iter()
+            .map(|a| {
+                let (hint, fraction) = n.kept_hint(&a.id);
+                (a.id.clone(), a.email.clone(), hint, fraction)
+            })
+            .collect();
+        let hover = t.hover;
+        accounts
+            .into_iter()
+            .enumerate()
+            .map(|(i, (account, email, hint, fraction))| {
+                div()
+                    .id(("kept-account", i))
+                    .stop(self.stops.get(("kept-account", i), cx), t)
+                    .rounded(dp(14.))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .child(row_with(
+                        t,
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(dp(2.))
+                            .child(div().font_weight(FontWeight::MEDIUM).child(email))
+                            .child(kept_status(t, &hint, fraction))
+                            .into_any_element(),
+                        "",
+                        icon("next", 14., t.text3),
+                    ))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.kept_page = Some(account.clone());
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
+    /// An account's mail kept on this Mac: how long, how far it is, and Clear.
+    fn kept_mail(&mut self, t: &Theme, account: String, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use nimbra_core::mailstore::Window;
+        const WINDOWS: [Window; 6] = Window::ALL;
+        let n = self.owner.read(cx);
+        let keep = n.settings.keep_mail_of(&account);
+        let (hint, fraction) = n.kept_hint(&account);
+        // Clearing the account shown clears what Nimbra keeps from Apple Contacts too.
+        let clear_detail =
+            if account == n.account_id && super::apple_contacts::ON_THIS_SYSTEM && n.apple.on {
+                t!("settings-clear-detail-contacts")
+            } else {
+                t!("settings-clear-detail")
+            };
+        let armed = self.is_armed("clear");
+        let keep_options = [
+            t!("settings-keep-months", n = 3),
+            t!("settings-keep-months", n = 6),
+            t!("settings-keep-years", n = 1),
+            t!("settings-keep-years", n = 2),
+            t!("settings-keep-years", n = 5),
+            t!("settings-keep-everything"),
+        ];
+        let picked = account.clone();
+        // The choices right under the setting's name; how far it is, under them.
+        let keep_row = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(dp(10.))
+            .px(dp(16.))
+            .py(dp(12.))
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(t!("settings-keep-mail").to_string()),
+            )
+            .child(self.choice_with(
+                t,
+                "keep-mail",
+                "",
+                &keep_options.iter().map(|o| o.as_ref()).collect::<Vec<_>>(),
+                WINDOWS.iter().position(|w| *w == keep).unwrap_or(2),
+                cx,
+                move |this, i, cx| {
+                    let account = picked.clone();
+                    this.owner
+                        .update(cx, |n, cx| n.set_keep_mail(&account, WINDOWS[i], cx));
+                },
+            ))
+            .when(!hint.is_empty(), |d| {
+                d.child(kept_status(t, &hint, fraction))
+            })
+            .into_any_element();
+        let clear_row = row(
+            t,
+            &t!("settings-clear"),
+            &clear_detail,
+            button(
+                t,
+                ButtonKind::Secondary,
+                &if armed {
+                    t!("settings-clear-armed")
+                } else {
+                    t!("settings-clear-button")
+                },
+                None,
+            )
+            .id("clear-store")
+            .stop(self.stops.get("clear-store", cx), t)
+            .press_soft()
+            .when(armed, |d| d.text_color(t.rose))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.arm("clear", cx) {
+                    let account = account.clone();
+                    this.owner
+                        .update(cx, |n, cx| n.clear_kept_mail_of(&account, cx));
+                }
+            })),
+        );
+        vec![group(t, None, vec![keep_row, clear_row])]
+    }
+
     fn privacy(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if self.blocked_page {
             return self.blocked_senders(t, cx);
         }
-        let armed = self.is_armed("clear");
-        let clear_detail = if super::apple_contacts::ON_THIS_SYSTEM && self.owner.read(cx).apple.on
-        {
-            t!("settings-clear-detail-contacts")
-        } else {
-            t!("settings-clear-detail")
-        };
+        if let Some(account) = self.kept_page.clone() {
+            return self.kept_mail(t, account, cx);
+        }
         let counting = self.owner.read(cx).settings.usage_counts;
         let usage_row = self.toggle(
             t,
@@ -5635,39 +5803,6 @@ impl SettingsWindow {
             cx,
             |n| n.settings.usage_counts = !n.settings.usage_counts,
         );
-        // How far back mail is kept here (and filled in, in the background).
-        let keep_row = {
-            use nimbra_core::mailstore::Window;
-            const WINDOWS: [Window; 6] = Window::ALL;
-            let owner = self.owner.read(cx);
-            let keep = owner.settings.keep_mail;
-            let hint = owner.kept_hint().unwrap_or_default();
-            let keep_options = [
-                t!("settings-keep-months", n = 3),
-                t!("settings-keep-months", n = 6),
-                t!("settings-keep-years", n = 1),
-                t!("settings-keep-years", n = 2),
-                t!("settings-keep-years", n = 5),
-                t!("settings-keep-everything"),
-            ];
-            stacked_row(
-                t,
-                &t!("settings-keep-mail"),
-                &hint,
-                self.choice_with(
-                    t,
-                    "keep-mail",
-                    "",
-                    &keep_options.iter().map(|o| o.as_ref()).collect::<Vec<_>>(),
-                    WINDOWS.iter().position(|w| *w == keep).unwrap_or(2),
-                    cx,
-                    move |this, i, cx| {
-                        this.owner
-                            .update(cx, |n, cx| n.set_keep_mail(WINDOWS[i], cx));
-                    },
-                ),
-            )
-        };
         let fact = |name: &'static str, title: &str, text: &str| {
             div()
                 .flex()
@@ -5698,37 +5833,7 @@ impl SettingsWindow {
             Vec::new()
         };
         let mail_here = t!("settings-mail-here");
-        let mut out = vec![group(
-            t,
-            Some(&mail_here),
-            vec![
-                keep_row,
-                row(
-                    t,
-                    &t!("settings-clear"),
-                    &clear_detail,
-                    button(
-                        t,
-                        ButtonKind::Secondary,
-                        &if armed {
-                            t!("settings-clear-armed")
-                        } else {
-                            t!("settings-clear-button")
-                        },
-                        None,
-                    )
-                    .id("clear-store")
-                    .stop(self.stops.get("clear-store", cx), t)
-                    .press_soft()
-                    .when(armed, |d| d.text_color(t.rose))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.arm("clear", cx) {
-                            this.owner.update(cx, |n, cx| n.clear_local_mail(cx));
-                        }
-                    })),
-                ),
-            ],
-        )];
+        let mut out = vec![group(t, Some(&mail_here), self.kept_rows(t, cx))];
         out.extend(contacts);
         out.push(self.blocked_row(t, cx));
         out.push(self.picture_privacy(t, cx));
