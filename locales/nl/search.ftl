@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Bekijk alle resultaten voor “{ $query }”
 
-search-nothing-yet = Nog niets hier. Druk op Return om in heel Gmail te zoeken.
+search-nothing-yet = Nog niets hier. Druk op Return om alle resultaten te zien.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Alle accounts
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Alle e-mail doorzoeken
-search-searching = Zoeken in Gmail
+search-searching = E-mail doorzoeken
 search-clear = Wis
 
 # The footer's key hints: what the keys shown beside them do.

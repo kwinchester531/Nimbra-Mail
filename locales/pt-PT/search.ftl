@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Ver todos os resultados para “{ $query }”
 
-search-nothing-yet = Ainda não há nada aqui. Prima Return para pesquisar em todo o Gmail.
+search-nothing-yet = Ainda não há nada aqui. Prima Return para ver todos os resultados.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Todas as contas
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Pesquisar em todo o correio
-search-searching = A pesquisar no Gmail
+search-searching = A pesquisar no correio
 search-clear = Limpar
 
 # The footer's key hints: what the keys shown beside them do.

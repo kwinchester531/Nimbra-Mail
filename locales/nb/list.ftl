@@ -64,6 +64,16 @@ list-empty-unread-line = Det du har lest, er fortsatt her.
 list-empty-search-title = Ingen resultater
 # { $query } is what was searched for.
 list-empty-search-line = Ingenting samsvarer med «{ $query }».
+list-search-count =
+    { $n ->
+        [one] { $count } resultat
+       *[other] { $count } resultater
+    }
+list-search-about =
+    { $n ->
+        [one] Omtrent { $count } resultat
+       *[other] Omtrent { $count } resultater
+    }
 list-empty-unlisted-title = Ikke alt er her ennå
 list-empty-unlisted-line = Resten kunne ikke sjekkes. Last inn på nytt for å prøve igjen.
 # { $mailbox } is the mailbox's name, such as Snoozed.

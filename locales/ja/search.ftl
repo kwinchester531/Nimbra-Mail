@@ -43,12 +43,12 @@ search-see-all = 「{ $query }」のすべての結果を表示
 search-nothing-yet = まだ何もありません。{ $os ->
         [macos] return
        *[other] Enter
-    }キーを押すと、Gmail全体を検索します。
+    }キーを押すと、すべての結果を表示します。
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = すべてのアカウント
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = すべてのメールを検索
-search-searching = Gmailを検索中
+search-searching = メールを検索中
 search-clear = 消去
 
 # The footer's key hints: what the keys shown beside them do.

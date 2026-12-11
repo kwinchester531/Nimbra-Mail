@@ -806,18 +806,41 @@ impl Nimbra {
         )
         // By the list's width, not the text's: the pill keeps its own size.
         .filter(|_| width - 120. >= 36. * 7.4);
-        // In search results, the mailbox each one is in (Inbox, Done, Sent…), before its
-        // label: the list mixes them. Gives way on a narrow list, as the tag does.
-        let place = (self.mailbox.base() == View::Search)
-            .then(|| mailbox_of(&m.labels))
+        // In search results, the mailbox each one is in (Inbox, Sent…, or Done when it has
+        // no label or folder to say where), before its labels: the list mixes them. A
+        // second label too, and how many more. Gives way on a narrow list, as the tag does.
+        let search = self.mailbox.base() == View::Search;
+        let roomy = width - 120. >= 36. * 7.4;
+        let place = search
+            .then(|| mailbox_of(&m.labels, m.tag.is_some() || self.first_label(m).is_some()))
             .flatten()
-            .filter(|_| width - 120. >= 36. * 7.4);
-        let tag_chars = tag
-            .as_ref()
-            .map_or(0, |(label, _)| label.chars().count() + 6)
+            .filter(|_| roomy);
+        let (second, past) = if search && roomy && m.tag.is_none() {
+            self.more_labels(m)
+        } else {
+            (None, 0)
+        };
+        // Where the sender would be cut for it, the second label is counted instead.
+        let (second, past) = match second {
+            Some(_) if width - 120. < 60. * 7.4 => (None, past + 1),
+            second => (second, past),
+        };
+        let second = second.map(|(index, label)| {
+            (
+                short(&label.name, 18),
+                self.label_tint(t, self.account_of(m), index),
+            )
+        });
+        let past = (past > 0).then(|| format!("+{past}"));
+        let tag_chars = [tag.as_ref(), second.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|(label, _)| label.chars().count() + 6)
+            .sum::<usize>()
             + place
                 .as_ref()
-                .map_or(0, |(_, name)| name.chars().count() + 6);
+                .map_or(0, |(_, name)| name.chars().count() + 6)
+            + past.as_ref().map_or(0, |p| p.len() + 1);
         // The time, the count, the star and the tag keep their own size whatever the mail
         // text's: their room is counted at the default size (7.4pt a character), then in
         // characters of the row's text.
@@ -1033,12 +1056,17 @@ impl Nimbra {
                             })
                             // Half a point up: measured, its box and letters sat a third of a
                             // point below the name's middle, and its lowercase looked lower.
+                            // Every account's results: whose each is.
+                            .when(search && self.mailbox.is_every(), |d| {
+                                d.children(self.account_mark(t, m, ("row-account", i)))
+                            })
                             .children(place.map(|(icon_name, name)| {
                                 place_chip(t, icon_name, &name).relative().top(dp(-0.5))
                             }))
-                            .children(tag.map(|(label, tint)| {
+                            .children(tag.into_iter().chain(second).map(|(label, tint)| {
                                 pill(t, &label, tint).relative().top(dp(-0.5))
                             }))
+                            .children(past.map(|past| meta(past, t.text3)))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
                                 d.child(
@@ -1370,7 +1398,27 @@ impl Nimbra {
                                 ))
                             }),
                     )
-                    .child(div().flex_1().min_w(dp(0.)).mx(dp(-HEADER_GAP / 2.)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w(dp(0.))
+                            .mx(dp(-HEADER_GAP / 2.))
+                            .justify_end()
+                            .overflow_hidden()
+                            // Search results: how many there are in all.
+                            .children(self.search_total().map(|(n, exact)| {
+                                let count = crate::i18n::number(n as u64);
+                                let words = if exact {
+                                    t!("list-search-count", n = n, count = count)
+                                } else {
+                                    t!("list-search-about", n = n, count = count)
+                                };
+                                meta(words, t.text3)
+                                    .whitespace_nowrap()
+                                    .px(dp(HEADER_GAP / 2.))
+                            })),
+                    )
                     .when(self.offline, |d| d.child(self.offline_pill(t, fit.words)))
                     // Compose as the reading toolbar's actions are: its icon and word (just
                     // the icon where the list is narrow). The word ends as far from the line
@@ -2189,8 +2237,9 @@ pub(super) fn row_tag(
 /// The mailbox a search result is in, as the sidebar names it and with its icon, from the
 /// labels every account gives a thread (an IMAP account's folders are given Gmail's): where
 /// it really is first (Scheduled to send from here, Trash, Spam), then Inbox, Drafts, Sent,
-/// and otherwise Done. A thread with no labels at all is not guessed at.
-pub(super) fn mailbox_of(labels: &[String]) -> Option<(&'static str, SharedString)> {
+/// and otherwise Done, unless it is `filed` under a label or folder of its own, which
+/// says where it is better. A thread with no labels at all is not guessed at.
+pub(super) fn mailbox_of(labels: &[String], filed: bool) -> Option<(&'static str, SharedString)> {
     if labels.is_empty() {
         return None;
     }
@@ -2207,6 +2256,8 @@ pub(super) fn mailbox_of(labels: &[String]) -> Option<(&'static str, SharedStrin
         ("draft", t!("list-mailbox-drafts"))
     } else if has("SENT") {
         ("send", t!("list-mailbox-sent"))
+    } else if filed {
+        return None;
     } else {
         ("done", t!("list-mailbox-done"))
     })
@@ -2639,10 +2690,14 @@ mod tests {
 
     #[test]
     fn a_search_result_says_which_mailbox_it_is_in() {
-        let of = |labels: &[&str]| {
-            mailbox_of(&labels.iter().map(|l| l.to_string()).collect::<Vec<_>>())
-                .map(|(_, name)| name.to_string())
+        let of_filed = |labels: &[&str], filed| {
+            mailbox_of(
+                &labels.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+                filed,
+            )
+            .map(|(_, name)| name.to_string())
         };
+        let of = |labels: &[&str]| of_filed(labels, false);
         assert_eq!(
             of(&["INBOX", "SENT", "CATEGORY_PERSONAL"]).as_deref(),
             Some("Inbox")
@@ -2659,6 +2714,12 @@ mod tests {
             Some("Done")
         );
         assert_eq!(of(&[]).as_deref(), None);
+        // Filed under a label or folder: that says where, not Done. Inbox still shows.
+        assert_eq!(of_filed(&["Label_7"], true), None);
+        assert_eq!(
+            of_filed(&["INBOX", "Label_7"], true).as_deref(),
+            Some("Inbox")
+        );
     }
     use super::*;
     use chrono::{FixedOffset, TimeZone, Utc};

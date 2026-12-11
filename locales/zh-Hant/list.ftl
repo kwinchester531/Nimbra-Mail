@@ -62,6 +62,14 @@ list-empty-unread-line = 你讀過的郵件仍在這裡。
 list-empty-search-title = 沒有結果
 # { $query } is what was searched for.
 list-empty-search-line = 沒有符合「{ $query }」的項目。
+list-search-count =
+    { $n ->
+       *[other] { $count } 個結果
+    }
+list-search-about =
+    { $n ->
+       *[other] 約 { $count } 個結果
+    }
 list-empty-unlisted-title = 尚未全部載入
 list-empty-unlisted-line = 其餘部分無法檢查。請重新載入再試一次。
 # { $mailbox } is the mailbox's name, such as Snoozed.

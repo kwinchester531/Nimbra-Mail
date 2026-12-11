@@ -263,11 +263,11 @@ fn selection_with_people<K: PartialEq>(
 
 /// Where the highlight goes when the results change from `before` to `after` (their keys).
 /// Row 0 is "All results", then the results, then "See all": a highlighted result stays
-/// on it wherever it went, "See all" stays the last row, and the first result is
-/// highlighted when the first ones come.
+/// on it wherever it went, "See all" stays the last row, and All results stays where it
+/// is: Return after typing opens every result.
 fn selection_after<K: PartialEq>(sel: usize, before: &[K], after: &[K]) -> usize {
     match sel.checked_sub(1).map(|k| before.get(k)) {
-        None => usize::from(before.is_empty() && !after.is_empty()),
+        None => 0,
         Some(Some(key)) => after
             .iter()
             .position(|k| k == key)
@@ -282,6 +282,24 @@ fn total_count(counts: &[Option<mail::SearchCount>]) -> Option<(usize, bool)> {
     counts.iter().try_fold((0, true), |(n, exact), count| {
         count.map(|c| (n + c.results, exact && c.exact))
     })
+}
+
+/// How many results a search has in all, from every account searched (`total_count`).
+async fn count_search(
+    executor: &gpui::BackgroundExecutor,
+    asked: Vec<(Option<String>, Arc<mail::Client>)>,
+    query: &str,
+) -> Option<(usize, bool)> {
+    let counts = futures::future::join_all(asked.into_iter().map(|(_, client)| {
+        let q = query.to_string();
+        within(executor, async move { client.search_count(&q) })
+    }))
+    .await;
+    let counts: Vec<Option<mail::SearchCount>> = counts
+        .into_iter()
+        .map(|count| count.ok().flatten())
+        .collect();
+    total_count(&counts)
 }
 
 /// The last row's words: "See all results for “q”", with how many when the accounts said:
@@ -528,6 +546,8 @@ impl Nimbra {
             View::Spam => ("in:spam".to_string(), "ban"),
             View::Trash => ("in:trash".to_string(), "trash"),
             View::Starred => ("is:starred".to_string(), "star"),
+            // As the sidebar draws it: a folder on accounts that keep folders.
+            View::Label(_) if self.shows_folders() => (in_word(&self.title(view)), "folder"),
             View::Label(_) => (in_word(&self.title(view)), "tag"),
             _ => return None,
         };
@@ -536,6 +556,30 @@ impl Nimbra {
             name: self.title(view),
             icon,
         })
+    }
+
+    /// Which account a result is from, when results mix accounts: its face, as the
+    /// account chips draw it, with its address on hover.
+    pub(super) fn account_mark(
+        &self,
+        t: &Theme,
+        mail: &Mail,
+        id: impl Into<gpui::ElementId>,
+    ) -> Option<gpui::AnyElement> {
+        let account = self.account_of(mail);
+        let account = self.settings.accounts.iter().find(|a| a.id == account)?;
+        Some(
+            div()
+                .id(id)
+                .flex_none()
+                .child(account_face(
+                    &account.email,
+                    self.photos.get(&account.id),
+                    14.,
+                ))
+                .tooltip(tip(t.dark, account.email.clone(), ""))
+                .into_any_element(),
+        )
     }
 
     /// Backspace at the start of the field, or the chip's ✕: the search looks everywhere.
@@ -603,7 +647,18 @@ impl Nimbra {
         ]
         .into_iter()
         .map(|(view, word, icon)| (self.title(view), word.to_string(), icon));
-        let labels: Vec<String> = match self.scope() {
+        let scope = self.scope();
+        let folders = !self.is_demo()
+            && match &scope {
+                Scope::All => self
+                    .settings
+                    .accounts
+                    .iter()
+                    .all(|a| self.has_folders(&a.id)),
+                Scope::Account(id) => self.has_folders(id),
+            };
+        let label_icon = if folders { "folder" } else { "tag" };
+        let labels: Vec<String> = match scope {
             Scope::All if self.several_accounts() => {
                 self.every_labels.iter().map(|l| l.name.clone()).collect()
             }
@@ -618,7 +673,7 @@ impl Nimbra {
             .chain(
                 labels
                     .into_iter()
-                    .map(|name| (name.clone().into(), in_word(&name), "tag")),
+                    .map(|name| (name.clone().into(), in_word(&name), label_icon)),
             )
             .filter(|(name, word, _)| {
                 name.to_lowercase().contains(&value) || word[3..].contains(&value)
@@ -751,7 +806,7 @@ impl Nimbra {
         if people != self.finder_people || places != self.finder_places {
             self.finder_people = people;
             self.finder_places = places;
-            self.finder_sel = usize::from(self.suggestions() > 0 || !self.finder_hits.is_empty());
+            self.finder_sel = self.first_row();
         }
         let generation = self.finder_gen;
         let local = self.local_hits(&query, generation, cx);
@@ -774,26 +829,7 @@ impl Nimbra {
         if !searching {
             return;
         }
-        // The accounts searched: each one, or the one picked. `None` for the account shown,
-        // whose rows carry no account.
-        let asked: Vec<(Option<String>, Arc<mail::Client>)> = match self.scope() {
-            Scope::All if self.several_accounts() => self
-                .every_accounts(View::ALL_INBOXES)
-                .into_iter()
-                .map(|(id, client, _)| (Some(id), client))
-                .collect(),
-            Scope::Account(id) if id != self.account_id => self
-                .client_for(Some(&id))
-                .map(|client| (Some(id), client))
-                .into_iter()
-                .collect(),
-            _ => self
-                .connection
-                .clone()
-                .map(|c| (None, c))
-                .into_iter()
-                .collect(),
-        };
+        let asked = self.searched_clients();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(350))
@@ -876,16 +912,7 @@ impl Nimbra {
             // Then how many results each account has in all, asked once every page is in so
             // that counting never holds the results back (an IMAP account answers from the
             // search it has just run). The row's words change once, with every count in.
-            let counts = futures::future::join_all(asked.into_iter().map(|(_, client)| {
-                let q = query.clone();
-                within(&executor, async move { client.search_count(&q) })
-            }))
-            .await;
-            let counts: Vec<Option<mail::SearchCount>> = counts
-                .into_iter()
-                .map(|count| count.ok().flatten())
-                .collect();
-            let total = total_count(&counts);
+            let total = count_search(&executor, asked, &query).await;
             this.update(cx, |this, cx| {
                 if this.finder_gen == generation {
                     this.finder_count = total;
@@ -895,6 +922,29 @@ impl Nimbra {
             .ok();
         })
         .detach();
+    }
+
+    /// The accounts searched: each one, or the one picked. `None` for the account shown,
+    /// whose rows carry no account.
+    fn searched_clients(&self) -> Vec<(Option<String>, Arc<mail::Client>)> {
+        match self.scope() {
+            Scope::All if self.several_accounts() => self
+                .every_accounts(View::ALL_INBOXES)
+                .into_iter()
+                .map(|(id, client, _)| (Some(id), client))
+                .collect(),
+            Scope::Account(id) if id != self.account_id => self
+                .client_for(Some(&id))
+                .map(|client| (Some(id), client))
+                .into_iter()
+                .collect(),
+            _ => self
+                .connection
+                .clone()
+                .map(|c| (None, c))
+                .into_iter()
+                .collect(),
+        }
     }
 
     /// The words of the "See all" row that ends the results, if they end in one: when the
@@ -908,6 +958,12 @@ impl Nimbra {
             &self.finder_query,
             self.finder_count,
         )
+    }
+
+    /// The row highlighted as results come: All results, so Return opens every one; the
+    /// first suggestion while a search word is being finished (`in:`, `from:`).
+    fn first_row(&self) -> usize {
+        usize::from(self.finder_complete.is_some() && self.suggestions() > 0)
     }
 
     /// Some of this search's results, from any source: while the last search's are held,
@@ -956,7 +1012,7 @@ impl Nimbra {
     /// Shows this search's own results, from the top, in place of whatever was shown.
     fn show_gathered(&mut self, hits: Vec<Hit>) {
         self.finder_hits = hits;
-        self.finder_sel = usize::from(!self.finder_hits.is_empty() || self.suggestions() > 0);
+        self.finder_sel = self.first_row();
         // At once rather than at the next layout, so that results coming before it see the
         // list at its top (`finder_anchor`).
         self.finder_scroll.set_offset(gpui::point(px(0.), px(0.)));
@@ -1506,7 +1562,15 @@ impl Nimbra {
                         div()
                             .flex_1()
                             .min_w(dp(0.))
-                            .child(t!("search-all-results", query = short(&query, 50))),
+                            // With how many there are, once the accounts have said (not
+                            // for a search word half typed).
+                            .child(
+                                if self.finder_count.is_some() && self.finder_complete.is_none() {
+                                    see_all_label(&query, self.finder_count).into()
+                                } else {
+                                    t!("search-all-results", query = short(&query, 50))
+                                },
+                            ),
                     )
                     .when(self.finder_sel == 0, |d| d.child(kbd(t, "↵")))
                     .on_click(cx.listener(move |this, _, _, cx| this.search_for(&q, None, cx)))
@@ -1606,6 +1670,8 @@ impl Nimbra {
             }
             let people = self.suggestions();
             let lines = super::list::RowText::of(crate::settings::TextSize::Default);
+            // Results from several accounts: each says whose it is.
+            let mixed = self.scope() == Scope::All && self.several_accounts();
             for (k, hit) in self.finder_hits.iter().enumerate() {
                 let i = k + 1 + people;
                 let (q, mail) = (searched.clone(), Some((*hit.mail).clone()));
@@ -1640,26 +1706,49 @@ impl Nimbra {
                                             d.child(div().size(dp(6.)).rounded_full().bg(t.mint))
                                         })
                                         // Where it is, as in the full results: its mailbox,
-                                        // then its label (any open one included: results
-                                        // come from everywhere).
-                                        .children(super::list::mailbox_of(&hit.mail.labels).map(
-                                            |(icon_name, name)| {
-                                                super::list::place_chip(t, icon_name, &name)
-                                            },
-                                        ))
-                                        .children(
-                                            super::list::row_tag(
+                                        // then its labels (any open one included: results
+                                        // come from everywhere), two and how many more.
+                                        .when(mixed, |d| {
+                                            d.children(self.account_mark(
                                                 t,
                                                 &hit.mail,
-                                                self.labels_on(&hit.mail).next().map(
-                                                    |(index, label)| {
-                                                        let account = self.account_of(&hit.mail);
-                                                        (label, self.label_tint(t, account, index))
+                                                ("finder-hit-account", k),
+                                            ))
+                                        })
+                                        .map(|d| {
+                                            let mail = &hit.mail;
+                                            let account = self.account_of(mail);
+                                            let mut labels = self.labels_on(mail);
+                                            let first = labels.next();
+                                            let second =
+                                                labels.next().filter(|_| mail.tag.is_none());
+                                            let past = labels.count();
+                                            let filed = mail.tag.is_some() || first.is_some();
+                                            let tint = |index| self.label_tint(t, account, index);
+                                            d.children(
+                                                super::list::mailbox_of(&mail.labels, filed).map(
+                                                    |(icon_name, name)| {
+                                                        super::list::place_chip(t, icon_name, &name)
                                                     },
                                                 ),
                                             )
-                                            .map(|(label, tint)| pill(t, &label, tint)),
-                                        )
+                                            .children(
+                                                super::list::row_tag(
+                                                    t,
+                                                    mail,
+                                                    first
+                                                        .map(|(index, label)| (label, tint(index))),
+                                                )
+                                                .into_iter()
+                                                .chain(second.map(|(index, label)| {
+                                                    (short(&label.name, 18), tint(index))
+                                                }))
+                                                .map(|(label, tint)| pill(t, &label, tint)),
+                                            )
+                                            .when(past > 0 && mail.tag.is_none(), |d| {
+                                                d.child(meta(format!("+{past}"), t.text3))
+                                            })
+                                        })
                                         .child(div().flex_1())
                                         .child(mono(hit.time.clone(), t.text3)),
                                 )
@@ -1941,6 +2030,7 @@ impl Nimbra {
         // The account shown is searched as its own mailbox; every account, or another one,
         // as every account's mailbox, whose rows carry their account.
         let scope = self.scope();
+        let asked = self.searched_clients();
         let view = match &scope {
             Scope::Account(id) if *id == self.account_id => View::Search,
             _ if self.several_accounts() => View::every(View::Search),
@@ -1979,8 +2069,39 @@ impl Nimbra {
                 self.done.push(false);
             }
             self.fetch_inbox(cx);
+            // How many there are in all, for the list's header: an IMAP account answers
+            // from the search just run, once it is done.
+            let query = self.query.clone();
+            cx.spawn(async move |this, cx| {
+                let executor = cx.background_executor().clone();
+                let total = count_search(&executor, asked, &query).await;
+                this.update(cx, |this, cx| {
+                    if let Some(total) = total.filter(|_| this.query == query) {
+                        this.search_total = Some((query, total));
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
         }
         cx.notify();
+    }
+
+    /// How many results the search listed has, while its total is known: exactly the rows
+    /// listed once they are all here (an account may count messages, the list shows
+    /// conversations).
+    pub(super) fn search_total(&self) -> Option<(usize, bool)> {
+        let (_, total) = self
+            .search_total
+            .as_ref()
+            .filter(|(query, _)| *query == self.query && self.mailbox.base() == View::Search)?;
+        let whole = !self.fetching() && !self.next_pages.contains_key(&self.mailbox);
+        Some(if whole {
+            (self.mails.len(), true)
+        } else {
+            *total
+        })
     }
 
     /// Empties the search field and goes back to the inbox (All inboxes, from a search of
@@ -2157,8 +2278,8 @@ mod tests {
         assert_eq!(selection_with_people(2, 3, &before, &after), 2);
         // A conversation picked stays on it as others go in above it.
         assert_eq!(selection_with_people(4, 3, &before, &after), 5);
-        // With no people, as before: the first conversation once they come.
-        assert_eq!(selection_with_people(0, 0, &[] as &[&str], &after), 1);
+        // With no people, as before: All results stays as the first ones come.
+        assert_eq!(selection_with_people(0, 0, &[] as &[&str], &after), 0);
     }
 
     #[test]
@@ -2223,9 +2344,8 @@ mod tests {
         assert_eq!(selection_after(0, &before, &after), 0);
         // "See all", after the last result, stays the last row.
         assert_eq!(selection_after(4, &before, &after), 6);
-        // The first results to come are highlighted.
-        assert_eq!(selection_after(0, &[], &after), 1);
-        assert_eq!(selection_after(0, &[], &[] as &[&str]), 0);
+        // So it does as the first results come: Return opens every one.
+        assert_eq!(selection_after(0, &[], &after), 0);
         // A highlighted result pushed past the cap: the highlight goes to the last one.
         assert_eq!(selection_after(3, &before, &["x", "y"]), 2);
     }

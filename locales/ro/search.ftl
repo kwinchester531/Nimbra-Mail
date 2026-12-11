@@ -44,12 +44,12 @@ search-see-about =
     }
 search-see-all = Vedeți toate rezultatele pentru „{ $query }”
 
-search-nothing-yet = Încă nimic aici. Apăsați Enter pentru a căuta în tot Gmail.
+search-nothing-yet = Încă nimic aici. Apăsați Enter pentru a vedea toate rezultatele.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Toate conturile
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Căutați în toate mesajele
-search-searching = Se caută în Gmail
+search-searching = Se caută în e-mailuri
 search-clear = Șterge
 
 # The footer's key hints: what the keys shown beside them do.

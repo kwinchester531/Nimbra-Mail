@@ -68,6 +68,16 @@ list-empty-unread-line = O que já leu continua aqui.
 list-empty-search-title = Sem resultados
 # { $query } is what was searched for.
 list-empty-search-line = Nada corresponde a “{ $query }”.
+list-search-count =
+    { $n ->
+        [one] { $count } resultado
+       *[other] { $count } resultados
+    }
+list-search-about =
+    { $n ->
+        [one] Cerca de { $count } resultado
+       *[other] Cerca de { $count } resultados
+    }
 list-empty-unlisted-title = Ainda não está tudo aqui
 list-empty-unlisted-line = Não foi possível verificar o resto. Recarregue para tentar novamente.
 # { $mailbox } is the mailbox's name, such as Snoozed.

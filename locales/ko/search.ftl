@@ -40,12 +40,12 @@ search-see-about =
     }
 search-see-all = “{ $query }”에 대한 모든 결과 보기
 
-search-nothing-yet = 아직 아무것도 없습니다. Gmail 전체를 검색하려면 Return 키를 누르십시오.
+search-nothing-yet = 아직 아무것도 없습니다. 모든 결과를 보려면 Return 키를 누르십시오.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = 모든 계정
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = 모든 메일 검색
-search-searching = Gmail 검색 중
+search-searching = 메일 검색 중
 search-clear = 지우기
 
 # The footer's key hints: what the keys shown beside them do.

@@ -64,6 +64,16 @@ list-empty-unread-line = Ato që keni lexuar janë ende këtu.
 list-empty-search-title = Asnjë rezultat
 # { $query } is what was searched for.
 list-empty-search-line = Asgjë nuk përputhet me “{ $query }”.
+list-search-count =
+    { $n ->
+        [one] { $count } rezultat
+       *[other] { $count } rezultate
+    }
+list-search-about =
+    { $n ->
+        [one] Rreth { $count } rezultat
+       *[other] Rreth { $count } rezultate
+    }
 list-empty-unlisted-title = Jo gjithçka është këtu ende
 list-empty-unlisted-line = Pjesa tjetër nuk u kontrollua dot. Ringarkoni për të provuar përsëri.
 # { $mailbox } is the mailbox's name, such as Snoozed.

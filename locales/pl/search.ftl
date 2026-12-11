@@ -49,12 +49,12 @@ search-see-all = Zobacz wszystkie wyniki dla „{ $query }”
 search-nothing-yet = Na razie nic tu nie ma. Naciśnij { $os ->
         [macos] Return
        *[other] Enter
-    }, aby przeszukać cały Gmail.
+    }, aby zobaczyć wszystkie wyniki.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Wszystkie konta
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Przeszukaj całą pocztę
-search-searching = Przeszukiwanie Gmaila
+search-searching = Przeszukiwanie poczty
 search-clear = Wyczyść
 
 # The footer's key hints: what the keys shown beside them do.

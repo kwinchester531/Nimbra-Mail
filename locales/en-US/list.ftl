@@ -64,6 +64,19 @@ list-empty-unread-line = What you have read is still here.
 list-empty-search-title = No results
 # { $query } is what was searched for.
 list-empty-search-line = Nothing matches “{ $query }”.
+# Search results' header: how many there are in all. { $count } is already written with
+# thousands separators.
+list-search-count =
+    { $n ->
+        [one] { $count } result
+       *[other] { $count } results
+    }
+# When an account could only estimate it.
+list-search-about =
+    { $n ->
+        [one] About { $count } result
+       *[other] About { $count } results
+    }
 list-empty-unlisted-title = Not all here yet
 list-empty-unlisted-line = The rest could not be checked. Reload to try again.
 # { $mailbox } is the mailbox's name, such as Snoozed.

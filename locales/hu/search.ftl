@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Összes találat megtekintése: „{ $query }”
 
-search-nothing-yet = Még nincs itt semmi. Nyomja meg az Entert a teljes Gmailben való kereséshez.
+search-nothing-yet = Még nincs itt semmi. Nyomja meg az Entert az összes találathoz.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Összes fiók
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Keresés minden levélben
-search-searching = Keresés a Gmailben
+search-searching = Keresés a levelekben
 search-clear = Törlés
 
 # The footer's key hints: what the keys shown beside them do.

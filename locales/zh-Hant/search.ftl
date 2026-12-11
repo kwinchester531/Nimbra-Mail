@@ -40,12 +40,12 @@ search-see-about =
     }
 search-see-all = 查看「{ $query }」的所有結果
 
-search-nothing-yet = 這裡還沒有任何內容。按下 Return 鍵即可搜尋整個 Gmail。
+search-nothing-yet = 這裡還沒有任何內容。按下 Return 鍵即可查看所有結果。
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = 所有帳號
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = 搜尋所有郵件
-search-searching = 正在搜尋 Gmail
+search-searching = 正在搜尋郵件
 search-clear = 清除
 
 # The footer's key hints: what the keys shown beside them do.

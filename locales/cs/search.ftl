@@ -46,12 +46,12 @@ search-see-about =
     }
 search-see-all = Zobrazit všechny výsledky pro „{ $query }“
 
-search-nothing-yet = Zatím tu nic není. Stiskni Enter a prohledej celý Gmail.
+search-nothing-yet = Zatím tu nic není. Stiskni Enter a zobraz všechny výsledky.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Všechny účty
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Prohledat všechnu poštu
-search-searching = Prohledávání Gmailu
+search-searching = Prohledávání pošty
 search-clear = Vymazat
 
 # The footer's key hints: what the keys shown beside them do.

@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Se alle resultater for “{ $query }”
 
-search-nothing-yet = Intet her endnu. Tryk på Retur for at søge i hele Gmail.
+search-nothing-yet = Intet her endnu. Tryk på Retur for at se alle resultater.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Alle konti
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Søg i al post
-search-searching = Søger i Gmail
+search-searching = Søger i mail
 search-clear = Ryd
 
 # The footer's key hints: what the keys shown beside them do.

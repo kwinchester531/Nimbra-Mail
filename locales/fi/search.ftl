@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Näytä kaikki tulokset haulle ”{ $query }”
 
-search-nothing-yet = Täällä ei ole vielä mitään. Hae koko Gmailista painamalla rivinvaihtoa.
+search-nothing-yet = Täällä ei ole vielä mitään. Näet kaikki tulokset painamalla rivinvaihtoa.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Kaikki tilit
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Hae kaikesta postista
-search-searching = Haetaan Gmailista
+search-searching = Haetaan postista
 search-clear = Tyhjennä
 
 # The footer's key hints: what the keys shown beside them do.

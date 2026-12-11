@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = Δείτε όλα τα αποτελέσματα για «{ $query }»
 
-search-nothing-yet = Τίποτα εδώ ακόμη. Πατήστε Return για αναζήτηση σε όλο το Gmail.
+search-nothing-yet = Τίποτα εδώ ακόμη. Πατήστε Return για να δείτε όλα τα αποτελέσματα.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Όλοι οι λογαριασμοί
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Αναζήτηση σε όλη την αλληλογραφία
-search-searching = Αναζήτηση στο Gmail
+search-searching = Αναζήτηση στην αλληλογραφία
 search-clear = Απαλοιφή
 
 # The footer's key hints: what the keys shown beside them do.

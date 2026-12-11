@@ -42,12 +42,12 @@ search-see-about =
     }
 search-see-all = “{ $query }” için tüm sonuçları gör
 
-search-nothing-yet = Burada henüz bir şey yok. Gmail’in tamamında aramak için Return tuşuna basın.
+search-nothing-yet = Burada henüz bir şey yok. Tüm sonuçları görmek için Return tuşuna basın.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Tüm hesaplar
 # The ✕ on the chip of the folder or label searched: search everywhere instead.
 search-everywhere = Tüm postalarda ara
-search-searching = Gmail’de aranıyor
+search-searching = E-postalarda aranıyor
 search-clear = Temizle
 
 # The footer's key hints: what the keys shown beside them do.

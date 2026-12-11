@@ -64,6 +64,16 @@ list-empty-unread-line = Όσα έχετε διαβάσει βρίσκονται
 list-empty-search-title = Κανένα αποτέλεσμα
 # { $query } is what was searched for.
 list-empty-search-line = Τίποτα δεν ταιριάζει με «{ $query }».
+list-search-count =
+    { $n ->
+        [one] { $count } αποτέλεσμα
+       *[other] { $count } αποτελέσματα
+    }
+list-search-about =
+    { $n ->
+        [one] Περίπου { $count } αποτέλεσμα
+       *[other] Περίπου { $count } αποτελέσματα
+    }
 list-empty-unlisted-title = Δεν είναι όλα εδώ ακόμη
 list-empty-unlisted-line = Δεν ήταν δυνατός ο έλεγχος των υπολοίπων. Κάντε ανανέωση για να δοκιμάσετε ξανά.
 # { $mailbox } is the mailbox's name, such as Snoozed.

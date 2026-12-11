@@ -844,6 +844,8 @@ pub struct Nimbra {
     /// Where the panel's search looks unless what is typed says (`in:`): the folder or
     /// label the window is in, as a chip before the field (`finder::place_here`).
     finder_place: Option<finder::Within>,
+    /// How many results the search listed has in all (`finder::count_search`), for its query.
+    search_total: Option<(String, (usize, bool))>,
     /// The mail on this Mac, ready to search, while the search panel is open.
     finder_index: Option<Arc<[finder::Searchable]>>,
     finder_sel: usize,
@@ -1425,6 +1427,7 @@ impl Nimbra {
             finder_places: Vec::new(),
             finder_complete: None,
             finder_place: None,
+            search_total: None,
             finder_index: None,
             finder_sel: 0,
             finder_gen: 0,
