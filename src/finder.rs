@@ -3,7 +3,8 @@
 
 use super::*;
 use futures::StreamExt as _;
-use nimbra_core::listing;
+use nimbra_core::listing::{self, Row};
+use nimbra_core::query::Query;
 
 /// The app's icon for the search panel's footer, flat (no system glass or glare, which is
 /// noise this small), light or dark with the theme: 36 pixels, for 18 pt on a Retina screen,
@@ -75,12 +76,64 @@ impl Hit {
 /// message saying what it finds.
 pub(super) const SEARCH_TIPS: &[(&str, &str)] = &[
     ("from:", "search-tip-from"),
-    ("cc:", "search-tip-cc"),
-    ("bcc:", "search-tip-bcc"),
+    ("subject:", "search-tip-subject"),
+    ("in:", "search-tip-in"),
     ("has:attachment", "search-tip-attachment"),
     ("is:unread", "search-tip-unread"),
-    ("newer_than:7d", "search-tip-week"),
+    ("after:", "search-tip-after"),
+    ("-word  a OR b", "search-tip-combine"),
 ];
+
+/// A place a search looks in, as a search word (`in:sent`, `in:"Work/Clients"`,
+/// `is:starred`), and how it is shown: the chip before the field (`place_here`), or one
+/// offered for an `in:` being typed (`completions`).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Within {
+    pub(super) word: String,
+    pub(super) name: SharedString,
+    pub(super) icon: &'static str,
+}
+
+/// The search words whose value the panel offers to finish: a place, or a person.
+const PLACE_KEYS: [&str; 2] = ["in", "label"];
+const PERSON_KEYS: [&str; 5] = ["from", "to", "cc", "bcc", "with"];
+
+/// The search word being typed at the end of `typed`: where it starts, its key with any
+/// `-` and its colon (`-from:`), its key, and what follows so far. None after a space.
+fn last_word(typed: &str) -> Option<(usize, String, String, String)> {
+    if typed.is_empty() || typed.ends_with(char::is_whitespace) {
+        return None;
+    }
+    let start = typed.rfind(char::is_whitespace).map_or(0, |k| k + 1);
+    let word = &typed[start..];
+    let (key, value) = word.split_once(':')?;
+    let lower = key.trim_start_matches('-').to_lowercase();
+    (PLACE_KEYS.contains(&lower.as_str()) || PERSON_KEYS.contains(&lower.as_str())).then(|| {
+        (
+            start,
+            format!("{key}:"),
+            lower,
+            value.trim_start_matches('"').to_string(),
+        )
+    })
+}
+
+/// `typed` with the word at its end (from `start`) made `word`, and a space to go on.
+fn finished(typed: &str, start: usize, word: &str) -> String {
+    format!("{}{word} ", &typed[..start])
+}
+
+/// A search word for a label or folder by name (`in:"Work/Clients"`).
+fn in_word(name: &str) -> String {
+    use nimbra_core::query::{Group, Place, Term, What};
+    Query {
+        groups: vec![Group(vec![Term {
+            not: false,
+            what: What::In(Place::Named(name.to_string())),
+        }])],
+    }
+    .to_string()
+}
 
 /// Local results shown at most.
 const LOCAL_HITS: usize = 8;
@@ -304,17 +357,16 @@ fn inserted_above<K: PartialEq>(before: &[K], after: &[K], now: usize) -> Vec<us
         .collect()
 }
 
-/// A mail's text to search, lowercased once when the panel is first typed in, and where
-/// the mail is: in the list on screen (`view` None) or kept for a mailbox.
+/// A mail as the panel searches it: its words lowercased once when the panel is first
+/// typed in (`query::haystack`), what `Query::matches` asks of it, and where the mail is: in
+/// the list on screen (`view` None) or kept for a mailbox.
 pub(super) struct Searchable {
     text: String,
-    /// The addresses it was from, to or copied to (`exchanged_with`), lowercased, each
-    /// between spaces: what a `with:` word finds.
-    addresses: String,
+    /// The row's people, flags, labels and date: not its text or HTML.
+    facts: Row,
     view: Option<View>,
     row: usize,
     identity: String,
-    timestamp_ms: i64,
 }
 
 /// What tells a thread apart in the search: its id, or the subject for sample mail.
@@ -322,102 +374,84 @@ fn identity(mail: &Mail) -> &str {
     mail.id.as_deref().unwrap_or(&mail.subject)
 }
 
-pub(super) fn search_text(mail: &Mail) -> String {
-    format!(
-        "{} {} {} {} {}",
-        mail.sender, mail.header.from.address, mail.subject, mail.snippet, mail.participants
-    )
-    .to_lowercase()
-}
-
-/// Every address a thread was from, to or copied to, as written.
-fn exchanged_with(mail: &Mail) -> impl Iterator<Item = &str> {
-    let headers = std::iter::once(&mail.header).chain(mail.earlier.iter().map(|e| &e.header));
-    std::iter::once(mail.sender_address.as_str()).chain(headers.flat_map(|h| {
-        std::iter::once(&h.from)
-            .chain(&h.to)
-            .chain(&h.cc)
-            .map(|p| p.address.as_str())
-    }))
-}
-
-/// `Searchable::addresses` of a mail.
-fn search_addresses(mail: &Mail) -> String {
-    let mut addresses = String::from(" ");
-    for address in exchanged_with(mail).filter(|a| !a.is_empty()) {
-        addresses.push_str(&address.to_lowercase());
-        addresses.push(' ');
-    }
-    addresses
-}
-
-/// What a query looks for here, lowercased: its words, and the addresses of its `with:`
-/// words (`mail::people_search_query`). Other Gmail operators are left to Gmail.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Terms {
-    pub(super) words: Vec<String>,
-    pub(super) with: Vec<String>,
-}
-
-impl Terms {
-    pub(super) fn of(query: &str) -> Self {
-        let mut terms = Terms::default();
-        for word in query.split_whitespace() {
-            match with_address(word) {
-                Some(address) => terms.with.push(address),
-                None if !word.contains(':') => terms.words.push(word.to_lowercase()),
-                None => {}
-            }
-        }
-        terms
-    }
-
-    /// Nothing to look for here.
-    pub(super) fn is_empty(&self) -> bool {
-        self.words.is_empty() && self.with.is_empty()
+/// What `Query::matches` asks of a row, without its text, HTML or replies' bodies.
+fn facts(row: &Row) -> Row {
+    Row {
+        sender: row.sender.clone(),
+        sender_address: row.sender_address.clone(),
+        subject: row.subject.clone(),
+        unread: row.unread,
+        starred: row.starred,
+        has_attachments: row.has_attachments,
+        labels: row.labels.clone(),
+        account: row.account.clone(),
+        timestamp_ms: row.timestamp_ms,
+        header: row.header.clone(),
+        earlier: row.earlier.clone(),
+        ..Row::default()
     }
 }
 
-/// The address of a `with:` search word (`mail::people_search_query`), lowercased.
-pub(super) fn with_address(word: &str) -> Option<String> {
-    let (key, value) = word.split_once(':')?;
-    key.eq_ignore_ascii_case("with")
-        .then(|| value.trim_matches('"').to_lowercase())
-}
+/// Each account's labels by name (lowercased), for a named `in:` (`Query::matches`):
+/// `None` for the account shown.
+#[derive(Default)]
+pub(super) struct LabelIds(HashMap<Option<String>, Vec<(String, String)>>);
 
-/// Whether sample mail is found by a search, as a provider would find it: each `with:`
-/// word by an address the thread was from, to or copied to, and the rest of the query as
-/// text in its sender, subject or snippet.
-pub(super) fn sample_found(mail: &Mail, query: &str) -> bool {
-    let query = query.to_lowercase();
-    let mut with = Vec::new();
-    let mut text = Vec::new();
-    for word in query.split_whitespace() {
-        match with_address(word) {
-            Some(address) => with.push(address),
-            None => text.push(word),
-        }
-    }
-    let text = text.join(" ");
-    let exchanged = |address: &str| exchanged_with(mail).any(|a| a.eq_ignore_ascii_case(address));
-    with.iter().all(|address| exchanged(address))
-        && [&mail.sender, &mail.subject, &mail.snippet]
+impl LabelIds {
+    pub(super) fn id(&self, account: Option<&str>, name: &str) -> Option<String> {
+        let name = name.to_lowercase();
+        self.0
+            .get(&account.map(str::to_string))?
             .iter()
-            .any(|field| field.to_lowercase().contains(&text))
+            .find(|(n, _)| *n == name)
+            .map(|(_, id)| id.clone())
+    }
 }
 
-/// The entries holding every word and every `with:` address, newest first, at most
-/// `limit`.
-pub(super) fn matching(index: &[Searchable], terms: &Terms, limit: usize) -> Vec<usize> {
-    let with: Vec<String> = terms.with.iter().map(|a| format!(" {a} ")).collect();
+/// What the search panel and the list search for, read in the language shown
+/// (`when::date_words`). `None` while there is nothing to search for yet.
+pub(super) fn read_query(text: &str) -> Option<Query> {
+    Query::parse_with(text, &crate::when::date_words())
+        .ok()
+        .filter(|q| !q.is_empty())
+}
+
+/// Whether sample mail is found by a search, as a provider would find it.
+pub(super) fn sample_found(mail: &Mail, query: &str) -> bool {
+    read_query(query).is_some_and(|query| {
+        let text = nimbra_core::query::haystack(mail);
+        query.matches(mail, &text, nimbra_core::query::today(), |_| None) == Some(true)
+    })
+}
+
+/// The entries the search surely finds (`Query::matches`), newest first, at most `limit`.
+pub(super) fn matching(
+    index: &[Searchable],
+    query: &Query,
+    labels: &LabelIds,
+    limit: usize,
+) -> Vec<usize> {
+    let today = nimbra_core::query::today();
+    // Trash and Spam only when the search says to look there (`in:`), as the servers.
+    let anywhere = query.has_place();
     let mut found: Vec<usize> = (0..index.len())
         .filter(|&k| {
             let entry = &index[k];
-            terms.words.iter().all(|w| entry.text.contains(w.as_str()))
-                && with.iter().all(|a| entry.addresses.contains(a.as_str()))
+            if !anywhere && super::kept::hidden_from_search(&entry.facts.labels) {
+                return false;
+            }
+            let account = entry.facts.account.as_deref();
+            query.matches(&entry.facts, &entry.text, today, |name| {
+                labels.id(account, name)
+            }) == Some(true)
         })
         .collect();
-    found.sort_by(|a, b| index[*b].timestamp_ms.cmp(&index[*a].timestamp_ms));
+    found.sort_by(|a, b| {
+        index[*b]
+            .facts
+            .timestamp_ms
+            .cmp(&index[*a].facts.timestamp_ms)
+    });
     found.truncate(limit);
     found
 }
@@ -482,6 +516,159 @@ impl Nimbra {
         self.set_scope(scopes[next].clone(), cx);
     }
 
+    /// The chip a search starts with: the folder or label the window is in, or Sent,
+    /// Drafts, Done, Spam, Trash or Starred; none from an inbox, All Mail or a search, which
+    /// search all mail, as Gmail does.
+    fn place_here(&self) -> Option<Within> {
+        let view = self.mailbox;
+        let (word, icon) = match view.base() {
+            View::Sent => ("in:sent".to_string(), "send"),
+            View::Drafts => ("in:drafts".to_string(), "draft"),
+            View::Done => ("in:done".to_string(), "done"),
+            View::Spam => ("in:spam".to_string(), "ban"),
+            View::Trash => ("in:trash".to_string(), "trash"),
+            View::Starred => ("is:starred".to_string(), "star"),
+            View::Label(_) => (in_word(&self.title(view)), "tag"),
+            _ => return None,
+        };
+        Some(Within {
+            word,
+            name: self.title(view),
+            icon,
+        })
+    }
+
+    /// Backspace at the start of the field, or the chip's ✕: the search looks everywhere.
+    pub(super) fn drop_place(&mut self, cx: &mut Context<Self>) {
+        if self.finder_place.take().is_some() {
+            self.finder_changed(cx);
+        }
+    }
+
+    /// The search run for what is typed: in the language's dates, written the way every
+    /// account reads it (`Query`), after the chip's place unless it says where itself.
+    /// As typed while it is no search yet.
+    pub(super) fn searched(&self, typed: &str) -> String {
+        let typed = typed.trim();
+        let Some(query) = read_query(typed) else {
+            return typed.to_string();
+        };
+        match &self.finder_place {
+            Some(place) if !query.has_place() => format!("{} {query}", place.word),
+            _ => query.to_string(),
+        }
+    }
+
+    /// The chip, while it applies: what is typed does not say where itself.
+    fn place_shown(&self, typed: &str) -> Option<&Within> {
+        self.finder_place
+            .as_ref()
+            .filter(|_| read_query(typed).is_none_or(|q| !q.has_place()))
+    }
+
+    /// What the panel offers to finish the search word at the end of `typed`: the
+    /// folders and labels of the accounts searched for `in:`, people for `from:`, `to:`,
+    /// `cc:`, `bcc:` and `with:`; and the word picking one finishes.
+    fn completions(&self, typed: &str) -> (Option<String>, Vec<Within>, Vec<Person>) {
+        let Some((_, key, lower, value)) = last_word(typed) else {
+            return (None, Vec::new(), Vec::new());
+        };
+        if PERSON_KEYS.contains(&lower.as_str()) {
+            if value.is_empty() {
+                return (Some(key), Vec::new(), Vec::new());
+            }
+            let people = self
+                .match_contacts(&value, &[])
+                .into_iter()
+                .filter(|p| nimbra_core::mail::is_address(&p.address))
+                .take(PEOPLE)
+                .map(|p| Person {
+                    address: p.address.to_lowercase(),
+                    name: p.name,
+                    authenticity: self.vouched(&p.address),
+                })
+                .collect();
+            return (Some(key), Vec::new(), people);
+        }
+        let value = value.to_lowercase();
+        let minus = if key.starts_with('-') { "-" } else { "" };
+        let system = [
+            (View::Inbox, "in:inbox", "inbox"),
+            (View::Sent, "in:sent", "send"),
+            (View::Drafts, "in:drafts", "draft"),
+            (View::Done, "in:done", "done"),
+            (View::Starred, "is:starred", "star"),
+            (View::Spam, "in:spam", "ban"),
+            (View::Trash, "in:trash", "trash"),
+        ]
+        .into_iter()
+        .map(|(view, word, icon)| (self.title(view), word.to_string(), icon));
+        let labels: Vec<String> = match self.scope() {
+            Scope::All if self.several_accounts() => {
+                self.every_labels.iter().map(|l| l.name.clone()).collect()
+            }
+            Scope::Account(id) if id != self.account_id => self
+                .account_labels
+                .get(&id)
+                .map(|labels| labels.iter().map(|l| l.name.clone()).collect())
+                .unwrap_or_default(),
+            _ => self.labels.iter().map(|l| l.name.clone()).collect(),
+        };
+        let places = system
+            .chain(
+                labels
+                    .into_iter()
+                    .map(|name| (name.clone().into(), in_word(&name), "tag")),
+            )
+            .filter(|(name, word, _)| {
+                name.to_lowercase().contains(&value) || word[3..].contains(&value)
+            })
+            .take(8)
+            .map(|(name, word, icon)| Within {
+                word: format!("{minus}{word}"),
+                name,
+                icon,
+            })
+            .collect();
+        (Some(key), places, Vec::new())
+    }
+
+    /// Finishes the search word being typed with `word` (a person's address after its key,
+    /// or a place's own word), ready for the next.
+    fn complete_with(&mut self, word: String, cx: &mut Context<Self>) {
+        let typed = self.finder.read(cx).text().to_string();
+        let Some((start, ..)) = last_word(&typed) else {
+            return;
+        };
+        let text = finished(&typed, start, &word);
+        self.finder
+            .update(cx, |input, cx| input.set(text, usize::MAX, cx));
+        self.finder_changed(cx);
+        self.pending_focus = Some(self.finder.read(cx).focus_handle(cx));
+    }
+
+    /// A search tip picked: its search word in the field, to go on typing. An example of
+    /// several words is only shown.
+    fn use_tip(&mut self, tip: &str, cx: &mut Context<Self>) {
+        if tip.contains(' ') {
+            return;
+        }
+        let text = if tip.ends_with(':') {
+            tip.to_string()
+        } else {
+            format!("{tip} ")
+        };
+        self.finder
+            .update(cx, |input, cx| input.set(text, usize::MAX, cx));
+        self.finder_changed(cx);
+        self.pending_focus = Some(self.finder.read(cx).focus_handle(cx));
+    }
+
+    /// The rows offered above the conversations: people, or places.
+    fn suggestions(&self) -> usize {
+        self.finder_people.len() + self.finder_places.len()
+    }
+
     /// / or ⌘F: the search panel.
     pub(super) fn focus_search(&mut self, cx: &mut Context<Self>) {
         if self.compose.is_some()
@@ -495,6 +682,7 @@ impl Nimbra {
         self.finder_open = true;
         self.finder_index = None;
         self.finder_scope = None;
+        self.finder_place = self.place_here();
         let query = self.query.clone();
         self.finder
             .update(cx, |input, cx| input.set(query, usize::MAX, cx));
@@ -520,6 +708,8 @@ impl Nimbra {
         self.reset_finder_search();
         self.finder_hits.clear();
         self.finder_people.clear();
+        self.finder_places.clear();
+        self.finder_complete = None;
         self.finder_sel = 0;
         self.pending_focus = Some(self.focus.clone());
         crate::memory::settle();
@@ -539,28 +729,35 @@ impl Nimbra {
     /// on this Mac and (after a short pause) the accounts' own search, each put in at its
     /// dates.
     pub(super) fn finder_changed(&mut self, cx: &mut Context<Self>) {
-        let query = self.finder.read(cx).text().trim().to_string();
+        let typed = self.finder.read(cx).text().trim_start().to_string();
+        let query = self.searched(&typed);
         // The "See all" row as it is, kept with the results on screen if they are held.
         let see_all = match &self.finder_held {
             Some(held) => held.see_all.clone(),
             None => self.see_all_row(),
         };
         self.reset_finder_search();
-        self.finder_query = query.clone();
+        self.finder_query = typed.trim().to_string();
         self.pictures.new_view(std::time::Instant::now());
-        // The people for what is typed, at once: they are known here, and stay as the
-        // conversations come in under them.
-        let people = self.people_for(&query);
-        if people != self.finder_people {
+        // The people (or places) for what is typed, at once: they are known here, and stay
+        // as the conversations come in under them. A search word being typed offers what
+        // finishes it.
+        let (complete, places, completing) = self.completions(&typed);
+        let people = match complete {
+            Some(_) => completing,
+            None => self.people_for(typed.trim()),
+        };
+        self.finder_complete = complete;
+        if people != self.finder_people || places != self.finder_places {
             self.finder_people = people;
-            self.finder_sel =
-                usize::from(!self.finder_people.is_empty() || !self.finder_hits.is_empty());
+            self.finder_places = places;
+            self.finder_sel = usize::from(self.suggestions() > 0 || !self.finder_hits.is_empty());
         }
         let generation = self.finder_gen;
         let local = self.local_hits(&query, generation, cx);
         // Then the mail kept on this Mac, older than what is in memory, offline too.
         self.kept_hits(&query, generation, cx);
-        let searching = query.chars().count() >= 2 && self.connection.is_some();
+        let searching = self.finder_query.chars().count() >= 2 && self.connection.is_some();
         self.finder_coming.server = searching;
         // Too few yet to fill the panel, with more on its way: the last results stay and
         // these wait with whatever comes next (`add_hits`), so the panel does not drop to a
@@ -759,8 +956,7 @@ impl Nimbra {
     /// Shows this search's own results, from the top, in place of whatever was shown.
     fn show_gathered(&mut self, hits: Vec<Hit>) {
         self.finder_hits = hits;
-        self.finder_sel =
-            usize::from(!self.finder_hits.is_empty() || !self.finder_people.is_empty());
+        self.finder_sel = usize::from(!self.finder_hits.is_empty() || self.suggestions() > 0);
         // At once rather than at the next layout, so that results coming before it see the
         // list at its top (`finder_anchor`).
         self.finder_scroll.set_offset(gpui::point(px(0.), px(0.)));
@@ -785,7 +981,7 @@ impl Nimbra {
             FINDER_HITS,
         );
         let after: Vec<HitKey> = hits.iter().map(|h| self.hit_key(h)).collect();
-        let people = self.finder_people.len();
+        let people = self.suggestions();
         self.finder_sel = selection_with_people(self.finder_sel, people, &before, &after);
         // Rows that are new above the one held move it down by their heights; each is as
         // tall as a row drawn before with a preview line, or without one, like it.
@@ -861,7 +1057,7 @@ impl Nimbra {
     /// The panel's child that is the first conversation: after "All results", the people
     /// (with their title) and the Conversations title.
     fn first_hit_child(&self) -> usize {
-        let people = self.finder_people.len();
+        let people = self.suggestions();
         2 + if people > 0 { 1 + people } else { 0 }
     }
 
@@ -892,7 +1088,7 @@ impl Nimbra {
                 .bounds_for_item(k + first)
                 .filter(|b| b.bottom() > view.top() && b.top() < view.bottom())
         };
-        let highlighted = self.finder_sel.checked_sub(1 + self.finder_people.len());
+        let highlighted = self.finder_sel.checked_sub(1 + self.suggestions());
         if self.finder_sel == 0
             && scroll
                 .bounds_for_item(0)
@@ -907,14 +1103,13 @@ impl Nimbra {
         Some((self.hit_key(hit), from_screen(bounds.size.height)))
     }
 
-    /// Mail on this Mac matching every word typed (Gmail operators like `from:` are left to
-    /// Gmail), newest first. A small corpus is searched at once; a large one off the main
-    /// thread (`finder_coming`), its hits put in when they come if nothing was typed since.
+    /// Mail on this Mac the search surely finds (`matching`), newest first. A small corpus
+    /// is searched at once; a large one off the main thread (`finder_coming`), its hits put
+    /// in when they come if nothing was typed since.
     fn local_hits(&mut self, query: &str, generation: u64, cx: &mut Context<Self>) -> Vec<Hit> {
-        let terms = Terms::of(query);
-        if terms.is_empty() {
+        let Some(query) = read_query(query) else {
             return Vec::new();
-        }
+        };
         let index = match &self.finder_index {
             Some(index) => index.clone(),
             None => {
@@ -923,14 +1118,15 @@ impl Nimbra {
                 index
             }
         };
+        let labels = self.label_ids();
         if index.len() <= SEARCH_INLINE {
-            return self.hits_at(&index, &matching(&index, &terms, LOCAL_HITS));
+            return self.hits_at(&index, &matching(&index, &query, &labels, LOCAL_HITS));
         }
         self.finder_coming.local = true;
         cx.spawn(async move |this, cx| {
             let found = {
                 let index = index.clone();
-                cx.background_spawn(async move { matching(&index, &terms, LOCAL_HITS) })
+                cx.background_spawn(async move { matching(&index, &query, &labels, LOCAL_HITS) })
                     .await
             };
             this.update(cx, |this, cx| {
@@ -946,6 +1142,24 @@ impl Nimbra {
         })
         .detach();
         Vec::new()
+    }
+
+    /// Every account's labels by name (`LabelIds`).
+    pub(super) fn label_ids(&self) -> LabelIds {
+        let named = |labels: &[mail::Label]| {
+            labels
+                .iter()
+                .map(|l| (l.name.to_lowercase(), l.id.clone()))
+                .collect()
+        };
+        let mut ids: HashMap<Option<String>, Vec<(String, String)>> = self
+            .account_labels
+            .iter()
+            .map(|(account, labels)| (Some(account.clone()), named(labels)))
+            .collect();
+        ids.insert(Some(self.account_id.clone()), named(&self.labels));
+        ids.insert(None, named(&self.labels));
+        LabelIds(ids)
     }
 
     /// Every mail on this Mac once, with its text to search.
@@ -966,12 +1180,11 @@ impl Nimbra {
             .chain(kept)
             .filter(|(_, _, mail)| seen.insert(identity(mail)))
             .map(|(view, row, mail)| Searchable {
-                text: search_text(mail),
-                addresses: search_addresses(mail),
+                text: nimbra_core::query::haystack(mail),
+                facts: facts(mail),
                 view,
                 row,
                 identity: identity(mail).to_string(),
-                timestamp_ms: mail.timestamp_ms,
             })
             .collect()
     }
@@ -1008,7 +1221,7 @@ impl Nimbra {
             self.settings.recent_searches.len() + SEARCH_TIPS.len()
         } else {
             self.finder_hits.len()
-                + self.finder_people.len()
+                + self.suggestions()
                 + 1
                 + usize::from(self.see_all_row().is_some())
         };
@@ -1027,7 +1240,7 @@ impl Nimbra {
                 recent_title + recent + 1 + (self.finder_sel - recent)
             }
         } else {
-            finder_child(self.finder_sel, self.finder_people.len())
+            finder_child(self.finder_sel, self.suggestions())
         };
         self.reveal_finder_row(child);
         cx.notify();
@@ -1041,8 +1254,9 @@ impl Nimbra {
 
     /// Return: open the highlighted result, or all results for what was typed.
     pub(super) fn finder_open_selected(&mut self, cx: &mut Context<Self>) {
-        let query = self.finder.read(cx).text().trim().to_string();
-        if query.is_empty() {
+        let typed = self.finder.read(cx).text().trim().to_string();
+        let query = self.searched(&typed);
+        if typed.is_empty() {
             // A recent search or a tip.
             let recent = self.settings.recent_searches.clone();
             if let Some(text) = recent.get(self.finder_sel) {
@@ -1051,32 +1265,34 @@ impl Nimbra {
                     .update(cx, |input, cx| input.set(text, usize::MAX, cx));
                 self.finder_changed(cx);
             } else if let Some((tip, _)) = SEARCH_TIPS.get(self.finder_sel - recent.len()) {
-                let text = tip.to_string();
-                let text = if text.ends_with(':') {
-                    text
-                } else {
-                    format!("{text} ")
-                };
-                self.finder
-                    .update(cx, |input, cx| input.set(text, usize::MAX, cx));
-                self.finder_changed(cx);
+                self.use_tip(tip, cx);
             }
             return;
         }
-        // A person: all mail exchanged with them.
-        if let Some(person) = self
-            .finder_sel
-            .checked_sub(1)
-            .and_then(|i| self.finder_people.get(i))
+        // A person: all mail exchanged with them, or the search word being typed finished
+        // with their address. A place finishes its `in:`.
+        let picked = self.finder_sel.checked_sub(1);
+        if let Some(person) = picked.and_then(|i| self.finder_people.get(i)) {
+            match self.finder_complete.clone() {
+                Some(key) => self.complete_with(format!("{key}{}", person.address), cx),
+                None => {
+                    let query = self.searched(&person_query(&person.address));
+                    self.search_for(&query, None, cx)
+                }
+            }
+            return;
+        }
+        if let Some(place) = picked
+            .and_then(|i| i.checked_sub(self.finder_people.len()))
+            .and_then(|i| self.finder_places.get(i))
         {
-            let query = person_query(&person.address);
-            self.search_for(&query, None, cx);
+            self.complete_with(place.word.clone(), cx);
             return;
         }
         // "See all results", after the last result, is "All results" again.
         let hit = self
             .finder_sel
-            .checked_sub(1 + self.finder_people.len())
+            .checked_sub(1 + self.suggestions())
             .and_then(|i| self.finder_hits.get(i))
             .cloned();
         self.open_hit(&query, hit.map(|h| *h.mail), cx);
@@ -1147,6 +1363,8 @@ impl Nimbra {
     pub(super) fn finder_view(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.finder.read(cx).text().trim().to_string();
         let empty = query.is_empty();
+        // What Return and the rows run: the chip's place and the dates read.
+        let searched = self.searched(&query);
         let hover = t.hover;
         let row_base = move |id: usize, active: bool| {
             div()
@@ -1261,22 +1479,12 @@ impl Nimbra {
                                 .text_color(t.text3)
                                 .child(crate::i18n::lookup(what, None)),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let text = if tip.ends_with(':') {
-                                tip.to_string()
-                            } else {
-                                format!("{tip} ")
-                            };
-                            this.finder
-                                .update(cx, |input, cx| input.set(text, usize::MAX, cx));
-                            this.finder_changed(cx);
-                            this.pending_focus = Some(this.finder.read(cx).focus_handle(cx));
-                        }))
+                        .on_click(cx.listener(move |this, _, _, cx| this.use_tip(tip, cx)))
                         .into_any_element(),
                 );
             }
         } else {
-            let q = query.clone();
+            let q = searched.clone();
             rows.push(
                 row_base(0, self.finder_sel == 0)
                     .child(
@@ -1345,21 +1553,62 @@ impl Nimbra {
                                 }),
                         )
                         .when(self.finder_sel == i, |d| d.child(kbd(t, "↵")))
-                        .tooltip(tip(t.dark, t!("search-person-tip"), ""))
+                        .when(self.finder_complete.is_none(), |d| {
+                            d.tooltip(tip(t.dark, t!("search-person-tip"), ""))
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.search_for(&person_query(&address), None, cx)
+                            match this.finder_complete.clone() {
+                                Some(key) => this.complete_with(format!("{key}{address}"), cx),
+                                None => {
+                                    let query = this.searched(&person_query(&address));
+                                    this.search_for(&query, None, cx)
+                                }
+                            }
                         }))
+                        .into_any_element(),
+                );
+            }
+            // The folders and labels an `in:` being typed may be.
+            if !self.finder_places.is_empty() {
+                rows.push(section(&t!("search-places")).into_any_element());
+            }
+            for (k, place) in self.finder_places.iter().enumerate() {
+                let i = k + 1 + self.finder_people.len();
+                let word = place.word.clone();
+                rows.push(
+                    row_base(i, self.finder_sel == i)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .size(dp(ROW_AVATAR))
+                                .child(icon(place.icon, 15., t.text3)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(dp(0.))
+                                .truncate()
+                                .child(short(&place.name, 60)),
+                        )
+                        .child(mono(short(&place.word, 40), t.text3))
+                        .when(self.finder_sel == i, |d| d.child(kbd(t, "↵")))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.complete_with(word.clone(), cx)),
+                        )
                         .into_any_element(),
                 );
             }
             if !self.finder_hits.is_empty() {
                 rows.push(section(&t!("search-conversations")).into_any_element());
             }
-            let people = self.finder_people.len();
+            let people = self.suggestions();
             let lines = super::list::RowText::of(crate::settings::TextSize::Default);
             for (k, hit) in self.finder_hits.iter().enumerate() {
                 let i = k + 1 + people;
-                let (q, mail) = (query.clone(), Some((*hit.mail).clone()));
+                let (q, mail) = (searched.clone(), Some((*hit.mail).clone()));
                 rows.push(
                     row_base(i, self.finder_sel == i)
                         .child(self.sender_avatar(&hit.mail, false, ROW_AVATAR))
@@ -1481,7 +1730,7 @@ impl Nimbra {
             // The panel shows the newest few; the rest are in the full results.
             if let Some(label) = self.see_all_row() {
                 let i = self.finder_hits.len() + 1 + people;
-                let q = query.clone();
+                let q = searched.clone();
                 rows.push(
                     row_base(i, self.finder_sel == i)
                         .child(
@@ -1580,6 +1829,20 @@ impl Nimbra {
                             .pr(dp(16.))
                             .py(dp(16.))
                             .child(icon("search", 18., t.text3))
+                            // Where it looks, unless what is typed says: ✕ (or Backspace at
+                            // the start of the field) searches all mail.
+                            .children(self.place_shown(&query).map(|place| {
+                                super::list::place_chip(t, place.icon, &short(&place.name, 32))
+                                    .id("finder-place")
+                                    .cursor_pointer()
+                                    .child(icon("x", 11., t.text3))
+                                    .tooltip(tip(t.dark, t!("search-everywhere"), "⌫"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.drop_place(cx);
+                                        this.pending_focus =
+                                            Some(this.finder.read(cx).focus_handle(cx));
+                                    }))
+                            }))
                             .child(
                                 div()
                                     .flex_1()
@@ -1665,11 +1928,13 @@ impl Nimbra {
     /// Runs the typed query: against Gmail (its full search syntax works), or locally
     /// on the sample data.
     pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
-        let query = self.search.read(cx).text().trim().to_string();
-        if query.is_empty() {
+        let typed = self.search.read(cx).text().trim().to_string();
+        if typed.is_empty() {
             self.clear_search(cx);
             return;
         }
+        // Dates read in the language shown, the words as every account reads them.
+        let query = read_query(&typed).map_or(typed, |q| q.to_string());
         if matches!(self.status, Status::SignedOut | Status::SigningIn) {
             return;
         }
@@ -2015,11 +2280,13 @@ mod tests {
     fn entry(text: &str, timestamp_ms: i64) -> Searchable {
         Searchable {
             text: text.to_lowercase(),
-            addresses: String::from(" "),
+            facts: Row {
+                timestamp_ms,
+                ..Row::default()
+            },
             view: None,
             row: 0,
             identity: String::new(),
-            timestamp_ms,
         }
     }
 
@@ -2067,51 +2334,8 @@ mod tests {
         assert_eq!(mails[1].account, None);
     }
 
-    #[test]
-    fn a_query_keeps_its_words_lowercased_and_leaves_operators_to_gmail() {
-        assert_eq!(Terms::of("  Mira  from:ana DECK ").words, ["mira", "deck"]);
-        assert!(Terms::of("is:unread").is_empty());
-        let terms = Terms::of("WITH:\"Ana@Example.com\" deck with:bo@example.com");
-        assert_eq!(terms.words, ["deck"]);
-        assert_eq!(terms.with, ["ana@example.com", "bo@example.com"]);
-    }
-
-    #[test]
-    fn a_with_word_finds_the_threads_its_address_was_in_as_a_whole_address() {
-        let with = |text: &str, addresses: &str, timestamp_ms: i64| Searchable {
-            addresses: format!(" {addresses} "),
-            ..entry(text, timestamp_ms)
-        };
-        let index = [
-            with("Q4 deck", "me@example.com kristina@riangle.com", 10),
-            with("Lunch", "kristina@riangle.com", 30),
-            with("Deck again", "ana@kristina@riangle.com", 40),
-            with("Deck", "nina@riangle.com", 20),
-        ];
-        let find = |query: &str| matching(&index, &Terms::of(query), 8);
-        assert_eq!(find("with:kristina@riangle.com"), [1, 0]);
-        assert_eq!(find("with:Kristina@Riangle.com deck"), [0]);
-        assert!(find("with:riangle.com").is_empty());
-    }
-
-    #[test]
-    fn a_mail_s_addresses_are_every_header_s_from_to_and_cc() {
-        let mut mail = crate::data::inbox().remove(0);
-        mail.header.cc = vec![nimbra_core::mail::Person {
-            name: "Cy".into(),
-            address: "Cy@Example.com".into(),
-        }];
-        let addresses = search_addresses(&mail);
-        assert!(addresses.contains(" cy@example.com "));
-        assert!(addresses.starts_with(' ') && addresses.ends_with(' '));
-        let entry = Searchable {
-            addresses,
-            ..entry(&search_text(&mail), 1)
-        };
-        assert_eq!(
-            matching(&[entry], &Terms::of("with:cy@example.com"), 8),
-            [0]
-        );
+    fn query(text: &str) -> Query {
+        read_query(text).unwrap()
     }
 
     #[test]
@@ -2122,19 +2346,63 @@ mod tests {
             entry("mira deck review", 20),
             entry("deck only", 40),
         ];
-        let terms = Terms::of("DECK mira");
-        assert_eq!(matching(&index, &terms, 8), [2, 0]);
-        assert_eq!(matching(&index, &Terms::of("deck"), 2), [3, 2]);
-        assert!(matching(&index, &Terms::of("nothing"), 8).is_empty());
+        let labels = LabelIds::default();
+        assert_eq!(matching(&index, &query("DECK mira"), &labels, 8), [2, 0]);
+        assert_eq!(matching(&index, &query("deck"), &labels, 2), [3, 2]);
+        assert!(matching(&index, &query("nothing"), &labels, 8).is_empty());
+        // Either word.
+        assert_eq!(
+            matching(&index, &query("payout OR review"), &labels, 8),
+            [1, 2]
+        );
+        // A word left out may be in the text, which is not here: the server answers.
+        assert!(matching(&index, &query("deck -mira"), &labels, 8).is_empty());
     }
 
     #[test]
-    fn a_mail_is_found_by_sender_address_subject_snippet_and_participants() {
+    fn only_what_is_surely_found_is_shown_from_the_mail_here() {
         let mut mail = crate::data::inbox().remove(0);
-        mail.header.from.address = "Someone@Example.org".into();
-        let text = search_text(&mail);
-        assert!(text.contains("someone@example.org"));
-        assert!(text.contains(&mail.subject.to_lowercase()));
-        assert_eq!(text, text.to_lowercase());
+        mail.unread = true;
+        mail.labels = vec!["INBOX".into(), "l1".into()];
+        let index = [Searchable {
+            text: nimbra_core::query::haystack(&mail),
+            facts: facts(&mail),
+            ..entry("", 1)
+        }];
+        let mut ids = HashMap::new();
+        ids.insert(None, vec![("work".to_string(), "l1".to_string())]);
+        let labels = LabelIds(ids);
+        let found = |text: &str| !matching(&index, &query(text), &labels, 8).is_empty();
+        let from = mail.header.from.address.clone();
+        let subject = mail.subject.split_whitespace().next().unwrap().to_string();
+        assert!(found(&format!("from:{from}")));
+        assert!(found(&format!(
+            "subject:{subject} is:unread in:inbox in:Work"
+        )));
+        // Surely not, or not known here (the server answers those).
+        assert!(!found(&format!("from:{from} is:read")));
+        assert!(!found("in:trash"));
+        assert!(!found("from:nobody-here"));
+        assert!(!found(&format!("{subject} category:updates")));
+    }
+
+    #[test]
+    fn the_search_word_being_typed_is_the_last_one() {
+        assert_eq!(
+            last_word("invoice -From:an"),
+            Some((8, "-From:".into(), "from".into(), "an".into()))
+        );
+        assert_eq!(
+            last_word("in:\"Wor"),
+            Some((0, "in:".into(), "in".into(), "Wor".into()))
+        );
+        assert_eq!(last_word("in:work "), None);
+        assert_eq!(last_word("subject:x"), None);
+        assert_eq!(
+            finished("a in:wo", 2, "in:\"Work/Big\""),
+            "a in:\"Work/Big\" "
+        );
+        assert_eq!(in_word("Work/Big clients"), "in:\"Work/Big clients\"");
+        assert_eq!(in_word("Receipts"), "in:Receipts");
     }
 }

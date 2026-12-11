@@ -671,9 +671,11 @@ impl Nimbra {
     /// The finder's results from every kept mail in scope, put in at their dates (`add_hits`):
     /// what was kept months ago is found offline too.
     pub(super) fn kept_hits(&mut self, query: &str, generation: u64, cx: &mut Context<Self>) {
-        if Terms::of(query).is_empty() {
+        let Some(query) = finder::read_query(query).filter(mailstore::can_search) else {
             return;
-        }
+        };
+        let labels = self.label_ids();
+        let anywhere = query.has_place();
         let scope = self.scope();
         let asked: Vec<(String, Arc<MailStore>)> = self
             .dbs
@@ -689,17 +691,21 @@ impl Nimbra {
         }
         self.finder_coming.kept = true;
         let shown = self.account_id.clone();
-        let query = query.to_string();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_spawn(async move {
                     let mut mails: Vec<Mail> = Vec::new();
                     for (account, db) in asked {
-                        let Ok(rows) = db.search(&query, FINDER_HITS) else {
+                        let label = |name: &str| labels.id(Some(&account), name);
+                        let Ok(rows) = db.search(&query, FINDER_HITS, label) else {
                             continue;
                         };
                         let mark = (account != shown).then_some(account.as_str());
-                        mails.extend(rows.into_iter().map(|row| kept_mail(row, mark)));
+                        mails.extend(
+                            rows.into_iter()
+                                .filter(|row| anywhere || !hidden_from_search(&row.labels))
+                                .map(|row| kept_mail(row, mark)),
+                        );
                     }
                     mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
                     mails
@@ -731,23 +737,26 @@ impl Nimbra {
 
     /// A search of the account shown lists what its kept mail has at once, while Gmail is
     /// asked (`check`): Gmail's answer, which goes further back and knows Gmail's words,
-    /// takes its place when it comes. Only for plain words: the kept mail's search knows
-    /// nothing of `from:` and the like. Nothing when the account keeps no mail.
+    /// takes its place when it comes. Only what the kept mail surely finds
+    /// (`MailStore::search`). Nothing when the account keeps no mail or cannot answer.
     pub(super) fn search_kept_first(&mut self, check: u64, cx: &mut Context<Self>) {
         let query = self.query.clone();
-        if !kept_can_search(&query) {
+        let Some(asked) = finder::read_query(&query).filter(mailstore::can_search) else {
             return;
-        }
+        };
         let Some(db) = self.db_of(&self.account_id) else {
             return;
         };
+        let labels = self.label_ids();
         let generation = self.account_gen;
+        // Trash and Spam only when the search says to look there (`in:`), as the servers.
+        let anywhere = asked.has_place();
         cx.spawn(async move |this, cx| {
-            let asked = query.clone();
             let rows = cx
-                .background_spawn(
-                    async move { db.search(&asked, listing::PAGE).unwrap_or_default() },
-                )
+                .background_spawn(async move {
+                    db.search(&asked, listing::PAGE, |name| labels.id(None, name))
+                        .unwrap_or_default()
+                })
                 .await;
             this.update(cx, |this, cx| {
                 // Gmail answered first, or the search changed: its answer stands.
@@ -760,7 +769,7 @@ impl Nimbra {
                 }
                 let mails: Vec<Mail> = rows
                     .into_iter()
-                    .filter(|row| !hidden_from_search(&row.labels))
+                    .filter(|row| anywhere || !hidden_from_search(&row.labels))
                     .map(|row| kept_mail(row, None))
                     .collect();
                 if mails.is_empty() {
@@ -783,29 +792,8 @@ impl Nimbra {
     }
 }
 
-/// Whether the kept mail can answer `query`: plain words and `with:` an address (a person
-/// picked in the search panel), none of Gmail's other search words (`from:`, `-word`,
-/// `"a phrase"`, `OR`), which it would read as words to find.
-pub(super) fn kept_can_search(query: &str) -> bool {
-    let words: Vec<&str> = query.split_whitespace().collect();
-    let with = |word: &str| {
-        finder::with_address(word)
-            .is_some_and(|address| nimbra_core::mail::people_search_query(&address).is_some())
-    };
-    !words.is_empty()
-        && words.iter().all(|word| {
-            with(word)
-                || !word.contains(':')
-                    && !word.contains('"')
-                    && !word.starts_with('-')
-                    && !word.starts_with('(')
-                    && *word != "OR"
-                    && *word != "AND"
-        })
-}
-
 /// What Gmail's search leaves out unless asked: Trash and Spam.
-fn hidden_from_search(labels: &[String]) -> bool {
+pub(super) fn hidden_from_search(labels: &[String]) -> bool {
     labels
         .iter()
         .any(|label| label == "TRASH" || label == "SPAM")
@@ -945,29 +933,6 @@ mod tests {
         more_of_every(&mut list, &HashSet::new(), &mut pages, results);
         assert!(list.is_empty());
         assert_eq!(pages.get("a").map(String::as_str), Some("now"));
-    }
-
-    #[test]
-    fn the_kept_mail_answers_plain_words_only() {
-        assert!(kept_can_search("invoice march"));
-        assert!(kept_can_search("  Ana  "));
-        assert!(kept_can_search("café ñu"));
-        assert!(kept_can_search("with:kristina@riangle.com"));
-        assert!(kept_can_search("deck WITH:\"Ana@Example.com\""));
-        for gmail in [
-            "with:ana",
-            "with:",
-            "",
-            "   ",
-            "from:ana",
-            "invoice -paid",
-            "\"exact phrase\"",
-            "ana OR bo",
-            "has:attachment",
-            "(ana bo)",
-        ] {
-            assert!(!kept_can_search(gmail), "{gmail}");
-        }
     }
 
     #[test]

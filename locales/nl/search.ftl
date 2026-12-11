@@ -5,6 +5,7 @@ search-recent = RECENT
 search-tips = ZOEKTIPS
 search-people = PERSONEN
 search-conversations = GESPREKKEN
+search-places = MAPPEN EN LABELS
 
 # Empties the list of recent searches.
 search-clear-recent = Wis alles
@@ -13,11 +14,12 @@ search-forget-recent = Verwijder uit recent
 # What each search tip finds. The operator before it (from:, has:attachment) is typed
 # as is and stays in English.
 search-tip-from = Van iemand
-search-tip-cc = Kopie aan iemand
-search-tip-bcc = Onzichtbaar aan iemand
+search-tip-subject = In het onderwerp
+search-tip-in = In een map of label
 search-tip-attachment = Met bijlagen
 search-tip-unread = Alleen ongelezen
-search-tip-week = Van de afgelopen week
+search-tip-after = Vanaf een datum: 2026, 2026-03-15, maart 2026
+search-tip-combine = Een woord uitsluiten, of een van beide vinden
 
 # The first row once something is typed. { $query } is what was typed.
 search-all-results = Alle resultaten voor “{ $query }”
@@ -43,6 +45,8 @@ search-see-all = Bekijk alle resultaten voor “{ $query }”
 search-nothing-yet = Nog niets hier. Druk op Return om in heel Gmail te zoeken.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Alle accounts
+# The ✕ on the chip of the folder or label searched: search everywhere instead.
+search-everywhere = Alle e-mail doorzoeken
 search-searching = Zoeken in Gmail
 search-clear = Wis
 

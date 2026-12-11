@@ -836,6 +836,14 @@ pub struct Nimbra {
     finder_hits: Vec<Hit>,
     /// The people offered above the conversations (`finder::people_for`).
     finder_people: Vec<finder::Person>,
+    /// The folders and labels offered for an `in:` being typed (`finder::completions`).
+    finder_places: Vec<finder::Within>,
+    /// While a search word is being typed (`from:`, `in:`...): the word picking a person or
+    /// a place finishes, in place of searching.
+    finder_complete: Option<String>,
+    /// Where the panel's search looks unless what is typed says (`in:`): the folder or
+    /// label the window is in, as a chip before the field (`finder::place_here`).
+    finder_place: Option<finder::Within>,
     /// The mail on this Mac, ready to search, while the search panel is open.
     finder_index: Option<Arc<[finder::Searchable]>>,
     finder_sel: usize,
@@ -1348,6 +1356,7 @@ impl Nimbra {
             InputEvent::Down | InputEvent::Tab => this.finder_step(1, cx),
             InputEvent::Up => this.finder_step(-1, cx),
             InputEvent::Enter => this.finder_open_selected(cx),
+            InputEvent::BackspaceAtStart => this.drop_place(cx),
             _ => {}
         });
         let palette_input = cx.new(|cx| {
@@ -1413,6 +1422,9 @@ impl Nimbra {
             _finder_events: finder_events,
             finder_hits: Vec::new(),
             finder_people: Vec::new(),
+            finder_places: Vec::new(),
+            finder_complete: None,
+            finder_place: None,
             finder_index: None,
             finder_sel: 0,
             finder_gen: 0,
@@ -2962,7 +2974,7 @@ impl Nimbra {
     /// The sample data is searched locally, for this.
     fn demo_query(&self) -> String {
         if self.is_demo() && self.mailbox == View::Search {
-            self.query.to_lowercase()
+            self.query.clone()
         } else {
             String::new()
         }

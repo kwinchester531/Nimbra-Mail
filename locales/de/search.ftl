@@ -5,6 +5,7 @@ search-recent = ZULETZT
 search-tips = SUCHTIPPS
 search-people = PERSONEN
 search-conversations = KONVERSATIONEN
+search-places = ORDNER UND LABELS
 
 # Empties the list of recent searches.
 search-clear-recent = Alle löschen
@@ -13,11 +14,12 @@ search-forget-recent = Aus Verlauf entfernen
 # What each search tip finds. The operator before it (from:, has:attachment) is typed
 # as is and stays in English.
 search-tip-from = Von jemandem
-search-tip-cc = Kopie an jemanden
-search-tip-bcc = Blindkopie an jemanden
+search-tip-subject = Im Betreff
+search-tip-in = In einem Ordner oder Label
 search-tip-attachment = Mit Anhängen
 search-tip-unread = Nur ungelesene
-search-tip-week = Aus der letzten Woche
+search-tip-after = Ab einem Datum: 2026, 2026-03-15, März 2026
+search-tip-combine = Ein Wort ausschließen oder eines von beiden finden
 
 # The first row once something is typed. { $query } is what was typed.
 search-all-results = Alle Ergebnisse für „{ $query }“
@@ -43,6 +45,8 @@ search-see-all = Alle Ergebnisse für „{ $query }“ zeigen
 search-nothing-yet = Noch nichts hier. Drück die Eingabetaste, um ganz Gmail zu durchsuchen.
 # The accounts searched: all of them, or one (an address).
 search-all-accounts = Alle Konten
+# The ✕ on the chip of the folder or label searched: search everywhere instead.
+search-everywhere = Alle E-Mails durchsuchen
 search-searching = Durchsucht Gmail
 search-clear = Löschen
 
