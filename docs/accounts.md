@@ -1,6 +1,6 @@
 # Connecting your mail
 
-Nimbra works with Gmail and Google Workspace, Outlook.com and Microsoft 365, and any IMAP account. Add one from the welcome screen, or later from **Settings › Accounts**.
+Nimbra works with Gmail and Google Workspace, Outlook.com and Microsoft 365, Fastmail and any JMAP server, and any IMAP account. Add one from the welcome screen, or later from **Settings › Accounts**.
 
 - [Gmail](#gmail)
 - [Gmail while Google reviews Nimbra](#gmail-while-google-reviews-nimbra)
