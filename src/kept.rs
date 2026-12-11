@@ -92,6 +92,16 @@ pub(super) fn fill_hint(progress: &mailstore::Progress) -> Option<String> {
         }
         return Some(t!("app-kept-through", date = date).to_string());
     }
+    if progress.running && progress.listed && progress.without_messages > 0 {
+        return Some(
+            t!(
+                "app-kept-downloading",
+                n = progress.without_messages,
+                count = crate::i18n::number(progress.without_messages)
+            )
+            .to_string(),
+        );
+    }
     if progress.running && progress.threads > 0 {
         return Some(
             t!(
@@ -382,9 +392,19 @@ impl Nimbra {
         .detach();
     }
 
-    /// The fill's progress for Settings: the shown account's.
+    /// The hint for Settings: the shown account's fill, and the room every account's kept
+    /// mail takes.
     pub(super) fn kept_hint(&self) -> Option<String> {
-        fill_hint(&self.fills.get(&self.account_id)?.progress())
+        let fill = self
+            .fills
+            .get(&self.account_id)
+            .and_then(|fill| fill_hint(&fill.progress()));
+        let bytes: u64 = self.dbs.values().map(|db| db.size_on_disk()).sum();
+        let size = (bytes > 0).then(|| t!("app-kept-size", size = file_size(bytes)).to_string());
+        match (fill, size) {
+            (Some(fill), Some(size)) => Some(format!("{fill} · {size}")),
+            (fill, size) => fill.or(size),
+        }
     }
 
     /// Quitting: the fills stop and what was handed to each database's writer is written.
@@ -863,6 +883,17 @@ mod tests {
         assert_eq!(
             fill_hint(&filling).as_deref(),
             Some("Filling in: 4,120 threads so far")
+        );
+        let downloading = mailstore::Progress {
+            threads: 9000,
+            listed: true,
+            without_messages: 1250,
+            running: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            fill_hint(&downloading).as_deref(),
+            Some("Downloading messages: 1,250 threads left")
         );
         let done = mailstore::Progress {
             threads: 9000,

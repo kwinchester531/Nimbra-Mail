@@ -583,15 +583,21 @@ pub(super) enum PrintEvent {
     Ready(String),
 }
 
-/// "1.2 MB", "340 KB".
+/// "2.4 GB", "1.2 MB", "340 KB".
 pub(crate) fn file_size(bytes: u64) -> String {
+    const MB: u64 = 1024 * 1024;
     match bytes {
         0 => String::new(),
         b if b < 1024 => t!("reading-size-bytes", size = b).to_string(),
-        b if b < 1024 * 1024 => t!("reading-size-kb", size = b / 1024).to_string(),
-        b => t!(
+        b if b < MB => t!("reading-size-kb", size = b / 1024).to_string(),
+        b if b < 1024 * MB => t!(
             "reading-size-mb",
-            size = format!("{:.1}", b as f64 / (1024. * 1024.))
+            size = format!("{:.1}", b as f64 / MB as f64)
+        )
+        .to_string(),
+        b => t!(
+            "reading-size-gb",
+            size = format!("{:.1}", b as f64 / (1024 * MB) as f64)
         )
         .to_string(),
     }

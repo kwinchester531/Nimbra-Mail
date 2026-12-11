@@ -195,6 +195,14 @@ app-kept-filling = { $n ->
         [one] Filling in: { $count } thread so far
        *[other] Filling in: { $count } threads so far
     }
+# After the threads, their messages: how many threads still wait for theirs.
+# { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
+app-kept-downloading = { $n ->
+        [one] Downloading messages: { $count } thread left
+       *[other] Downloading messages: { $count } threads left
+    }
+# How much room the mail kept takes, every account's together. { $size } is "2.4 GB".
+app-kept-size = { $size } used
 
 ## Where saved attachments go.
 
