@@ -4582,13 +4582,14 @@ impl Nimbra {
         };
         self.invites.insert(key.clone(), None);
         cx.spawn(async move |this, cx| {
-            let bytes = within(cx.background_executor(), async move {
-                client.download(&att.message_id, &att.attachment_id)
+            // Read off the main thread: the file is anyone's.
+            let events = within(cx.background_executor(), async move {
+                client
+                    .download(&att.message_id, &att.attachment_id)
+                    .map(|bytes| crate::invite::events(&String::from_utf8_lossy(&bytes)))
             })
-            .await;
-            let events = bytes
-                .ok()
-                .map(|bytes| crate::invite::events(&String::from_utf8_lossy(&bytes)));
+            .await
+            .ok();
             this.update(cx, |this, cx| {
                 this.invites.insert(key, events);
                 cx.notify();

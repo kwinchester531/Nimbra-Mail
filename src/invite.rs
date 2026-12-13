@@ -39,8 +39,17 @@ impl When {
     }
 }
 
-/// The events in an `.ics` file, in its order; none when it has none or isn't one.
+/// The largest `.ics` read: one is a few KB, and it comes from anyone's mail.
+const MOST_BYTES: usize = 1024 * 1024;
+/// The most events read from one file; the rest are left out.
+const MOST_EVENTS: usize = 50;
+
+/// The events in an `.ics` file, in its order; none when it has none, isn't one, or is
+/// larger than an invitation is (`MOST_BYTES`).
 pub fn events(ics: &str) -> Vec<Event> {
+    if ics.len() > MOST_BYTES {
+        return Vec::new();
+    }
     let lines = unfold(ics);
     let cancel_all = lines
         .iter()
@@ -52,6 +61,9 @@ pub fn events(ics: &str) -> Vec<Event> {
     for line in &lines {
         match (line.name.as_str(), line.value.to_ascii_uppercase().as_str()) {
             ("BEGIN", "VEVENT") if inside.is_none() => {
+                if events.len() >= MOST_EVENTS {
+                    break;
+                }
                 inside = Some(Vec::new());
                 depth = 0;
             }
@@ -216,7 +228,9 @@ fn event(props: &[&Line], zones: &[Zone], cancel_all: bool) -> Option<Event> {
 fn is_https(value: &str) -> bool {
     let value = value.trim();
     value.len() > 8
-        && value[..8].eq_ignore_ascii_case("https://")
+        && value
+            .get(..8)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
         && !value.contains(char::is_whitespace)
 }
 
@@ -232,19 +246,19 @@ fn meeting_link(text: &str) -> Option<String> {
         "whereby.com",
         "meet.jit.si",
     ];
+    let ends = |c: char| c.is_whitespace() || "<>\"')".contains(c);
     text.match_indices("https://").find_map(|(at, _)| {
-        let link: String = text[at..]
+        // The host first, which ends at a slash: reading each candidate's whole link would
+        // take quadratic time on a text of "https://" over and over.
+        let host: String = text[at + 8..]
             .chars()
-            .take_while(|c| !c.is_whitespace() && !"<>\"')".contains(*c))
-            .collect();
-        let host = link[8..]
-            .split(['/', '?', '#'])
-            .next()?
+            .take_while(|c| !ends(*c) && !"/?#".contains(*c))
+            .collect::<String>()
             .to_ascii_lowercase();
         HOSTS
             .iter()
             .any(|h| host == *h || host.ends_with(&format!(".{h}")))
-            .then_some(link)
+            .then(|| text[at..].chars().take_while(|c| !ends(*c)).collect())
     })
 }
 
@@ -440,9 +454,12 @@ fn observance(props: &[&Line]) -> Option<Observance> {
                 })
                 .map(|(_, v)| v)
         };
-        let month = part("BYMONTH")?.parse().ok()?;
+        let month = part("BYMONTH")?
+            .parse()
+            .ok()
+            .filter(|m| (1..=12).contains(m))?;
         let by_day = part("BYDAY")?;
-        let (nth, day) = by_day.split_at(by_day.len().checked_sub(2)?);
+        let (nth, day) = by_day.split_at_checked(by_day.len().checked_sub(2)?)?;
         let weekday = match day.to_ascii_uppercase().as_str() {
             "MO" => chrono::Weekday::Mon,
             "TU" => chrono::Weekday::Tue,
@@ -453,7 +470,12 @@ fn observance(props: &[&Line]) -> Option<Observance> {
             "SU" => chrono::Weekday::Sun,
             _ => return None,
         };
-        Some((month, nth.trim_start_matches('+').parse().ok()?, weekday))
+        let nth = nth
+            .trim_start_matches('+')
+            .parse()
+            .ok()
+            .filter(|n: &i32| (1..=5).contains(&n.abs()))?;
+        Some((month, nth, weekday))
     });
     Some(Observance {
         start,
@@ -604,6 +626,53 @@ and join at https://teams.microsoft.com/l/meetup-join/xyz\nEND:VEVENT";
         assert_eq!(phone("Meeting ID: 812 3456 7890"), None);
         assert_eq!(phone("On 2026-12-17 from 10-11"), None);
         assert_eq!(phone("Room 4"), None);
+    }
+
+    #[test]
+    fn text_in_any_script_is_read_without_a_panic() {
+        // A link check on the first eight bytes would cut 東京 in half.
+        let ics = "BEGIN:VEVENT\nUID:1\nDTSTART:20261224T100000Z\nLOCATION:東京駅前の会議室\n\
+URL:日本語のURLです\nEND:VEVENT";
+        let e = &events(ics)[0];
+        assert_eq!(e.location.as_deref(), Some("東京駅前の会議室"));
+        assert_eq!(e.link, None);
+    }
+
+    #[test]
+    fn a_broken_zone_rule_is_ignored_without_a_panic() {
+        for rule in [
+            "FREQ=YEARLY;BYDAY=0SU;BYMONTH=3",
+            "FREQ=YEARLY;BYDAY=-0SU;BYMONTH=3",
+            "FREQ=YEARLY;BYDAY=1SU;BYMONTH=4294967295",
+            "FREQ=YEARLY;BYDAY=1SU;BYMONTH=13",
+            "FREQ=YEARLY;BYDAY=2日;BYMONTH=3",
+            "FREQ=YEARLY;BYDAY=-99SU;BYMONTH=3",
+        ] {
+            let ics = format!(
+                "BEGIN:VTIMEZONE\nTZID:Odd\nBEGIN:DAYLIGHT\nDTSTART:16010101T020000\n\
+TZOFFSETTO:-0400\nRRULE:{rule}\nEND:DAYLIGHT\nEND:VTIMEZONE\n\
+BEGIN:VEVENT\nUID:1\nDTSTART;TZID=Odd:20260715T090000\nEND:VEVENT"
+            );
+            assert_eq!(events(&ics).len(), 1, "{rule}");
+        }
+    }
+
+    #[test]
+    fn a_huge_or_crowded_file_is_bounded() {
+        let one = "BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\nEND:VEVENT\n";
+        let crowded: String = (0..MOST_EVENTS * 3)
+            .map(|i| one.replace("UID:x", &format!("UID:{i}")))
+            .collect();
+        assert_eq!(events(&crowded).len(), MOST_EVENTS);
+        let huge = one.repeat(MOST_BYTES / one.len() + 1);
+        assert!(events(&huge).is_empty());
+        // Link after link with no host to call: read in linear time.
+        let links = format!("DESCRIPTION:{}", "https://".repeat(100_000));
+        assert_eq!(meeting_link(&links), None);
+        assert_eq!(
+            meeting_link("see https://example.com/?u=https://zoom.us/j/1 now").as_deref(),
+            Some("https://zoom.us/j/1")
+        );
     }
 
     #[test]
