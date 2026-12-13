@@ -3105,7 +3105,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -3331,7 +3331,7 @@ dependencies = [
 [[package]]
 name = "imap-proto"
 version = "0.16.7"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Fkeep-every-message#89ea241717dc978843113181f0cd812e7d0ec161"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Fkeep-every-message#cf4972e6e35a0bf1fc2cbd2965b9eaa5426f6597"
 dependencies = [
  "nom 7.1.3",
 ]
@@ -4171,7 +4171,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.71"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Fkeep-every-message#89ea241717dc978843113181f0cd812e7d0ec161"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Fkeep-every-message#cf4972e6e35a0bf1fc2cbd2965b9eaa5426f6597"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

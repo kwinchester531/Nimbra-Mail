@@ -1760,8 +1760,11 @@ impl Nimbra {
         // Once done it says so a moment, then folds away.
         let downloading = match (self.downloading(), self.downloaded) {
             (Some((fraction, only)), _) => Some((fraction.map(|f| self.bar(None, f)), only, false)),
-            (None, Some(_)) => Some((Some((1., 1.)), None, true)),
-            (None, None) => None,
+            // Done since the last tick too, so the note never blinks out before it says so.
+            (None, _) if self.downloaded.is_some() || self.fills_just_done() => {
+                Some((Some((1., 1.)), None, true))
+            }
+            (None, _) => None,
         }
         .filter(|_| self.first_sync.is_none())
         .map(|(bar, only, done)| {
@@ -1798,7 +1801,7 @@ impl Nimbra {
                             t.text2,
                         )))
                         .child(if done {
-                            icon("done", 13., t.violet).into_any_element()
+                            icon("circle-check", 13., t.violet).into_any_element()
                         } else {
                             div()
                                 .children(bar.map(|(_, to)| {

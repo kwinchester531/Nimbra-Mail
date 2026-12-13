@@ -312,9 +312,10 @@ impl Nimbra {
                         cx.notify();
                         this.glide_bars();
                         let going = this.downloading().is_some();
+                        let done = this.fills_just_done();
                         this.watching_fills = going;
                         // Finished, not stopped: said a moment, then folded away.
-                        if !going && this.fills.values().any(|f| f.progress().done) {
+                        if !going && done {
                             this.downloaded = Some(false);
                         }
                         going
@@ -343,6 +344,11 @@ impl Nimbra {
             .ok();
         })
         .detach();
+    }
+
+    /// A fill under watch has just finished, before the next tick says so (`downloaded`).
+    pub(super) fn fills_just_done(&self) -> bool {
+        self.watching_fills && self.fills.values().any(|f| f.progress().done)
     }
 
     /// Each download bar's next mark: where it is now, the one before kept to glide from.
