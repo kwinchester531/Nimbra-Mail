@@ -62,7 +62,9 @@ list-new-message = New message
 list-empty-search-title = No results
 # { $query } is what was searched for.
 list-empty-search-line = Nothing matches “{ $query }”.
-# Search results' header: how many there are in all. { $count } is already written with
+# Above the search's results: what was searched for. { $query } is what was typed.
+list-search-for = Results for “{ $query }”
+# The search heading's count: how many results there are in all. { $count } is already written with
 # thousands separators.
 list-search-count =
     { $n ->

@@ -62,6 +62,7 @@ list-new-message = Νέο μήνυμα
 list-empty-search-title = Κανένα αποτέλεσμα
 # { $query } is what was searched for.
 list-empty-search-line = Τίποτα δεν ταιριάζει με «{ $query }».
+list-search-for = Αποτελέσματα για «{ $query }»
 list-search-count =
     { $n ->
         [one] { $count } αποτέλεσμα

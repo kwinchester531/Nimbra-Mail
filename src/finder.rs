@@ -426,6 +426,100 @@ impl LabelIds {
     }
 }
 
+/// The words of a search to light up where they are found: its plain words, and what
+/// `subject:`, `from:`... look for, lowercased. Never a word it leaves out.
+pub(super) fn found_words(query: &Query) -> Vec<String> {
+    use nimbra_core::query::What;
+    query
+        .terms()
+        .filter(|term| !term.not)
+        .filter_map(|term| match &term.what {
+            What::Text(w)
+            | What::Subject(w)
+            | What::From(w)
+            | What::To(w)
+            | What::Cc(w)
+            | What::Bcc(w)
+            | What::Filename(w) => Some(w.to_lowercase()),
+            _ => None,
+        })
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// Where `words` start a word of `text` (any case): the ranges to light up, in order.
+pub(super) fn found_ranges(text: &str, words: &[String]) -> Vec<std::ops::Range<usize>> {
+    if words.is_empty() {
+        return Vec::new();
+    }
+    // The same bytes in lower case, so its positions are the text's.
+    let lower = match text.to_lowercase() {
+        lower if lower.len() == text.len() => lower,
+        _ => text.to_ascii_lowercase(),
+    };
+    let mut found: Vec<std::ops::Range<usize>> = Vec::new();
+    for word in words {
+        for (at, _) in lower.match_indices(word.as_str()) {
+            let end = at + word.len();
+            let starts = lower[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|before| !before.is_alphanumeric());
+            if starts && text.is_char_boundary(at) && text.is_char_boundary(end) {
+                found.push(at..end);
+            }
+        }
+    }
+    found.sort_by_key(|r| (r.start, r.end));
+    let mut merged: Vec<std::ops::Range<usize>> = Vec::new();
+    for range in found {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
+/// `text` starting a little before its first found word, with "…", when that word would
+/// be out of sight at the line's start (a preview shows where the words are, as Gmail's).
+pub(super) fn from_found(text: &str, words: &[String]) -> String {
+    const BEFORE: usize = 24;
+    let Some(first) = found_ranges(text, words).into_iter().next() else {
+        return text.to_string();
+    };
+    if text[..first.start].chars().count() <= BEFORE * 2 {
+        return text.to_string();
+    }
+    let start = text[..first.start]
+        .char_indices()
+        .rev()
+        .nth(BEFORE)
+        .map_or(0, |(at, _)| at);
+    // From the next word, not the middle of one.
+    let from = text[start..]
+        .find(char::is_whitespace)
+        .map_or(start, |gap| start + gap + 1)
+        .min(first.start);
+    format!("…{}", &text[from..])
+}
+
+/// `text` with the words found in it lit up, as Gmail lights them.
+pub(super) fn lit(t: &Theme, text: impl Into<SharedString>, words: &[String]) -> AnyElement {
+    let text: SharedString = text.into();
+    let ranges = found_ranges(&text, words);
+    if ranges.is_empty() {
+        return text.into_any_element();
+    }
+    let style = gpui::HighlightStyle {
+        background_color: Some(t.amber.opacity(0.4)),
+        ..Default::default()
+    };
+    StyledText::new(text)
+        .with_highlights(ranges.into_iter().map(|range| (range, style)))
+        .into_any_element()
+}
+
 /// The key of the search panel's Trash and Spam switch, as shown (`input::AltTab`).
 const ANYWHERE_KEY: &str = "⌥⇥";
 
@@ -1713,6 +1807,8 @@ impl Nimbra {
             let lines = super::list::RowText::of(crate::settings::TextSize::Default);
             // Results from several accounts: each says whose it is.
             let mixed = self.scope() == Scope::All && self.several_accounts();
+            // The words the results were found by, lit where they are.
+            let found = read_query(&self.finder_query).map_or_else(Vec::new, |q| found_words(&q));
             for (k, hit) in self.finder_hits.iter().enumerate() {
                 let i = k + 1 + people;
                 let (q, mail) = (searched.clone(), Some((*hit.mail).clone()));
@@ -1817,11 +1913,15 @@ impl Nimbra {
                                                     .min_w(dp(0.))
                                                     .truncate()
                                                     .text_color(t.text2)
-                                                    .child(fit_at(
-                                                        &hit.subject,
-                                                        HIT_TEXT - room,
-                                                        13.,
-                                                        cx,
+                                                    .child(lit(
+                                                        t,
+                                                        fit_at(
+                                                            &hit.subject,
+                                                            HIT_TEXT - room,
+                                                            13.,
+                                                            cx,
+                                                        ),
+                                                        &found,
                                                     )),
                                             )
                                             // The line keeps its height: the pill is
@@ -1847,7 +1947,16 @@ impl Nimbra {
                                             .truncate()
                                             .text_size(dp(12.))
                                             .text_color(t.text3)
-                                            .child(fit_at(&hit.snippet, HIT_TEXT, 12., cx)),
+                                            .child(lit(
+                                                t,
+                                                fit_at(
+                                                    &from_found(&hit.snippet, &found),
+                                                    HIT_TEXT,
+                                                    12.,
+                                                    cx,
+                                                ),
+                                                &found,
+                                            )),
                                     )
                                 }),
                         )
@@ -2093,6 +2202,7 @@ impl Nimbra {
             self.all_next.remove(&search);
             self.more_failed.remove(&search);
         }
+        self.search_words = read_query(&query).map_or_else(Vec::new, |q| found_words(&q));
         self.query = sent_query(&query, self.search_anywhere);
         self.mailbox = view;
         self.back.clear();
@@ -2433,6 +2543,29 @@ pub(super) fn topic(subject: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn found_words_light_up_where_a_word_starts() {
+        let words = vec!["exp".to_string(), "trip".to_string()];
+        let text = "Your Expedia trip, a recap (tripadvisor) on holiday";
+        let lit: Vec<&str> = found_ranges(text, &words)
+            .into_iter()
+            .map(|r| &text[r])
+            .collect();
+        assert_eq!(lit, ["Exp", "trip", "trip"]);
+        assert!(found_ranges("Nothing here", &words).is_empty());
+        assert!(found_ranges("anything", &[]).is_empty());
+    }
+
+    #[test]
+    fn a_long_preview_starts_near_the_found_word() {
+        let words = vec!["needle".to_string()];
+        let long = format!("{} needle in the text", "filler words ".repeat(20));
+        let cut = from_found(&long, &words);
+        assert!(cut.starts_with('…') && cut.contains("needle") && cut.len() < long.len());
+        assert_eq!(from_found("short needle", &words), "short needle");
+        assert_eq!(from_found(&long, &[]), long);
+    }
 
     fn row_from(sender: &str, to: &[&str], subject: &str) -> listing::Row {
         let mut row = listing::Row {

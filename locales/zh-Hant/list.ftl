@@ -60,6 +60,7 @@ list-new-message = 新郵件
 list-empty-search-title = 沒有結果
 # { $query } is what was searched for.
 list-empty-search-line = 沒有符合「{ $query }」的項目。
+list-search-for = 「{ $query }」的搜尋結果
 list-search-count =
     { $n ->
        *[other] { $count } 個結果

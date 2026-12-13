@@ -66,6 +66,7 @@ list-new-message = Новий лист
 list-empty-search-title = Немає результатів
 # { $query } is what was searched for.
 list-empty-search-line = Нічого не відповідає запиту «{ $query }».
+list-search-for = Результати за запитом «{ $query }»
 list-search-count =
     { $n ->
         [one] { $count } результат

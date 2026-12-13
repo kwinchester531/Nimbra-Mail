@@ -64,6 +64,7 @@ list-new-message = Mesaj nou
 list-empty-search-title = Niciun rezultat
 # { $query } is what was searched for.
 list-empty-search-line = Nimic nu se potrivește cu „{ $query }”.
+list-search-for = Rezultate pentru „{ $query }”
 list-search-count =
     { $n ->
         [one] { $count } rezultat

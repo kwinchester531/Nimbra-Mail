@@ -1781,6 +1781,17 @@ impl Nimbra {
                     (span.range.clone(), style)
                 })
                 .collect();
+            // What the search found, lit as in the list (`finder::found_ranges`).
+            let found: &[String] = if self.mailbox.base() == View::Search {
+                &self.search_words
+            } else {
+                &[]
+            };
+            let highlights = super::finder::found_ranges(&block.text, found)
+                .into_iter()
+                .fold(highlights, |lit, range| {
+                    super::selection::with_selection(lit, Some(range), t.amber.opacity(0.4))
+                });
             // The selection (see `selection.rs`), over the spans.
             let selected = self
                 .selection_in(&selectable.place)

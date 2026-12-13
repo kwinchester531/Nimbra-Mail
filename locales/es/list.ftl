@@ -62,6 +62,7 @@ list-new-message = Nuevo mensaje
 list-empty-search-title = Sin resultados
 # { $query } is what was searched for.
 list-empty-search-line = Nada coincide con «{ $query }».
+list-search-for = Resultados para “{ $query }”
 list-search-count =
     { $n ->
         [one] { $count } resultado

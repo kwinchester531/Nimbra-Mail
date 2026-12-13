@@ -60,6 +60,7 @@ list-new-message = 새로운 메시지
 list-empty-search-title = 결과 없음
 # { $query } is what was searched for.
 list-empty-search-line = “{ $query }”와(과) 일치하는 항목이 없습니다.
+list-search-for = “{ $query }” 검색 결과
 list-search-count =
     { $n ->
        *[other] 결과 { $count }개

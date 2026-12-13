@@ -66,6 +66,7 @@ list-new-message = Nová zpráva
 list-empty-search-title = Žádné výsledky
 # { $query } is what was searched for.
 list-empty-search-line = „{ $query }“ nic neodpovídá.
+list-search-for = Výsledky pro „{ $query }“
 list-search-count =
     { $n ->
         [one] { $count } výsledek

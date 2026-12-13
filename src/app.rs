@@ -1072,6 +1072,11 @@ pub struct Nimbra {
     finder_place: Option<finder::Within>,
     /// How many results the search listed has in all (`finder::count_search`), for its query.
     search_total: Option<(String, (usize, bool))>,
+    /// The search the servers are asked for even though the kept mail could answer it
+    /// (`search_kept_only`): it filled a page.
+    server_search: Option<String>,
+    /// The words of the search listed, lit in its rows (`finder::found_words`).
+    search_words: Vec<String>,
     /// The mail on this Mac, ready to search, while the search panel is open.
     finder_index: Option<Arc<[finder::Searchable]>>,
     finder_sel: usize,
@@ -1685,6 +1690,8 @@ impl Nimbra {
             finder_complete: None,
             finder_place: None,
             search_total: None,
+            server_search: None,
+            search_words: Vec::new(),
             finder_index: None,
             finder_sel: 0,
             finder_gen: 0,

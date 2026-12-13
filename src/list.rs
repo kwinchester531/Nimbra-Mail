@@ -1,6 +1,7 @@
 //! The list of threads: its header and rows, pulling it down to reload, the pane for several
 //! picked threads, and what an empty or cleared mailbox shows.
 
+use super::finder::{from_found, lit};
 use super::*;
 use crate::list_look::Density;
 use crate::when::Age;
@@ -958,6 +959,8 @@ impl Nimbra {
         let subject_max = line - files.unwrap_or(0);
         let subject = m.shown_subject();
         let subject = short(&subject, subject_max);
+        // A search's words, lit in its rows; the preview starts where they are found.
+        let found: &[String] = if search { &self.search_words } else { &[] };
         let sender = m.shown_sender(self.mailbox.base() == View::Drafts);
         // On a line of its own the start of the email has the whole line; beside the
         // subject, what the subject leaves.
@@ -967,7 +970,7 @@ impl Nimbra {
             line.saturating_sub(subject.chars().count() + 2 + files.unwrap_or(0))
         };
         let snippet = if snippet_max >= 8 {
-            short(&m.snippet, snippet_max)
+            short(&from_found(&m.snippet, found), snippet_max)
         } else {
             SharedString::default()
         };
@@ -980,7 +983,7 @@ impl Nimbra {
             .overflow_hidden()
             .font_weight(FontWeight::MEDIUM)
             .text_color(if selected { t.text } else { t.text2 })
-            .child(subject);
+            .child(lit(t, subject, found));
         // The paperclip keeps its size; the line keeps its height.
         let files = files.map(|_| {
             div()
@@ -996,7 +999,7 @@ impl Nimbra {
             .whitespace_nowrap()
             .overflow_hidden()
             .text_color(t.text3)
-            .child(snippet);
+            .child(lit(t, snippet, found));
         // On one line, between the sender's column and the time; else the lines under it.
         let line_of = |height: f32| div().flex().items_center().h(dp(height)).gap(dp(6.));
         let (beside, under) = if text.one_line {
@@ -1511,27 +1514,7 @@ impl Nimbra {
                                 ))
                             }),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w(dp(0.))
-                            .mx(dp(-HEADER_GAP / 2.))
-                            .justify_end()
-                            .overflow_hidden()
-                            // Search results: how many there are in all.
-                            .children(self.search_total().map(|(n, exact)| {
-                                let count = crate::i18n::number(n as u64);
-                                let words = if exact {
-                                    t!("list-search-count", n = n, count = count)
-                                } else {
-                                    t!("list-search-about", n = n, count = count)
-                                };
-                                meta(words, t.text3)
-                                    .whitespace_nowrap()
-                                    .px(dp(HEADER_GAP / 2.))
-                            })),
-                    )
+                    .child(div().flex_1().min_w(dp(0.)).mx(dp(-HEADER_GAP / 2.)))
                     .when(self.offline, |d| d.child(self.offline_pill(t, fit.words)))
                     // Compose as the reading toolbar's actions are: its icon and word (just
                     // the icon where the list is narrow). The word ends as far from the line
@@ -1557,6 +1540,7 @@ impl Nimbra {
             // While mail is checked, a thin line glides along the top of the list, on the
             // header's line (`LoadingLine`).
             .child(self.checking_line.view(t, "checking-mail"))
+            .children(self.search_heading(t))
             .child(self.rows(t, &slots, window, cx))
     }
 
@@ -1862,6 +1846,43 @@ impl Nimbra {
         }
         self.pull_anim
             .map(|(from, to, start)| settle(from, to, start).max(0.))
+    }
+
+    /// A search's own line above its results: what was searched for (the search field in
+    /// the sidebar cuts a long one), and how many results there are in all.
+    fn search_heading(&self, t: &Theme) -> Option<Div> {
+        if self.mailbox.base() != View::Search {
+            return None;
+        }
+        let count = self.search_total().map(|(n, exact)| {
+            let count = crate::i18n::number(n as u64);
+            if exact {
+                t!("list-search-count", n = n, count = count)
+            } else {
+                t!("list-search-about", n = n, count = count)
+            }
+        });
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(10.))
+                .h(dp(34.))
+                .pl(dp(LIST_LEFT))
+                .pr(dp(LIST_RIGHT))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .truncate()
+                        .text_size(dp(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t.text2)
+                        .child(t!("list-search-for", query = self.typed_query())),
+                )
+                .children(count.map(|words| meta(words, t.text3).flex_none().whitespace_nowrap())),
+        )
     }
 
     /// An empty mailbox other than an inbox (which gets the Inbox Zero screen, see `shows_zero`).

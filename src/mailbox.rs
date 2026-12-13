@@ -1961,6 +1961,9 @@ impl Nimbra {
             self.show_scheduled(cx);
             return;
         }
+        if self.mailbox.base() == View::Search && self.search_kept_only(cx) {
+            return;
+        }
         if self.mailbox.is_every() {
             self.fetch_every(cx);
             return;
@@ -2830,10 +2833,12 @@ impl Nimbra {
             return;
         };
         // The one left opens as it first showed, next time.
-        if self.opened.as_ref() != Some(&thread)
-            && let Some(left) = self.opened.replace(thread)
-        {
-            self.first_look(&left);
+        if self.opened.as_ref() != Some(&thread) {
+            if let Some(left) = self.opened.replace(thread) {
+                self.first_look(&left);
+            }
+            // Already here (kept): opened where the search found its words.
+            self.open_found(self.selected);
         }
         let mail = &self.mails[self.selected];
         let (false, Some(id)) = (mail.loaded, mail.id.clone()) else {
@@ -2841,6 +2846,29 @@ impl Nimbra {
         };
         let account = self.account_of(mail).to_string();
         self.load_body(id, account, cx);
+    }
+
+    /// A conversation opened from a search opens the message the search found, when it is
+    /// not the latest (which is open anyway): the newest earlier one with the words in it.
+    fn open_found(&mut self, row: usize) {
+        if self.mailbox.base() != View::Search || self.search_words.is_empty() {
+            return;
+        }
+        let found = |text: &str| !super::finder::found_ranges(text, &self.search_words).is_empty();
+        let mail = &self.mails[row];
+        let said = |blocks: &[nimbra_core::rich::Block], snippet: &str| {
+            blocks.iter().any(|b| found(&b.text)) || found(snippet)
+        };
+        if said(&mail.body, &mail.latest_snippet) {
+            return;
+        }
+        if let Some(k) = mail
+            .earlier
+            .iter()
+            .position(|e| said(&e.blocks, &e.snippet))
+        {
+            self.mails[row].earlier[k].expanded = true;
+        }
     }
 
     /// Fetches a thread's content.
@@ -2939,6 +2967,7 @@ impl Nimbra {
                             if let Some(merged) = crate::data::merge(&[kept], vec![now]).pop() {
                                 this.mails[at] = merged;
                             }
+                            this.open_found(at);
                             cx.notify();
                         }
                         return;
@@ -2951,6 +2980,7 @@ impl Nimbra {
                         // The inbox may have been reloaded meanwhile, so look the thread up again.
                         if let Some(row) = this.row_of(&id, &account) {
                             this.mails[row].fill(messages);
+                            this.open_found(row);
                             this.keep_loaded(&account, this.mails[row].row.clone());
                             this.persist(cx);
                         } else if let Some(mail) = this.cache.values_mut().flatten().find(|m| {

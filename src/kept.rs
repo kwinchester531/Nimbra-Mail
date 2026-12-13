@@ -946,6 +946,81 @@ impl Nimbra {
                 && nimbra_core::quota::held_back(&self.account_id))
     }
 
+    /// A search the kept mail answers whole, when every account searched keeps all its mail
+    /// (everything, all downloaded): listed from it at once, the servers not asked. Anything
+    /// else, or a full page (there may be more), goes to the servers (`server_search`).
+    /// Whether it was listed so.
+    pub(super) fn search_kept_only(&mut self, cx: &mut Context<Self>) -> bool {
+        let query = self.query.clone();
+        if self.server_search.as_ref() == Some(&query) {
+            return false;
+        }
+        let Some(request) =
+            finder::read_query(&query).filter(|q| mailstore::answers_whole(q) && !q.has_place())
+        else {
+            return false;
+        };
+        let view = self.mailbox;
+        let ids: Vec<String> = if view.is_every() {
+            self.every_accounts(view)
+                .into_iter()
+                .map(|(id, ..)| id)
+                .collect()
+        } else {
+            vec![self.account_id.clone()]
+        };
+        let complete = |id: &String| {
+            window_of(&self.settings, id) == Window::Everything
+                && self.fills.get(id).is_some_and(|fill| {
+                    let progress = fill.progress();
+                    progress.done && progress.error.is_none()
+                })
+        };
+        let asked: Vec<(String, Arc<MailStore>)> = ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), self.db_of(id)?)))
+            .collect();
+        if ids.is_empty() || asked.len() != ids.len() || !ids.iter().all(complete) {
+            return false;
+        }
+        let labels = self.label_ids();
+        let generation = self.account_gen;
+        let shown = self.account_id.clone();
+        cx.spawn(async move |this, cx| {
+            let mails = cx
+                .background_spawn(kept_search_rows(
+                    asked,
+                    request,
+                    labels,
+                    view.is_every(),
+                    shown,
+                ))
+                .await;
+            this.update(cx, |this, cx| {
+                if this.account_gen != generation || this.mailbox != view || this.query != query {
+                    return;
+                }
+                if mails.len() >= listing::PAGE {
+                    // More than a page: the servers count and page it.
+                    this.server_search = Some(query);
+                    this.fetch_inbox(cx);
+                    return;
+                }
+                eprintln!(
+                    "nimbra: Search from the kept mail alone ({} threads)",
+                    mails.len()
+                );
+                this.search_total = Some((query, (mails.len(), true)));
+                this.install(mails, cx);
+                this.status = Status::Ready;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        true
+    }
+
     /// A search lists what the kept mail has at once, while the servers are asked
     /// (`check`): their answer, which goes further back and knows their words, takes its
     /// place when it comes. The account shown's kept mail for its own search; for every
@@ -975,31 +1050,15 @@ impl Nimbra {
         let labels = self.label_ids();
         let generation = self.account_gen;
         let shown = self.account_id.clone();
-        // Trash and Spam only when the search says to look there (`in:`), as the servers.
-        let anywhere = request.has_place();
         cx.spawn(async move |this, cx| {
             let mails = cx
-                .background_spawn(async move {
-                    let mut mails: Vec<Mail> = Vec::new();
-                    for (account, db) in asked {
-                        let rows = db
-                            .search(&request, listing::PAGE, |name| {
-                                labels.id(Some(&account), name)
-                            })
-                            .unwrap_or_default();
-                        // Rows of every account's list are marked with theirs.
-                        let mark =
-                            (view.is_every() || account != shown).then_some(account.as_str());
-                        mails.extend(
-                            rows.into_iter()
-                                .filter(|row| anywhere || !hidden_from_search(&row.labels))
-                                .map(|row| kept_mail(row, mark)),
-                        );
-                    }
-                    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
-                    mails.truncate(listing::PAGE);
-                    mails
-                })
+                .background_spawn(kept_search_rows(
+                    asked,
+                    request,
+                    labels,
+                    view.is_every(),
+                    shown,
+                ))
                 .await;
             this.update(cx, |this, cx| {
                 // The servers answered first, or the search changed: their answer stands.
@@ -1031,6 +1090,36 @@ impl Nimbra {
         })
         .detach();
     }
+}
+
+/// The kept mail's answer to a search, newest first: each account's threads (`asked`),
+/// marked with their account's when `every` account is searched or it is not the one shown.
+/// Trash and Spam only when the search says to look there (`in:`), as the servers.
+async fn kept_search_rows(
+    asked: Vec<(String, Arc<MailStore>)>,
+    request: nimbra_core::query::Query,
+    labels: LabelIds,
+    every: bool,
+    shown: String,
+) -> Vec<Mail> {
+    let anywhere = request.has_place();
+    let mut mails: Vec<Mail> = Vec::new();
+    for (account, db) in asked {
+        let rows = db
+            .search(&request, listing::PAGE, |name| {
+                labels.id(Some(&account), name)
+            })
+            .unwrap_or_default();
+        let mark = (every || account != shown).then_some(account.as_str());
+        mails.extend(
+            rows.into_iter()
+                .filter(|row| anywhere || !hidden_from_search(&row.labels))
+                .map(|row| kept_mail(row, mark)),
+        );
+    }
+    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
+    mails.truncate(listing::PAGE);
+    mails
 }
 
 /// What Gmail's search leaves out unless asked: Trash and Spam.

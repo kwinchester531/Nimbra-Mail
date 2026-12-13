@@ -62,6 +62,7 @@ list-new-message = Új üzenet
 list-empty-search-title = Nincs találat
 # { $query } is what was searched for.
 list-empty-search-line = Semmi sem felel meg ennek: „{ $query }”.
+list-search-for = Találatok a következőre: „{ $query }”
 list-search-count =
     { $n ->
         [one] { $count } találat
