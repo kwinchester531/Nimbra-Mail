@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Zhvendos në kosh
 actions-menu-delete-forever = Fshi përgjithmonë
 actions-menu-report-spam = Raporto si spam
 actions-menu-open-in-gmail = Hap në Gmail
+actions-menu-find-from = Posta nga { $address }
+actions-menu-find-with = Gjithë posta me { $address }
+actions-menu-find-subject = Posta me këtë subjekt
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Po ngarkohet { $service } për herë të parë…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Po ngarkohet posta për herë të parë…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopjo
 # The composer's signature menu.
 actions-menu-no-signature = Pa nënshkrim
 actions-menu-edit-signatures = Redakto nënshkrimet…
+actions-menu-reset-signature = Rikthe nënshkrimin e ruajtur
 # A signature saved without a name.
 actions-menu-untitled-signature = Pa titull
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Fshi etiketën…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Shfaq në shiritin anësor
+actions-menu-show-mailbox = Shfaq { $name }
+actions-menu-show-all-hidden = Shfaqi të gjitha
+actions-menu-sidebar-settings = Preferencat e shiritit anësor…
 actions-menu-hide-from-sidebar = Fshih nga shiriti anësor
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

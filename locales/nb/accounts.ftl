@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Bytt til JMAP
+accounts-convert-wait = Gjør først ferdig utkast og ventende endringer.
+accounts-convert-later = Fjern først planlagte og slumrede meldinger.
+accounts-convert-failed = Kunne ikke bytte. IMAP er uendret.
+accounts-convert-save = Byttet ble avbrutt. IMAP-data er beholdt.
+accounts-check-jmap = Søk etter JMAP
+accounts-checking-jmap = Søker etter JMAP …
+accounts-jmap-missing = Denne serveren tilbyr ikke JMAP.
+accounts-jmap-unreachable = Fikk ikke kontakt med serveren for å søke etter JMAP.
+accounts-jmap-found = Denne serveren tilbyr også JMAP.
+accounts-protocol = Protokoll
+
 accounts-no-microsoft = Denne kontoen logger på med Microsoft, som ikke er satt opp på denne { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = For å legge til en Gmail-konto må Google-påloggingen settes opp først.
 accounts-sign-in-other = Logg på den andre kontoen i nettleseren.
@@ -139,3 +151,17 @@ accounts-port-number = { $which ->
        *[outgoing] Den utgående porten er et tall, for eksempel 993 eller 465.
     }
 accounts-already-with-google = Den adressen er allerede i Nimbra, med Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Sertifikatet til den innkommende tjeneren (IMAP) gjelder et annet navn: { $name }. Nimbra kan bruke det navnet og sjekker sertifikatet som vanlig.
+       *[outgoing] Sertifikatet til den utgående tjeneren (SMTP) gjelder et annet navn: { $name }. Nimbra kan bruke det navnet og sjekker sertifikatet som vanlig.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Den innkommende tjeneren (IMAP) på denne datamaskinen ({ $host }) har sitt eget sertifikat, slik Proton Mail Bridge har. Stol bare på det hvis du har satt opp et slikt program. SHA-256: { $fingerprint }
+       *[outgoing] Den utgående tjeneren (SMTP) på denne datamaskinen ({ $host }) har sitt eget sertifikat, slik Proton Mail Bridge har. Stol bare på det hvis du har satt opp et slikt program. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Bruk { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Stol på dette sertifikatet

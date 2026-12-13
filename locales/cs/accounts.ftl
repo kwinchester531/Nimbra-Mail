@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Přepnout na JMAP
+accounts-convert-wait = Nejdříve dokončete koncepty a čekající změny.
+accounts-convert-later = Nejdříve odstraňte naplánované a odložené zprávy.
+accounts-convert-failed = Přechod se nezdařil. IMAP zůstává beze změny.
+accounts-convert-save = Přechod byl přerušen. Data IMAP zůstala zachována.
+accounts-check-jmap = Zjistit JMAP
+accounts-checking-jmap = Zjišťování JMAP…
+accounts-jmap-missing = Tento server JMAP nenabízí.
+accounts-jmap-unreachable = Nepodařilo se spojit se serverem a zjistit JMAP.
+accounts-jmap-found = Tento server nabízí i JMAP.
+accounts-protocol = Protokol
+
 accounts-no-microsoft = Tento účet se přihlašuje přes Microsoft, který na { $os ->
         [macos] tomto Macu
         [windows] tomto PC
@@ -159,3 +171,17 @@ accounts-port-number = { $which ->
        *[outgoing] Odchozí port je číslo, například 993 nebo 465.
     }
 accounts-already-with-google = Tato adresa už v Nimbře je, s přihlášením přes Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Certifikát příchozího serveru (IMAP) je vystaven na jiný název: { $name }. Nimbra může použít tento název a certifikát ověří jako obvykle.
+       *[outgoing] Certifikát odchozího serveru (SMTP) je vystaven na jiný název: { $name }. Nimbra může použít tento název a certifikát ověří jako obvykle.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Příchozí server (IMAP) na tomto počítači ({ $host }) má vlastní certifikát, jako Proton Mail Bridge. Důvěřuj mu, jen pokud na tomto počítači takový program běží. SHA-256: { $fingerprint }
+       *[outgoing] Odchozí server (SMTP) na tomto počítači ({ $host }) má vlastní certifikát, jako Proton Mail Bridge. Důvěřuj mu, jen pokud na tomto počítači takový program běží. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Použít { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Důvěřovat tomuto certifikátu

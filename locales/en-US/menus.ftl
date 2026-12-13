@@ -53,6 +53,7 @@ menu-message-star = Star
 menu-message-snooze = Snooze…
 menu-message-move-to = Move To…
 menu-message-move-to-trash = Move to Trash
+menu-message-report-spam = Report Spam
 menu-message-undo = Undo
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,9 @@ palette-move-placeholder =
     }
 palette-move-to = Move to…
 palette-label = Label…
+# Command palette: turns images in reader mode off, or on again (a setting, kept).
+palette-hide-images = Hide images in reader mode
+palette-show-images = Show images in reader mode
 palette-snooze = Snooze…
 palette-all-inboxes = All inboxes
 # Beside an account's row, dimmed.

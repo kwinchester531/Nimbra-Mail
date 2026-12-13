@@ -7,6 +7,8 @@ use super::*;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum MoreAction {
     ToggleOriginal,
+    /// Hide or show the conversation's images in the reader (`flip_open_images`).
+    ToggleImages,
     /// Mark as read or unread, whichever the thread is not (`toggle_unread`).
     ToggleRead,
     /// The whole conversation (a single message with its full headers).
@@ -32,6 +34,8 @@ pub(super) enum RowAction {
     DeleteForever,
     ReportSpam,
     OpenInGmail,
+    /// Searches for mail related to the thread (`finder::Related`).
+    Find(super::finder::Related),
 }
 
 impl RowAction {
@@ -48,7 +52,17 @@ impl RowAction {
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
             RowAction::OpenInGmail => ("link", t!("actions-menu-open-in-gmail")),
+            RowAction::Find(related) => (related_icon(related), t!("actions-menu-find-subject")),
         }
+    }
+}
+
+/// The icon of a Find Related item, in the menu and the command palette.
+pub(super) fn related_icon(related: super::finder::Related) -> &'static str {
+    match related {
+        super::finder::Related::From => "search",
+        super::finder::Related::With => "users",
+        super::finder::Related::Subject => "file-text",
     }
 }
 
@@ -70,6 +84,9 @@ pub(super) enum Menu {
     Row(usize),
     /// The right-click menu of a mailbox in the sidebar: hide it, or reset its section.
     Mailbox(View),
+    /// The right-click menu of a section's "4 hidden" row: show one of them again, all of
+    /// them, or Settings › Appearance › Sidebar.
+    Hidden(&'static str),
     /// The From account's signatures, from the handle above the composer's signature.
     Signature,
     /// Right-click on the reader's text: Copy (`copy_from` says which reader).
@@ -80,6 +97,8 @@ pub(super) enum Menu {
 #[derive(Clone, PartialEq)]
 pub(super) enum SignatureChoice {
     Use(String),
+    /// The saved signature again, in place of the one edited for this message.
+    Reset(String),
     None,
     /// Settings › Composing, on the account's signatures.
     Edit,
@@ -115,14 +134,31 @@ pub(super) fn remove_popup<V: 'static>(handle: gpui::WindowHandle<V>, cx: &mut A
 /// padding (10) on each side, and the icon (16) with its gap (10).
 pub(super) const MENU_ROW_CHROME: f32 = 2. * (1. + 6. + 10.) + 16. + 10.;
 
-/// Transparent space around the menu inside its window, so its shadow is not cut off.
-pub(super) const MENU_MARGIN: f32 = 28.;
+/// Pop-up windows draw their card's shadow themselves, in a see-through margin, only where
+/// the window server leaves a see-through window alone (macOS, Windows). A Linux compositor
+/// may blur what is behind every window, or shadow its whole rectangle (Hyprland does both
+/// by default, picom often): the margin would show there as a box around the card. So on
+/// Linux the window is the card, and any shadow is the compositor's.
+pub(super) const POPUP_OWN_SHADOW: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
-/// The shadow of a pop-up window's card (menus, the Undo and notice pills). It has to fade
-/// out inside the window's margin: GPUI draws a shadow out to 3 times its blur, and what
-/// reaches the window's edge is cut off there, which shows as a box around the card.
-pub(super) fn popup_shadow(t: &Theme) -> gpui::BoxShadow {
-    shadow(t.shadow, POPUP_SHADOW.0, POPUP_SHADOW.1, POPUP_SHADOW.2)
+/// Transparent space around the menu inside its window, so its shadow is not cut off.
+pub(super) const MENU_MARGIN: f32 = if POPUP_OWN_SHADOW { 28. } else { 0. };
+
+/// The shadow of a pop-up window's card (menus, the Undo and notice pills), none on Linux
+/// (`POPUP_OWN_SHADOW`). It has to fade out inside the window's margin: GPUI draws a shadow
+/// out to 3 times its blur, and what reaches the window's edge is cut off there, which
+/// shows as a box around the card.
+pub(super) fn popup_shadows(t: &Theme) -> Vec<gpui::BoxShadow> {
+    if POPUP_OWN_SHADOW {
+        vec![shadow(
+            t.shadow,
+            POPUP_SHADOW.0,
+            POPUP_SHADOW.1,
+            POPUP_SHADOW.2,
+        )]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Offset down, blur, spread.
@@ -471,7 +507,7 @@ pub(super) fn account_list(
                 .bg(t.raised)
                 .border_1()
                 .border_color(t.border_strong)
-                .shadow(vec![popup_shadow(t)])
+                .shadow(popup_shadows(t))
                 .overflow_hidden()
                 .child(
                     div()
@@ -559,9 +595,10 @@ impl UpdatePlace {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Pill {
     Update(crate::update::Progress),
-    /// The service's name ("Gmail"), and the conversations kept so far.
+    /// The service's name ("Gmail"), if it has one to show, and the conversations kept
+    /// so far.
     FirstSync {
-        service: &'static str,
+        service: Option<&'static str>,
         threads: u64,
     },
 }
@@ -673,13 +710,11 @@ impl UpdatePill {
                     0 => String::new(),
                     n => t!("actions-menu-first-sync-count", n = *n).to_string(),
                 };
-                return self.bar_card(
-                    &t,
-                    t!("actions-menu-first-sync", service = *service).to_string(),
-                    amount,
-                    None,
-                    window,
-                );
+                let title = match service {
+                    Some(service) => t!("actions-menu-first-sync", service = *service),
+                    None => t!("actions-menu-first-sync-mail"),
+                };
+                return self.bar_card(&t, title.to_string(), amount, None, window);
             }
         };
         let version = &progress.version;
@@ -697,7 +732,7 @@ impl UpdatePill {
             .bg(t.raised)
             .border_1()
             .border_color(t.border_strong)
-            .shadow(vec![popup_shadow(&t)]);
+            .shadow(popup_shadows(&t));
         // Asked for, and there is nothing newer: the same card says so, with the check
         // Settings shows beside Nimbra as the default mail app, and goes by itself.
         if progress.stage == Stage::Current {
@@ -846,7 +881,7 @@ impl UpdatePill {
             .bg(t.raised)
             .border_1()
             .border_color(t.border_strong)
-            .shadow(vec![popup_shadow(t)]);
+            .shadow(popup_shadows(t));
         let bar = if fraction.is_none() {
             const ROUND: f32 = 1.1;
             let delta = (self.opened.elapsed().as_secs_f32() % ROUND) / ROUND;
@@ -940,7 +975,7 @@ impl Render for NoticeToast {
                     .bg(t.raised)
                     .border_1()
                     .border_color(t.border_strong)
-                    .shadow(vec![popup_shadow(&t)])
+                    .shadow(popup_shadows(&t))
                     // As wide as it was measured, in the lines it was broken into
                     // (`toast::break_lines`), never wrapped again.
                     .child(
@@ -1007,6 +1042,10 @@ impl Render for UndoToast {
         crate::ui::apply_zoom(window);
         let t = Theme::of(self.dark);
         let owner = self.owner.clone();
+        // A click on the pill away from Undo puts it away early (⌘Z still undoes, as once
+        // it has gone by itself). Not a message's, whose bar counts down to its sending.
+        let closer = self.owner.clone();
+        let closable = self.countdown.is_none();
         div()
             .size_full()
             .p(dp(MENU_MARGIN))
@@ -1025,7 +1064,13 @@ impl Render for UndoToast {
                     .bg(t.raised)
                     .border_1()
                     .border_color(t.border_strong)
-                    .shadow(vec![popup_shadow(&t)])
+                    .shadow(popup_shadows(&t))
+                    .id("undo-pill")
+                    .when(closable, |d| {
+                        d.on_click(move |_, _, cx| {
+                            closer.update(cx, |owner, cx| owner.close_undo(cx)).ok();
+                        })
+                    })
                     .child(
                         div()
                             .flex()
@@ -1053,8 +1098,13 @@ impl Render for UndoToast {
                                 .id("undo")
                                 .press_soft()
                                 .when(!can_undo, |b| b.invisible())
+                                .on_hover(move |hovered, _, _| {
+                                    crate::popup::pointing_cursor(*hovered && can_undo)
+                                })
                                 .on_click(cx.listener(
                                     move |_, _, _, cx| {
+                                        // Not a click on the pill as well.
+                                        cx.stop_propagation();
                                         if can_undo {
                                             owner.update(cx, |owner, cx| owner.undo(cx)).ok();
                                         }
@@ -1293,7 +1343,7 @@ impl MenuPopup {
                     .bg(t.raised)
                     .border_1()
                     .border_color(t.border_strong)
-                    .shadow(vec![popup_shadow(t)])
+                    .shadow(popup_shadows(t))
                     .children(children),
             )
     }
@@ -1316,7 +1366,7 @@ impl Render for MenuPopup {
             .bg(t.raised)
             .border_1()
             .border_color(t.border_strong)
-            .shadow(vec![popup_shadow(&t)]);
+            .shadow(popup_shadows(&t));
         let card = match &self.picker {
             Some(picker) => self.draw_picker(picker, card, &t, cx),
             None => card
@@ -1616,6 +1666,11 @@ impl Nimbra {
                     .signatures_of(&from)
                     .map(|s| SignatureChoice::Use(s.id.clone()))
                     .collect();
+                if self.compose_signature_edited()
+                    && let Some(id) = current.clone()
+                {
+                    choices.push(SignatureChoice::Reset(id));
+                }
                 choices.push(SignatureChoice::None);
                 choices.push(SignatureChoice::Edit);
                 let items = choices
@@ -1633,6 +1688,9 @@ impl Nimbra {
                             } else {
                                 ("draft", name, t.text2)
                             }
+                        }
+                        SignatureChoice::Reset(_) => {
+                            ("reload", t!("actions-menu-reset-signature"), t.text2)
                         }
                         SignatureChoice::None if current.is_none() => {
                             ("done", t!("actions-menu-no-signature"), t.text)
@@ -1664,6 +1722,27 @@ impl Nimbra {
                 ("tag", t!("actions-menu-edit"), t.text2),
                 ("trash", t!("actions-menu-delete-label"), t.rose),
             ],
+            // Each hidden one to show again, then them all, then Settings.
+            Menu::Hidden(section) => {
+                let mut items: Vec<_> = self
+                    .sidebar_now()
+                    .hidden_views(section)
+                    .into_iter()
+                    .map(|view| {
+                        (
+                            "eye",
+                            t!(
+                                "actions-menu-show-mailbox",
+                                name = self.title(view).to_string()
+                            ),
+                            t.text2,
+                        )
+                    })
+                    .collect();
+                items.push(("eye", t!("actions-menu-show-all-hidden"), t.text2));
+                items.push(("settings", t!("actions-menu-sidebar-settings"), t.text2));
+                items
+            }
             Menu::Mailbox(view) => {
                 let section = if matches!(
                     view,
@@ -1675,7 +1754,7 @@ impl Nimbra {
                     "mailbox"
                 };
                 let mut items = Vec::new();
-                if view != View::Inbox {
+                if self.sidebar_now().can_hide(view) {
                     if self.sidebar_now().is_hidden(view) {
                         items.push(("eye", t!("actions-menu-show-in-sidebar"), t.text2));
                     } else {
@@ -1749,10 +1828,45 @@ impl Nimbra {
                 if !many && !self.is_demo() && self.gmail_at(index) {
                     actions.push(RowAction::OpenInGmail);
                 }
+                // Outlook's Find Related, for one thread: what it would search is said.
+                let person = (!many)
+                    .then(|| {
+                        let mail = &self.mails[index];
+                        let own = self.own_addresses(self.account_of(mail));
+                        super::finder::related_person(&mail.row, &own).map(str::to_string)
+                    })
+                    .flatten();
+                if person.is_some() {
+                    actions.push(RowAction::Find(super::finder::Related::From));
+                    actions.push(RowAction::Find(super::finder::Related::With));
+                }
+                if !many
+                    && self
+                        .related_query_at(index, super::finder::Related::Subject)
+                        .is_some()
+                {
+                    actions.push(RowAction::Find(super::finder::Related::Subject));
+                }
                 let items = actions
                     .iter()
                     .map(|action| {
-                        let (name, label) = action.label();
+                        let (name, label) = match (action, &person) {
+                            (RowAction::Find(super::finder::Related::From), Some(address)) => (
+                                related_icon(super::finder::Related::From),
+                                t!(
+                                    "actions-menu-find-from",
+                                    address = super::finder::shown_address(address)
+                                ),
+                            ),
+                            (RowAction::Find(super::finder::Related::With), Some(address)) => (
+                                related_icon(super::finder::Related::With),
+                                t!(
+                                    "actions-menu-find-with",
+                                    address = super::finder::shown_address(address)
+                                ),
+                            ),
+                            _ => action.label(),
+                        };
                         (name, label, t.text2)
                     })
                     .collect();
@@ -1824,7 +1938,11 @@ impl Nimbra {
         // Where the menu goes, in window coordinates: under its button.
         let viewport = window.viewport_size();
         let pane_left = if self.sidebar_open { self.side_w() } else { 0. }
-            + if self.list_open { self.list_width } else { 0. };
+            + if self.list_open {
+                self.list_shown()
+            } else {
+                0.
+            };
         // Addresses can be longer than the usual menu: From grows to fit its longest one,
         // so it keeps the same space on its right as on its left.
         let width = if menu == Menu::From {
@@ -1906,6 +2024,7 @@ impl Nimbra {
             | Menu::Label(_)
             | Menu::EveryLabel(_)
             | Menu::Mailbox(_)
+            | Menu::Hidden(_)
             | Menu::Signature
             | Menu::Copy => (
                 self.menu_at.0.min(from_screen(viewport.width) - width - 8.),
@@ -2053,6 +2172,18 @@ impl Nimbra {
             };
             items.push((MoreAction::ToggleOriginal, "eye", label));
         }
+        // In the reader, where the conversation has images: hiding or showing them there.
+        if let Some(mail) = self.mails.get(self.selected)
+            && !self.original_on()
+            && super::reading::has_images(mail)
+        {
+            let label = if self.reader_images_shown(&self.original_thread(mail)) {
+                t!("reading-hide-images")
+            } else {
+                t!("reading-show-images")
+            };
+            items.push((MoreAction::ToggleImages, "image", label));
+        }
         // As the thread is now: read on opening, or still unread (Settings › Mark as read).
         items.push(read_item(
             self.mails.get(self.selected).is_some_and(|m| m.unread),
@@ -2159,6 +2290,16 @@ impl Nimbra {
                     self.move_selected(target, cx);
                 }
             }
+            (Menu::Hidden(section), index) => {
+                let hidden = self.sidebar_now().hidden_views(section);
+                if let Some(view) = hidden.get(index) {
+                    self.set_hidden(*view, false, cx);
+                } else if index == hidden.len() {
+                    self.show_hidden_in(section, cx);
+                } else {
+                    self.open_settings_on(Some(settings_window::Tab::Appearance), None, cx);
+                }
+            }
             (Menu::Mailbox(view), index) => {
                 let section = if matches!(
                     view,
@@ -2169,8 +2310,8 @@ impl Nimbra {
                 } else {
                     "mailbox"
                 };
-                // Hide (not for the inbox), Reset, then Empty (Trash and Spam).
-                let reset = usize::from(view != View::Inbox);
+                // Hide (the inbox only when it can be), Reset, then Empty (Trash and Spam).
+                let reset = usize::from(self.sidebar_now().can_hide(view));
                 if index < reset {
                     let hidden = self.sidebar_now().is_hidden(view);
                     self.set_hidden(view, !hidden, cx);
@@ -2182,6 +2323,7 @@ impl Nimbra {
             }
             (Menu::More, index) => match self.more_actions.get(index).copied() {
                 Some(MoreAction::ToggleOriginal) => self.toggle_original(cx),
+                Some(MoreAction::ToggleImages) => self.flip_open_images(cx),
                 Some(MoreAction::ToggleRead) => self.toggle_unread(cx),
                 Some(MoreAction::Print) => {
                     self.print_selected(crate::print::Scope::Conversation, cx)
@@ -2214,7 +2356,9 @@ impl Nimbra {
                 }
             }
             (Menu::Signature, index) => match self.signature_choices.get(index).cloned() {
-                Some(SignatureChoice::Use(id)) => self.set_compose_signature(Some(id), cx),
+                Some(SignatureChoice::Use(id) | SignatureChoice::Reset(id)) => {
+                    self.set_compose_signature(Some(id), cx)
+                }
                 Some(SignatureChoice::None) => self.set_compose_signature(None, cx),
                 Some(SignatureChoice::Edit) => {
                     let from = self.compose_from().unwrap_or_default();
@@ -2287,12 +2431,13 @@ impl Nimbra {
             RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
             RowAction::Trash | RowAction::DeleteForever => self.trash(cx),
             RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
-            RowAction::OpenInGmail => {}
+            // Offered for one thread only.
+            RowAction::OpenInGmail | RowAction::Find(_) => {}
         }
     }
 
     /// Runs one action from a row's right-click menu on that row.
-    fn row_action(&mut self, row: usize, action: RowAction, cx: &mut Context<Self>) {
+    pub(super) fn row_action(&mut self, row: usize, action: RowAction, cx: &mut Context<Self>) {
         match action {
             RowAction::MarkRead => self.set_unread(row, false, cx),
             RowAction::MarkUnread => self.set_unread(row, true, cx),
@@ -2328,6 +2473,7 @@ impl Nimbra {
                 }
             }
             RowAction::OpenInGmail => self.open_in_gmail_at(row, cx),
+            RowAction::Find(related) => self.find_related(row, related, cx),
         }
         cx.notify();
     }
@@ -2697,7 +2843,8 @@ impl Nimbra {
             | Menu::From
             | Menu::Signature
             | Menu::Copy
-            | Menu::Mailbox(_) => {
+            | Menu::Mailbox(_)
+            | Menu::Hidden(_) => {
                 return None;
             }
             Menu::Labels => panel

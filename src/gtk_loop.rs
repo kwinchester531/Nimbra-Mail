@@ -186,13 +186,25 @@ async fn round(poller: &Poller, fds: &mut Vec<glib::GPollFD>) {
         fd.revents = polled.revents as u16;
     }
     // SAFETY: as above; `fds` holds what the query gave, with the answers filled in.
-    unsafe {
-        let context = glib::g_main_context_default();
-        if glib::g_main_context_check(context, priority, fds.as_mut_ptr(), fds.len() as i32)
-            != glib::GFALSE
-        {
-            glib::g_main_context_dispatch(context);
-        }
+    let ready = unsafe {
+        glib::g_main_context_check(
+            glib::g_main_context_default(),
+            priority,
+            fds.as_mut_ptr(),
+            fds.len() as i32,
+        ) != glib::GFALSE
+    };
+    if ready {
+        // GTK's windows are inside GPUI's, which may be gone, or going, by the time GTK
+        // acts on an event for one: a web view dropped as its composer moves to a window of
+        // its own, say. What GTK runs then may ask X about a window that no longer exists,
+        // such as Ubuntu's event sounds module (libcanberra, loaded into every GTK app
+        // while GNOME's event sounds are on) asking for the properties of the view's
+        // window. GDK ends the app on such an X error: here it is ignored instead.
+        // SAFETY: as above.
+        ignoring_x_errors(|| unsafe {
+            glib::g_main_context_dispatch(glib::g_main_context_default())
+        });
     }
 }
 
@@ -315,6 +327,29 @@ pub fn fit(webview: &webkit2gtk::WebView, width: i32, height: i32) {
     window.set_default_size(width, height);
     window.resize(width, height);
     window.size_allocate(&gtk::Allocation::new(0, 0, width, height));
+    keep_contents(&window);
+}
+
+/// No background for the view's X window: wry makes it black, so X wiped what a resize
+/// uncovered to black, and GDK doesn't repaint a foreign window when X says so. The page
+/// then showed black but for what it drew next, such as the line being typed in a
+/// composer.
+fn keep_contents(window: &gtk::Window) {
+    use gtk::prelude::*;
+    let Some(xid) = WidgetExt::window(window)
+        .and_then(|window| window.downcast::<gdkx11::X11Window>().ok())
+        .map(|window| window.xid())
+    else {
+        return;
+    };
+    with_xlib(|xlib, display| {
+        // SAFETY: GDK's display and a window of it, alive while GTK is. 0 is None: keep
+        // what is there.
+        unsafe {
+            (xlib.XSetWindowBackgroundPixmap)(display, xid, 0);
+            (xlib.XFlush)(display);
+        }
+    });
 }
 
 /// Gives the keyboard to `webview` (a click in it, or the app asking): X11 moves it into a
@@ -410,6 +445,23 @@ pub fn focus_window(parent: c_ulong, webview: &webkit2gtk::WebView) {
     }
 }
 
+/// Runs `f` with X errors it causes ignored, rather than ending the app as GDK does with
+/// an X error it did not expect. For a web view dropped after its window: X destroyed the
+/// view's own window with it, and destroying it again is an error.
+pub(crate) fn ignoring_x_errors<T>(f: impl FnOnce() -> T) -> T {
+    let display = gtk::gdk::Display::default()
+        .and_then(|display| gtk::prelude::Cast::downcast::<gdkx11::X11Display>(display).ok());
+    if let Some(display) = &display {
+        display.error_trap_push();
+    }
+    let result = f();
+    if let Some(display) = &display {
+        // Waits for the server's answer, so an error from `f` is caught here.
+        display.error_trap_pop_ignored();
+    }
+    result
+}
+
 /// Moves X11's keyboard focus to `window` (one of this app's), if it is on screen. X11
 /// answers focus for a window that is not viewable with BadMatch, which GDK's handler takes
 /// as fatal and aborts the app: the request goes under GDK's error trap, so a window
@@ -486,7 +538,7 @@ pub fn frame(window: &gpui::Window) -> Option<(i32, i32, i32, i32)> {
 }
 
 /// Runs `act` with Xlib and GDK's X display (the one GTK and the web views use).
-fn with_xlib<T>(
+pub(crate) fn with_xlib<T>(
     act: impl FnOnce(&x11_dl::xlib::Xlib, *mut x11_dl::xlib::Display) -> T,
 ) -> Option<T> {
     use x11_dl::xlib::Xlib;

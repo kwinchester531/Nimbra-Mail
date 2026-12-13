@@ -53,6 +53,7 @@ menu-message-star = Stea
 menu-message-snooze = Amână…
 menu-message-move-to = Mută în…
 menu-message-move-to-trash = Mută la coș
+menu-message-report-spam = Raportează ca spam
 menu-message-undo = Anulează
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -86,6 +87,8 @@ palette-move-placeholder =
     }
 palette-move-to = Mută în…
 palette-label = Etichetează…
+palette-hide-images = Ascunde imaginile în vizualizarea cititor
+palette-show-images = Afișează imaginile în vizualizarea cititor
 palette-snooze = Amână…
 palette-all-inboxes = Toate inboxurile
 # Beside an account's row, dimmed.

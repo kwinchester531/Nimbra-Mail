@@ -53,6 +53,7 @@ menu-message-star = Stjernemarker
 menu-message-snooze = Udsæt…
 menu-message-move-to = Flyt til…
 menu-message-move-to-trash = Flyt til papirkurv
+menu-message-report-spam = Rapportér spam
 menu-message-undo = Fortryd
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Flyt til…
 palette-label = Etiket…
+palette-hide-images = Skjul billeder i læsevisning
+palette-show-images = Vis billeder i læsevisning
 palette-snooze = Udsæt…
 palette-all-inboxes = Alle indbakker
 # Beside an account's row, dimmed.

@@ -53,6 +53,7 @@ menu-message-star = Destacar
 menu-message-snooze = Posponer…
 menu-message-move-to = Mover a…
 menu-message-move-to-trash = Mover a la papelera
+menu-message-report-spam = Marcar como spam
 menu-message-undo = Deshacer
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Mover a…
 palette-label = Etiquetar…
+palette-hide-images = Ocultar imágenes en la vista de lectura
+palette-show-images = Mostrar imágenes en la vista de lectura
 palette-snooze = Posponer…
 palette-all-inboxes = Todas las bandejas
 # Beside an account's row, dimmed.

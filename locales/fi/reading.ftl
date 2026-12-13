@@ -71,6 +71,7 @@ reading-copy-date = Kopioi päivämäärä
 
 reading-quick-look = Pikakatselu
 reading-show-in-folder = Näytä kansiossa
+reading-add-to-calendar = Lisää kalenteriin
 reading-saved = Tallennettu
 reading-save-ask = Tallenna…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +158,13 @@ reading-long-message = Tämä viesti on pitkä, joten loppua ei näytetä.
 reading-show-whole-message = Näytä koko viesti
 reading-images-hidden = Etäkuvat on piilotettu yksityisyytesi suojaamiseksi.
 reading-load-images = Lataa kuvat
-reading-image = Kuva
+reading-images-off = Kuvat on piilotettu lukunäkymässä.
+reading-show-images = Näytä kuvat
+reading-images-shown = Kuvat näytetään lukunäkymässä.
+reading-hide-images = Piilota kuvat
+reading-images-always-from = Aina lähettäjältä { $sender }
+reading-images-unverified = Nimbra ei voinut vahvistaa tätä lähettäjää.
+reading-images-failed = Tämä sähköposti ei läpäissyt lähettäjänsä tarkistusta, joten sen kuvia ei ladata automaattisesti.
 # An image that is not shown, with its description.
 reading-image-alt = Kuva: { $alt }
 reading-no-content = Ei sisältöä
@@ -206,3 +213,5 @@ reading-too-large = Tämä viesti on liian suuri näytettäväksi tässä.
 reading-size-bytes = { $size } t
 reading-size-kb = { $size } kt
 reading-size-mb = { $size } Mt
+reading-size-gb = { $size } Gt
+reading-size-tb = { $size } Tt

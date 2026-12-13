@@ -1114,7 +1114,7 @@ impl Render for SnoozeMenu {
                     .bg(t.raised)
                     .border_1()
                     .border_color(t.border_strong)
-                    .shadow(vec![popup_shadow(&t)])
+                    .shadow(popup_shadows(&t))
                     .child(body),
             )
     }
@@ -1166,7 +1166,11 @@ impl Nimbra {
             // Under the reading pane's toolbar.
             None => {
                 let pane_left = if self.sidebar_open { self.side_w() } else { 0. }
-                    + if self.list_open { self.list_width } else { 0. };
+                    + if self.list_open {
+                        self.list_shown()
+                    } else {
+                        0.
+                    };
                 (pane_left + 110., crate::ui::top_bar() - 4.)
             }
         };
@@ -1256,7 +1260,11 @@ impl Nimbra {
             Some(point) => (from_screen(point.x), from_screen(point.y)),
             None => {
                 let pane_left = if self.sidebar_open { self.side_w() } else { 0. }
-                    + if self.list_open { self.list_width } else { 0. };
+                    + if self.list_open {
+                        self.list_shown()
+                    } else {
+                        0.
+                    };
                 (pane_left + 110., crate::ui::top_bar() - 4.)
             }
         };

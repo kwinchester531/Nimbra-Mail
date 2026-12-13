@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Flytta till papperskorgen
 actions-menu-delete-forever = Radera permanent
 actions-menu-report-spam = Rapportera som skräppost
 actions-menu-open-in-gmail = Öppna i Gmail
+actions-menu-find-from = Mejl från { $address }
+actions-menu-find-with = All mejl med { $address }
+actions-menu-find-subject = Mejl med det här ämnet
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Läser in { $service } för första gången…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Läser in din e-post för första gången…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopiera
 # The composer's signature menu.
 actions-menu-no-signature = Ingen signatur
 actions-menu-edit-signatures = Redigera signaturer…
+actions-menu-reset-signature = Återställ den sparade signaturen
 # A signature saved without a name.
 actions-menu-untitled-signature = Namnlös
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Radera etikett…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Visa i sidofältet
+actions-menu-show-mailbox = Visa { $name }
+actions-menu-show-all-hidden = Visa alla
+actions-menu-sidebar-settings = Inställningar för sidofältet …
 actions-menu-hide-from-sidebar = Göm i sidofältet
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

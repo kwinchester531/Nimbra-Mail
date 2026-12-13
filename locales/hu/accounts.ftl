@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Váltás JMAP-ra
+accounts-convert-wait = Előbb fejezd be a piszkozatokat és a függő módosításokat.
+accounts-convert-later = Előbb töröld az ütemezett és elhalasztott leveleket.
+accounts-convert-failed = A váltás nem sikerült. Az IMAP változatlan.
+accounts-convert-save = A váltás megszakadt. Az IMAP-adatok megmaradtak.
+accounts-check-jmap = JMAP keresése
+accounts-checking-jmap = JMAP keresése…
+accounts-jmap-missing = Ez a szerver nem kínál JMAP-ot.
+accounts-jmap-unreachable = Nem sikerült elérni a szervert a JMAP kereséséhez.
+accounts-jmap-found = Ez a szerver JMAP-ot is kínál.
+accounts-protocol = Protokoll
+
 accounts-no-microsoft = Ez a fiók Microsofttal jelentkezik be, ami nincs beállítva ezen a { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Gmail-fiók hozzáadásához előbb be kell állítani a Google-bejelentkezést.
 accounts-sign-in-other = Jelentkezzen be a másik fiókba a böngészőben.
@@ -139,3 +151,17 @@ accounts-port-number = { $which ->
        *[outgoing] A kimenő port egy szám, például 993 vagy 465.
     }
 accounts-already-with-google = Ez a cím már szerepel a Nimbrában, Google-lal.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] A bejövő (IMAP) szerver tanúsítványa egy másik névre szól: { $name }. A Nimbra használhatja ezt a nevet, és a tanúsítványt a szokásos módon ellenőrzi.
+       *[outgoing] A kimenő (SMTP) szerver tanúsítványa egy másik névre szól: { $name }. A Nimbra használhatja ezt a nevet, és a tanúsítványt a szokásos módon ellenőrzi.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] A számítógépen futó bejövő (IMAP) szervernek ({ $host }) saját tanúsítványa van, mint a Proton Mail Bridge-nek. Csak akkor bízzon meg benne, ha ilyen programot állított be. SHA-256: { $fingerprint }
+       *[outgoing] A számítógépen futó kimenő (SMTP) szervernek ({ $host }) saját tanúsítványa van, mint a Proton Mail Bridge-nek. Csak akkor bízzon meg benne, ha ilyen programot állított be. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = { $name } használata
+# The button under accounts-certificate-local.
+accounts-certificate-trust = A tanúsítvány elfogadása

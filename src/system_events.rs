@@ -49,6 +49,13 @@ pub(super) fn flipped(shown_dark: bool, mac_dark: bool) -> ThemeChoice {
 use nimbra_core::notifying::badge;
 use nimbra_core::settings::{BadgeCount, NotifyAbout};
 
+thread_local! {
+    /// What counting each account's own folders gave last (`log_elsewhere`), so the log says
+    /// only what changed.
+    static ELSEWHERE_LOGGED: std::cell::RefCell<HashMap<String, String>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
 /// The theme's item in View › Appearance (the same messages the menu is built with).
 pub(super) fn theme_label(choice: ThemeChoice) -> SharedString {
     match choice {
@@ -125,6 +132,8 @@ pub(super) struct MenuState {
     pub done: bool,
     /// The open or picked threads: read or unread, star, trash, snooze.
     pub targets: bool,
+    /// Report Spam: the targets, where it reports them (in Spam the key says Not spam).
+    pub spam: bool,
     pub undo: bool,
     /// Original formatting or the reader, for a message that has both.
     pub original: bool,
@@ -143,6 +152,7 @@ impl Nimbra {
             answer: open && !self.palette && self.compose.is_none(),
             done: targets && self.done_change().is_some(),
             targets,
+            spam: targets && self.spam_change() == Some(mail::Change::Spam),
             undo: !modal && self.can_undo(),
             original: open
                 && (self.original || self.mails.get(self.selected).is_some_and(|m| m.has_html())),
@@ -490,6 +500,42 @@ impl Nimbra {
                 self.update_badge();
                 cx.notify();
             }
+            Event::McpAccounts(answer) => {
+                let linked = crate::mcp::linked(&self.settings, |id| self.client_for(Some(id)));
+                let _ = answer.send(linked);
+            }
+            Event::McpPair { client, answer } => {
+                // One question at a time: while another sheet is up, this one waits its
+                // turn (the assistant waits too, up to its limit).
+                if self.confirm.is_some() {
+                    cx.spawn(async move |_, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_secs(1))
+                            .await;
+                        if !answer.is_canceled() {
+                            crate::integration::post(Event::McpPair { client, answer });
+                        }
+                    })
+                    .detach();
+                    return;
+                }
+                self.confirm = Some(Ask::AllowAssistant(client, Answer::new(answer)));
+                // Nimbra may be in the background (the helper starts it that way), or
+                // Settings in front of the window the sheet is in.
+                cx.activate(true);
+                cx.defer(crate::show_main_window);
+                cx.notify();
+            }
+            Event::McpSend(asked) => self.ask_to_send_for_assistant(*asked, cx),
+            Event::McpConnected { client, on } => {
+                if on {
+                    self.assistants_connected.push(client);
+                } else if let Some(at) = self.assistants_connected.iter().position(|c| *c == client)
+                {
+                    self.assistants_connected.remove(at);
+                }
+                cx.notify();
+            }
         }
     }
 
@@ -794,20 +840,48 @@ impl Nimbra {
             cx.spawn(async move |this, cx| {
                 let counted = cx
                     .background_executor()
-                    .spawn(async move { nimbra_core::listing::unread_elsewhere(&*client) })
+                    .spawn(async move { nimbra_core::mail::Provider::unread_elsewhere(&*client) })
                     .await;
-                let Some(unread) = counted else {
-                    return; // offline: the last number stays until the next check
-                };
                 this.update(cx, |this, cx| {
+                    this.log_elsewhere(&id, &counted);
+                    // Offline or refused: the last number stays until the next check.
+                    let Ok(unread) = counted else {
+                        return;
+                    };
                     if this.wants_elsewhere() && this.tally.fresh(&id, stamp) {
-                        this.unread_elsewhere.insert(id, unread);
+                        this.unread_elsewhere.insert(id.clone(), unread);
+                        this.keep_tally(&id);
                         cx.notify();
                     }
                 })
                 .ok();
             })
             .detach();
+        }
+    }
+
+    /// Says in the log what counting `account`'s own folders gave, when it is not what it
+    /// gave last time: a number, or why there is none. By the account's place in Settings ›
+    /// Accounts, as Diagnostics lists them, never its address.
+    fn log_elsewhere(&self, account: &str, counted: &anyhow::Result<u32>) {
+        let said = match counted {
+            Ok(unread) => format!("{unread} unread"),
+            Err(error) => format!("not counted ({error:#})"),
+        };
+        let changed = ELSEWHERE_LOGGED.with(|logged| {
+            logged
+                .borrow_mut()
+                .insert(account.to_string(), said.clone())
+                != Some(said.clone())
+        });
+        if changed {
+            let place = self
+                .settings
+                .accounts
+                .iter()
+                .position(|a| a.id == account)
+                .map_or_else(|| "?".to_string(), |i| (i + 1).to_string());
+            eprintln!("nimbra: account {place}'s own folders: {said}");
         }
     }
 
@@ -827,7 +901,8 @@ impl Nimbra {
     /// `percent` (kept to a step, see `Settings::zoom`).
     pub(super) fn set_interface_zoom(&mut self, percent: u16, cx: &mut Context<Self>) {
         self.settings.interface_zoom = percent;
-        crate::ui::set_zoom(self.settings.zoom());
+        crate::ui::set_zoom_to_fit(self.settings.zoom(), cx);
+        grow_to_fit_zoom(cx);
         // Menus and toasts are their own windows, sized for the zoom they opened at.
         self.close_menu_window(cx);
         self.save_settings(cx);
@@ -849,10 +924,24 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// ⌥⌘+ and ⌥⌘-: the next interface size up or down, stopping at either end.
+    /// The main window moved to another screen: draws at the size picked, or the largest
+    /// below it that fits there.
+    pub(super) fn refit_zoom(&mut self, cx: &mut Context<Self>) {
+        let was = crate::ui::zoom();
+        crate::ui::set_zoom_to_fit(self.settings.zoom(), cx);
+        if crate::ui::zoom() != was {
+            grow_to_fit_zoom(cx);
+            self.close_menu_window(cx);
+            cx.refresh_windows();
+            cx.notify();
+        }
+    }
+
+    /// ⌥⌘+ and ⌥⌘-: the next interface size up or down that fits the screen, stopping at
+    /// either end.
     pub(super) fn step_zoom(&mut self, by: isize, cx: &mut Context<Self>) {
-        let steps = crate::settings::ZOOM_STEPS;
-        let now = (self.settings.zoom() * 100.).round() as u16;
+        let steps = crate::ui::sizes_that_fit(crate::ui::main_screen_room(cx));
+        let now = (crate::ui::zoom() * 100.).round() as u16;
         let at = steps.iter().position(|s| *s == now).unwrap_or(1) as isize;
         let to = (at + by).clamp(0, steps.len() as isize - 1) as usize;
         self.set_interface_zoom(steps[to], cx);
@@ -1048,6 +1137,31 @@ pub(super) fn update_notice(version: &str) -> SharedString {
     t!("system-update-card-ready", version = version)
 }
 
+/// A main window smaller than its smallest size at the zoom grows to it (it fits: only sizes
+/// that fit the screen are drawn at), so nothing is cut at a larger size. Deferred: it is
+/// asked for while the app is being updated, and a resize tells the app again.
+fn grow_to_fit_zoom(cx: &mut gpui::App) {
+    cx.defer(|cx| {
+        let Some(main) = crate::main_window(cx) else {
+            return;
+        };
+        main.update(cx, |_, window, _| {
+            let now = window.bounds().size;
+            let least = gpui::size(
+                crate::ui::to_screen(crate::ui::MIN_WINDOW.0),
+                crate::ui::to_screen(crate::ui::MIN_WINDOW.1),
+            );
+            if !window.is_maximized() && (now.width < least.width || now.height < least.height) {
+                window.resize(gpui::size(
+                    now.width.max(least.width),
+                    now.height.max(least.height),
+                ));
+            }
+        })
+        .ok();
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,6 +1170,45 @@ mod tests {
     fn a_flip_to_what_the_mac_shows_follows_the_mac() {
         assert_eq!(flipped(true, false), ThemeChoice::System);
         assert_eq!(flipped(false, true), ThemeChoice::System);
+    }
+
+    #[test]
+    fn the_badge_counts_what_was_kept_until_the_first_check() {
+        // What each account's store kept at the last quit, read at launch.
+        let kept = |inbox, elsewhere| crate::tally::Kept {
+            counts: crate::tally::Counts::from([("INBOX".to_string(), (inbox, 0))]),
+            inbox: Some(inbox),
+            elsewhere: Some(elsewhere),
+        };
+        // The shown account's: its sidebar counts (the inbox's among them), its own folders.
+        let mut counts = crate::tally::Counts::new();
+        let mut a_elsewhere = None;
+        kept(2, 5).restore(&mut counts, None, Some(&mut a_elsewhere));
+        // Another's: its inbox and its own folders.
+        let (mut b_inbox, mut b_elsewhere) = (None, None);
+        kept(3, 4).restore(
+            &mut crate::tally::Counts::new(),
+            Some(&mut b_inbox),
+            Some(&mut b_elsewhere),
+        );
+        let account_unread = HashMap::from([("b".to_string(), b_inbox.unwrap())]);
+        let unread_elsewhere = HashMap::from([
+            ("a".to_string(), a_elsewhere.unwrap()),
+            ("b".to_string(), b_elsewhere.unwrap()),
+        ]);
+        let shown = counts.get("INBOX").map(|(unread, _)| *unread);
+        let sum = |count| {
+            badge(
+                count,
+                "a",
+                shown,
+                &account_unread,
+                &unread_elsewhere,
+                |_| true,
+            )
+        };
+        assert_eq!(sum(BadgeCount::Inbox), 2 + 3);
+        assert_eq!(sum(BadgeCount::AllFolders), 2 + 3 + 5 + 4);
     }
 
     #[test]

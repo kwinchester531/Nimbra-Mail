@@ -71,6 +71,7 @@ reading-copy-date = Копіювати дату
 
 reading-quick-look = Швидкий перегляд
 reading-show-in-folder = Показати в папці
+reading-add-to-calendar = Додати до календаря
 reading-saved = Збережено
 reading-save-ask = Зберегти…
 # { $folder } is a folder's name, such as Downloads.
@@ -171,7 +172,13 @@ reading-long-message = Цей лист довгий, тому решту не п
 reading-show-whole-message = Показати весь лист
 reading-images-hidden = Віддалені зображення приховано для захисту вашої приватності.
 reading-load-images = Завантажити зображення
-reading-image = Зображення
+reading-images-off = Зображення приховано в режимі читача.
+reading-show-images = Показати зображення
+reading-images-shown = Зображення показано в режимі читача.
+reading-hide-images = Приховати зображення
+reading-images-always-from = Завжди від { $sender }
+reading-images-unverified = Nimbra не вдалося перевірити цього відправника.
+reading-images-failed = Цей лист не пройшов перевірку відправника, тому його зображення не завантажаться автоматично.
 # An image that is not shown, with its description.
 reading-image-alt = Зображення: { $alt }
 reading-no-content = Немає вмісту
@@ -224,3 +231,5 @@ reading-too-large = Цей лист завеликий, щоб показати 
 reading-size-bytes = { $size } Б
 reading-size-kb = { $size } КБ
 reading-size-mb = { $size } МБ
+reading-size-gb = { $size } ГБ
+reading-size-tb = { $size } ТБ

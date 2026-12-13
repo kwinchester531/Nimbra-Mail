@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Mover a la papelera
 actions-menu-delete-forever = Eliminar definitivamente
 actions-menu-report-spam = Marcar como spam
 actions-menu-open-in-gmail = Abrir en Gmail
+actions-menu-find-from = Correo de { $address }
+actions-menu-find-with = Todo el correo con { $address }
+actions-menu-find-subject = Correo con este asunto
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Cargando { $service } por primera vez…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Cargando tu correo por primera vez…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Copiar
 # The composer's signature menu.
 actions-menu-no-signature = Sin firma
 actions-menu-edit-signatures = Editar firmas…
+actions-menu-reset-signature = Restablecer la firma guardada
 # A signature saved without a name.
 actions-menu-untitled-signature = Sin título
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Eliminar etiqueta…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Mostrar en la barra lateral
+actions-menu-show-mailbox = Mostrar { $name }
+actions-menu-show-all-hidden = Mostrar todos
+actions-menu-sidebar-settings = Ajustes de la barra lateral…
 actions-menu-hide-from-sidebar = Ocultar de la barra lateral
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

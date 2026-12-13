@@ -5,7 +5,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP="target/bundle/Nimbra.app"
+# NIMBRA_MAC_TARGET (x86_64-apple-darwin) builds for that kind of Mac instead of this one,
+# into target/bundle-<target>: the Intel Macs' build.
+TARGET="${NIMBRA_MAC_TARGET:-}"
+if [ -n "$TARGET" ]; then
+  APP="target/bundle-$TARGET/Nimbra.app"
+  BIN="target/$TARGET/release/nimbra"
+else
+  APP="target/bundle/Nimbra.app"
+  BIN="target/release/nimbra"
+fi
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 
 # Build-time settings for official builds (the usage-count key), kept outside the repo.
@@ -29,8 +38,12 @@ if [ "${NIMBRA_RELEASE:-}" = "1" ] && [ -f "$OAUTH_ENV" ]; then
   export NIMBRA_BUILTIN_GOOGLE_CLIENT_ID="$(oauth_value NIMBRA_GOOGLE_CLIENT_ID)"
   export NIMBRA_BUILTIN_GOOGLE_CLIENT_SECRET="$(oauth_value NIMBRA_GOOGLE_CLIENT_SECRET)"
   export NIMBRA_BUILTIN_MICROSOFT_CLIENT_ID="$(oauth_value NIMBRA_MICROSOFT_CLIENT_ID)"
+fi
+# The release workflow passes them in the environment instead (from GitHub secrets). A
+# release without them would ship without Gmail and Microsoft sign-in: stop.
+if [ "${NIMBRA_RELEASE:-}" = "1" ]; then
   for name in NIMBRA_BUILTIN_GOOGLE_CLIENT_ID NIMBRA_BUILTIN_GOOGLE_CLIENT_SECRET NIMBRA_BUILTIN_MICROSOFT_CLIENT_ID; do
-    [ -n "${!name}" ] || { echo "error: $name is empty: check $OAUTH_ENV" >&2; exit 1; }
+    [ -n "${!name:-}" ] || { echo "error: $name is empty: set it, or put it in $OAUTH_ENV" >&2; exit 1; }
   done
   echo "Including the Google and Microsoft sign-in clients"
 fi
@@ -41,11 +54,21 @@ if [ "${NIMBRA_RELEASE:-}" = "1" ]; then
 fi
 
 scripts/gpui-patch.sh sync
-cargo build --release
+if [ -n "$TARGET" ]; then
+  # Rustup's toolchain: Homebrew's Rust, often first on PATH, builds only for this Mac.
+  export PATH="$HOME/.cargo/bin:$PATH"
+  rustup target add "$TARGET" >/dev/null
+  cargo build --release --target "$TARGET"
+else
+  cargo build --release
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/nimbra "$APP/Contents/MacOS/nimbra"
+cp "$BIN" "$APP/Contents/MacOS/nimbra"
+# The assistants' helper (`src/bin/nimbra-mcp.rs`), built beside the app: assistants start it
+# from inside the app, so it always matches the app it reaches.
+cp "$(dirname "$BIN")/nimbra-mcp" "$APP/Contents/MacOS/nimbra-mcp"
 # The sound mail notifications play (src/notify.rs).
 cp assets/sounds/mail.caf "$APP/Contents/Resources/mail.caf"
 cp assets/sounds/welcome.caf "$APP/Contents/Resources/welcome.caf"
@@ -56,7 +79,7 @@ mkdir -p "$APP/Contents/Resources/AppIcons"
 cp assets/app-icons/*.png "$APP/Contents/Resources/AppIcons/"
 PLUGIN="$APP/Contents/PlugIns/NimbraDockTile.docktileplugin"
 mkdir -p "$PLUGIN/Contents/MacOS"
-xcrun clang -fobjc-arc -fmodules -bundle -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
+xcrun clang -fobjc-arc -fmodules -bundle -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
   -framework AppKit -O2 -Wall -Werror \
   -o "$PLUGIN/Contents/MacOS/NimbraDockTile" macos/DockTile/NimbraDockTile.m
 cat > "$PLUGIN/Contents/Info.plist" <<PLIST
@@ -71,7 +94,7 @@ cat > "$PLUGIN/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>NSPrincipalClass</key><string>NimbraDockTile</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
 </dict>
 </plist>
 PLIST
@@ -82,8 +105,8 @@ xcrun actool assets/AppIcon.icon \
   --app-icon AppIcon \
   --platform macosx \
   --target-device mac \
-  --minimum-deployment-target 13.0 \
-  --output-partial-info-plist target/bundle/icon-info.plist \
+  --minimum-deployment-target 12.0 \
+  --output-partial-info-plist "$(dirname "$APP")/icon-info.plist" \
   --output-format human-readable-text --errors --warnings >/dev/null
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -105,7 +128,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSDockTilePlugIn</key><string>NimbraDockTile.docktileplugin</string>
@@ -127,6 +150,12 @@ PLIST
 
 # Sign with a stable identity. macOS ties Keychain permission to the app's signature, so an
 # unsigned build is a "new app" after every rebuild and asks for the Keychain again.
-"$(dirname "$0")/sign-macos.sh" "$APP"
+# NIMBRA_SKIP_SIGN=1 leaves it unsigned: the release workflow builds in one job and signs in
+# another, so the crates' build scripts never run where the signing key is.
+if [ "${NIMBRA_SKIP_SIGN:-}" = 1 ]; then
+  echo "Left $APP unsigned (NIMBRA_SKIP_SIGN)"
+else
+  "$(dirname "$0")/sign-macos.sh" "$APP"
+fi
 
 echo "Built $APP"

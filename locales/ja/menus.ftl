@@ -53,6 +53,7 @@ menu-message-star = スターを付ける
 menu-message-snooze = スヌーズ…
 menu-message-move-to = 移動…
 menu-message-move-to-trash = ゴミ箱に入れる
+menu-message-report-spam = 迷惑メールとして報告
 menu-message-undo = 取り消す
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = 移動…
 palette-label = ラベル…
+palette-hide-images = リーダー表示で画像を非表示にする
+palette-show-images = リーダー表示で画像を表示
 palette-snooze = スヌーズ…
 palette-all-inboxes = すべての受信ボックス
 # Beside an account's row, dimmed.

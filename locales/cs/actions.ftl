@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Přesunout do koše
 actions-menu-delete-forever = Trvale smazat
 actions-menu-report-spam = Nahlásit spam
 actions-menu-open-in-gmail = Otevřít v Gmailu
+actions-menu-find-from = Pošta od { $address }
+actions-menu-find-with = Veškerá pošta s { $address }
+actions-menu-find-subject = Pošta s tímto předmětem
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = První načítání služby { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = První načítání pošty…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -59,6 +64,7 @@ actions-menu-copy = Kopírovat
 # The composer's signature menu.
 actions-menu-no-signature = Bez podpisu
 actions-menu-edit-signatures = Upravit podpisy…
+actions-menu-reset-signature = Obnovit uložený podpis
 # A signature saved without a name.
 actions-menu-untitled-signature = Bez názvu
 
@@ -71,6 +77,9 @@ actions-menu-delete-label = Smazat štítek…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Zobrazit v postranním panelu
+actions-menu-show-mailbox = Zobrazit { $name }
+actions-menu-show-all-hidden = Zobrazit vše
+actions-menu-sidebar-settings = Nastavení postranního panelu…
 actions-menu-hide-from-sidebar = Skrýt z postranního panelu
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

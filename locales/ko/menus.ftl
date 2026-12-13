@@ -53,6 +53,7 @@ menu-message-star = 별표 표시
 menu-message-snooze = 다시 알림…
 menu-message-move-to = 이동…
 menu-message-move-to-trash = 휴지통으로 이동
+menu-message-report-spam = 스팸 신고
 menu-message-undo = 실행 취소
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = 이동…
 palette-label = 라벨…
+palette-hide-images = 읽기 도우미에서 이미지 숨기기
+palette-show-images = 읽기 도우미에서 이미지 보기
 palette-snooze = 다시 알림…
 palette-all-inboxes = 모든 받은 편지함
 # Beside an account's row, dimmed.

@@ -71,6 +71,7 @@ reading-copy-date = Copiar fecha
 
 reading-quick-look = Vista rápida
 reading-show-in-folder = Mostrar en la carpeta
+reading-add-to-calendar = Añadir al calendario
 reading-saved = Guardado
 reading-save-ask = Guardar…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +158,13 @@ reading-long-message = Este mensaje es largo, así que no se muestra el resto.
 reading-show-whole-message = Mostrar el mensaje completo
 reading-images-hidden = Las imágenes remotas están ocultas para proteger tu privacidad.
 reading-load-images = Cargar imágenes
-reading-image = Imagen
+reading-images-off = Las imágenes están ocultas en la vista de lectura.
+reading-show-images = Mostrar imágenes
+reading-images-shown = Las imágenes se muestran en la vista de lectura.
+reading-hide-images = Ocultar imágenes
+reading-images-always-from = Siempre de { $sender }
+reading-images-unverified = Nimbra no pudo verificar este remitente.
+reading-images-failed = Este correo no superó la comprobación de su remitente, así que sus imágenes no se cargarán automáticamente.
 # An image that is not shown, with its description.
 reading-image-alt = Imagen: { $alt }
 reading-no-content = Sin contenido
@@ -206,3 +213,5 @@ reading-too-large = Este mensaje es demasiado grande para mostrarlo aquí.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } KB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

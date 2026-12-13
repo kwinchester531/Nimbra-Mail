@@ -1,9 +1,133 @@
 # Nimbra changelog
 
-## [Unreleased]
+## [0.1.61] - 2026-12-13
+
+### New
+- **Choose what the sidebar shows in Settings.** Settings › Appearance › Sidebar lists every mailbox of Split Inbox and Mailbox with a switch, and **Show a row for hidden mailboxes** takes the "4 hidden" row away for good. Right-click that row to show one hidden mailbox again, or all of them. With two accounts or more, Inbox can be hidden too, as each account's row opens its inbox.
+- **Switch an IMAP account to JMAP.** Open the account in **Settings › Accounts** (its pencil) and press **Check for JMAP**. When your server offers JMAP, press **Switch to JMAP** and sign in again: the account keeps its place, aliases and signatures, and its mail is downloaded again over JMAP. Nimbra asks the server only when you press it. Thanks, [Tsopic](https://github.com/Tsopic).
+
+### Changed
+- **JMAP accounts open faster.** The first page, folders and counts come in one request, and the conversation you open comes before background loading. A server too busy to answer is asked again quietly instead of showing an error (nimbra-core 0.1.70). Thanks, [Tsopic](https://github.com/Tsopic).
 
 ### Fixed
+- **Unread counts of folders and labels show for every account, on the Dock badge and beside each account, also for folders not opened yet and right after launch.** Gmail counted only an account's first eight labels, accounts you weren't looking at weren't counted until you opened them, a count that couldn't be read took the others' with it, and the badge started from nothing at each launch. A label's count is now its unread conversations wherever they are, archived ones too, as in Gmail. On Gmail over IMAP with All Mail hidden from IMAP, the badge's Count: All folders now counts each label's folder instead of nothing.
+- **Settings starts at the top on Windows and Linux.** The sidebar and each page kept an empty band at the top, room for the Mac's window buttons, which those systems don't have there. The sections now start as close to the top as to the sides.
+- **Drafts in the reading pane look as they were written.** Lines written one under the other no longer show a paragraph's gap between them, and a signature's icons are drawn at their size instead of filling the pane. The same goes for any email read in the reader view (`V`) (nimbra-core 0.1.69). Thanks, [rebdeg](https://github.com/rebdeg), for the report.
+- **Nimbra's notices no longer show over games and other apps on Windows.** "Update ready", the sending pill and Nimbra's other notices stayed on top of every window, even a full-screen game with Do not disturb on. They now belong to Nimbra's window and show only over it. Thanks, [jab098](https://github.com/jab098), for the report.
+- **No dark box around menus and notices on Linux.** With blur or window shadows turned on in the desktop (Hyprland, picom), the Undo pill, notices and menus sat in a dark, blurred rectangle wider than themselves. Their windows are now just the size of what they show, and their shadow is the desktop's own.
+
+## [0.1.60] - 2026-12-13
+
+### New
+- **Use your mail from Claude, Cursor and other assistants.** Turn on **Settings › Assistants MCP** and choose what each account allows: read, triage (archive, star, mark read), write drafts, or send. Assistants that speak MCP can then search and read your mail, sort it and write drafts in it. A message an assistant wants to send opens in Nimbra first, whole, and goes only when you say Send, with the usual undo, or Edit takes it to the composer to finish yourself. Connect Claude Desktop or Cursor from the same page, or copy the command for Claude Code, and see what assistants did under All activity, where Clear empties it. Off until you turn it on, and each account shares nothing until you pick its level.
+
+### Changed
+- **Unread goes back to All when nothing is unread.** With Unread picked, reading the last unread conversation (here or elsewhere) shows All again, rather than a "Nothing unread" screen with a button to leave it.
+- **No Unread filter when nothing is unread.** The list's Unread filter no longer shows a 0 and can't be picked while there is nothing unread; it is dimmed until there is.
+
+### Fixed
+- **The Unread count holds still while you scroll, and every conversation is listed once.** On IMAP accounts (Outlook, iCloud and other mail servers), a big mailbox scrolled further could repeat some conversations and never show others, and the Unread number jumped while it loaded; mail moved between folders made it worse. Pages now always go on from the last conversation shown (nimbra-core 0.1.68).
+- **Updating from Nimbra works on Fedora right after a release.** Update said the new version "isn't in the package source yet" for up to two days, because the system kept its old list of Nimbra's packages; Nimbra now reads the list again before saying so, and Fedora looks at it every hour. Thanks, [MovinVinusandha](https://github.com/MovinVinusandha), for the report.
+- **Nimbra opens in Linux virtual machines.** With a virtio GPU (QEMU, UTM and other VMs), the window opened but stayed empty, showing the desktop behind it, because the VM's OpenGL driver never puts a frame on screen; Nimbra now draws with software OpenGL there, or with the VM's Vulkan driver when it has one, and a `LIBGL_ALWAYS_SOFTWARE` you set yourself is kept.
+- **Quitting right after acting on many conversations no longer freezes Nimbra.** Quitting waited up to half a minute for changes still on their way, with the window stuck on screen. The window now goes at once, and what hadn't reached the server yet is kept and sent, in batches, the next time Nimbra opens.
+
+## [0.1.59] - 2026-12-13
+
+### Fixed
+- **Acting on hundreds of conversations no longer freezes Nimbra.** Done, Trash, Spam, read, star, Undo and Move to on a big selection now go to the server in batches of 100, a few requests each, where every conversation was its own: 180 conversations marked done take a second or two instead of minutes, on every kind of account, and a move puts them in the folder before they leave the inbox, so none is left out of both.
+
+## [0.1.58] - 2026-12-13
+
+### New
+- **Search Trash and Spam too.** The search panel has a Trash and Spam switch: on, the search and All results look there as well, on every account. It is off again once the search is cleared.
+- **Add a calendar invitation to your calendar.** A calendar attachment (.ics) now has Add to Calendar in place of Quick Look or Show in Folder: it opens in your calendar app (Calendar on the Mac), which offers to add the event. On the Mac, Quick Look couldn't show these and said "XPC error communicating with calaccessd". Thanks, [rvb38](https://github.com/rvb38), for the suggestion.
+
+### Fixed
+- **Search finds the same mail in the panel and in All results.** The search panel no longer shows mail from Trash and Spam, which All results leaves out, and finds a word where a word starts ("x11" no longer finds "libx11"). All results across accounts shows the matching mail on this Mac at once, while the accounts are asked.
+- **The sidebar's glass stays whole after Mission Control.** Coming back from Mission Control, the top of the sidebar could turn dark with a sharp edge under Starred, until the next visit there: the desktop picture behind the glass was placed where the animation still had the window.
+- **No stray line above tooltips.** A faint line could show a little above a tooltip, over the list: the edge of the see-through window the tooltip is drawn in. Tooltips and menus no longer have one.
+- **Done is your account's own Archive on IMAP.** A folder of yours named "Archive" inside another one (as an account moved from Outlook brings) became Done, so Done filled with mail you never archived, while the server's real archive went unused. Only an Archive at the top of your folders counts now, "Archived" (as Infomaniak names it) is recognised, and a folder your server marks as the archive always wins. Thanks, [rvb38](https://github.com/rvb38), for the report.
+- **Menus open on the monitor Nimbra is on, on Linux.** With several monitors, after maximizing Nimbra on one to the right, right-click menus opened on the leftmost monitor, and Nimbra could reopen there: it took its place inside the window manager's frame for its place on the screen. Thanks, [muzsij](https://github.com/muzsij), for the report and the diagnosis.
+
+## [0.1.57] - 2026-12-12
+
+### New
+- **Edit your signature for one message.** Click in the signature under the message you're writing to change it for that message only, say to leave out your phone number. The signature saved in Settings stays as it is. Pointing at the signature outlines it and shows a button with its name that opens the menu of signatures, which offers Reset to saved signature once you've edited it. Changing From keeps an edited signature, and so does the draft. The "•••" over quoted text and the other buttons in the message now light up and show a pointing hand when you point at them.
+- **Format and link your signature from the toolbar.** In the message you're writing, the toolbar, ⌘B, ⌘I, ⌘U and ⌘K now work in the signature too, and Settings › Composing has the same toolbar over a signature's text. A link can be changed or taken off by clicking anywhere in it and pressing ⌘K: before, that added a second link instead. The signature under a message and the Preview in Settings now show it as it is sent, in the message's colours, with its links underlined and any empty line it has.
+- **New mail arrives at once on more JMAP servers.** A JMAP account whose server offers push over WebSocket, such as Stalwart, now gets new mail as it comes instead of at the next check. Thanks, [Tsopic](https://github.com/Tsopic).
+
+### Changed
+- **A message in its own window starts at From on Windows and Linux.** The window kept an empty strip at the top, room for the Mac's window buttons, which those systems put in their own title bar. From is now the first line, with the composer's buttons on it, level with From and lined up with Cc Bcc below.
+
+### Fixed
+- **An account shows mail filed in its folders.** With Settings › Notifications › Badge counts on All folders, the number beside each account in the sidebar now counts its unread mail in its own folders too, as the Dock does, so new mail filed away in another account shows while you read this one. The log also says what each account's folders counted, to find why a badge stays empty. Thanks, [KSDaemon](https://github.com/KSDaemon), for the report.
+- **A sent draft leaves Drafts at once.** On an IMAP account, a draft you sent or discarded stayed in Nimbra's Drafts, and showed in its conversation beside the sent message, for up to five minutes after your server had removed it. It now goes right away. Thanks, [rvb38](https://github.com/rvb38), for the report.
+- **Opening a new message in its own window no longer closes Nimbra on Ubuntu.** With GNOME's event sounds on, as they are by default on Ubuntu, popping a message you were writing out into a window of its own closed Nimbra at once, with nothing in the log. The sounds module GNOME loads into every app asked about a window Nimbra had just closed, and the system ended the app over it. Nimbra now carries on.
+- **Always load images from senders on any mail account.** "Always from…" over held images only showed for mail Nimbra could verify, so on an IMAP account at a provider it doesn't recognise it never showed. It now shows there too and trusts the sender's address, with a quiet line saying the sender couldn't be verified; the whole-domain choice still needs verified mail. An email that failed its sender's check still gets no "Always" buttons, and the strip now says why. Thanks, [Kageetai](https://github.com/Kageetai), for the report.
+- **A narrow tiled window stays readable on Linux.** Tiling window managers can make the window narrower than Nimbra's smallest size, and the reading pane was squeezed until its text wrapped a letter at a time. Below that size the sidebar now slides away (it still comes in at the left edge), and narrower still the list shows with no split. Thanks, [reazndev](https://github.com/reazndev).
+- **Nimbra's size on an external monitor under XWayland.** On Wayland desktops such as Hyprland with no Xft.dpi set, Nimbra took its size from the first monitor, so a high-resolution laptop panel drew it 2.5 times too large on an external screen. It now draws at 1x there, as GTK and Qt apps do; Xft.dpi (192 is 2x) or GPUI_X11_SCALE_FACTOR still sets it. Thanks, [reazndev](https://github.com/reazndev).
+- **A crash on Linux says why in the diagnostics log.** When Nimbra closed because of a fault in a system library (GTK, WebKit or a graphics driver), the log ended without a word, so a report could not say what happened. It now ends with a line naming the crash, after the last messages from before it.
+
+## [0.1.56] - 2026-12-12
+
+### New
+- **See how much room your mail takes.** Settings › Privacy & Security › Used on this Mac shows every account's mail against your drive: how much Nimbra keeps, how much other apps take, and what is free. In Settings › Accounts each account says how many messages it keeps and their size, and its page shows its share with Clear for that account alone, which keeps it signed in and leaves the others as they are. On Windows and Linux too.
+
+### Changed
+- **Nimbra runs on macOS 12 Monterey.** It used to need macOS 13. On macOS 12, Settings leaves out Open at login, which needs macOS 13.
+
+### Fixed
+- **Microsoft 365 work accounts sign in on Windows.** After signing in in the browser, Nimbra said "saving the sign-in to the system keychain: … longer than platform limit of 2560 chars": a work account's sign-in is longer than Windows keeps in one place. It is now saved in parts. Thanks, [BE-Zizoo](https://github.com/BE-Zizoo), for the report.
+- **One error at a time when adding an account.** An error in the form also showed on the welcome screen behind it; it now shows only in the form. The text of an error under the welcome screen's choices reads from the left instead of centred.
+- **Clear all clears every account, and frees the space.** Settings › Privacy & Security › Clear mail kept on this Mac deleted only the account shown's mail, and the files kept their size after it. It now clears every account's mail and gives the room back.
+- **Error messages start with a capital.** A callout's message showed as the engine wrote it, starting in lowercase ("saving the sign-in to the system keychain: …"); it now reads as a sentence.
+- **Settings fit at a large interface size.** An account's line in Settings › Accounts ran under its buttons, and Reading's Mail text size slider past its card; they now wrap and shrink to fit, as do the account and address name fields and the confirm dialogs.
+- **No line over the top when you reorder accounts.** Dragging the first account down showed the line above the next one at the top of the list, over its rounded corners. The row that moves to the top now has none, in Settings › Accounts and in the profile picture sources.
+
+## [0.1.55] - 2026-12-12
+
+### New
+- **Swipe with the mouse.** Turn on Settings › General › Swipe Actions › Swipe with the mouse, and pressing a conversation in the list and moving sideways swipes it as two fingers on a trackpad do: the same buttons on each side, open half way, and a full swipe runs the outermost one. A plain click still opens the conversation. With it on, conversations are no longer dragged to a folder or label; Move to, its shortcut and the right-click menu still move them. Thanks, [fabiozc](https://github.com/fabiozc), for the idea.
+- **Read without images.** In reader mode, ⋯ › Hide images leaves a conversation's images out, and Show images brings them back. To read without them everywhere, turn off Settings › Reading › Show images in reader mode, or use "Hide images in reader mode" from the command palette, which you can give a shortcut in Settings › Shortcuts. Emails whose images are hidden say so, with Show images right there.
+- **Always load images from senders you trust.** With Load remote images off, the strip over an email's hidden images now offers Always from the sender's address, or from their whole domain, beside Load images: their images show at once, and in their next emails without asking. It counts only for mail that proves it comes from them (it passed DMARC), so a forged sender never loads images in a trusted name; for any other email, Load images still shows them that once. Settings › Reading lists everyone added, each with Remove. Thanks, [muzsij](https://github.com/muzsij), for the idea.
+- **Buttons on every conversation, and you choose them.** Pointing at any conversation in the list now shows its buttons, not only on the open one, and they act on it without opening it. Settings › Appearance › Buttons on a conversation picks up to four: Mark done, Snooze, Remind me, Read or unread, Star, Move to trash and Report spam. Done, Snooze and Remind me unless you change them. Thanks, [codeComet](https://github.com/codeComet), for the idea.
+- **Find related mail from a conversation.** Right-click a conversation for Mail from its sender, All mail with them, or Mail with this subject (Re: and Fwd: left out), as Outlook's Find Related does. The same three are in the command palette, and Settings › Shortcuts can give them keys. A very long address is shortened in the menu; the search takes it whole. Thanks, [ososstar](https://github.com/ososstar), for the idea.
+- **Nimbra for Intel Macs.** Each release now has a version for Macs with an Intel processor, on the downloads page beside the Mac download. It updates itself like the main one, and if it finds itself on an Apple silicon Mac it moves to the main version. It is built for Intel Macs and tested by people who use them. Thanks, [MbarkT3STO](https://github.com/MbarkT3STO), for the suggestion.
+
+### Changed
+- **Click the Undo pill to put it away.** A click on it, away from Undo, closes it at once instead of waiting; ⌘Z still undoes after. The pill of a message being sent stays until its countdown ends.
+
+### Fixed
+- **Images in the reader follow your setting.** Remote images now load by themselves in the reader too when Settings loads them, as they do in an email's own formatting. When they're held back, the reader no longer adds an "Image" line for each one under the Load images strip.
+- **One slow account no longer holds up every account's inbox.** The combined Inbox (and every other mailbox shown for all accounts) waited for the last account to answer, up to a minute, so one mail server slow to sign in kept the whole list loading. It now shows what has come after a moment, keeps the slower account's mail from before on screen, and puts its new mail in when it answers, as search already did.
+- **Mail works with antivirus that checks your email.** Norton 360's Email Protection, and other antivirus or work networks that look inside secure connections, made Nimbra refuse every server with "certificate could not be verified" while other apps worked. Nimbra now also trusts the certificates your system trusts, as browsers do; anything else is still refused. Checking for updates works behind them too. Thanks, [ososstar](https://github.com/ososstar), for the report.
+- **Closing a message's own window no longer quits Nimbra on Linux.** A new message opened in a window of its own, closed with the window's close button, took Nimbra and its main window down with it. Only that window closes now. Thanks, [dato0011](https://github.com/dato0011), for the report.
+- **An email's own window has no gap before its buttons on Windows and Linux.** Its toolbar kept room on the left for the Mac's window buttons, which those systems put in the title bar. The buttons now start at the edge, as far in as on the right and as in the main window.
+- **A reply stays in its conversation.** A reply to a message deep in a conversation named only that message as the one it answers, so the conversation's first message dropped off: over IMAP (and in other mail apps that group replies the same way) the reply went into a conversation of its own and never showed in the one it answered. It now carries the whole chain. Thanks, [ju-li](https://github.com/ju-li), for the report.
+
+## [0.1.54] - 2026-12-11
+
+### New
+- **Nimbra as an AppImage.** Each release now has an AppImage for x86_64 and ARM: one file that runs on most Linux desktops from 2022 on (glibc 2.35 or newer, so Ubuntu 22.04 and Debian 12 too), with WebKitGTK and GTK inside, so there is nothing to install first. Make it executable and open it. It updates itself, keeping its name and folder. Thanks, [ad-on-is](https://github.com/ad-on-is), for the suggestion.
+- **Move to a new Mac with one file.** A settings backup (Settings › General › Backup) now also brings back your accounts: import it on another Mac and each account is added, with its name, color and signatures, ready for you to sign in again. Passwords and sign-ins are never in the file.
+- **Report spam with `!`.** Press `!` to move a thread, or every picked thread, to Spam (Junk on Outlook and most mail servers) and go to the next one; Undo brings it back. In Spam, `!` moves it back to the inbox. It is also in Message › Report Spam and the command palette, and like every shortcut it can be changed in Settings › Shortcuts. With the Apple Mail keys, ⇧⌘J reports spam too.
+- **Name, color and sign in again for each account.** The new pencil beside an account in Settings › Accounts opens its page. Give the account a name to show in the sidebar instead of its address, and a color: while that account is shown, what is selected in the sidebar takes its color. Sign in again from there with Google or Microsoft, change an account's servers or password, or make a new Fastmail token.
+- **Nimbra for Fedora, openSUSE and Arch.** Each release now has an .rpm for Fedora 40 or later and openSUSE Tumbleweed (`sudo dnf install ./nimbra-*.rpm`, or `zypper install` on openSUSE), and a PKGBUILD for Arch, Manjaro and EndeavourOS (`makepkg -si`). Both are for x86_64 and ARM. The .rpm adds Nimbra's repository, so updates arrive with the system's (dnf, zypper, GNOME Software). On Arch and Arch Linux ARM, add Nimbra's repository once, as the downloads page shows, and `pacman -Syu` brings new versions. The tarball, for any other distribution, now updates itself. Thanks, [MovinVinusandha](https://github.com/MovinVinusandha), for the suggestion.
+- **Larger interface sizes: 150% and 175%.** Settings › Appearance › Interface size (and ⌥⌘+) now goes past 125%, on a screen with room for the window at that size: a laptop's screen offers up to 110% or 125%, a large monitor 150% or 175%. Move the window to a smaller screen and it draws at the largest size that fits there, then back to yours on a larger one.
+
+### Fixed
+- **A new message stays on top of the open email on Linux.** The floating message window no longer goes under the email in the reading pane, whole or along its edges, wherever it is moved.
+- **The message you write is no longer black on Linux.** After the new message was moved, docked under the email, or shown again after a question such as Save this draft?, the space you type in turned black but for the line being typed. It now keeps its colors.
+- **Settings fits a narrow window.** The color and app icon choices go onto more rows instead of running into each other, the mail text size slider moves under its words, and the list of sections scrolls instead of squeezing together.
+- **A server whose certificate is for another name can still be added.** A mail server reached by a name of your own, as a domain hosted at DreamHost often is, shows a certificate for the hosting company's name, and Nimbra refused to connect. It now says which name the certificate is for and offers to use it, checked as usual. Thanks, [dapperfu](https://github.com/dapperfu), for the report.
+- **Proton Mail Bridge and other mail programs on your computer can be added.** A server on this computer (127.0.0.1) with a certificate of its own, as Proton Mail Bridge has, was refused. Nimbra now shows its fingerprint and lets you trust that one certificate, for that account only; any other certificate is still refused.
+- **A window that lost its graphics card on Linux no longer freezes.** After a driver reset, say after hours in the background, Nimbra tried to get the graphics card back on every frame, waiting each time, so the window took no clicks or keys and never drew again. It now tries again after a second, then less often, and the log says when the card was lost or recovered. Thanks, [ju-li](https://github.com/ju-li), for the report.
+- **The window fits half the screen.** Nimbra's window could not be made narrower than 1120 points, so tiled to half of a 1920-wide screen (GNOME's tiling, a tiling extension, split view) it ran past the middle and its right side was cut off. It now goes down to 900: in a narrow window the list gives way first, so the reading pane keeps all its buttons, and it is back to the width you gave it when the window is wider again. Thanks, [CptWonderful](https://github.com/CptWonderful), for the report.
+- **Emails are no longer black on Linux with an NVIDIA graphics card.** With NVIDIA's driver, as under XWayland on GNOME, an email in its original formatting showed as a black box. It now shows. Thanks, [CptWonderful](https://github.com/CptWonderful), for the report.
+- **Pictures in a signature keep their size in a new message.** A signature's picture with a width and height, such as a 24 px icon drawn from a larger image so it stays sharp, showed at the image's full size under what you write. It now shows at the size the message is sent with. Thanks, [rebdeg](https://github.com/rebdeg), for the report.
+- **The card for a new account's first load is all in your language.** For an account that is not Gmail or Outlook, Gmail added with an app password included, it read "your mail" in English inside the translated words. It now reads "Loading your mail for the first time…" in each language. Thanks, [temp](https://github.com/temp), for the report.
 - **No more Inbox zero flash on Unread.** Moving between mailboxes with Unread on showed "Inbox zero." for a moment while the mailbox was checked, though it had mail, all of it read. It now shows "Nothing unread" from the start.
+- **The welcome screen's account cards read from the left.** Google, Microsoft and Another address, and the line under each, were centred between the logo and the arrow. They now line up beside the logo, as they do in Settings.
 
 ## [0.1.53] - 2026-12-11
 

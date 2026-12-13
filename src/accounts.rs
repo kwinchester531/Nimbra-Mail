@@ -493,10 +493,11 @@ impl Nimbra {
                         store.load(nimbra_core::snooze::LIST).unwrap_or_default();
                     let inbox_empty = crate::store::Store::saved_empty(&key, &record(View::Inbox));
                     let db = Self::open_db(&store, window);
-                    anyhow::Ok((store, waiting, snoozed, inbox_empty, db))
+                    let tally = store.load::<crate::tally::Kept>(crate::tally::RECORD);
+                    anyhow::Ok((store, waiting, snoozed, inbox_empty, db, tally))
                 })
                 .await;
-            let Ok((store, waiting, snoozed, inbox_empty, db)) = opened else {
+            let Ok((store, waiting, snoozed, inbox_empty, db, tally)) = opened else {
                 return;
             };
             this.update(cx, |this, cx| {
@@ -506,6 +507,12 @@ impl Nimbra {
                         this.away_waiting.insert(account.clone());
                     }
                     this.other_stores.insert(account.clone(), store);
+                    // Its counts last known, until its first check: in the sidebar, its
+                    // row and the badge from launch.
+                    if let Some(kept) = tally {
+                        this.restore_tally(&account, kept);
+                        cx.notify();
+                    }
                     if let Some(db) = db {
                         this.db_opened(account.clone(), db, cx);
                     }
@@ -797,6 +804,8 @@ impl Nimbra {
             Some(entry) => entry.email = email.to_string(),
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    nickname: String::new(),
+                    color: None,
                     id: id.clone(),
                     email: email.to_string(),
                     name: String::new(),
@@ -1020,6 +1029,27 @@ impl Nimbra {
         self.account_hint = Some((account, t!("accounts-continues-in-browser")));
         crate::show_main_window(cx);
         self.sign_in_to_microsoft_again(cx);
+    }
+
+    /// Settings › Accounts › an account › Sign in again: Google's or Microsoft's sign-in
+    /// (in the browser, from the main window, which comes forward, with that account shown);
+    /// for an account with its own servers or a JMAP one, the form for its servers and
+    /// password or its token, here in Settings.
+    pub(super) fn sign_in_again(&mut self, account: String, cx: &mut Context<Self>) {
+        if matches!(
+            self.kind_of(&account),
+            Some(AccountKind::Imap | AccountKind::Jmap)
+        ) && !self.is_microsoft(&account)
+        {
+            self.open_token_form_in_settings(account, cx);
+            return;
+        }
+        if account != self.account_id {
+            self.switch_account(account.clone(), cx);
+        }
+        self.account_hint = Some((account, t!("accounts-continues-in-browser")));
+        crate::show_main_window(cx);
+        self.sign_in(cx);
     }
 
     /// Settings › Accounts, the × on a chosen picture: forgets the picture the user chose,
@@ -1319,62 +1349,65 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// Settings › Privacy › an account › Clear: forgets the mail kept on this Mac for it
-    /// (the server is untouched), and its fill starts again. For the account shown, as
-    /// `clear_local_mail`; for another, its store (the picture the user chose aside), its
-    /// mail database and the rows its connection holds.
-    pub(super) fn clear_kept_mail_of(&mut self, account: &str, cx: &mut Context<Self>) {
-        if let Some(fill) = self.fills.remove(account) {
-            fill.stop();
+    /// Settings › Privacy › Clear all: forgets the mail kept on this Mac for every account
+    /// (the servers are untouched), the senders' pictures and what came from Apple
+    /// Contacts, and loads the open mailbox again.
+    pub(super) fn clear_local_mail(&mut self, cx: &mut Context<Self>) {
+        let accounts: Vec<String> = self
+            .settings
+            .accounts
+            .iter()
+            .map(|a| a.id.clone())
+            .collect();
+        for account in &accounts {
+            self.clear_kept_of(account);
         }
+        self.clear_pictures(cx);
+        // What Nimbra kept from Apple Contacts goes too, and the switch goes off.
+        self.reset_apple_contacts(cx);
+        self.mail_cleared(cx);
+    }
+
+    /// Settings › Accounts › an account › Clear: forgets the mail kept on this Mac for
+    /// `account` alone. It stays signed in; the other accounts, the senders' pictures and
+    /// Apple Contacts are left as they are.
+    pub(super) fn clear_account_mail(&mut self, account: String, cx: &mut Context<Self>) {
+        self.clear_kept_of(&account);
         if account == self.account_id {
-            self.clear_local_mail(cx);
+            self.mail_cleared(cx);
         } else {
-            if let Some(store) = self.other_stores.get(account) {
-                let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
-                store.clear_soon();
-                if let Some(chosen) = chosen {
-                    store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
-                }
-            }
-            if let Some(db) = self.db_of(account) {
-                db.clear_soon();
-            }
-            if let Some(client) = self.others.get(account) {
-                client.forget_rows();
-            }
             self.notice = Some(t!("accounts-cleared"));
             cx.notify();
         }
-        self.tend_fills(cx);
     }
 
-    /// Settings › Privacy: forgets the mail kept on this Mac (Gmail is untouched) and loads
-    /// the open mailbox again.
-    pub(super) fn clear_local_mail(&mut self, cx: &mut Context<Self>) {
-        if let Some(store) = &self.store {
-            // The picture the user chose is theirs, not kept mail: written back after the
-            // clear, in the writer's order (as `accounts::clear_kept_mail` does).
+    /// Empties `account`'s record store and mail database (each through its writer, so
+    /// what is read after finds them empty, and the database gives its space back) and
+    /// its connection's rows. The picture the user chose is theirs, not kept mail: it is
+    /// written back after the clear, in the writer's order (as
+    /// `accounts::clear_kept_mail` does).
+    fn clear_kept_of(&mut self, account: &str) {
+        if let Some(store) = self.store_of(account) {
             let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
             store.clear_soon();
             if let Some(chosen) = chosen {
                 store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
             }
+            // Its database whether or not it is open: through its writer, or its files.
+            nimbra_core::mailstore::clear(&store);
         }
-        // The mail database too, through its writer: what is read after it finds it empty.
-        if let Some(db) = self.db_of(&self.account_id) {
-            db.clear_soon();
+        if let Some(client) = self.client_for(Some(account)) {
+            client.forget_rows();
         }
+    }
+
+    /// After the shown account's kept mail is cleared: what the window holds of it goes,
+    /// and the open mailbox loads again from the server.
+    fn mail_cleared(&mut self, cx: &mut Context<Self>) {
         self.cache.clear();
         self.synced_to.clear();
         self.notify_from = None;
         self.forget_checked();
-        for client in self.connection.iter().chain(self.others.values()) {
-            client.forget_rows();
-        }
-        self.clear_pictures(cx);
-        // What Nimbra kept from Apple Contacts goes too, and the switch goes off.
-        self.reset_apple_contacts(cx);
         self.notice = Some(t!("accounts-cleared"));
         self.fetch_inbox(cx);
         cx.notify();
@@ -1414,19 +1447,7 @@ impl Nimbra {
             forget_previews(&gone);
         });
         nimbra_core::accounts::remove(&mut self.settings, &account);
-        self.forget_db(&account);
-        self.others.remove(&account);
-        self.forget_photo(&account);
-        self.other_stores.remove(&account);
-        self.snoozed_away.remove(&account);
-        self.away_waiting.remove(&account);
-        self.account_unread.remove(&account);
-        self.unread_elsewhere.remove(&account);
-        self.tally.forget(&account);
-        self.account_counts.remove(&account);
-        self.inboxes_saved_empty.remove(&account);
-        self.snoozed_elsewhere
-            .retain(|s| s.mail.account.as_deref() != Some(account.as_str()));
+        self.detach_account(&account);
         self.save_settings(cx);
         // Every account's mailboxes kept so far still have its mail.
         self.cache.retain(|view, _| !view.is_every());
@@ -1440,6 +1461,24 @@ impl Nimbra {
         }
         self.notice = Some(t!("accounts-removed", email = &email));
         cx.notify();
+    }
+
+    pub(super) fn detach_account(&mut self, account: &str) {
+        self.forget_db(account);
+        self.others.remove(account);
+        self.forget_photo(account);
+        self.other_stores.remove(account);
+        self.snoozed_away.remove(account);
+        self.scheduled_away.remove(account);
+        self.away_waiting.remove(account);
+        self.account_unread.remove(account);
+        self.unread_elsewhere.remove(account);
+        self.tallies_kept.remove(account);
+        self.tally.forget(account);
+        self.account_counts.remove(account);
+        self.inboxes_saved_empty.remove(account);
+        self.snoozed_elsewhere
+            .retain(|s| s.mail.account.as_deref() != Some(account));
     }
 
     /// Signs out: ends a Google sign-in at Google, forgets the sign-in (Google's, the password,
@@ -1472,6 +1511,8 @@ impl Nimbra {
         self.away_waiting.remove(&account);
         self.account_unread.remove(&account);
         self.unread_elsewhere.remove(&account);
+        self.tallies_kept.remove(&account);
+        self.account_counts.remove(&account);
         self.tally.forget(&account);
         self.inboxes_saved_empty.remove(&account);
         // Another account is signed in: show that one.

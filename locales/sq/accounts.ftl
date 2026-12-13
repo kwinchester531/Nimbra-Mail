@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Kalo në JMAP
+accounts-convert-wait = Përfundo fillimisht skicat dhe ndryshimet në pritje.
+accounts-convert-later = Hiq fillimisht dërgimet e planifikuara dhe të shtyrat.
+accounts-convert-failed = Kalimi nuk u bë. IMAP mbetet i pandryshuar.
+accounts-convert-save = Kalimi u ndërpre. Të dhënat IMAP u ruajtën.
+accounts-check-jmap = Kërko JMAP
+accounts-checking-jmap = Po kërkohet JMAP…
+accounts-jmap-missing = Ky server nuk ofron JMAP.
+accounts-jmap-unreachable = Serveri nuk u arrit për të kërkuar JMAP.
+accounts-jmap-found = Ky server ofron edhe JMAP.
+accounts-protocol = Protokolli
+
 accounts-no-microsoft = Kjo llogari hyn me Microsoft, i cili nuk është konfiguruar në këtë { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Për të shtuar një llogari Gmail, duhet konfiguruar më parë hyrja me Google.
 accounts-sign-in-other = Hyni në llogarinë tjetër në shfletuesin tuaj.
@@ -139,3 +151,17 @@ accounts-port-number = { $which ->
        *[outgoing] Porta dalëse është një numër, si 993 ose 465.
     }
 accounts-already-with-google = Kjo adresë është tashmë në Nimbra, me Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Certifikata e serverit hyrës (IMAP) është për një emër tjetër: { $name }. Nimbra mund ta përdorë këtë emër dhe e kontrollon certifikatën si zakonisht.
+       *[outgoing] Certifikata e serverit dalës (SMTP) është për një emër tjetër: { $name }. Nimbra mund ta përdorë këtë emër dhe e kontrollon certifikatën si zakonisht.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Serveri hyrës (IMAP) në këtë kompjuter ({ $host }) ka certifikatën e vet, si Proton Mail Bridge. Besojini vetëm nëse keni konfiguruar një program të tillë. SHA-256: { $fingerprint }
+       *[outgoing] Serveri dalës (SMTP) në këtë kompjuter ({ $host }) ka certifikatën e vet, si Proton Mail Bridge. Besojini vetëm nëse keni konfiguruar një program të tillë. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Përdor { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Besoji kësaj certifikate

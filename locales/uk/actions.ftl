@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Перемістити в кошик
 actions-menu-delete-forever = Видалити остаточно
 actions-menu-report-spam = Позначити як спам
 actions-menu-open-in-gmail = Відкрити в Gmail
+actions-menu-find-from = Листи від { $address }
+actions-menu-find-with = Усе листування з { $address }
+actions-menu-find-subject = Листи з цією темою
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Перше завантаження { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Перше завантаження пошти…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -59,6 +64,7 @@ actions-menu-copy = Копіювати
 # The composer's signature menu.
 actions-menu-no-signature = Без підпису
 actions-menu-edit-signatures = Змінити підписи…
+actions-menu-reset-signature = Повернути збережений підпис
 # A signature saved without a name.
 actions-menu-untitled-signature = Без назви
 
@@ -71,6 +77,9 @@ actions-menu-delete-label = Видалити мітку…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Показувати на бічній панелі
+actions-menu-show-mailbox = Показати { $name }
+actions-menu-show-all-hidden = Показати всі
+actions-menu-sidebar-settings = Параметри бічної панелі…
 actions-menu-hide-from-sidebar = Сховати з бічної панелі
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

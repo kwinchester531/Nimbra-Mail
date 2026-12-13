@@ -10,9 +10,14 @@ actions-menu-move-to-trash = 휴지통으로 이동
 actions-menu-delete-forever = 영구적으로 삭제
 actions-menu-report-spam = 스팸 신고
 actions-menu-open-in-gmail = Gmail에서 열기
+actions-menu-find-from = { $address }에게서 받은 메일
+actions-menu-find-with = { $address }와(과) 주고받은 모든 메일
+actions-menu-find-subject = 이 제목의 메일
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = { $service } 처음 불러오는 중…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = 메일 처음 불러오는 중…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -56,6 +61,7 @@ actions-menu-copy = 복사
 # The composer's signature menu.
 actions-menu-no-signature = 서명 없음
 actions-menu-edit-signatures = 서명 편집…
+actions-menu-reset-signature = 저장된 서명으로 되돌리기
 # A signature saved without a name.
 actions-menu-untitled-signature = 제목 없음
 
@@ -68,6 +74,9 @@ actions-menu-delete-label = 라벨 삭제…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = 사이드바에 표시
+actions-menu-show-mailbox = { $name } 표시
+actions-menu-show-all-hidden = 모두 표시
+actions-menu-sidebar-settings = 사이드바 설정…
 actions-menu-hide-from-sidebar = 사이드바에서 가리기
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

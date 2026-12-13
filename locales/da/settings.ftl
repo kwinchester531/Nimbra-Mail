@@ -12,6 +12,7 @@ settings-tab-reading = Læsning
 settings-tab-composing = Skrivning
 settings-tab-notifications = Notifikationer
 settings-tab-privacy = Anonymitet og sikkerhed
+settings-tab-assistants = Assistenter MCP
 settings-tab-shortcuts = Genveje
 settings-tab-about = Om
 settings-tab-diagnostics = Diagnosticering
@@ -146,6 +147,14 @@ settings-density-comfortable = Luftig
 settings-density-compact = Kompakt
 settings-subject-own-line = Emne på sin egen linje
 settings-subject-own-line-detail = I beskedlisten står starten af mailen under emnet.
+settings-row-buttons = Knapper på en samtale, op til fire
+settings-row-button-done = Markér som færdig
+settings-row-button-snooze = Udsæt
+settings-row-button-remind = Påmind mig, hvis der ikke kommer svar
+settings-row-button-read = Markér som læst eller ulæst
+settings-row-button-star = Stjernemarkér
+settings-row-button-trash = Flyt til papirkurv
+settings-row-button-spam = Rapportér spam
 settings-newest-first = Nyeste besked først
 settings-newest-first-detail = Samtaler åbner med den seneste besked øverst.
 settings-pictures = Profilbilleder
@@ -202,6 +211,13 @@ settings-original = Vis original formatering
 settings-original-detail = Tryk på V for at skifte for én besked.
 settings-images = Indlæs eksterne billeder
 settings-images-detail = Billeder kan fortælle afsendere, at du har åbnet deres mail.
+settings-images-from = Indlæs altid billeder fra
+settings-images-from-what = Deres eksterne billeder indlæses, selv når billeder er slået fra, hvis mailen beviser, at den kommer fra dem.
+settings-images-from-how = Vælg “Altid fra” under “Indlæs billeder” i en af deres mails for at tilføje en afsender eller et domæne.
+settings-images-from-none = Ingen endnu
+settings-images-from-remove = Fjern
+settings-reader-images = Vis billeder i læsevisning
+settings-reader-images-detail = Slå fra for ren læsning. En mail med billeder kan stadig vise dem.
 settings-dark-emails = Gør mails mørke i mørkt tema
 settings-dark-emails-detail = Billeder beholder deres farver.
 
@@ -361,8 +377,30 @@ settings-clear = Ryd mail gemt på denne { -device }
 settings-clear-detail = Din mail bliver på serveren og hentes igen efter behov.
 settings-clear-detail-contacts = Din mail bliver på serveren og hentes igen efter behov. Det, Nimbra gemmer fra Apple Kontakter, slettes også, og Apple Kontakter slås fra.
 settings-clear-button = Ryd
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Ryd alt
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Klik igen for at rydde
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Brugt på denne { -device }
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] { $messages } på 1 konto
+       *[other] { $messages } på { $accounts } konti
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } besked
+       *[other] { $count } beskeder
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = Denne konto · { $size }
+settings-storage-other-accounts = Andre konti · { $size }
+settings-storage-other-apps = Andre apps · { $size }
+settings-storage-free = Ledigt · { $free } af { $total }
 settings-usage-counts = Anonym brugstælling
 settings-usage-counts-detail = Hver start sender én optælling med versionen af appen og { -os }: intet id, ingen adresse, intet om din mail. Den fortæller os, hvor mange der bruger Nimbra.
 # What Nimbra does to keep mail private, under the settings.
@@ -439,3 +477,101 @@ settings-source-google-detail = Det samme ikon, som Google gemmer det, til webst
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Billede
 settings-signature-image-alt = Billede: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Rediger konto
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Navn
+settings-account-nickname-detail = Vises i sidebjælken i stedet for adressen. Sendes aldrig.
+settings-account-color = Farve
+settings-account-color-detail = Farver det valgte i sidebjælken, mens denne konto vises.
+# The group title above signing in again.
+settings-account-sign-in = Log ind
+settings-account-change-servers = Skift servere
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Indgående { $incoming }, udgående { $outgoing }. Skift dem eller adgangskoden: Nimbra tjekker dem, før de gemmes.
+settings-account-token-detail = Logger ind med et API-token fra Fastmail. Lav et nyt, hvis det gamle holdt op med at virke.
+settings-account-password-detail = Logger ind med sin adgangskode eller en API-nøgle.
+settings-account-sign-in-microsoft = Logger ind med Microsoft i din browser.
+settings-account-sign-in-google = Logger ind med Google i din browser.
+# The group title above the account's mail on this device.
+settings-account-storage = Lagring
+settings-account-storage-here = På denne { -device }
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, gemt siden { $date }
+settings-account-storage-nothing = Intet gemt endnu
+settings-account-clear = Ryd denne kontos mail
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Frigør omkring { $size }. Mailen bliver på serveren og hentes igen efter behov. Kontoen forbliver logget ind.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Indlæser…
+settings-assistants-on = Lad assistenter bruge Nimbra
+settings-assistants-on-detail = Claude, Cursor og andre apps, der taler MCP, kan nå de konti, du tillader nedenfor. Intet deles, før du vælger et niveau for en konto.
+settings-assistants-accounts = Konti
+settings-assistants-live = Bruger Nimbra nu
+settings-assistants-off = Fra
+settings-assistants-read = Læse
+settings-assistants-triage = Sortere
+settings-assistants-drafts = Kladder
+settings-assistants-send = Sende
+settings-assistants-off-detail = Assistenter kan ikke se denne konto.
+settings-assistants-read-detail = Assistenter kan søge i og læse kontoens mail og bilag.
+settings-assistants-triage-detail = Kan også arkivere, smide i papirkurven, stjernemarkere og markere mail som læst eller ulæst.
+settings-assistants-drafts-detail = Kan også skrive kladder. De gemmes kun i Kladder.
+settings-assistants-send-detail = Kan også bede om at sende en kladde. Nimbra viser dig hver besked, og kun dit ja sender den.
+settings-assistants-connect-title = Forbind en assistent
+settings-assistants-claude-code = Kør dette én gang i en terminal for at føje Nimbra til Claude Code.
+settings-assistants-copy = Kopiér
+settings-assistants-copied = Kopieret. Indsæt det, hvor assistenten beder om det.
+settings-assistants-connect = Forbind
+settings-assistants-disconnect = Afbryd
+settings-assistants-connected = { $name } er forbundet med Nimbra.
+settings-assistants-not-connected = Føjer Nimbra til indstillingerne i { $name }.
+settings-assistants-not-installed = { $name } er ikke sat op på denne computer endnu.
+settings-assistants-restart-app = Forbundet. Genstart appen for at se Nimbra i den.
+settings-assistants-removed = Afbrudt.
+settings-assistants-status-connected = Forbundet
+settings-assistants-status-ready = Ikke forbundet
+settings-assistants-status-missing = Ikke installeret
+settings-assistants-other = En anden app
+settings-assistants-other-detail = Giv denne kommando til enhver app, der kører en lokal MCP-server.
+settings-assistants-clients = Assistenter, du har svaret
+settings-assistants-allowed = Tilladt
+settings-assistants-refused = Ikke tilladt
+settings-assistants-forget = Glem
+settings-assistants-activity = Seneste aktivitet
+settings-assistants-activity-all = Al aktivitet
+settings-assistants-clear = Ryd aktivitet
+settings-assistants-clear-detail = Fjerner loggen over, hvad assistenterne har gjort. Det fortryder ikke noget af det, de gjorde.
+settings-assistants-clear-button = Ryd
+settings-assistants-clear-armed = Klik igen for at rydde
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name } kiggede på dine konti
+settings-assistants-did-mailboxes = { $name } viste postkasser
+settings-assistants-did-list = { $name } viste samtaler
+settings-assistants-did-search = { $name } søgte i din mail
+settings-assistants-did-read = { $name } læste en samtale
+settings-assistants-did-attachments = { $name } kiggede på bilag
+settings-assistants-did-change = { $name } organiserede samtaler
+settings-assistants-did-draft = { $name } skrev en kladde
+settings-assistants-did-edit-draft = { $name } redigerede en kladde
+settings-assistants-did-delete-draft = { $name } slettede en kladde
+settings-assistants-did-send = { $name } bad om at sende en kladde
+settings-assistants-no-activity = Intet endnu.
+settings-assistants-was-refused = Afvist
+settings-assistants-failed = Mislykkedes
+settings-assistants-facts = Anonymitet og sikkerhed
+settings-assistants-fact-provider-title = Din mail går til assistentens udbyder
+settings-assistants-fact-provider = Mail, som en assistent læser, behandles efter den udbyders vilkår. Nimbra træner aldrig på din mail.
+settings-assistants-fact-send-title = Du godkender hver besked
+settings-assistants-fact-send = Intet sendes uden dit ja i Nimbra, og du kan stadig fortryde det i nogle sekunder bagefter.
+settings-assistants-fact-never-title = Nogle ting er altid forbudte
+settings-assistants-fact-never = Assistenter kan aldrig slette mail permanent, ændre filtre eller indstillinger eller se dine logins.
+settings-assistants-fact-injection-title = Mail kan indeholde instruktioner
+settings-assistants-fact-injection = En e-mail kan forsøge at give en assistent instruktioner. Giv hver konto kun det niveau, den har brug for.
+settings-sidebar = Indholdsoversigt
+settings-sidebar-inbox-stays = Med én konto er dette vejen til din indbakke, så den bliver.
+settings-sidebar-hidden-row = Vis en række for skjulte postkasser
+settings-sidebar-hidden-row-detail = Afslutter en sektion med “4 skjult”, så du kan vise dem et øjeblik. Slået fra, slår du dem til igen her.

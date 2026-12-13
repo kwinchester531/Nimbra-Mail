@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Перейти на JMAP
+accounts-convert-wait = Спершу завершіть чернетки й зміни, що очікують.
+accounts-convert-later = Спершу приберіть заплановані й відкладені листи.
+accounts-convert-failed = Не вдалося перейти. IMAP не змінено.
+accounts-convert-save = Перехід перервано. Дані IMAP збережено.
+accounts-check-jmap = Перевірити JMAP
+accounts-checking-jmap = Перевірка JMAP…
+accounts-jmap-missing = Цей сервер не підтримує JMAP.
+accounts-jmap-unreachable = Не вдалося зв’язатися із сервером, щоб перевірити JMAP.
+accounts-jmap-found = Цей сервер також підтримує JMAP.
+accounts-protocol = Протокол
+
 accounts-no-microsoft = Цей обліковий запис входить через Microsoft, а цей вхід не налаштовано на цьому { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Щоб додати обліковий запис Gmail, спершу потрібно налаштувати вхід через Google.
 accounts-sign-in-other = Увійдіть в інший обліковий запис у браузері.
@@ -139,3 +151,17 @@ accounts-port-number = { $which ->
        *[outgoing] Порт вихідної пошти має бути числом, наприклад 993 або 465.
     }
 accounts-already-with-google = Ця адреса вже є в Nimbra, з Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Сертифікат сервера вхідної пошти (IMAP) видано на інше ім’я: { $name }. Nimbra може використати це ім’я й перевірить сертифікат як завжди.
+       *[outgoing] Сертифікат сервера вихідної пошти (SMTP) видано на інше ім’я: { $name }. Nimbra може використати це ім’я й перевірить сертифікат як завжди.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Сервер вхідної пошти (IMAP) на цьому комп’ютері ({ $host }) має власний сертифікат, як Proton Mail Bridge. Довіряйте йому, лише якщо ви налаштували таку програму. SHA-256: { $fingerprint }
+       *[outgoing] Сервер вихідної пошти (SMTP) на цьому комп’ютері ({ $host }) має власний сертифікат, як Proton Mail Bridge. Довіряйте йому, лише якщо ви налаштували таку програму. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Використати { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Довіряти цьому сертифікату

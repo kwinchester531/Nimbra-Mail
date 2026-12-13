@@ -1,5 +1,17 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = JMAP으로 전환
+accounts-convert-wait = 먼저 임시 보관 메일과 대기 중인 변경 사항을 마무리하세요.
+accounts-convert-later = 먼저 예약된 메일과 다시 알림을 해제하세요.
+accounts-convert-failed = 전환하지 못했습니다. IMAP은 그대로입니다.
+accounts-convert-save = 전환이 중단되었습니다. IMAP 데이터는 유지됩니다.
+accounts-check-jmap = JMAP 확인
+accounts-checking-jmap = JMAP 확인 중…
+accounts-jmap-missing = 이 서버는 JMAP을 제공하지 않습니다.
+accounts-jmap-unreachable = JMAP을 확인하기 위해 서버에 연결할 수 없었습니다.
+accounts-jmap-found = 이 서버는 JMAP도 제공합니다.
+accounts-protocol = 프로토콜
+
 accounts-no-microsoft = 이 계정은 Microsoft로 로그인하지만, 이 { -device }에는 Microsoft 로그인이 설정되어 있지 않습니다(NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Gmail 계정을 추가하려면 먼저 Google 로그인을 설정해야 합니다.
 accounts-sign-in-other = 브라우저에서 다른 계정에 로그인하십시오.
@@ -139,3 +151,17 @@ accounts-port-number = { $which ->
        *[outgoing] 발신 포트는 993 또는 465와 같은 숫자입니다.
     }
 accounts-already-with-google = 이 주소는 이미 Google 계정으로 Nimbra에 있습니다.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] 수신(IMAP) 서버의 인증서는 다른 이름 { $name }용입니다. Nimbra는 그 이름을 사용하고 인증서를 평소처럼 확인합니다.
+       *[outgoing] 발신(SMTP) 서버의 인증서는 다른 이름 { $name }용입니다. Nimbra는 그 이름을 사용하고 인증서를 평소처럼 확인합니다.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] 이 컴퓨터의 수신(IMAP) 서버({ $host })는 Proton Mail Bridge처럼 자체 인증서를 사용합니다. 그런 프로그램을 설정한 경우에만 신뢰하십시오. SHA-256: { $fingerprint }
+       *[outgoing] 이 컴퓨터의 발신(SMTP) 서버({ $host })는 Proton Mail Bridge처럼 자체 인증서를 사용합니다. 그런 프로그램을 설정한 경우에만 신뢰하십시오. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = { $name } 사용
+# The button under accounts-certificate-local.
+accounts-certificate-trust = 이 인증서 신뢰

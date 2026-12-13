@@ -3,13 +3,14 @@
 What Nimbra keeps, where it keeps it, what it sends, and to whom.
 
 - [Your mail and your Mac](#your-mail-and-your-mac)
+- [Assistants](#assistants)
 - [Telemetry](#telemetry)
 
 ## Your mail and your Mac
 
 - **Your mail stays on your Mac.** Nimbra talks straight to Gmail, Microsoft or your IMAP and SMTP servers; there is no server of its own in between, and your mail never goes anywhere else.
 - **Encrypted at rest.** Mailboxes, opened threads, counts, the offline queue and snoozes are kept in `~/Library/Application Support/Nimbra/store`. Each record is encrypted with ChaCha20-Poly1305 using a key kept only in the system keychain (`nimbra` / `store-key`); the files alone, or a backup of them, are unreadable. Search results are never stored. When an account's sign-in ends, that account's store and its key are deleted; a keychain that cannot be read deletes nothing.
-- **Mail kept on this Mac.** **Settings › Privacy & Security › Mail on this Mac › Keep mail on this Mac for** sets how far back mail is kept (1 year by default, or 3 months up to Everything), filled in slowly in the background; older mail is deleted. **Clear mail kept on this Mac** deletes all of it, with the pictures and the address suggestions, and Apple Contacts data when that is on (which also turns it off). Your mail stays on the server.
+- **Mail kept on this Mac.** **Settings › Privacy & Security › Mail on this Mac › Keep mail on this Mac for** sets how far back mail is kept (1 year by default, or 3 months up to Everything), filled in slowly in the background; older mail is deleted. **Clear all** deletes all of it, for every account, with the pictures and the address suggestions, and Apple Contacts data when that is on (which also turns it off); the space it took is given back. An account's page in **Settings › Accounts** clears that account's mail alone, leaving the pictures, Apple Contacts and the other accounts. Your mail stays on the server.
 - **Secrets in the Keychain.** Sign-ins, refresh tokens and passwords live only in the system keychain. OAuth client files stay in `~/.config/nimbra`, never in the repo.
 - **Locked-down email.** Mail opens in its original formatting by default: its own HTML in a system web view with scripts off, navigation blocked, and remote scripts, frames, fonts and forms blocked by a content security policy; mail that tries to send you somewhere by itself (a meta refresh) is stopped. Only `http`, `https` and `mailto` links are clickable, and they open in your browser when you click them. `V` switches to the native reader view, which drops scripts, styles and forms.
 - **Remote images.** Loading an image from the sender's server can tell them you opened the mail. Mail opens in its original formatting, which loads remote images by default, tracking pixels included; turn off **Settings › Reading › Load remote images** to hold them back, and **Load images** over an email then shows them for that conversation. In the reader view (`V`) they always wait until you click **Load images**, and images marked as 3 pixels or smaller (the usual tracking pixels) are never fetched there.
@@ -20,6 +21,14 @@ What Nimbra keeps, where it keeps it, what it sends, and to whom.
 - **TLS everywhere.** IMAP and SMTP use rustls with certificates always checked.
 - **Updates.** Downloaded builds look for a new version at `nimbra.me/releases/latest.json` a minute after opening and every six hours after that; that request carries nothing about you or your mail. A new version is downloaded from GitHub and only kept if its checksum matches, it is signed with Nimbra's Developer ID (Team 62TSR9B3L6) and notarized by Apple, and it is the version it says. Then the sidebar offers **Restart**, and it replaces the old app when Nimbra quits. Turn it off in **Settings › General › Update automatically**; builds you make yourself never update.
 - **Telemetry: two anonymous counts, nothing else.** See [Telemetry](#telemetry) for exactly what is sent and how to turn it off.
+
+## Assistants
+
+Assistants are off until you turn them on, and are covered in full in [Assistants](assistants.md).
+
+- **Mail an assistant reads leaves your Mac.** With assistants on, the mail of the accounts you allow goes to that assistant's provider (Anthropic for Claude, for example), under its terms. Nimbra never trains on your mail and sends nothing to a server of its own.
+- **Only what you allow.** Each account allows nothing until you choose its level in **Settings › Assistants MCP**: Read, Triage, Drafts or Send. Each new assistant is asked about once, and **Recent activity** lists everything assistants did, without the text of any message.
+- **Nothing sent without you.** A message an assistant wants to send opens in Nimbra, whole, and goes only when you press Send there; you can still undo it for a few seconds after.
 
 ## Telemetry
 

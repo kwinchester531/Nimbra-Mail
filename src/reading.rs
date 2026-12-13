@@ -3,6 +3,7 @@
 
 use super::selection::BLOCK_IDS;
 use super::*;
+use crate::data::Header;
 use crate::print;
 
 /// "Fri, Nov 21, 2026 at 9:41 PM", as the Mac shows dates (`when`); empty when unknown.
@@ -19,7 +20,7 @@ fn downloads_dir() -> anyhow::Result<std::path::PathBuf> {
 
 /// Writes `bytes` to a new file in `dir` named `name` or, when that is taken, "Plan 2.pdf"
 /// and on. Only a file it creates is opened: never one already there, nor through a link.
-pub(super) fn save_new(
+pub(crate) fn save_new(
     dir: &std::path::Path,
     name: &str,
     bytes: &[u8],
@@ -65,6 +66,16 @@ pub(super) enum Fetch {
     /// Saved there (or found where it was saved), then shown in its folder, selected: the
     /// eye's place on Windows and Linux, which have no Quick Look.
     Show,
+    /// A calendar invitation (`is_calendar`), from a private temporary folder, opened with
+    /// the system's app for it (Calendar on the Mac), which offers to add it: on every
+    /// system, in the place of Quick Look or Show in Folder. Quick Look's calendar preview
+    /// failed through qlmanage ("XPC error communicating with calaccessd").
+    Open,
+}
+
+/// Whether an attachment is a calendar invitation or event (`.ics`, `text/calendar`).
+pub(super) fn is_calendar(name: &str, mime: &str) -> bool {
+    file_look(name, mime).0 == "calendar"
 }
 
 /// Where a downloaded attachment is written.
@@ -342,24 +353,183 @@ fn link_parts(link: &str) -> (String, String, String) {
     }
 }
 
+/// Whether a message's remote images load without asking because its sender is one whose
+/// images always load (Settings › Reading, `Settings::images_from`): only mail that arrived
+/// and did not fail DMARC for its sender, a domain only for mail that passed
+/// (`remote_images::trusted`), so a From forged where it can be told never loads a tracking
+/// pixel in the name of someone trusted. The account's own copy (Sent, and
+/// anything in Drafts, `own`) is not mail received: its images follow Load remote images
+/// alone.
+pub(super) fn sender_trusted(images_from: &[String], header: &Header, own: bool) -> bool {
+    !(own || header.own_copy)
+        && nimbra_core::remote_images::trusted(
+            images_from,
+            &header.from.address,
+            header.authenticity,
+        )
+}
+
+/// What the strip over a message with its images held back offers besides loading them
+/// once (`always_offer`).
+pub(super) enum Offer {
+    /// Always loading those of its sender's address, and of its sender's domain, as the list
+    /// keeps them (`remote_images::entry`). The domain only for mail that passed DMARC (the
+    /// list lets a domain in for no other) and when the list takes it: never a personal
+    /// mail provider's (gmail.com), which would let in everyone who writes from it.
+    /// `verified` is false for mail nothing could be told of (`Authenticity::Unknown`): the
+    /// strip says so.
+    Always {
+        address: String,
+        domain: Option<String>,
+        verified: bool,
+    },
+    /// Nothing, as the message failed DMARC for its sender: the list never lets it in, and
+    /// the strip says why.
+    Failed,
+}
+
+/// What the strip offers for `header`'s sender (`Offer`): nothing for the account's own
+/// copy (Sent, and anything in Drafts, `own`), which is not mail received.
+pub(super) fn always_offer(header: &Header, own: bool) -> Option<Offer> {
+    if own || header.own_copy {
+        return None;
+    }
+    let address = &header.from.address;
+    let verified = match header.authenticity {
+        mail::Authenticity::Fail => return Some(Offer::Failed),
+        mail::Authenticity::Pass => true,
+        mail::Authenticity::Unknown => false,
+    };
+    Some(Offer::Always {
+        address: nimbra_core::remote_images::entry(address, false)?,
+        domain: verified
+            .then(|| nimbra_core::remote_images::entry(address, true))
+            .flatten(),
+        verified,
+    })
+}
+
+/// What choosing "Always from …" does, told whether it was the domain.
+pub(super) type ChooseAlways = std::rc::Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+/// The strip's offer to always load a sender's images (`Offer::Always`): the address and
+/// the domain (when it can be kept), whether the message was verified, and what choosing
+/// one does.
+pub(super) struct Always {
+    pub address: String,
+    pub domain: Option<String>,
+    pub verified: bool,
+    pub choose: ChooseAlways,
+}
+
+/// What the strip over held images shows besides Load images: the offer to always load the
+/// sender's, or why there is none (the message failed DMARC).
+pub(super) enum Trust {
+    Always(Always),
+    Failed,
+}
+
+impl Trust {
+    /// The strip's part for `offer`, its buttons doing `choose`.
+    pub(super) fn of(offer: Offer, choose: ChooseAlways) -> Self {
+        match offer {
+            Offer::Always {
+                address,
+                domain,
+                verified,
+            } => Trust::Always(Always {
+                address,
+                domain,
+                verified,
+                choose,
+            }),
+            Offer::Failed => Trust::Failed,
+        }
+    }
+}
+
+/// The widest an "Always from" button is, its address cut to fit.
+const ALWAYS_WIDEST: f32 = 280.;
+
 /// The strip over an email whose remote images are held back (always in the reader view; in
 /// the original view with Settings › Reading › Load remote images off), with the button that
-/// loads them for that email.
+/// loads them for that email, and with `trust`, under a hairline, the buttons that load its
+/// sender's (or its domain's) from now on, or why there are none.
 pub(super) fn images_hidden(
     t: &Theme,
     id: impl Into<gpui::ElementId>,
     load: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    trust: Option<Trust>,
     cx: &App,
 ) -> Div {
-    let says = t!("reading-images-hidden");
+    image_strip(
+        t,
+        id,
+        &t!("reading-images-hidden"),
+        &t!("reading-load-images"),
+        load,
+        trust,
+        cx,
+    )
+}
+
+/// The strip over an email in the reader whose images are left out, for plain reading
+/// (`Settings::reader_images` off, or its Hide images), with the button that shows its
+/// conversation's.
+fn images_off(
+    t: &Theme,
+    id: impl Into<gpui::ElementId>,
+    show: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    image_strip(
+        t,
+        id,
+        &t!("reading-images-off"),
+        &t!("reading-show-images"),
+        show,
+        None,
+        cx,
+    )
+}
+
+/// The strip over an email in the reader whose images are shown, with the button that
+/// hides its conversation's.
+fn images_on(
+    t: &Theme,
+    id: impl Into<gpui::ElementId>,
+    hide: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    image_strip(
+        t,
+        id,
+        &t!("reading-images-shown"),
+        &t!("reading-hide-images"),
+        hide,
+        None,
+        cx,
+    )
+}
+
+/// A strip over an email's images: `says`, and the button `label` that does `press`.
+fn image_strip(
+    t: &Theme,
+    id: impl Into<gpui::ElementId>,
+    says: &str,
+    label: &str,
+    press: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    trust: Option<Trust>,
+    cx: &App,
+) -> Div {
     let id: gpui::ElementId = id.into();
     let key = format!("{id:?}");
     // Cut to fit with "…" by the room it had when last drawn: GPUI's own truncation
     // measures the text before the row has its width, and crops it instead (as the
     // sidebar's account rows find, `fit`).
     let room = STRIP_ROOM.with(|rooms| rooms.borrow().get(&key).copied());
-    let shown = room.map_or_else(|| says.to_string(), |room| fit(&says, room, cx));
-    card(t)
+    let shown = room.map_or_else(|| says.to_string(), |room| fit(says, room, cx));
+    let strip = div()
         .min_w(dp(0.))
         .flex()
         .items_center()
@@ -401,12 +571,77 @@ pub(super) fn images_hidden(
                 ),
         )
         .child(
-            button(t, ButtonKind::Secondary, &t!("reading-load-images"), None)
-                .id(id)
+            button(t, ButtonKind::Secondary, label, None)
+                .id(id.clone())
                 .flex_none()
                 .press_soft()
-                .on_click(load),
+                .on_click(press),
+        );
+    let framed = card(t).min_w(dp(0.)).flex().flex_col();
+    // A quiet line under a hairline, from the strip's left edge.
+    let note = |says: String| {
+        div()
+            .px(dp(12.))
+            .py(dp(8.))
+            .border_t_1()
+            .border_color(t.border)
+            .text_size(dp(12.5))
+            .line_height(dp(18.))
+            .text_color(t.text3)
+            .child(says)
+    };
+    let always = match trust {
+        None => return framed.child(strip),
+        Some(Trust::Failed) => {
+            return framed
+                .child(strip)
+                .child(note(t!("reading-images-failed").to_string()));
+        }
+        Some(Trust::Always(always)) => always,
+    };
+    // On a line of their own under a hairline, from the strip's left edge: an address can
+    // be long, and the line above has no room to spare.
+    let choice = |whole: bool, entry: &str| {
+        let says = t!("reading-images-always-from", sender = entry);
+        let label = fit_by(&says, ALWAYS_WIDEST, |s| {
+            text_width_in(s, 13., crate::theme::SANS, FontWeight::SEMIBOLD, cx)
+        });
+        let choose = always.choose.clone();
+        button(t, ButtonKind::Secondary, &label, None)
+            .id(gpui::ElementId::NamedChild(
+                Arc::new(id.clone()),
+                if whole {
+                    "always-domain"
+                } else {
+                    "always-address"
+                }
+                .into(),
+            ))
+            .flex_none()
+            .press_soft()
+            .on_click(move |_, window, cx| choose(whole, window, cx))
+    };
+    framed
+        .child(strip)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(dp(6.))
+                // As far in from the strip's edges as Load images is above.
+                .p(dp(6.))
+                .border_t_1()
+                .border_color(t.border)
+                .text_size(dp(13.))
+                .line_height(dp(18.))
+                .child(choice(false, &always.address))
+                .children(always.domain.as_deref().map(|domain| choice(true, domain))),
         )
+        // Mail nothing could be told of: trusted by its address all the same, as most mail
+        // apps do, and said so.
+        .when(!always.verified, |d| {
+            d.child(note(t!("reading-images-unverified").to_string()))
+        })
 }
 
 thread_local! {
@@ -432,12 +667,21 @@ fn fit_name(name: &str, room: f32, cx: &App) -> String {
     })
 }
 
-/// Whether any of a thread's messages points at images on the web (its reader's blocks say).
-pub(super) fn has_remote_images(m: &Mail) -> bool {
-    !rich::image_sources(&m.body).is_empty()
-        || m.earlier
-            .iter()
-            .any(|e| !rich::image_sources(&e.blocks).is_empty())
+/// The newest of a thread's messages that points at images on the web (its reader's blocks
+/// say) and does not load them itself, as its sender is not `trusted` (`sender_trusted`):
+/// the one the original view's strip speaks for. `None` when no image waits.
+pub(super) fn first_held(m: &Mail, trusted: impl Fn(&Header) -> bool) -> Option<&Header> {
+    std::iter::once((&m.header, &m.body[..]))
+        .chain(m.earlier.iter().map(|e| (&e.header, &e.blocks[..])))
+        .find(|(header, blocks)| !rich::image_sources(blocks).is_empty() && !trusted(header))
+        .map(|(header, _)| header)
+}
+
+/// Whether any of a thread's messages has images (its reader's blocks say).
+pub(super) fn has_images(m: &Mail) -> bool {
+    std::iter::once(&m.body[..])
+        .chain(m.earlier.iter().map(|e| &e.blocks[..]))
+        .any(|blocks| !rich::image_sources(blocks).is_empty())
 }
 
 /// Opens a file in Quick Look, the system's preview: nothing else is opened.
@@ -583,21 +827,15 @@ pub(super) enum PrintEvent {
     Ready(String),
 }
 
-/// "2.4 GB", "1.2 MB", "340 KB".
+/// "1.2 MB", "340 KB".
 pub(crate) fn file_size(bytes: u64) -> String {
-    const MB: u64 = 1024 * 1024;
     match bytes {
         0 => String::new(),
         b if b < 1024 => t!("reading-size-bytes", size = b).to_string(),
-        b if b < MB => t!("reading-size-kb", size = b / 1024).to_string(),
-        b if b < 1024 * MB => t!(
-            "reading-size-mb",
-            size = format!("{:.1}", b as f64 / MB as f64)
-        )
-        .to_string(),
+        b if b < 1024 * 1024 => t!("reading-size-kb", size = b / 1024).to_string(),
         b => t!(
-            "reading-size-gb",
-            size = format!("{:.1}", b as f64 / (1024 * MB) as f64)
+            "reading-size-mb",
+            size = format!("{:.1}", b as f64 / (1024. * 1024.))
         )
         .to_string(),
     }
@@ -644,7 +882,7 @@ impl Nimbra {
 
     /// The open thread's key among the web views: its account and id, not its row (new
     /// mail would load the emails again, undoing Block images).
-    fn original_thread(&self, mail: &Mail) -> String {
+    pub(super) fn original_thread(&self, mail: &Mail) -> String {
         let (thread, account) = self.thread_key(mail);
         format!("{account}:{thread}")
     }
@@ -684,7 +922,12 @@ impl Nimbra {
             self.original_images = self.settings.load_images;
             self.html_shown = Some(thread.clone());
         }
-        let mut wanted = crate::mail_views::wanted(mail, &thread, false, &self.history_shown);
+        // Each message's images load as the thread's setting says, or by its sender's.
+        let (images_from, drafts) = (&self.settings.images_from, self.in_drafts());
+        let trusted = |header: &Header| sender_trusted(images_from, header, drafts);
+        let latest_images = trusted(&mail.header);
+        let mut wanted =
+            crate::mail_views::wanted(mail, &thread, false, &self.history_shown, trusted);
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -709,6 +952,7 @@ impl Nimbra {
                     // By field (not `account_of`): the views are changed below.
                     account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
                     history: false,
+                    images: trusted(&other.header),
                 });
             }
         }
@@ -720,7 +964,12 @@ impl Nimbra {
         // The window's first frame: last time's picture of the email, its view made at
         // the next one (making one takes a while).
         let zoom = crate::webview::zoom_for(self.settings.reader_text);
-        if self.mail_views.defer_first(look, zoom) {
+        // Last time's picture is of the open email as it was shown, its sender's images in.
+        let first = crate::mail_views::Look {
+            images: look.images || latest_images,
+            ..look
+        };
+        if self.mail_views.defer_first(first, zoom) {
             window.request_animation_frame();
             return;
         }
@@ -797,10 +1046,16 @@ impl Nimbra {
             .iter()
             .map(|&index| self.print_message(mail, index, original))
             .collect();
-        // Remote images as the reading view has them: the original view's setting, or in
-        // the reader only when every one printed has been loaded already.
+        // Remote images as the reading view has them: the original view's setting (or
+        // every one printed from a sender whose images always load: the page allows them
+        // all or none), or in the reader only when every one printed has been loaded
+        // already.
         let images = if original {
+            let drafts = self.in_drafts();
             self.original_images
+                || messages
+                    .iter()
+                    .all(|m| sender_trusted(&self.settings.images_from, m.header, drafts))
         } else {
             let mut remote = messages
                 .iter()
@@ -814,7 +1069,9 @@ impl Nimbra {
                     _ => None,
                 })
                 .peekable();
-            remote.peek().is_some() && remote.all(|src| self.images.contains_key(src))
+            self.reader_images_shown(&self.original_thread(mail))
+                && remote.peek().is_some()
+                && remote.all(|src| self.images.contains_key(src))
         };
         self.print_job += 1;
         let job = self.print_job;
@@ -989,6 +1246,20 @@ impl Nimbra {
             cx.reveal_path(path);
             return;
         }
+        // The sample mail's invitation, with no account to fetch it from, is made here.
+        if what == Fetch::Open && self.is_demo() {
+            let path = private_folder_in(&previews_root()).and_then(|dir| {
+                save_new(&dir, "invite.ics", crate::data::SAMPLE_INVITE.as_bytes())
+            });
+            match path {
+                Ok(path) => cx.open_with_system(&path),
+                Err(error) => {
+                    self.notice = Some(t!("reading-preview-failed", error = error.to_string()));
+                    cx.notify();
+                }
+            }
+            return;
+        }
         // Through the account of the conversation it is in.
         let Some(client) = self.client_for(account) else {
             self.notice = Some(t!("reading-attachments-need-account"));
@@ -996,9 +1267,14 @@ impl Nimbra {
             return;
         };
         let from = account.unwrap_or(&self.account_id).to_string();
-        let name = mail::safe_file_name(&att.name);
+        let mut name = mail::safe_file_name(&att.name);
+        // The system picks the app by the extension: an invitation sent without one opens
+        // as one all the same.
+        if what == Fetch::Open && !name.to_ascii_lowercase().ends_with(".ics") {
+            name.push_str(".ics");
+        }
         let place = match what {
-            Fetch::Preview => None,
+            Fetch::Preview | Fetch::Open => None,
             Fetch::Save | Fetch::Show => match downloads_dir() {
                 Ok(downloads) => Some(self.save_to.place(&downloads)),
                 Err(error) => {
@@ -1066,6 +1342,7 @@ impl Nimbra {
                 this.attachment_busy.remove(&key);
                 match result {
                     Ok(path) if what == Fetch::Preview => quick_look(&path),
+                    Ok(path) if what == Fetch::Open => cx.open_with_system(&path),
                     Ok(path) => {
                         // The Mac shows a saved file in Finder, as Mail does; elsewhere the
                         // folder button shows it, and Save only says it is done.
@@ -1168,9 +1445,92 @@ impl Nimbra {
         }
     }
 
+    /// The strip's offer to always load `header`'s sender's images (`always_offer`), its
+    /// buttons working on this window's settings.
+    pub(super) fn always_from(
+        &self,
+        header: &Header,
+        own: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Trust> {
+        let offer = always_offer(header, own)?;
+        let sender = header.from.address.clone();
+        let owner = cx.entity().downgrade();
+        Some(Trust::of(
+            offer,
+            std::rc::Rc::new(move |whole, _, cx| {
+                owner
+                    .update(cx, |this, cx| this.always_load_images(&sender, whole, cx))
+                    .ok();
+            }),
+        ))
+    }
+
+    /// "Always from …" by a message's held images: its sender's address (or with
+    /// `whole_domain` its domain) joins the senders whose images always load, saved. Its
+    /// images load at once, and from then on those of its mail that doesn't fail DMARC (a
+    /// domain's only of mail that passes).
+    pub(super) fn always_load_images(
+        &mut self,
+        address: &str,
+        whole_domain: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .settings
+            .always_load_images(address, whole_domain)
+            .is_none()
+        {
+            eprintln!("nimbra: the senders whose images always load are full");
+            return;
+        }
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// Images in the reader off, or on again (`Settings::reader_images`), kept. Turning
+    /// them off forgets a conversation shown with them, so it is left plain too.
+    pub(super) fn toggle_reader_images(&mut self, cx: &mut Context<Self>) {
+        self.settings.reader_images = !self.settings.reader_images;
+        self.reader_images_in = None;
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// Shows `thread`'s images in the reader if they are hidden, or hides them: for that
+    /// conversation only. Back to Settings' way, nothing is kept.
+    pub(super) fn flip_reader_images(&mut self, thread: String, cx: &mut Context<Self>) {
+        let show = !self.reader_images_shown(&thread);
+        self.reader_images_in = (show != self.settings.reader_images).then_some((thread, show));
+        cx.notify();
+    }
+
+    /// ⋯ Hide images or Show images: the open conversation's, in the reader.
+    pub(super) fn flip_open_images(&mut self, cx: &mut Context<Self>) {
+        if let Some(mail) = self.mails.get(self.selected) {
+            let thread = self.original_thread(mail);
+            self.flip_reader_images(thread, cx);
+        }
+    }
+
+    /// Whether the reader shows `thread`'s images: as its strip or ⋯ menu last chose, else
+    /// as Settings says.
+    pub(super) fn reader_images_shown(&self, thread: &str) -> bool {
+        match &self.reader_images_in {
+            Some((chosen, shown)) if chosen == thread => *shown,
+            _ => self.settings.reader_images,
+        }
+    }
+
     /// Fetches the remote images of a message after the user asked for them.
     fn load_images(&mut self, sources: Vec<String>, cx: &mut Context<Self>) {
-        for url in sources.into_iter().take(16) {
+        // At most 16 more each time: a message drawn again asks for the next ones.
+        let new: Vec<String> = sources
+            .into_iter()
+            .filter(|url| !self.image_requests.contains(url))
+            .take(16)
+            .collect();
+        for url in new {
             if !self.image_requests.insert(url.clone()) {
                 continue;
             }
@@ -1218,6 +1578,13 @@ impl Nimbra {
     /// One message drawn natively from its blocks. `base` keeps element ids unique when
     /// several messages are on screen.
     /// A message's text, selectable where it is drawn (`selectable`).
+    /// `header` is its message's. Remote images load as in the message's own formatting:
+    /// by themselves when Settings loads them (`load_images`) or the sender's always do
+    /// (`sender_trusted`), otherwise with the button. With images left out of the reader
+    /// (`Settings::reader_images` off), none is fetched or drawn, and a strip offers its
+    /// conversation's (`thread`, as `original_thread` names it): asking for them is asking
+    /// for them to load as well.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn message_body(
         &self,
         t: &Theme,
@@ -1225,10 +1592,37 @@ impl Nimbra {
         base: usize,
         selectable: &super::selection::Selectable,
         account: &str,
+        header: &Header,
+        thread: &str,
         cx: &mut Context<Self>,
     ) -> Div {
         let sources = rich::image_sources(blocks);
-        let pending = sources.iter().any(|src| !self.image_requests.contains(src));
+        let shown = self.reader_images_shown(thread);
+        let asked = shown && !self.settings.reader_images;
+        let mut pending = shown && sources.iter().any(|src| !self.image_requests.contains(src));
+        let drafts = self.in_drafts();
+        if pending
+            && (self.settings.load_images
+                || asked
+                || sender_trusted(&self.settings.images_from, header, drafts))
+        {
+            // Fetched as the button would, once this frame is drawn (drawing cannot).
+            let sources = sources.clone();
+            cx.spawn(async move |this, cx| {
+                this.update(cx, |this, cx| this.load_images(sources, cx))
+                    .ok();
+            })
+            .detach();
+            pending = false;
+        }
+        let always = pending
+            .then(|| self.always_from(header, drafts, cx))
+            .flatten();
+        // A strip only where the images are not as usual: hidden (by Settings or ⋯ Hide
+        // images), or shown against Settings, with the way back. Never with the privacy
+        // strip, which comes first and is the only one.
+        let switch =
+            !sources.is_empty() && !pending && (!shown || shown != self.settings.reader_images);
         div()
             .flex()
             .flex_col()
@@ -1236,19 +1630,30 @@ impl Nimbra {
             .text_size(dp(self.settings.reader_text.metrics().0))
             .line_height(dp(self.settings.reader_text.metrics().1))
             .text_color(t.text2)
+            .when(switch, |d| {
+                let thread = thread.to_string();
+                // The other way for this conversation; back to Settings' way, nothing kept.
+                let flip =
+                    cx.listener(move |this, _, _, cx| this.flip_reader_images(thread.clone(), cx));
+                d.child(if shown {
+                    images_on(t, ("hide-images", base), flip, cx)
+                } else {
+                    images_off(t, ("show-images", base), flip, cx)
+                })
+            })
             .when(pending, |d| {
                 d.child(images_hidden(
                     t,
                     ("load-images", base),
                     cx.listener(move |this, _, _, cx| this.load_images(sources.clone(), cx)),
+                    always,
                     cx,
                 ))
             })
             .children(
-                blocks
-                    .iter()
-                    .enumerate()
-                    .map(|(i, block)| self.block(t, block, base + i, selectable, account, cx)),
+                blocks.iter().enumerate().map(|(i, block)| {
+                    self.block(t, block, base + i, selectable, account, shown, cx)
+                }),
             )
     }
 
@@ -1332,6 +1737,8 @@ impl Nimbra {
         (at == place).then_some(link.as_str())
     }
 
+    /// One block of a message. `images`: whether its images may be drawn (`message_body`).
+    #[allow(clippy::too_many_arguments)]
     fn block(
         &self,
         t: &Theme,
@@ -1339,6 +1746,7 @@ impl Nimbra {
         id: usize,
         selectable: &super::selection::Selectable,
         account: &str,
+        images: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let text = |color: Hsla| {
@@ -1458,10 +1866,27 @@ impl Nimbra {
                 .line_height(dp(20.))
                 .child(text(t.text)),
             Kind::Rule => div().h(dp(1.)).my(dp(6.)).bg(t.border),
-            Kind::Image { src, alt } => match self.images.get(src) {
+            Kind::Image {
+                src,
+                alt,
+                width,
+                height,
+            } => match self.images.get(src).filter(|_| images) {
+                // At the size the mail gave it (a signature's icons are small), else its
+                // own; never wider than the column.
                 Some(image) => {
-                    div().child(gpui::img(image.clone()).max_w(dp(560.)).rounded(dp(10.)))
+                    let mut picture = gpui::img(image.clone()).max_w(dp(560.)).rounded(dp(10.));
+                    if let Some(width) = width {
+                        picture = picture.w(dp(*width as f32));
+                    }
+                    if let Some(height) = height {
+                        picture = picture.h(dp(*height as f32));
+                    }
+                    div().child(picture)
                 }
+                // Not loaded (held back, on its way or failed): nothing, unless it has
+                // words of its own. The strip above says the images are held back.
+                None if alt.trim().is_empty() => div(),
                 // A long description wraps in the column, under itself, beside the icon
                 // (set on its first line).
                 None => div()
@@ -1477,11 +1902,12 @@ impl Nimbra {
                             .mt(dp(1.5))
                             .child(icon("image", 15., t.text3)),
                     )
-                    .child(div().flex_1().min_w(dp(0.)).child(if alt.is_empty() {
-                        t!("reading-image")
-                    } else {
-                        t!("reading-image-alt", alt = alt)
-                    })),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(dp(0.))
+                            .child(t!("reading-image-alt", alt = alt)),
+                    ),
             },
         };
         // Quoted text gets a bar on the left, one step per nesting level.
@@ -1938,8 +2364,18 @@ impl Nimbra {
             }
         }
         // In its own formatting, with remote images held back: the button that loads them
-        // for this conversation (the next one starts held back again).
-        if original && !self.original_images && has_remote_images(m) {
+        // for this conversation (the next one starts held back again), and the ones that
+        // load its newest held message's sender's from now on. Those of senders whose
+        // images always load are in already.
+        let drafts = self.in_drafts();
+        let held = (original && !self.original_images)
+            .then(|| {
+                first_held(m, |header| {
+                    sender_trusted(&self.settings.images_from, header, drafts)
+                })
+            })
+            .flatten();
+        if let Some(header) = held {
             under.push(
                 images_hidden(
                     t,
@@ -1948,6 +2384,7 @@ impl Nimbra {
                         this.original_images = true;
                         cx.notify();
                     }),
+                    self.always_from(header, drafts, cx),
                     cx,
                 )
                 .into_any_element(),
@@ -1970,7 +2407,7 @@ impl Nimbra {
                     .child({
                         // No split: back to the list it replaced (Esc). `what` is a
                         // message key, which also names the hover hint (`set_hint`).
-                        let (glyph, what, keys) = if self.look.no_split {
+                        let (glyph, what, keys) = if self.no_split() {
                             ("back", "reading-back-to-list", "esc".into())
                         } else {
                             (
@@ -1987,7 +2424,7 @@ impl Nimbra {
                             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                                 this.set_hint(*hovered, what, hint.clone(), cx)
                             }))
-                            .when(!self.list_open && !self.look.no_split, |d| d.bg(t.selected))
+                            .when(!self.list_open && !self.no_split(), |d| d.bg(t.selected))
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_list(cx)))
                     })
                     // A message waiting to be sent: what can be done to it, and no more.
@@ -3515,7 +3952,9 @@ impl Nimbra {
                             .child({
                                 // Quick Look on the Mac; elsewhere the file saved and shown in its
                                 // folder, selected.
-                                let (look, glyph, label) = if cfg!(target_os = "macos") {
+                                let (look, glyph, label) = if is_calendar(&att.name, &att.mime) {
+                                    (Fetch::Open, "calendar", t!("reading-add-to-calendar"))
+                                } else if cfg!(target_os = "macos") {
                                     (Fetch::Preview, "eye", t!("reading-quick-look"))
                                 } else {
                                     (Fetch::Show, "folder", t!("reading-show-in-folder"))
@@ -3891,13 +4330,14 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> Div {
         let m = conv.mail;
-        let (blocks, message_id) = match index {
-            0 => (self.latest_blocks(m), m.header.message_id.as_str()),
+        let (blocks, header) = match index {
+            0 => (self.latest_blocks(m), &m.header),
             k => {
                 let e = &m.earlier[k - 1];
-                (&e.blocks[..], e.header.message_id.as_str())
+                (&e.blocks[..], &e.header)
             }
         };
+        let message_id = header.message_id.as_str();
         let slot = conv.emails.and_then(|(views, thread)| {
             views.slot(&crate::mail_views::message_key(thread, message_id, index))
         });
@@ -3983,10 +4423,20 @@ impl Nimbra {
                         cx.notify();
                     })
                 });
+                let thread = self.original_thread(m);
                 let mut body = |blocks, base| {
                     let account = self.account_of(m);
-                    self.message_body(t, blocks, base, conv.selectable, account, cx)
-                        .pl(dp(40.))
+                    self.message_body(
+                        t,
+                        blocks,
+                        base,
+                        conv.selectable,
+                        account,
+                        header,
+                        &thread,
+                        cx,
+                    )
+                    .pl(dp(40.))
                 };
                 if let (Some(start), Some(show_whole)) = (start, show_whole) {
                     return body(&start, index * BLOCK_IDS).child(clipped_note(
@@ -5047,6 +5497,126 @@ fn no_content_line(t: &Theme) -> Div {
 mod tests {
     use super::*;
 
+    fn from(address: &str, authenticity: mail::Authenticity) -> Header {
+        Header {
+            from: mail::Person {
+                address: address.into(),
+                ..Default::default()
+            },
+            authenticity,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_listed_sender_loads_images_only_when_dmarc_passed() {
+        use mail::Authenticity::{Fail, Pass, Unknown};
+        let list = vec!["news@shop.com".to_string(), "work.org".to_string()];
+        assert!(sender_trusted(&list, &from("News@Shop.com", Pass), false));
+        assert!(sender_trusted(&list, &from("a@mail.work.org", Pass), false));
+        // A forged or unchecked From never loads them because of the list.
+        assert!(!sender_trusted(&list, &from("news@shop.com", Fail), false));
+        // Mail nothing could be told of counts by its address.
+        assert!(sender_trusted(
+            &list,
+            &from("news@shop.com", Unknown),
+            false
+        ));
+        assert!(!sender_trusted(&list, &from("deals@shop.com", Pass), false));
+        assert!(!sender_trusted(&[], &from("news@shop.com", Pass), false));
+        // The account's own copy follows Load remote images alone.
+        let mut own = from("news@shop.com", Pass);
+        own.own_copy = true;
+        assert!(!sender_trusted(&list, &own, false));
+        assert!(!sender_trusted(&list, &from("news@shop.com", Pass), true));
+    }
+
+    #[test]
+    fn a_calendar_invitation_is_known_by_its_name_or_its_type() {
+        assert!(is_calendar("invite.ics", "application/octet-stream"));
+        assert!(is_calendar("Meeting.ICS", ""));
+        assert!(is_calendar("invite", "text/calendar"));
+        assert!(is_calendar("invite", "TEXT/CALENDAR"));
+        assert!(!is_calendar("notes.txt", "text/plain"));
+        assert!(!is_calendar("report.pdf", "application/pdf"));
+    }
+
+    #[test]
+    fn always_is_offered_unless_the_mail_failed_dmarc() {
+        use mail::Authenticity::{Fail, Pass, Unknown};
+        let offer = |address: &str, authenticity, own| match always_offer(
+            &from(address, authenticity),
+            own,
+        ) {
+            Some(Offer::Always {
+                address,
+                domain,
+                verified,
+            }) => Some((address, domain, verified)),
+            Some(Offer::Failed) => Some(("failed".into(), None, false)),
+            None => None,
+        };
+        assert_eq!(
+            offer("News@Mail.Shop.com", Pass, false),
+            Some((
+                "news@mail.shop.com".into(),
+                Some("mail.shop.com".into()),
+                true
+            ))
+        );
+        // A personal mail provider's domain is never offered: only the address.
+        assert_eq!(
+            offer("Someone@Gmail.com", Pass, false),
+            Some(("someone@gmail.com".into(), None, true))
+        );
+        // Nothing could be told: the address alone, said to be unverified.
+        assert_eq!(
+            offer("news@shop.com", Unknown, false),
+            Some(("news@shop.com".into(), None, false))
+        );
+        // Failed: no buttons, and the strip says why.
+        assert_eq!(
+            offer("news@shop.com", Fail, false),
+            Some(("failed".into(), None, false))
+        );
+        assert_eq!(offer("news@shop.com", Pass, true), None);
+        assert_eq!(offer("not an address", Pass, false), None);
+        let mut own = from("me@shop.com", Pass);
+        own.own_copy = true;
+        assert!(always_offer(&own, false).is_none());
+    }
+
+    #[test]
+    fn the_strip_speaks_for_the_newest_message_whose_images_wait() {
+        let mut m = crate::data::inbox().remove(0);
+        let image = || Block {
+            kind: Kind::Image {
+                src: "https://shop.com/logo.png".into(),
+                alt: String::new(),
+                width: None,
+                height: None,
+            },
+            quote: 0,
+            text: String::new(),
+            spans: Vec::new(),
+        };
+        m.body.clear();
+        for e in m.earlier.iter_mut() {
+            e.blocks.clear();
+        }
+        assert!(first_held(&m, |_| false).is_none());
+        m.earlier[0].header = from("news@shop.com", mail::Authenticity::Pass);
+        m.earlier[0].blocks.push(image());
+        m.earlier[1].header = from("deals@other.com", mail::Authenticity::Pass);
+        m.earlier[1].blocks.push(image());
+        let held = |trusted: &'static str| {
+            first_held(&m, |h| h.from.address == trusted).map(|h| h.from.address.clone())
+        };
+        assert_eq!(held("nobody").as_deref(), Some("news@shop.com"));
+        // Its sender's load by themselves: the next one waiting is the one asked about.
+        assert_eq!(held("news@shop.com").as_deref(), Some("deals@other.com"));
+    }
+
     #[test]
     fn a_link_shows_its_real_host() {
         let parts = link_parts;
@@ -5174,7 +5744,9 @@ mod tests {
             ),
         );
         let blocks = rich::from_html(&html);
-        assert_eq!(own_texts(&blocks), ["Sounds good, see you then.", "Luan"]);
+        // The signature on the line under the text, as the HTML shows it (a `<br>`, then
+        // its `<div>`), not a paragraph of its own.
+        assert_eq!(own_texts(&blocks), ["Sounds good, see you then.\nLuan"]);
         // Without a date the attribution has no "On ": the quote under it gives it away.
         let html =
             nimbra_core::composing::message_html("Yes.", None, Some("Kristina wrote:\n> Lunch?"));

@@ -53,6 +53,7 @@ menu-message-star = Αστέρι
 menu-message-snooze = Αναβολή…
 menu-message-move-to = Μετακίνηση σε…
 menu-message-move-to-trash = Μετακίνηση στον Κάδο
+menu-message-report-spam = Αναφορά ως ανεπιθύμητου
 menu-message-undo = Αναίρεση
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Μετακίνηση σε…
 palette-label = Ετικέτα…
+palette-hide-images = Απόκρυψη εικόνων στην προβολή ανάγνωσης
+palette-show-images = Εμφάνιση εικόνων στην προβολή ανάγνωσης
 palette-snooze = Αναβολή…
 palette-all-inboxes = Όλα τα εισερχόμενα
 # Beside an account's row, dimmed.

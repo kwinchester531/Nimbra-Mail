@@ -53,6 +53,7 @@ menu-message-star = Пометить
 menu-message-snooze = Отложить…
 menu-message-move-to = Переместить в…
 menu-message-move-to-trash = Переместить в корзину
+menu-message-report-spam = Сообщить о спаме
 menu-message-undo = Отменить
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -88,6 +89,8 @@ palette-move-placeholder =
     }
 palette-move-to = Переместить в…
 palette-label = Ярлык…
+palette-hide-images = Скрыть изображения в режиме чтения
+palette-show-images = Показать изображения в режиме чтения
 palette-snooze = Отложить…
 palette-all-inboxes = Все входящие
 # Beside an account's row, dimmed.

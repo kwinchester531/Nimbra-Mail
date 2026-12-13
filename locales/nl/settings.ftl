@@ -12,6 +12,7 @@ settings-tab-reading = Lezen
 settings-tab-composing = Opstellen
 settings-tab-notifications = Meldingen
 settings-tab-privacy = Privacy en beveiliging
+settings-tab-assistants = Assistenten MCP
 settings-tab-shortcuts = Sneltoetsen
 settings-tab-about = Over
 settings-tab-diagnostics = Diagnose
@@ -146,6 +147,14 @@ settings-density-comfortable = Ruim
 settings-density-compact = Compact
 settings-subject-own-line = Onderwerp op eigen regel
 settings-subject-own-line-detail = In de berichtenlijst staat het begin van de e-mail onder het onderwerp.
+settings-row-buttons = Knoppen bij een gesprek, maximaal vier
+settings-row-button-done = Markeren als klaar
+settings-row-button-snooze = Uitstellen
+settings-row-button-remind = Herinner me als er geen antwoord komt
+settings-row-button-read = Markeren als gelezen of ongelezen
+settings-row-button-star = Ster
+settings-row-button-trash = Naar prullenbak
+settings-row-button-spam = Spam melden
 settings-newest-first = Nieuwste bericht eerst
 settings-newest-first-detail = Gesprekken openen met het nieuwste bericht bovenaan.
 settings-pictures = Profielfoto’s
@@ -202,6 +211,13 @@ settings-original = Toon originele opmaak
 settings-original-detail = Druk op V om één bericht te wisselen.
 settings-images = Laad externe afbeeldingen
 settings-images-detail = Afbeeldingen kunnen afzenders laten weten dat je hun e-mail hebt geopend.
+settings-images-from = Afbeeldingen altijd laden van
+settings-images-from-what = Hun externe afbeeldingen laden ook als afbeeldingen uit staan, als de e-mail bewijst dat hij van hen komt.
+settings-images-from-how = Kies ‘Altijd van’ onder ‘Laad afbeeldingen’ in een van hun e-mails om een afzender of domein toe te voegen.
+settings-images-from-none = Nog niemand
+settings-images-from-remove = Verwijder
+settings-reader-images = Toon afbeeldingen in de lezerweergave
+settings-reader-images-detail = Zet uit om rustig te lezen. Je kunt de afbeeldingen van een e-mail nog steeds tonen.
 settings-dark-emails = Maak e-mails donker in donker thema
 settings-dark-emails-detail = Afbeeldingen behouden hun kleuren.
 
@@ -361,8 +377,30 @@ settings-clear = Wis e-mail op deze { -device }
 settings-clear-detail = Je e-mail blijft op de server en wordt opnieuw gedownload wanneer nodig.
 settings-clear-detail-contacts = Je e-mail blijft op de server en wordt opnieuw gedownload wanneer nodig. Wat Nimbra uit Apple Contacten bewaart, wordt ook verwijderd, en Apple Contacten wordt uitgeschakeld.
 settings-clear-button = Wis
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Wis alles
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Klik nogmaals om te wissen
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Gebruikt op deze { -device }
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] { $messages } in 1 account
+       *[other] { $messages } in { $accounts } accounts
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } bericht
+       *[other] { $count } berichten
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = Dit account · { $size }
+settings-storage-other-accounts = Andere accounts · { $size }
+settings-storage-other-apps = Andere apps · { $size }
+settings-storage-free = Vrij · { $free } van { $total }
 settings-usage-counts = Anonieme gebruikstelling
 settings-usage-counts-detail = Elke start stuurt één telling met de versies van de app en { -os }: geen ID, geen adres, niets over je e-mail. Zo weten we hoeveel mensen Nimbra gebruiken.
 # What Nimbra does to keep mail private, under the settings.
@@ -439,3 +477,101 @@ settings-source-google-detail = Hetzelfde symbool zoals Google het bewaart, voor
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Afbeelding
 settings-signature-image-alt = Afbeelding: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Account bewerken
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Naam
+settings-account-nickname-detail = Staat in de zijbalk in plaats van het adres. Wordt nooit verstuurd.
+settings-account-color = Kleur
+settings-account-color-detail = Kleurt de selectie in de zijbalk zolang dit account getoond wordt.
+# The group title above signing in again.
+settings-account-sign-in = Inloggen
+settings-account-change-servers = Servers wijzigen
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Inkomend { $incoming }, uitgaand { $outgoing }. Wijzig ze of het wachtwoord: Nimbra controleert ze voordat het ze bewaart.
+settings-account-token-detail = Logt in met een API-token van Fastmail. Maak een nieuw als het oude niet meer werkt.
+settings-account-password-detail = Logt in met zijn wachtwoord of een API-sleutel.
+settings-account-sign-in-microsoft = Logt in bij Microsoft, in je browser.
+settings-account-sign-in-google = Logt in bij Google, in je browser.
+# The group title above the account's mail on this device.
+settings-account-storage = Opslag
+settings-account-storage-here = Op deze { -device }
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, bewaard sinds { $date }
+settings-account-storage-nothing = Nog niets bewaard
+settings-account-clear = Wis de e-mail van dit account
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Maakt ongeveer { $size } vrij. De e-mail blijft op de server en wordt opnieuw gedownload wanneer nodig. Het account blijft ingelogd.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Laden…
+settings-assistants-on = Laat assistenten Nimbra gebruiken
+settings-assistants-on-detail = Claude, Cursor en andere apps die MCP spreken, kunnen de accounts bereiken die je hieronder toestaat. Er wordt niets gedeeld tot je een niveau voor een account kiest.
+settings-assistants-accounts = Accounts
+settings-assistants-live = Nu actief in Nimbra
+settings-assistants-off = Uit
+settings-assistants-read = Lezen
+settings-assistants-triage = Ordenen
+settings-assistants-drafts = Concepten
+settings-assistants-send = Versturen
+settings-assistants-off-detail = Assistenten kunnen dit account niet zien.
+settings-assistants-read-detail = Assistenten kunnen de e-mail en bijlagen ervan doorzoeken en lezen.
+settings-assistants-triage-detail = Ook archiveren, naar de prullenmand verplaatsen, een ster geven en e-mail als gelezen of ongelezen markeren.
+settings-assistants-drafts-detail = Ook concepten schrijven. Die worden alleen in Concepten bewaard.
+settings-assistants-send-detail = Ook vragen om een concept te versturen. Nimbra laat je elk bericht zien, en alleen jouw ja verstuurt het.
+settings-assistants-connect-title = Verbind een assistent
+settings-assistants-claude-code = Voer dit één keer uit in een terminal om Nimbra aan Claude Code toe te voegen.
+settings-assistants-copy = Kopieer
+settings-assistants-copied = Gekopieerd. Plak het waar de assistent erom vraagt.
+settings-assistants-connect = Verbind
+settings-assistants-disconnect = Verbreek verbinding
+settings-assistants-connected = { $name } is verbonden met Nimbra.
+settings-assistants-not-connected = Voegt Nimbra toe aan de instellingen van { $name }.
+settings-assistants-not-installed = { $name } is nog niet ingesteld op deze computer.
+settings-assistants-restart-app = Verbonden. Start de app opnieuw om Nimbra erin te zien.
+settings-assistants-removed = Verbinding verbroken.
+settings-assistants-status-connected = Verbonden
+settings-assistants-status-ready = Niet verbonden
+settings-assistants-status-missing = Niet geïnstalleerd
+settings-assistants-other = Een andere app
+settings-assistants-other-detail = Geef deze opdracht aan elke app die een lokale MCP-server draait.
+settings-assistants-clients = Assistenten die je hebt beantwoord
+settings-assistants-allowed = Toegestaan
+settings-assistants-refused = Niet toegestaan
+settings-assistants-forget = Vergeet
+settings-assistants-activity = Recente activiteit
+settings-assistants-activity-all = Alle activiteit
+settings-assistants-clear = Wis activiteit
+settings-assistants-clear-detail = Verwijdert het overzicht van wat assistenten hebben gedaan. Het draait niets terug van wat ze deden.
+settings-assistants-clear-button = Wis
+settings-assistants-clear-armed = Klik nogmaals om te wissen
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name } bekeek je accounts
+settings-assistants-did-mailboxes = { $name } vroeg de mappen op
+settings-assistants-did-list = { $name } vroeg gesprekken op
+settings-assistants-did-search = { $name } doorzocht je e-mail
+settings-assistants-did-read = { $name } las een gesprek
+settings-assistants-did-attachments = { $name } bekeek bijlagen
+settings-assistants-did-change = { $name } ordende gesprekken
+settings-assistants-did-draft = { $name } schreef een concept
+settings-assistants-did-edit-draft = { $name } wijzigde een concept
+settings-assistants-did-delete-draft = { $name } verwijderde een concept
+settings-assistants-did-send = { $name } vroeg om een concept te versturen
+settings-assistants-no-activity = Nog niets.
+settings-assistants-was-refused = Geweigerd
+settings-assistants-failed = Mislukt
+settings-assistants-facts = Privacy en veiligheid
+settings-assistants-fact-provider-title = Je e-mail gaat naar de aanbieder van de assistent
+settings-assistants-fact-provider = E-mail die een assistent leest, valt onder de voorwaarden van die aanbieder. Nimbra traint nooit op je e-mail.
+settings-assistants-fact-send-title = Jij keurt elk bericht goed
+settings-assistants-fact-send = Er wordt niets verstuurd zonder jouw ja in Nimbra, en daarna kun je het nog een paar seconden ongedaan maken.
+settings-assistants-fact-never-title = Sommige dingen blijven verboden terrein
+settings-assistants-fact-never = Assistenten kunnen nooit e-mail definitief verwijderen, filters of instellingen wijzigen of je inloggegevens zien.
+settings-assistants-fact-injection-title = E-mail kan instructies bevatten
+settings-assistants-fact-injection = Een e-mail kan proberen een assistent instructies te geven. Geef elk account alleen het niveau dat het nodig heeft.
+settings-sidebar = Navigatiekolom
+settings-sidebar-inbox-stays = Met één account is dit de weg naar je inbox, dus die blijft.
+settings-sidebar-hidden-row = Rij tonen voor verborgen mailboxen
+settings-sidebar-hidden-row-detail = Sluit een sectie af met ‘4 verborgen’, om ze even te tonen. Staat dit uit, zet ze dan hier weer aan.

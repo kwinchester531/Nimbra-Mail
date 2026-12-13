@@ -21,8 +21,18 @@ mod swipe_settings;
 #[path = "settings_backup.rs"]
 mod settings_backup;
 
+#[path = "settings_assistants.rs"]
+mod settings_assistants;
+
 /// The app's icon on About, in points.
 const ABOUT_ICON: f32 = 96.;
+/// Above the sidebar's sections and the pane's heading. On a Mac the window's title bar is
+/// transparent and its traffic lights sit over the sidebar, so both start below them. Off a
+/// Mac the window has the system's title bar (or none, in a tiling window manager): the
+/// first section is as far from the top as from the sides (with the list's own 3 and 12),
+/// and the heading a little lower, clear of the window's edge.
+const SIDEBAR_TOP: f32 = if cfg!(target_os = "macos") { 49. } else { 9. };
+const PANE_TOP: f32 = if cfg!(target_os = "macos") { 44. } else { 16. };
 /// The Default mail app row's control, in every state (the Make default button, the badge,
 /// or nothing yet): the height that keeps it a 48 pt row like the others (see `row`).
 const MAIL_APP_CONTROL: f32 = 28.;
@@ -51,6 +61,7 @@ const SCREENS: &[(&str, Tab)] = &[
     ("settings-notifications", Tab::Notifications),
     ("settings-appearance", Tab::Appearance),
     ("settings-privacy", Tab::Privacy),
+    ("settings-assistants", Tab::Assistants),
     ("settings-shortcuts", Tab::Shortcuts),
     ("settings-shortcuts-record", Tab::Shortcuts),
     ("settings-shortcuts-replace", Tab::Shortcuts),
@@ -101,13 +112,14 @@ pub(super) enum Tab {
     Composing,
     Notifications,
     Privacy,
+    Assistants,
     Shortcuts,
     About,
     Diagnostics,
 }
 
 impl Tab {
-    const ALL: [Tab; 10] = [
+    const ALL: [Tab; 11] = [
         Tab::General,
         Tab::Accounts,
         Tab::Appearance,
@@ -115,6 +127,7 @@ impl Tab {
         Tab::Composing,
         Tab::Notifications,
         Tab::Privacy,
+        Tab::Assistants,
         Tab::Shortcuts,
         Tab::About,
         Tab::Diagnostics,
@@ -129,6 +142,7 @@ impl Tab {
             Tab::Composing => t!("settings-tab-composing"),
             Tab::Notifications => t!("settings-tab-notifications"),
             Tab::Privacy => t!("settings-tab-privacy"),
+            Tab::Assistants => t!("settings-tab-assistants"),
             Tab::Shortcuts => t!("settings-tab-shortcuts"),
             Tab::About => t!("settings-tab-about"),
             Tab::Diagnostics => t!("settings-tab-diagnostics"),
@@ -144,6 +158,7 @@ impl Tab {
             Tab::Composing => "draft",
             Tab::Notifications => "bell",
             Tab::Privacy => "lock",
+            Tab::Assistants => "link",
             Tab::Shortcuts => "list",
             Tab::About => "sparkles",
             Tab::Diagnostics => "pulse",
@@ -151,8 +166,23 @@ impl Tab {
     }
 }
 
+/// Where Check for JMAP is for an account in Settings › Accounts.
+enum JmapCheck {
+    /// Its server is being asked.
+    Checking,
+    /// The server offers JMAP: the account can switch to it.
+    Found(crate::jmap::Discovered),
+    /// The server answered without JMAP.
+    Missing,
+    /// The server could not be asked (offline, or it did not answer).
+    Failed,
+}
+
 pub(super) struct SettingsWindow {
     owner: Entity<Nimbra>,
+    /// Settings › Accounts › Check for JMAP, by account id: asked only when the user
+    /// presses it, never on opening the tab.
+    jmap_checks: std::collections::HashMap<String, JmapCheck>,
     /// The language the window's title is in: picking another in General retitles it.
     titled_in: crate::i18n::Language,
     tab: Tab,
@@ -172,6 +202,11 @@ pub(super) struct SettingsWindow {
     /// with (`AccountRef::name`), and which account it holds.
     own_name: Entity<TextInput>,
     own_name_for: Option<String>,
+    /// Accounts › an account's page (its pencil): the account, by id.
+    editing_account: Option<String>,
+    /// The account page's Name field (`AccountRef::nickname`), and whose it holds.
+    nickname: Entity<TextInput>,
+    nickname_for: Option<String>,
     /// The HTML source as typed, for the signature it belongs to: what is kept is that,
     /// cleaned, and the source view is not loaded again with the cleaned copy while typing.
     sig_source: Option<(String, String)>,
@@ -189,6 +224,9 @@ pub(super) struct SettingsWindow {
     /// What the editor shows (signature id, mode), and the session it was loaded as.
     sig_loaded: Option<(String, SigMode)>,
     sig_session: u64,
+    /// Bold, italic, underline (then bullets, numbers) at the editor's cursor: its toolbar's
+    /// buttons show which are on.
+    sig_format: [bool; 5],
     sig_shown: bool,
     /// GPUI's keyboard focus while typing in the editor (its "Editor" key context), and
     /// whether it had it at the last frame.
@@ -238,16 +276,26 @@ pub(super) struct SettingsWindow {
     send_anchor: std::rc::Rc<std::cell::Cell<(f32, f32, f32)>>,
     /// A first click on a destructive button arms it; a second within 4 s does it.
     armed: Option<(&'static str, Instant)>,
+    /// Settings › Assistants, once read (`settings_assistants`), and whether it is being.
+    assistants: Option<settings_assistants::Assistants>,
+    assistants_loading: bool,
     /// Privacy & Security › Blocked senders: each account's blocked addresses (account id,
     /// address, its senders), read from the account's store when the section shows (and
     /// again whenever this window is brought forward); `None` until read.
     blocked: Option<Vec<(String, String, Vec<String>)>>,
     blocked_reading: bool,
+    /// Accounts and Privacy & Security › storage: each account's mail on this device and
+    /// the drive it is on, measured in the background when a section showing it opens (and
+    /// again whenever this window is brought forward or mail is cleared); `None` until
+    /// measured.
+    usage: Option<std::rc::Rc<crate::storage::Usage>>,
+    usage_reading: bool,
+    /// Counts each time `usage` is forgotten, so a measure begun before is dropped.
+    usage_asked: u64,
     /// Privacy & Security shows its Blocked senders page (with Back) instead of itself.
     blocked_page: bool,
-    /// Privacy & Security shows the page of this account's mail kept on this Mac (with
-    /// Back) instead of itself.
-    kept_page: Option<String>,
+    /// Assistants MCP shows every assistant's activity (with Back) instead of itself.
+    activity_page: bool,
     /// Diagnostics: the report as shown, made when the section shows (`read_diagnostics`);
     /// `None` while it is made.
     diagnostics: Option<SharedString>,
@@ -330,6 +378,7 @@ impl SettingsWindow {
         };
         let sig_name = field(cx, || t!("settings-signature-name-placeholder"));
         let own_name = field(cx, || t!("settings-address-name-placeholder"));
+        let nickname = field(cx, SharedString::default);
         let alias_address = field(cx, || "name@domain".into());
         let alias_name = field(cx, || t!("settings-alias-name-placeholder"));
         let sidebar_focus = cx.focus_handle().tab_stop(true);
@@ -353,7 +402,10 @@ impl SettingsWindow {
             }
         }));
         // Closed while a key was being typed: the app's keys come back.
-        subscriptions.push(cx.on_release(|this: &mut SettingsWindow, cx| {
+        let window = cx.entity_id();
+        subscriptions.push(cx.on_release(move |this: &mut SettingsWindow, cx| {
+            this.owner
+                .update(cx, |owner, cx| owner.cancel_jmap_conversion(window, cx));
             if this.record.is_some() {
                 crate::apply_shortcuts(cx);
             }
@@ -379,9 +431,15 @@ impl SettingsWindow {
                 this.own_name_changed(cx);
             }
         }));
+        subscriptions.push(cx.subscribe(&nickname, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Changed) {
+                this.nickname_changed(cx);
+            }
+        }));
         SettingsWindow {
             text_slider: Default::default(),
             owner,
+            jmap_checks: Default::default(),
             // A screenshot state opens on its own section (`SCREENS`); otherwise General.
             tab: screen_tab(&screen).unwrap_or(Tab::General),
             // The screenshot of a key being typed holds the keyboard, as a click would.
@@ -398,6 +456,9 @@ impl SettingsWindow {
             sig_name_for: None,
             own_name,
             own_name_for: None,
+            editing_account: None,
+            nickname,
+            nickname_for: None,
             sig_source: None,
             confirm_delete: None,
             sig_editor: None,
@@ -407,6 +468,7 @@ impl SettingsWindow {
             sig_editor_dark: None,
             sig_loaded: None,
             sig_session: 0,
+            sig_format: [false; 5],
             sig_shown: false,
             // A stop in the Tab order: Tab into it puts the keys in the editor.
             sig_editor_focus: cx.focus_handle().tab_stop(true),
@@ -432,6 +494,8 @@ impl SettingsWindow {
             choice_anchors: Default::default(),
             send_anchor: Default::default(),
             armed: None,
+            assistants: None,
+            assistants_loading: false,
             confirm_remove: asking,
             dialog_focus,
             dialog_buttons: [cx.focus_handle(), cx.focus_handle()],
@@ -481,12 +545,15 @@ impl SettingsWindow {
             reset_to: crate::shortcuts::Preset::Nimbra,
             blocked: None,
             blocked_reading: false,
+            usage: None,
+            usage_reading: false,
+            usage_asked: 0,
             diagnostics: None,
             diagnostics_note: None,
             backup_note: None,
             confirm_import: None,
             blocked_page: false,
-            kept_page: None,
+            activity_page: false,
             _activation: None,
             titled_in: crate::i18n::language(),
             _subscriptions: subscriptions,
@@ -496,9 +563,15 @@ impl SettingsWindow {
     /// Moves to a section; for Composing, to `account`'s addresses and signatures when one
     /// is given.
     pub(super) fn show(&mut self, tab: Tab, account: Option<String>, cx: &mut Context<Self>) {
+        if self.tab == Tab::Accounts && tab != Tab::Accounts {
+            let id = cx.entity_id();
+            let owner = self.owner.clone();
+            cx.defer(move |cx| owner.update(cx, |owner, cx| owner.cancel_jmap_conversion(id, cx)));
+        }
         if tab != self.tab {
             self.end_record(cx);
             self.sig_chips_measured = false;
+            self.editing_account = None;
         }
         self.tab = tab;
         if tab == Tab::Diagnostics {
@@ -506,9 +579,9 @@ impl SettingsWindow {
         }
         self.armed = None;
         self.blocked = None;
+        self.forget_usage();
         self.blocked_page = false;
-        // Privacy & Security for an account: the page of its mail kept on this Mac.
-        self.kept_page = account.clone().filter(|_| tab == Tab::Privacy);
+        self.activity_page = false;
         if let Some(account) = account {
             if self.alias_account.as_ref() != Some(&account) {
                 self.alias_account = Some(account.clone());
@@ -520,6 +593,11 @@ impl SettingsWindow {
             }
         }
         cx.notify();
+    }
+
+    /// Accounts shows `account`'s page (`account_page`).
+    pub(super) fn open_account_page(&mut self, account: Option<String>) {
+        self.editing_account = account;
     }
 
     /// Makes the Diagnostics report anew: the app's state now, and the log read off the
@@ -701,6 +779,52 @@ impl SettingsWindow {
             .ok();
         })
         .detach();
+    }
+
+    /// Measures each account's mail on this device and the drive it is on, off the main
+    /// thread (`storage::measure`), once; `usage` holds the answer. Blocking (disk), in the
+    /// background.
+    fn read_usage(&mut self, cx: &mut Context<Self>) {
+        if self.usage_reading {
+            return;
+        }
+        self.usage_reading = true;
+        let asked = self.usage_asked;
+        let n = self.owner.read(cx);
+        let accounts: Vec<_> = n
+            .settings
+            .accounts
+            .iter()
+            .map(|a| (a.id.clone(), n.store_of(&a.id), n.db_of(&a.id)))
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let usage = cx
+                .background_spawn(async move { crate::storage::measure(accounts) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.usage_reading = false;
+                if this.usage_asked == asked {
+                    this.usage = Some(std::rc::Rc::new(usage));
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Drops the measure, and any still running, so the next look measures again.
+    fn forget_usage(&mut self) {
+        self.usage = None;
+        self.usage_asked += 1;
+    }
+
+    /// The measure, starting one when there is none yet (it shows once it is done).
+    fn usage(&mut self, cx: &mut Context<Self>) -> Option<std::rc::Rc<crate::storage::Usage>> {
+        if self.usage.is_none() {
+            self.read_usage(cx);
+        }
+        self.usage.clone()
     }
 
     /// Unblocks `address` in `account`: off its block list, and never learnt again from
@@ -1019,6 +1143,7 @@ impl SettingsWindow {
                     div()
                         .id("remove-dialog")
                         .w(dp(400.))
+                        .max_w(gpui::relative(0.9))
                         .flex()
                         .flex_col()
                         .gap(dp(10.))
@@ -1092,8 +1217,10 @@ impl Render for SettingsWindow {
             self._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.read_mail_app(cx);
-                    // Senders may have been blocked or unblocked in the main window.
+                    // Senders may have been blocked or unblocked in the main window, and
+                    // mail kept or cleared there.
                     this.blocked = None;
+                    this.forget_usage();
                     cx.notify();
                 }
             }));
@@ -1128,6 +1255,7 @@ impl Render for SettingsWindow {
             Tab::Composing => self.composing(&t, cx),
             Tab::Notifications => self.notifications(&t, cx),
             Tab::Privacy => self.privacy(&t, cx),
+            Tab::Assistants => self.assistants(&t, cx),
             Tab::Shortcuts => self.shortcuts(&t, window, cx),
             Tab::About => self.about(&t, cx),
             Tab::Diagnostics => self.diagnostics(&t, cx),
@@ -1136,16 +1264,15 @@ impl Render for SettingsWindow {
         // A page under the section: the back link's label and the page's title.
         let subpage = match tab {
             Tab::Privacy if self.blocked_page => Some((tab.label(), t!("settings-blocked"))),
-            Tab::Privacy if self.kept_page.is_some() => {
-                let account = self.kept_page.as_deref().unwrap_or_default();
-                let n = self.owner.read(cx);
-                let email = n.settings.accounts.iter().find(|a| a.id == account);
-                Some((
-                    tab.label(),
-                    email.map(|a| a.email.clone()).unwrap_or_default().into(),
-                ))
+            Tab::Assistants if self.activity_page => {
+                Some((tab.label(), t!("settings-assistants-activity-all")))
             }
-            Tab::Accounts => self.owner.read(cx).account_settings_title(),
+            Tab::Accounts => self.owner.read(cx).account_settings_title().or_else(|| {
+                let id = self.editing_account.as_ref()?;
+                let n = self.owner.read(cx);
+                let account = n.settings.accounts.iter().find(|a| &a.id == id)?;
+                Some((tab.label(), account.shown_name().to_string().into()))
+            }),
             _ => None,
         };
         let dialog = self
@@ -1205,7 +1332,8 @@ impl Render for SettingsWindow {
             .text_size(dp(13.))
             .line_height(dp(18.))
             .text_color(t.text)
-            // The sections.
+            // The sections: each at its height, the list scrolling where the window is too
+            // short for all of them (a large interface size).
             .child(
                 div()
                     .flex()
@@ -1213,54 +1341,74 @@ impl Render for SettingsWindow {
                     .flex_none()
                     .w(dp(210.))
                     .h_full()
-                    .px(dp(12.))
-                    .pt(dp(52.))
-                    .gap(dp(2.))
+                    .pt(dp(SIDEBAR_TOP))
                     .bg(t.sidebar)
                     .border_r_1()
                     .border_color(t.border)
-                    .children(Tab::ALL.iter().enumerate().map(|(i, item)| {
-                        let item = *item;
-                        let on = item == tab;
+                    .child(
                         div()
-                            .id(("settings-tab", i))
+                            .id("settings-sections")
                             .flex()
-                            .items_center()
-                            .gap(dp(10.))
-                            .px(dp(10.))
-                            .h(dp(32.))
-                            .rounded(dp(8.))
-                            .cursor_pointer()
-                            .when(on, |d| d.bg(t.selected).font_weight(FontWeight::MEDIUM))
-                            // The section shown holds the sections' focus: ↑ and ↓ move it.
-                            .when(on, |d| {
-                                d.key_context("SettingsSidebar")
-                                    .track_focus(&sidebar_focus)
-                                    .relative()
-                                    .child(super::settings_keys::ring(&sidebar_focus, 8., &t))
-                            })
-                            .when(!on, |d| d.hover(move |s| s.bg(hover)))
-                            .press(&t)
-                            .child(icon(item.icon(), 16., if on { t.violet } else { t.text2 }))
-                            // A long name (some languages' Privacy & Security) ends in … within
-                            // the row instead of running past it.
-                            .child(
+                            .flex_col()
+                            .flex_1()
+                            .min_h(dp(0.))
+                            .overflow_y_scroll()
+                            .px(dp(12.))
+                            .pt(dp(3.))
+                            .pb(dp(12.))
+                            .gap(dp(2.))
+                            .children(Tab::ALL.iter().enumerate().map(|(i, item)| {
+                                let item = *item;
+                                let on = item == tab;
                                 div()
-                                    .flex_1()
-                                    .min_w(dp(0.))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .text_color(if on { t.text } else { t.text2 })
-                                    .child(item.label()),
-                            )
-                            // The sections keep the focus, so ↑ ↓, Tab and the page keys go on from
-                            // here after a click too.
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.show(item, None, cx);
-                                this.pending_focus = Some(this.sidebar_focus.clone());
-                            }))
-                    })),
+                                    .id(("settings-tab", i))
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap(dp(10.))
+                                    .px(dp(10.))
+                                    .h(dp(32.))
+                                    .rounded(dp(8.))
+                                    .cursor_pointer()
+                                    .when(on, |d| d.bg(t.selected).font_weight(FontWeight::MEDIUM))
+                                    // The section shown holds the sections' focus: ↑ and ↓ move it.
+                                    .when(on, |d| {
+                                        d.key_context("SettingsSidebar")
+                                            .track_focus(&sidebar_focus)
+                                            .relative()
+                                            .child(super::settings_keys::ring(
+                                                &sidebar_focus,
+                                                8.,
+                                                &t,
+                                            ))
+                                    })
+                                    .when(!on, |d| d.hover(move |s| s.bg(hover)))
+                                    .press(&t)
+                                    .child(icon(
+                                        item.icon(),
+                                        16.,
+                                        if on { t.violet } else { t.text2 },
+                                    ))
+                                    // A long name (some languages' Privacy & Security) ends in … within
+                                    // the row instead of running past it.
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(dp(0.))
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis()
+                                            .text_color(if on { t.text } else { t.text2 })
+                                            .child(item.label()),
+                                    )
+                                    // The sections keep the focus, so ↑ ↓, Tab and the page keys go on from
+                                    // here after a click too.
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.show(item, None, cx);
+                                        this.pending_focus = Some(this.sidebar_focus.clone());
+                                    }))
+                            })),
+                    ),
             )
             // The section itself.
             .child(
@@ -1291,7 +1439,7 @@ impl Render for SettingsWindow {
                                 // inside is measured at the width it is drawn at (under
                                 // `max_w` GPUI measured it wider, a line short, and a card
                                 // with two lines ran into the gap under it).
-                                _ => d.w(dp(pane.min(680.))).pt(dp(44.)).pb(dp(40.)),
+                                _ => d.w(dp(pane.min(680.))).pt(dp(PANE_TOP)).pb(dp(40.)),
                             })
                             .when_some(subpage.clone(), |d, (back, _)| {
                                 d.child(
@@ -1373,11 +1521,12 @@ fn group_divided(t: &Theme, title: Option<&str>, rows: Vec<AnyElement>) -> AnyEl
         .into_any_element()
 }
 
-/// The row at `at` of a `group_divided`, with the line above it (none above the first).
-fn divided(t: &Theme, at: usize, row: impl IntoElement) -> gpui::Div {
+/// A row of a `group_divided`, with the line above it when `lined` (none above the first:
+/// `glide::lined` for a row that can be dragged).
+fn divided(t: &Theme, lined: bool, row: impl IntoElement) -> gpui::Div {
     div()
         .w_full()
-        .when(at > 0, |d| d.border_t_1().border_color(t.border))
+        .when(lined, |d| d.border_t_1().border_color(t.border))
         .child(row)
 }
 
@@ -1392,6 +1541,133 @@ fn row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) -> AnyEl
         detail,
         control,
     )
+}
+
+/// A storage row: label and explanation with the size on the right, then a bar of the drive
+/// cut into `parts` (a color and its share, from 0 to 1) and a key naming each.
+fn storage_row(
+    t: &Theme,
+    label: &str,
+    detail: &str,
+    size: &str,
+    parts: Vec<(Hsla, f32, String)>,
+) -> AnyElement {
+    // Rounded at its two ends only, as one bar cut in parts (the parts meet square).
+    let shown: Vec<_> = parts
+        .iter()
+        .filter(|(_, share, _)| *share > 0.)
+        .map(|(color, share, _)| (*color, *share))
+        .collect();
+    let last = shown.len().saturating_sub(1);
+    let bar =
+        div()
+            .flex()
+            .w_full()
+            .h(dp(8.))
+            .gap(dp(2.))
+            .children(shown.into_iter().enumerate().map(|(at, (color, share))| {
+                div()
+                    .h_full()
+                    .flex_basis(gpui::relative(share))
+                    .flex_shrink(1.)
+                    .bg(color)
+                    // An end is at least as wide as its curve, or the curve comes out
+                    // smaller (a thin part of mail).
+                    .when(at == 0 || at == last, |d| d.min_w(dp(8.)))
+                    .when(at == 0, |d| d.rounded_l(dp(4.)))
+                    .when(at == last, |d| d.rounded_r(dp(4.)))
+            }));
+    let key = div()
+        .flex()
+        .flex_wrap()
+        .gap_x(dp(14.))
+        .gap_y(dp(6.))
+        .children(parts.into_iter().map(|(color, _, name)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(dp(6.))
+                .child(div().size(dp(8.)).rounded_full().bg(color))
+                .child(meta(name, t.text3))
+        }));
+    div()
+        .flex()
+        .flex_col()
+        .gap(dp(12.))
+        .px(dp(16.))
+        .py(dp(12.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(dp(16.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .flex()
+                        .flex_col()
+                        .gap(dp(2.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(label.to_string()),
+                        )
+                        .when(!detail.is_empty(), |d| {
+                            d.child(meta(detail.to_string(), t.text3))
+                        }),
+                )
+                .child(
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(size.to_string()),
+                ),
+        )
+        .child(bar)
+        .child(key)
+        .into_any_element()
+}
+
+/// The storage bar's parts: `this` mail (every account's on Privacy, one account's on its
+/// page, with `others` the rest), other apps, and free space, each with its key's words.
+fn storage_parts(
+    t: &Theme,
+    this: (u64, String),
+    others: Option<(u64, String)>,
+    drive: crate::storage::Drive,
+) -> Vec<(Hsla, f32, String)> {
+    let shares = crate::storage::Shares::of(this.0, others.as_ref().map_or(0, |o| o.0), drive);
+    let mail = this.0 + others.as_ref().map_or(0, |o| o.0);
+    let other_apps = drive.total.saturating_sub(drive.free).saturating_sub(mail);
+    let mut parts = vec![(t.violet, shares.this, this.1)];
+    if let Some((_, name)) = others {
+        parts.push((t.violet.opacity(0.35), shares.others, name));
+    }
+    parts.push((
+        t.faint,
+        shares.other_apps,
+        t!(
+            "settings-storage-other-apps",
+            size = crate::storage::size(other_apps)
+        )
+        .to_string(),
+    ));
+    parts.push((
+        t.border_strong,
+        shares.free,
+        t!(
+            "settings-storage-free",
+            free = crate::storage::size(drive.free),
+            total = crate::storage::size(drive.total)
+        )
+        .to_string(),
+    ));
+    parts
+}
+
+/// "31,904 messages".
+fn messages(n: u64) -> String {
+    t!("settings-messages", n = n, count = crate::i18n::number(n)).to_string()
 }
 
 /// A row whose control is too wide to sit beside its label: the label and explanation on a
@@ -1423,8 +1699,8 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
         .into_any_element()
 }
 
-/// How far an account's mail is kept and the room it takes, with a bar while its
-/// messages download (`fraction`, done of all).
+/// How far mail is kept (`fill_hint`), with a bar while messages download (`bar`, the
+/// marks it glides between).
 fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
     div()
         .flex()
@@ -1850,10 +2126,10 @@ impl SettingsWindow {
             cx,
             |n| n.settings.auto_update = !n.settings.auto_update,
         );
-        // Opening at login is the Mac's and Linux's for now. Updating is everywhere; on
-        // Linux only the .deb's Nimbra has a package source to update from.
+        // Opening at login is the Mac's (macOS 13 and later) and Linux's for now. Updating
+        // is everywhere; on Linux only the .deb's Nimbra has a package source to update from.
         let mut rows = vec![every_row, save_row];
-        if cfg!(any(target_os = "macos", target_os = "linux")) {
+        if crate::system::can_open_at_login() {
             rows.insert(0, login_row);
         }
         if !cfg!(target_os = "linux") || crate::update::enabled() {
@@ -2112,12 +2388,115 @@ impl SettingsWindow {
             .account_sheet
             .as_ref()
             .is_some_and(|sheet| sheet.in_settings);
-        let on_page = self.blocked_page || self.kept_page.is_some() || adding;
+        // From the form opened on an account's page, back to that page; from the page, back
+        // to the list.
+        let editing = !adding && self.editing_account.take().is_some();
+        let on_page = self.blocked_page || self.activity_page || adding || editing;
         self.blocked_page = false;
-        self.kept_page = None;
+        self.activity_page = false;
         self.owner.update(cx, |n, cx| n.account_settings_back(cx));
         cx.notify();
         on_page
+    }
+
+    /// An account's page › Sign-in › Protocol, for a password IMAP account: Check for JMAP
+    /// asks its server whether it offers JMAP, only when pressed. Found, Switch to JMAP
+    /// opens the sign-in form; not found, the line says so and the check can be asked again.
+    fn jmap_row(
+        &mut self,
+        t: &Theme,
+        account: &crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        super::add_account::upgrade_domain(account)?;
+        let host = account.servers.as_ref()?.imap.host.clone();
+        let owner = self.owner.read(cx);
+        if owner.is_demo() || owner.store_of(&account.id).is_none() {
+            return None;
+        }
+        let selected = account.clone();
+        let check = self.jmap_checks.get(&account.id);
+        let detail = match check {
+            Some(JmapCheck::Found(_)) => t!("accounts-jmap-found").to_string(),
+            Some(JmapCheck::Missing) => t!("accounts-jmap-missing").to_string(),
+            Some(JmapCheck::Failed) => t!("accounts-jmap-unreachable").to_string(),
+            Some(JmapCheck::Checking) | None => format!("IMAP · {host}"),
+        };
+        let action = match check {
+            Some(JmapCheck::Checking) => button(
+                t,
+                ButtonKind::Secondary,
+                &t!("accounts-checking-jmap"),
+                None,
+            )
+            .opacity(crate::theme::DISABLED)
+            .cursor_default()
+            .into_any_element(),
+            Some(JmapCheck::Found(found)) => {
+                let found = found.clone();
+                button(t, ButtonKind::Primary, &t!("accounts-convert-jmap"), None)
+                    .id("account-jmap")
+                    .stop(self.stops.get("account-jmap", cx), t)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_jmap_conversion(&selected, found.clone(), cx);
+                    }))
+                    .into_any_element()
+            }
+            Some(JmapCheck::Missing | JmapCheck::Failed) | None => {
+                button(t, ButtonKind::Secondary, &t!("accounts-check-jmap"), None)
+                    .id("account-jmap")
+                    .stop(self.stops.get("account-jmap", cx), t)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.check_jmap(&selected, cx);
+                    }))
+                    .into_any_element()
+            }
+        };
+        Some(row(t, &t!("accounts-protocol"), &detail, action))
+    }
+
+    /// Asks the account's server whether it offers JMAP: the one network request of the
+    /// switch before the user signs in, made only when Check for JMAP is pressed.
+    fn check_jmap(&mut self, account: &crate::settings::AccountRef, cx: &mut Context<Self>) {
+        if matches!(self.jmap_checks.get(&account.id), Some(JmapCheck::Checking)) {
+            return;
+        }
+        self.jmap_checks
+            .insert(account.id.clone(), JmapCheck::Checking);
+        cx.notify();
+        let selected = account.clone();
+        cx.spawn(async move |this, cx| {
+            let address = selected.email.clone();
+            let found = cx
+                .background_executor()
+                .spawn(async move { crate::jmap::discover(&address) })
+                .await;
+            this.update(cx, |this, cx| {
+                let check = match found {
+                    Ok(Some(found)) => JmapCheck::Found(found),
+                    Ok(None) => JmapCheck::Missing,
+                    Err(_) => JmapCheck::Failed,
+                };
+                // Found, Switch to JMAP waits on the account's page to be pressed.
+                this.jmap_checks.insert(selected.id.clone(), check);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn open_jmap_conversion(
+        &mut self,
+        account: &crate::settings::AccountRef,
+        found: crate::jmap::Discovered,
+        cx: &mut Context<Self>,
+    ) {
+        let window = cx.entity_id();
+        self.owner.update(cx, |owner, cx| {
+            owner.open_jmap_conversion(account, found, window, cx)
+        });
+        cx.notify();
     }
 
     fn accounts(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -2133,6 +2512,22 @@ impl SettingsWindow {
                 .owner
                 .update(cx, |n, cx| n.account_settings_page(t, cx));
         }
+        // An account's page, while it is still here.
+        if let Some(id) = self.editing_account.clone() {
+            let account = self
+                .owner
+                .read(cx)
+                .settings
+                .accounts
+                .iter()
+                .find(|a| a.id == id)
+                .cloned();
+            match account {
+                Some(account) => return self.account_page(t, account, cx),
+                None => self.editing_account = None,
+            }
+        }
+        let usage = self.usage(cx);
         let n = self.owner.read(cx);
         let accounts = n.settings.accounts.clone();
         let active = n.account_id.clone();
@@ -2198,13 +2593,30 @@ impl SettingsWindow {
                     .unwrap_or_default();
                 let grip_id = account.id.clone();
                 let (kind, provider) = provider_of(account);
+                // What it keeps on this device, once measured: after the provider, in the row
+                // and in its look while dragged.
+                let kept_here: String = usage
+                    .as_ref()
+                    .and_then(|u| u.of(&account.id))
+                    .map(|mine| {
+                        let size = crate::storage::size(mine.bytes);
+                        match mine.kept {
+                            Some(kept) => format!(" · {} · {size}", messages(kept.messages)),
+                            None => format!(" · {size}"),
+                        }
+                    })
+                    .unwrap_or_default();
+                let provider_line = format!("{provider}{kept_here}");
                 // The row as it shows, for its card while it is dragged (`glide::lifted`):
                 // its photo and badge, address, provider, any note, Sign out and the grip.
                 let look: crate::glide::Look = {
                     let dark = t.dark;
                     let photo = photos.get(&account.id).cloned();
-                    let (email, initials, provider) =
-                        (account.email.clone(), initials.clone(), provider.clone());
+                    let (email, initials, provider) = (
+                        account.email.clone(),
+                        initials.clone(),
+                        provider_line.clone(),
+                    );
                     let (error, hint) = (error.clone(), hint.clone());
                     std::rc::Rc::new(move || {
                         let t = Theme::of(dark);
@@ -2401,8 +2813,17 @@ impl SettingsWindow {
                     .flex_wrap()
                     .items_center()
                     .gap(dp(2.))
-                    // The provider in words, then what can be done with it.
-                    .child(div().mr(dp(6.)).child(meta(provider, t.text3)))
+                    // The provider in words (after the address, when a nickname is the
+                    // title), then what can be done with it. Wraps rather than running
+                    // under the row's buttons when the text is large.
+                    .child(div().min_w(dp(0.)).mr(dp(6.)).child(meta(
+                        if account.nickname.is_empty() {
+                            provider_line.clone()
+                        } else {
+                            format!("{} · {}", account.email, provider_line)
+                        },
+                        t.text3,
+                    )))
                     .when(photo_refused, |d| {
                         d.child(
                             quiet(t!("settings-account-sign-in-again"))
@@ -2453,7 +2874,7 @@ impl SettingsWindow {
                                 .min_w(dp(0.))
                                 .truncate()
                                 .font_weight(FontWeight::MEDIUM)
-                                .child(account.email.clone()),
+                                .child(account.shown_name().to_string()),
                         ),
                     )
                     .child(details)
@@ -2464,11 +2885,32 @@ impl SettingsWindow {
                         d.child(div().text_size(dp(12.5)).text_color(t.text3).child(hint))
                     });
                 let rose = t.rose;
+                let hover = t.hover;
+                let edit_for = account.id.clone();
                 let ends = div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(dp(4.))
+                    // Its page: name, colour, and signing in again.
+                    .child(
+                        div()
+                            .id(("edit-account", i))
+                            .stop(self.stops.get(("edit-account", i), cx), t)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(dp(30.))
+                            .rounded(dp(8.))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover))
+                            .tooltip(tip(t.dark, t!("settings-account-edit"), ""))
+                            .child(icon("draft", 15., t.text3))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.editing_account = Some(edit_for.clone());
+                                cx.notify();
+                            })),
+                    )
                     // Sign out asks first, in a dialog.
                     .child(
                         div()
@@ -2541,7 +2983,7 @@ impl SettingsWindow {
                 crate::glide::slot::<DraggedAccount>(
                     "settings-accounts",
                     key,
-                    divided(t, i, content),
+                    divided(t, crate::glide::lined("settings-accounts", key, i), content),
                 )
                 .on_drag(dragged, move |dragged, grab, window, cx| {
                     crate::glide::start_in(
@@ -2640,7 +3082,7 @@ impl SettingsWindow {
                 if several && at < count {
                     row
                 } else {
-                    divided(t, at, row).into_any_element()
+                    divided(t, at > 0, row).into_any_element()
                 }
             })
             .collect();
@@ -2662,7 +3104,8 @@ impl SettingsWindow {
             n.settings.theme,
             n.settings.theme_colors,
             n.settings.reader_text,
-            (n.settings.zoom() * 100.).round() as u16,
+            // The size drawn at: what was picked, or the largest that fits below it.
+            (crate::ui::zoom() * 100.).round() as u16,
             n.settings.newest_first,
             n.settings.subject_own_line,
             n.look,
@@ -2745,8 +3188,14 @@ impl SettingsWindow {
                     .update(cx, |n, cx| n.set_theme_colors(Colors::ALL[i], cx))
             },
         );
-        // The same slider as the Aa button's over each message.
-        let size_row = row(
+        // The same slider as the Aa button's over each message: beside its words where
+        // both fit, under them where they don't.
+        let size_row = if self.room < 220. + 16. + 240. {
+            stacked_row
+        } else {
+            row
+        };
+        let size_row = size_row(
             t,
             &t!("settings-text-size"),
             &t!(
@@ -2768,7 +3217,10 @@ impl SettingsWindow {
                         .update(cx, |n, cx| n.set_text_size(size.step(1), cx));
                     cx.notify();
                 }))
-                .w(dp(220.))
+                // As wide as it was, or the card's width when that is less (a large
+                // interface size).
+                .w_full()
+                .max_w(dp(220.))
                 .child(super::text_size::slider(
                     t,
                     "settings-text-size",
@@ -2781,7 +3233,9 @@ impl SettingsWindow {
                     },
                 )),
         );
-        let steps = crate::settings::ZOOM_STEPS;
+        // Only the sizes the main window fits on its screen at (`ui::sizes_that_fit`).
+        let steps = crate::ui::sizes_that_fit(crate::ui::main_screen_room(cx));
+        let labels: Vec<String> = steps.iter().map(|s| format!("{s}%")).collect();
         let zoom_row = row(
             t,
             &t!("settings-interface-size"),
@@ -2790,11 +3244,7 @@ impl SettingsWindow {
                 t,
                 "interface-size",
                 &t!("settings-interface-size"),
-                &steps
-                    .map(|s| format!("{s}%"))
-                    .iter()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>(),
+                &labels.iter().map(String::as_str).collect::<Vec<_>>(),
                 steps.iter().position(|s| *s == zoom).unwrap_or(1),
                 cx,
                 move |this, i, cx| {
@@ -2898,6 +3348,7 @@ impl SettingsWindow {
                 |n| n.settings.subject_own_line = !n.settings.subject_own_line,
             )
         });
+        let row_buttons = self.row_buttons(t, cx);
         let pictures = self.profile_pictures(t, cx);
         // Only the Mac's Dock takes another icon from a running app: Windows' shortcuts and a
         // Linux desktop's dock read the installed program's own.
@@ -2920,9 +3371,134 @@ impl SettingsWindow {
             group(t, Some(&t!("settings-reading-pane")), vec![pane_tiles]),
             group(t, Some(&t!("settings-density")), vec![density_tiles]),
             group(t, None, lines_row.into_iter().chain([order_row]).collect()),
+            group(t, Some(&t!("settings-row-buttons")), row_buttons),
             group_divided(t, Some(&t!("settings-pictures")), pictures),
         ])
+        .chain(self.sidebar_groups(t, cx))
         .collect()
+    }
+
+    /// Settings › Appearance › Sidebar: each mailbox of the Split Inbox and Mailbox
+    /// sections, shown or hidden (as its right-click does), and whether a section ends with
+    /// its "4 hidden" row. The inbox can only go while the accounts lead to it.
+    fn sidebar_groups(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        /// The switches' ids, one per mailbox (ids are static).
+        const IDS: [&str; 24] = [
+            "sidebar-show-0",
+            "sidebar-show-1",
+            "sidebar-show-2",
+            "sidebar-show-3",
+            "sidebar-show-4",
+            "sidebar-show-5",
+            "sidebar-show-6",
+            "sidebar-show-7",
+            "sidebar-show-8",
+            "sidebar-show-9",
+            "sidebar-show-10",
+            "sidebar-show-11",
+            "sidebar-show-12",
+            "sidebar-show-13",
+            "sidebar-show-14",
+            "sidebar-show-15",
+            "sidebar-show-16",
+            "sidebar-show-17",
+            "sidebar-show-18",
+            "sidebar-show-19",
+            "sidebar-show-20",
+            "sidebar-show-21",
+            "sidebar-show-22",
+            "sidebar-show-23",
+        ];
+        let (entries, hidden_row) = {
+            let owner = self.owner.read(cx);
+            let bar = owner.sidebar_now();
+            let entries: Vec<(View, SharedString, bool, bool)> = ["split", "mailbox"]
+                .into_iter()
+                .flat_map(|section| bar.all_views(section))
+                .map(|view| {
+                    (
+                        view,
+                        owner.title(view),
+                        !bar.is_hidden(view),
+                        bar.can_hide(view),
+                    )
+                })
+                .collect();
+            (entries, owner.sidebar_prefs.hidden_row)
+        };
+        let mut rows = Vec::new();
+        for (index, (view, title, shown, can)) in entries.into_iter().enumerate() {
+            let Some(id) = IDS.get(index).copied() else {
+                break;
+            };
+            if !can {
+                // The only way to the inbox (one account): on, and not to be turned off.
+                rows.push(row(
+                    t,
+                    &title,
+                    &t!("settings-sidebar-inbox-stays"),
+                    switch(t, true).opacity(0.4),
+                ));
+                continue;
+            }
+            rows.push(self.toggle(t, id, &title, "", shown, cx, move |n| {
+                let hidden = n.sidebar_now().is_hidden(view);
+                n.mark_hidden(view, !hidden);
+            }));
+        }
+        let row_switch = self.toggle(
+            t,
+            "sidebar-hidden-row",
+            &t!("settings-sidebar-hidden-row"),
+            &t!("settings-sidebar-hidden-row-detail"),
+            hidden_row,
+            cx,
+            |n| {
+                let mut prefs = n.sidebar_prefs;
+                prefs.hidden_row = !prefs.hidden_row;
+                n.sidebar_prefs = prefs;
+                crate::sidebar_prefs::save(prefs);
+            },
+        );
+        vec![
+            group(t, Some(&t!("settings-sidebar")), rows),
+            group(t, None, vec![row_switch]),
+        ]
+    }
+
+    /// The buttons a row in the list shows under the pointer, each on or off. Once
+    /// `MAX_ROW_BUTTONS` are on, the others are inert until one is turned off.
+    fn row_buttons(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use nimbra_core::settings::{MAX_ROW_BUTTONS, RowButton};
+        let shown = self.owner.read(cx).settings.row_buttons.clone();
+        let full = shown.len() >= MAX_ROW_BUTTONS;
+        RowButton::ALL
+            .into_iter()
+            .map(|button| {
+                let (id, label) = match button {
+                    RowButton::Done => ("row-done", t!("settings-row-button-done")),
+                    RowButton::Snooze => ("row-snooze", t!("settings-row-button-snooze")),
+                    RowButton::Remind => ("row-remind", t!("settings-row-button-remind")),
+                    RowButton::Read => ("row-read", t!("settings-row-button-read")),
+                    RowButton::Star => ("row-star", t!("settings-row-button-star")),
+                    RowButton::Trash => ("row-trash", t!("settings-row-button-trash")),
+                    RowButton::Spam => ("row-spam", t!("settings-row-button-spam")),
+                };
+                let on = shown.contains(&button);
+                if on || !full {
+                    self.toggle(t, id, &label, "", on, cx, move |n| {
+                        n.settings.set_row_button(button, !on);
+                    })
+                } else {
+                    row(
+                        t,
+                        &label,
+                        "",
+                        switch(t, false).opacity(0.45).cursor_default(),
+                    )
+                }
+            })
+            .collect()
     }
 
     /// Choices shown as small pictures of what each looks like (Settings › Appearance), an
@@ -2938,62 +3514,97 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
         pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
     ) -> AnyElement {
+        const GAP: f32 = 16.;
+        // As many to a row as leaves room for the longest name, the rows even; a short row
+        // keeps the others' widths, with empty room at its end.
+        let least = options
+            .iter()
+            .map(|(label, _)| label_width(cx, label, 13.).ceil() + 8.)
+            .fold(56., f32::max);
+        let count = options.len();
+        let per_row = per_row(count, self.room, GAP, least);
+        let mut tiles: Vec<AnyElement> = options
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, picture))| {
+                let on = i == selected;
+                let pick = pick.clone();
+                let mut preview = div();
+                preview.style().aspect_ratio = Some(150. / 92.);
+                div()
+                    .id((id, i))
+                    .stop(self.stops.get((id, i), cx), t)
+                    .flex_1()
+                    .min_w(dp(0.))
+                    .flex()
+                    .flex_col()
+                    .gap(dp(8.))
+                    .cursor_pointer()
+                    .child(
+                        preview
+                            .flex()
+                            .w_full()
+                            .rounded(dp(10.))
+                            .overflow_hidden()
+                            .border_2()
+                            .border_color(if on { t.violet } else { t.border })
+                            .child(picture),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_center()
+                            .whitespace_nowrap()
+                            .text_color(if on { t.text } else { t.text2 })
+                            .when(on, |d| d.font_weight(FontWeight::MEDIUM))
+                            .child(label),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
+                    .into_any_element()
+            })
+            .collect();
+        let mut rows = Vec::new();
+        while !tiles.is_empty() {
+            let rest = tiles.split_off(per_row.min(tiles.len()));
+            let mut row = std::mem::replace(&mut tiles, rest);
+            while row.len() < per_row {
+                row.push(div().flex_1().into_any_element());
+            }
+            rows.push(div().flex().gap(dp(GAP)).children(row));
+        }
         div()
             .flex()
-            .gap(dp(16.))
+            .flex_col()
+            .gap(dp(GAP))
             .p(dp(16.))
-            .children(
-                options
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (label, picture))| {
-                        let on = i == selected;
-                        let pick = pick.clone();
-                        let mut preview = div();
-                        preview.style().aspect_ratio = Some(150. / 92.);
-                        div()
-                            .id((id, i))
-                            .stop(self.stops.get((id, i), cx), t)
-                            .flex_1()
-                            .min_w(dp(0.))
-                            .flex()
-                            .flex_col()
-                            .gap(dp(8.))
-                            .cursor_pointer()
-                            .child(
-                                preview
-                                    .flex()
-                                    .w_full()
-                                    .rounded(dp(10.))
-                                    .overflow_hidden()
-                                    .border_2()
-                                    .border_color(if on { t.violet } else { t.border })
-                                    .child(picture),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .justify_center()
-                                    .text_color(if on { t.text } else { t.text2 })
-                                    .when(on, |d| d.font_weight(FontWeight::MEDIUM))
-                                    .child(label),
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
-                    }),
-            )
+            .children(rows)
             .into_any_element()
     }
 
-    /// Settings › Appearance › App Icon: the icons to pick from, six to a row, the one in
-    /// the Dock ringed. A pick shows in the Dock at once (`app_icon::choose`).
+    /// Settings › Appearance › App Icon: the icons to pick from, six to a row where they fit
+    /// (fewer, in even rows, where they don't), the one in the Dock ringed. A pick shows in the Dock at once (`app_icon::choose`).
     fn app_icons(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let current = crate::app_icon::current();
         // A tile's width: a card row's room (`self.room`, the grid has a row's padding),
-        // shared by six with the gaps between them. The name gets it as a definite width,
-        // which GPUI's truncating needs (it keeps the size a line first measured at).
-        const PER_ROW: usize = 6;
+        // shared by as many as leaves each its ringed icon and, where it can, its longest
+        // name. The name gets it as a definite width, which GPUI's truncating needs (it
+        // keeps the size a line first measured at).
         const GAP: f32 = 12.;
-        let name_width = ((self.room - GAP * (PER_ROW - 1) as f32) / PER_ROW as f32).max(24.);
+        let ring = crate::app_icon::THUMB + 2. * 2. + 2. * 2.;
+        let longest = crate::app_icon::CHOICES
+            .iter()
+            .map(|c| {
+                let name = crate::i18n::lookup(&format!("settings-app-icon-{}", c.key), None);
+                label_width(cx, &name, 12.).ceil() + 4.
+            })
+            .fold(0., f32::max);
+        let count = crate::app_icon::CHOICES.len();
+        let mut per = per_row(count, self.room, GAP, ring.max(longest));
+        // No room for the names at any count: the most that keep the icons whole.
+        if (self.room - GAP * (per - 1) as f32) / (per as f32) < longest {
+            per = per_row(count, self.room, GAP, ring);
+        }
+        let name_width = ((self.room - GAP * (per - 1) as f32) / per as f32).max(24.);
         // The thumbnails are made at the pixels they take, so none is drawn scaled.
         let pixels = (crate::app_icon::THUMB * crate::ui::zoom() * self.scale).round() as u32;
         let dark = t.dark;
@@ -3068,12 +3679,12 @@ impl SettingsWindow {
             .flex_col()
             .gap(dp(14.))
             .p(dp(16.))
-            .children(choices.chunks(PER_ROW).enumerate().map(|(r, chunk)| {
+            .children(choices.chunks(per).enumerate().map(|(r, chunk)| {
                 div().flex().gap(dp(GAP)).children(
                     chunk
                         .iter()
                         .enumerate()
-                        .map(|(i, choice)| tile(r * PER_ROW + i, choice)),
+                        .map(|(i, choice)| tile(r * per + i, choice)),
                 )
             }))
             .child(meta(t!("settings-app-icon-detail").to_string(), t.text3))
@@ -3281,7 +3892,11 @@ impl SettingsWindow {
                 crate::glide::slot::<DraggedSource>(
                     "picture-sources",
                     key,
-                    divided(t, at, row(t, &label, &detail, control)),
+                    divided(
+                        t,
+                        crate::glide::lined("picture-sources", key, at),
+                        row(t, &label, &detail, control),
+                    ),
                 )
                 .w_full()
                 .on_drag(dragged, move |dragged, grab, window, cx| {
@@ -3304,11 +3919,12 @@ impl SettingsWindow {
 
     fn reading(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (mark, original, images, dark_emails) = (
+        let (mark, original, images, dark_emails, reader_images) = (
             n.settings.mark_read,
             n.settings.original_view,
             n.settings.load_images,
             n.settings.dark_emails,
+            n.settings.reader_images,
         );
         let mark_label = t!("settings-mark-read");
         let mark_options = [
@@ -3361,6 +3977,18 @@ impl SettingsWindow {
                     n.original_images = n.settings.load_images;
                 },
             ),
+            self.toggle(
+                t,
+                "reader-images",
+                &t!("settings-reader-images"),
+                &t!("settings-reader-images-detail"),
+                reader_images,
+                cx,
+                |n| {
+                    n.settings.reader_images = !n.settings.reader_images;
+                    n.reader_images_in = None;
+                },
+            ),
         ];
         // Darkening needs WebKit (see webview.rs), so the switch is only where it works.
         if cfg!(target_os = "macos") {
@@ -3377,7 +4005,63 @@ impl SettingsWindow {
                 ),
             );
         }
-        vec![group(t, None, rows)]
+        let mut out = vec![group(t, None, rows)];
+        out.extend(self.images_from(t, cx));
+        out
+    }
+
+    /// Reading › Always load images from: the senders and domains whose remote images load
+    /// although Load remote images is off, each with Remove; a line saying so when there are
+    /// none. Shown with the switch on too, so the list is never lost from sight, and its
+    /// explanation says it only matters while the switch is off.
+    fn images_from(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let entries = self.owner.read(cx).settings.images_from.clone();
+        let title = t!("settings-images-from");
+        let what = t!("settings-images-from-what");
+        let how = t!("settings-images-from-how");
+        let note = |says: String| {
+            div()
+                .px(dp(4.))
+                .mt(dp(-4.))
+                .child(meta(says, t.text3))
+                .into_any_element()
+        };
+        if entries.is_empty() {
+            return vec![
+                group(
+                    t,
+                    Some(&title),
+                    vec![row(t, &t!("settings-images-from-none"), &how, div())],
+                ),
+                note(what.to_string()),
+            ];
+        }
+        let rows = entries
+            .into_iter()
+            .enumerate()
+            .map(|(i, entry)| {
+                let forgetting = entry.clone();
+                row(
+                    t,
+                    &entry,
+                    "",
+                    button(
+                        t,
+                        ButtonKind::Secondary,
+                        &t!("settings-images-from-remove"),
+                        None,
+                    )
+                    .id(("forget-images-from", i))
+                    .stop(self.stops.get(("forget-images-from", i), cx), t)
+                    .press_soft()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let entry = forgetting.clone();
+                        this.set(cx, move |n| n.settings.forget_images_from(&entry));
+                    })),
+                )
+            })
+            .collect();
+        vec![group(t, Some(&title), rows), note(format!("{what} {how}"))]
     }
 
     fn composing(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -3705,6 +4389,333 @@ impl SettingsWindow {
         });
     }
 
+    /// Keeps what is typed as the account's nickname (`AccountRef::set_nickname`).
+    fn nickname_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.nickname_for.clone() else {
+            return;
+        };
+        let nickname = self.nickname.read(cx).text();
+        let unchanged = self.owner.read(cx).settings.accounts.iter().any(|a| {
+            let mut kept = a.clone();
+            kept.set_nickname(&nickname);
+            a.id == account && kept.nickname == a.nickname
+        });
+        if unchanged {
+            return;
+        }
+        self.set(cx, move |n| {
+            if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == account) {
+                entry.set_nickname(&nickname);
+            }
+        });
+    }
+
+    /// The Name field holds the account's nickname, its address as the placeholder.
+    fn sync_nickname(&mut self, account: &crate::settings::AccountRef, cx: &mut Context<Self>) {
+        if self.nickname_for.as_deref() == Some(account.id.as_str()) {
+            return;
+        }
+        // Set before the text, so the change it makes is kept for this account.
+        self.nickname_for = Some(account.id.clone());
+        let (nickname, email) = (account.nickname.clone(), account.email.clone());
+        self.nickname.update(cx, |input, cx| {
+            input.set_placeholder(&email, cx);
+            input.set(nickname, usize::MAX, cx);
+        });
+    }
+
+    /// Accounts › an account (its pencil): what it is called in the sidebar, its colour,
+    /// and signing in again (or, for its own servers, changing them).
+    fn account_page(
+        &mut self,
+        t: &Theme,
+        account: crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        self.sync_nickname(&account, cx);
+        let focus = self.nickname.read(cx).focus_handle(cx);
+        let name_row = row(
+            t,
+            &t!("settings-account-nickname"),
+            &t!("settings-account-nickname-detail"),
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .w(dp(220.))
+                .min_w(dp(0.))
+                .flex_shrink(1.)
+                .h(dp(34.))
+                .px(dp(12.))
+                .rounded(dp(9.))
+                .bg(t.hover)
+                .border_1()
+                .border_color(t.border)
+                .child(div().w_full().child(self.nickname.clone()))
+                .child(self.stops.reveal_for(&focus)),
+        );
+        let swatches = {
+            let id = account.id.clone();
+            crate::ui::color_swatches(t, "account-color", account.color.as_deref(), |color| {
+                let id = id.clone();
+                Box::new(cx.listener(move |this, _, _, cx| {
+                    let id = id.clone();
+                    this.set(cx, move |n| {
+                        if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == id) {
+                            entry.set_color(color);
+                        }
+                    });
+                }))
+            })
+        };
+        let color_row = stacked_row(
+            t,
+            &t!("settings-account-color"),
+            &t!("settings-account-color-detail"),
+            swatches,
+        );
+        // Signing in again: the provider's sign-in, its servers and password, or a token.
+        let (provider, provider_name) = provider_of(&account);
+        let microsoft = provider == Provider::Microsoft && account.oauth.is_some();
+        let (label, detail) = match (&account.jmap, &account.servers) {
+            (Some(server), _) if server.is_fastmail() => (
+                t!("settings-account-new-token"),
+                t!("settings-account-token-detail"),
+            ),
+            (Some(_), _) => (
+                t!("settings-account-sign-in-again"),
+                t!("settings-account-password-detail"),
+            ),
+            (None, Some(servers)) if !microsoft => (
+                t!("settings-account-change-servers"),
+                t!(
+                    "settings-account-servers-detail",
+                    incoming = servers.imap.host.as_str(),
+                    outgoing = servers.smtp.host.as_str()
+                ),
+            ),
+            (None, Some(_)) => (
+                t!("settings-account-sign-in-again"),
+                t!("settings-account-sign-in-microsoft"),
+            ),
+            (None, None) => (
+                t!("settings-account-sign-in-again"),
+                t!("settings-account-sign-in-google"),
+            ),
+        };
+        // "Continues in your browser", once it does.
+        let hint = self
+            .owner
+            .read(cx)
+            .account_hint
+            .as_ref()
+            .filter(|(id, _)| *id == account.id)
+            .map(|(_, hint)| hint.clone());
+        let detail = match hint {
+            Some(hint) => format!("{detail} {hint}"),
+            None => detail.to_string(),
+        };
+        let id = account.id.clone();
+        let sign_in_row = row(
+            t,
+            &format!("{} · {}", account.email, provider_name),
+            &detail,
+            button(t, ButtonKind::Secondary, &label, None)
+                .id("account-sign-in-again")
+                .stop(self.stops.get("account-sign-in-again", cx), t)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let id = id.clone();
+                    this.owner.update(cx, |n, cx| n.sign_in_again(id, cx));
+                    cx.notify();
+                })),
+        );
+        // A password IMAP account: Check for JMAP, and Switch to JMAP once found.
+        let mut sign_in = vec![sign_in_row];
+        sign_in.extend(self.jmap_row(t, &account, cx));
+        let mut out = vec![
+            group(t, None, vec![name_row, color_row]),
+            group(t, Some(&t!("settings-account-sign-in")), sign_in),
+        ];
+        out.extend(self.account_storage(t, &account.id, cx));
+        out
+    }
+
+    /// Keep mail on this Mac for: the choices right under its name (and `detail`), how far
+    /// the mail is (`hint`, and `bar` while messages download) under them. For every
+    /// account (`account` `None`, Privacy) or one (its page).
+    #[allow(clippy::too_many_arguments)]
+    fn keep_mail_row(
+        &mut self,
+        t: &Theme,
+        id: &'static str,
+        account: Option<String>,
+        keep: nimbra_core::mailstore::Window,
+        detail: &str,
+        hint: &str,
+        bar: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use nimbra_core::mailstore::Window;
+        const WINDOWS: [Window; 6] = Window::ALL;
+        let keep_options = [
+            t!("settings-keep-months", n = 3),
+            t!("settings-keep-months", n = 6),
+            t!("settings-keep-years", n = 1),
+            t!("settings-keep-years", n = 2),
+            t!("settings-keep-years", n = 5),
+            t!("settings-keep-everything"),
+        ];
+        let choice = self.choice_with(
+            t,
+            id,
+            "",
+            &keep_options.iter().map(|o| o.as_ref()).collect::<Vec<_>>(),
+            WINDOWS.iter().position(|w| *w == keep).unwrap_or(2),
+            cx,
+            move |this, i, cx| {
+                let account = account.clone();
+                this.owner.update(cx, |n, cx| {
+                    n.set_keep_mail(account.as_deref(), WINDOWS[i], cx)
+                });
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(dp(10.))
+            .px(dp(16.))
+            .py(dp(12.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(dp(2.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(t!("settings-keep-mail").to_string()),
+                    )
+                    .when(!detail.is_empty(), |d| {
+                        d.child(meta(detail.to_string(), t.text3))
+                    }),
+            )
+            .child(choice)
+            .when(!hint.is_empty() || bar.is_some(), |d| {
+                d.child(kept_status(t, hint, bar))
+            })
+            .into_any_element()
+    }
+
+    /// An account's page › Storage: how long its mail is kept here and how far, its mail
+    /// on this device against the drive (once measured), and Clear for it alone.
+    fn account_storage(
+        &mut self,
+        t: &Theme,
+        account: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let usage = self.usage(cx)?;
+        let keep_row = {
+            let owner = self.owner.read(cx);
+            let keep = owner.settings.keep_mail_of(account);
+            let (hint, bar) = owner.kept_hint(account);
+            let id = Some(account.to_string());
+            self.keep_mail_row(t, "keep-mail-account", id, keep, "", &hint, bar, cx)
+        };
+        let mine = usage.of(account).copied().unwrap_or_default();
+        let size = crate::storage::size(mine.bytes);
+        let detail = match mine.kept {
+            Some(kept) if kept.threads > 0 => {
+                let date = kept
+                    .oldest_ms
+                    .map(|ms| crate::when::millis(ms, crate::when::MONTH_YEAR))
+                    .unwrap_or_default();
+                if date.is_empty() {
+                    messages(kept.messages)
+                } else {
+                    t!(
+                        "settings-account-storage-detail",
+                        messages = messages(kept.messages),
+                        date = date
+                    )
+                    .to_string()
+                }
+            }
+            Some(_) => t!("settings-account-storage-nothing").to_string(),
+            None => String::new(),
+        };
+        let here = t!("settings-account-storage-here");
+        let used_row = match usage.drive {
+            Some(drive) => {
+                let others = usage.bytes().saturating_sub(mine.bytes);
+                storage_row(
+                    t,
+                    &here,
+                    &detail,
+                    &size,
+                    storage_parts(
+                        t,
+                        (
+                            mine.bytes,
+                            t!("settings-storage-this-account", size = size.as_str()).to_string(),
+                        ),
+                        (usage.accounts.len() > 1).then(|| {
+                            (
+                                others,
+                                t!(
+                                    "settings-storage-other-accounts",
+                                    size = crate::storage::size(others)
+                                )
+                                .to_string(),
+                            )
+                        }),
+                        drive,
+                    ),
+                )
+            }
+            None => row(
+                t,
+                &here,
+                &detail,
+                div().font_weight(FontWeight::MEDIUM).child(size.clone()),
+            ),
+        };
+        let armed = self.is_armed("clear-account");
+        let id = account.to_string();
+        let clear_row = row(
+            t,
+            &t!("settings-account-clear"),
+            &t!("settings-account-clear-detail", size = size.as_str()),
+            button(
+                t,
+                ButtonKind::Secondary,
+                &if armed {
+                    t!("settings-clear-armed")
+                } else {
+                    t!("settings-clear-button")
+                },
+                None,
+            )
+            .id("clear-account")
+            .stop(self.stops.get("clear-account", cx), t)
+            .press_soft()
+            .when(armed, |d| d.text_color(t.rose))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.arm("clear-account", cx) {
+                    let id = id.clone();
+                    this.owner.update(cx, |n, cx| n.clear_account_mail(id, cx));
+                    this.forget_usage();
+                }
+            })),
+        );
+        Some(group(
+            t,
+            Some(&t!("settings-account-storage")),
+            vec![keep_row, used_row, clear_row],
+        ))
+    }
+
     /// The name field holds the shown account's name.
     fn sync_own_name(&mut self, account: &crate::settings::AccountRef, cx: &mut Context<Self>) {
         if self.own_name_for.as_deref() == Some(account.id.as_str()) {
@@ -3781,6 +4792,8 @@ impl SettingsWindow {
                     .flex()
                     .items_center()
                     .w(dp(220.))
+                    .min_w(dp(0.))
+                    .flex_shrink(1.)
                     .h(dp(34.))
                     .px(dp(12.))
                     .rounded(dp(9.))
@@ -4631,7 +5644,12 @@ impl SettingsWindow {
         if mode == SigMode::Preview {
             let this = cx.entity().downgrade();
             crate::signature_images::ensure(sources.clone(), cx, move |cx| {
-                this.update(cx, |_, cx| cx.notify()).ok();
+                this.update(cx, |this, cx| {
+                    // Shown again, with the pictures that came.
+                    this.sig_loaded = None;
+                    cx.notify();
+                })
+                .ok();
             });
         }
         let refresh = (mode == SigMode::Preview && !sources.is_empty()).then(|| {
@@ -4650,12 +5668,17 @@ impl SettingsWindow {
             }))
         });
         let fits = crate::signature::fits_text_editor(&signature.html);
+        let in_view = self.preview_in_view(&signature.html);
         let body = match mode {
             // The editor is a native web view: this element only reserves its space and
-            // tells it where that space is each frame (see `sync_signature_editor`).
-            SigMode::Text | SigMode::Html if mode == SigMode::Html || fits => {
+            // tells it where that space is each frame (see `sync_signature_editor`). The
+            // Preview is drawn there too, as the message shows the signature and as it is
+            // sent.
+            SigMode::Text | SigMode::Html | SigMode::Preview
+                if mode == SigMode::Html || (mode == SigMode::Text && fits) || in_view =>
+            {
                 let editor = self.sig_editor.clone();
-                div()
+                let field = div()
                     .id("sig-editor")
                     .key_context("Editor")
                     .track_focus(&self.sig_editor_focus)
@@ -4682,8 +5705,17 @@ impl SettingsWindow {
                             |_, _, _, _| {},
                         )
                         .size_full(),
-                    )
-                    .into_any_element()
+                    );
+                if mode == SigMode::Text {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(self.signature_toolbar(t, cx))
+                        .child(field)
+                        .into_any_element()
+                } else {
+                    field.into_any_element()
+                }
             }
             // Kept whole: what the text editor would drop is never loaded into it.
             SigMode::Text => div()
@@ -4746,8 +5778,89 @@ impl SettingsWindow {
             .into_any_element()
     }
 
-    /// The signature drawn natively, as the reader draws mail. Nothing is fetched: images
-    /// are placeholders with their description.
+    /// The formatting buttons over the signature's text editor, as the composer has them:
+    /// what a signature uses (bold, italic, underline, links, clearing), not lists or quotes.
+    fn signature_toolbar(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let f = self.sig_format;
+        let tool = |id: usize,
+                    name: &'static str,
+                    label: &'static str,
+                    key: &'static str,
+                    command: &'static str,
+                    active: bool| {
+            let hover = t.hover;
+            div()
+                .id(("sig-format", id))
+                .press(t)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(dp(28.))
+                .rounded(dp(7.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .when(active, |d| d.bg(t.hover).border_1().border_color(t.border))
+                .child(icon(name, 15., if active { t.text } else { t.text2 }))
+                .tooltip(tip(t.dark, crate::i18n::lookup(label, None), key))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(editor) = &this.sig_editor {
+                        editor.exec(command);
+                    }
+                    // The keys go back into the signature, where the button acted.
+                    this.sig_parked = false;
+                    this.pending_focus = Some(this.sig_editor_focus.clone());
+                    cx.notify();
+                }))
+        };
+        let gap = || div().w(dp(1.)).h(dp(16.)).mx(dp(4.)).bg(t.border);
+        div()
+            .flex()
+            .items_center()
+            .gap(dp(2.))
+            .px(dp(8.))
+            .py(dp(5.))
+            .border_b_1()
+            .border_color(t.border)
+            .child(tool(0, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
+            .child(tool(
+                1,
+                "italic",
+                "compose-format-italic",
+                "⌘I",
+                "italic",
+                f[1],
+            ))
+            .child(tool(
+                2,
+                "underline",
+                "compose-format-underline",
+                "⌘U",
+                "underline",
+                f[2],
+            ))
+            .child(gap())
+            .child(tool(3, "link", "compose-format-link", "⌘K", "link", false))
+            .child(gap())
+            .child(tool(
+                4,
+                "clear-format",
+                "compose-format-clear",
+                "",
+                "removeFormat",
+                false,
+            ))
+    }
+
+    /// The Preview is drawn in the editor's web view, as the message shows the signature:
+    /// unless that view can't be made here, or there is nothing to show (the native one
+    /// says so).
+    fn preview_in_view(&self, html: &str) -> bool {
+        !self.sig_editor_failed && !html.trim().is_empty()
+    }
+
+    /// The signature drawn natively, as the reader draws mail (when the web view can't
+    /// show it). Nothing is fetched: images are placeholders with their description.
     fn signature_preview(&self, t: &Theme, html: &str) -> AnyElement {
         let blocks = crate::rich::from_html(html);
         div()
@@ -4775,13 +5888,16 @@ impl SettingsWindow {
         if self.tab != Tab::Composing
             || self.confirm_delete.is_some()
             || self.confirm_remove.is_some()
-            || self.sig_mode == SigMode::Preview
         {
             return None;
         }
         let signature = self.sig_editing(cx)?;
-        (self.sig_mode == SigMode::Html || crate::signature::fits_text_editor(&signature.html))
-            .then_some((signature.id, self.sig_mode))
+        let shown = match self.sig_mode {
+            SigMode::Html => true,
+            SigMode::Text => crate::signature::fits_text_editor(&signature.html),
+            SigMode::Preview => self.preview_in_view(&signature.html),
+        };
+        shown.then_some((signature.id, self.sig_mode))
     }
 
     /// Creates, fills, shows or hides the signature editor to match what is picked.
@@ -4894,7 +6010,8 @@ impl SettingsWindow {
                     };
                     editor.source(self.sig_session, &text);
                 }
-                _ => editor.load(self.sig_session, &html, "", false),
+                SigMode::Preview => editor.preview(&crate::signature::for_display(&html)),
+                SigMode::Text => editor.load(self.sig_session, &html, "", false),
             }
             self.sig_loaded = Some(wanted);
         }
@@ -4973,6 +6090,9 @@ impl SettingsWindow {
             }
             EditorEvent::Up => self.sig_tab = Some(true),
             EditorEvent::Down => self.sig_tab = Some(false),
+            EditorEvent::Format { session, state } if session == self.sig_session => {
+                self.sig_format = state;
+            }
             // The composer's keys (send, save, Escape…) mean nothing here.
             _ => {}
         }
@@ -5157,6 +6277,7 @@ impl SettingsWindow {
                     div()
                         .id("delete-signature")
                         .w(dp(400.))
+                        .max_w(gpui::relative(0.9))
                         .flex()
                         .flex_col()
                         .gap(dp(10.))
@@ -5290,6 +6411,7 @@ impl SettingsWindow {
                     div()
                         .id("reset-shortcuts-dialog")
                         .w(dp(400.))
+                        .max_w(gpui::relative(0.9))
                         .flex()
                         .flex_col()
                         .gap(dp(10.))
@@ -5649,144 +6771,17 @@ impl SettingsWindow {
         ]
     }
 
-    /// Mail on this Mac: a row for each account, with how far its mail is kept and the room
-    /// it takes, that opens its page (`kept_mail`).
-    fn kept_rows(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let n = self.owner.read(cx);
-        let accounts: Vec<(String, String, String, Option<(f32, f32)>)> = n
-            .settings
-            .accounts
-            .iter()
-            .map(|a| {
-                let (hint, fraction) = n.kept_hint(&a.id);
-                (a.id.clone(), a.email.clone(), hint, fraction)
-            })
-            .collect();
-        let hover = t.hover;
-        let last = accounts.len().saturating_sub(1);
-        accounts
-            .into_iter()
-            .enumerate()
-            .map(|(i, (account, email, hint, fraction))| {
-                // The hover follows the card's corners, inside its border.
-                div()
-                    .id(("kept-account", i))
-                    .stop(self.stops.get(("kept-account", i), cx), t)
-                    .when(i == 0, |d| d.rounded_t(dp(13.)))
-                    .when(i == last, |d| d.rounded_b(dp(13.)))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .child(row_with(
-                        t,
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(dp(2.))
-                            .child(div().font_weight(FontWeight::MEDIUM).child(email))
-                            .child(kept_status(t, &hint, fraction))
-                            .into_any_element(),
-                        "",
-                        icon("next", 14., t.text3),
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.kept_page = Some(account.clone());
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .collect()
-    }
-
-    /// An account's mail kept on this Mac: how long, how far it is, and Clear.
-    fn kept_mail(&mut self, t: &Theme, account: String, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        use nimbra_core::mailstore::Window;
-        const WINDOWS: [Window; 6] = Window::ALL;
-        let n = self.owner.read(cx);
-        let keep = n.settings.keep_mail_of(&account);
-        let (hint, fraction) = n.kept_hint(&account);
-        // Clearing the account shown clears what Nimbra keeps from Apple Contacts too.
-        let clear_detail =
-            if account == n.account_id && super::apple_contacts::ON_THIS_SYSTEM && n.apple.on {
-                t!("settings-clear-detail-contacts")
-            } else {
-                t!("settings-clear-detail")
-            };
-        let armed = self.is_armed("clear");
-        let keep_options = [
-            t!("settings-keep-months", n = 3),
-            t!("settings-keep-months", n = 6),
-            t!("settings-keep-years", n = 1),
-            t!("settings-keep-years", n = 2),
-            t!("settings-keep-years", n = 5),
-            t!("settings-keep-everything"),
-        ];
-        let picked = account.clone();
-        // The choices right under the setting's name; how far it is, under them.
-        let keep_row = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(dp(10.))
-            .px(dp(16.))
-            .py(dp(12.))
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(t!("settings-keep-mail").to_string()),
-            )
-            .child(self.choice_with(
-                t,
-                "keep-mail",
-                "",
-                &keep_options.iter().map(|o| o.as_ref()).collect::<Vec<_>>(),
-                WINDOWS.iter().position(|w| *w == keep).unwrap_or(2),
-                cx,
-                move |this, i, cx| {
-                    let account = picked.clone();
-                    this.owner
-                        .update(cx, |n, cx| n.set_keep_mail(&account, WINDOWS[i], cx));
-                },
-            ))
-            .when(!hint.is_empty(), |d| {
-                d.child(kept_status(t, &hint, fraction))
-            })
-            .into_any_element();
-        let clear_row = row(
-            t,
-            &t!("settings-clear"),
-            &clear_detail,
-            button(
-                t,
-                ButtonKind::Secondary,
-                &if armed {
-                    t!("settings-clear-armed")
-                } else {
-                    t!("settings-clear-button")
-                },
-                None,
-            )
-            .id("clear-store")
-            .stop(self.stops.get("clear-store", cx), t)
-            .press_soft()
-            .when(armed, |d| d.text_color(t.rose))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this.arm("clear", cx) {
-                    let account = account.clone();
-                    this.owner
-                        .update(cx, |n, cx| n.clear_kept_mail_of(&account, cx));
-                }
-            })),
-        );
-        vec![group(t, None, vec![keep_row, clear_row])]
-    }
-
     fn privacy(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if self.blocked_page {
             return self.blocked_senders(t, cx);
         }
-        if let Some(account) = self.kept_page.clone() {
-            return self.kept_mail(t, account, cx);
-        }
+        let armed = self.is_armed("clear");
+        let clear_detail = if super::apple_contacts::ON_THIS_SYSTEM && self.owner.read(cx).apple.on
+        {
+            t!("settings-clear-detail-contacts")
+        } else {
+            t!("settings-clear-detail")
+        };
         let counting = self.owner.read(cx).settings.usage_counts;
         let usage_row = self.toggle(
             t,
@@ -5797,6 +6792,19 @@ impl SettingsWindow {
             cx,
             |n| n.settings.usage_counts = !n.settings.usage_counts,
         );
+        // How far back every account's mail is kept here (and downloaded, in the
+        // background); an account's page can keep its own.
+        let keep_row = {
+            let owner = self.owner.read(cx);
+            let (keep, several) = (owner.settings.keep_mail, owner.settings.accounts.len() > 1);
+            let (hint, bar) = owner.kept_hint_all();
+            let detail = if several {
+                t!("settings-keep-mail-every").to_string()
+            } else {
+                String::new()
+            };
+            self.keep_mail_row(t, "keep-mail", None, keep, &detail, &hint, bar, cx)
+        };
         let fact = |name: &'static str, title: &str, text: &str| {
             div()
                 .flex()
@@ -5826,8 +6834,69 @@ impl SettingsWindow {
         } else {
             Vec::new()
         };
+        // Every account's mail on this device, on the drive it is on (once measured).
+        let accounts = self.owner.read(cx).settings.accounts.len() as u64;
+        let used_row = (accounts > 0)
+            .then(|| self.usage(cx))
+            .flatten()
+            .and_then(|usage| {
+                let drive = usage.drive?;
+                let bytes = usage.bytes();
+                let size = crate::storage::size(bytes);
+                Some(storage_row(
+                    t,
+                    &t!("settings-used"),
+                    &t!(
+                        "settings-used-detail",
+                        accounts = accounts,
+                        messages = messages(usage.messages())
+                    ),
+                    &size,
+                    storage_parts(
+                        t,
+                        (
+                            bytes,
+                            t!("settings-storage-nimbra", size = size.as_str()).to_string(),
+                        ),
+                        None,
+                        drive,
+                    ),
+                ))
+            });
         let mail_here = t!("settings-mail-here");
-        let mut out = vec![group(t, Some(&mail_here), self.kept_rows(t, cx))];
+        let mut out = vec![group(
+            t,
+            Some(&mail_here),
+            [keep_row]
+                .into_iter()
+                .chain(used_row)
+                .chain([row(
+                    t,
+                    &t!("settings-clear"),
+                    &clear_detail,
+                    button(
+                        t,
+                        ButtonKind::Secondary,
+                        &if armed {
+                            t!("settings-clear-armed")
+                        } else {
+                            t!("settings-clear-all-button")
+                        },
+                        None,
+                    )
+                    .id("clear-store")
+                    .stop(self.stops.get("clear-store", cx), t)
+                    .press_soft()
+                    .when(armed, |d| d.text_color(t.rose))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.arm("clear", cx) {
+                            this.owner.update(cx, |n, cx| n.clear_local_mail(cx));
+                            this.forget_usage();
+                        }
+                    })),
+                )])
+                .collect(),
+        )];
         out.extend(contacts);
         out.push(self.blocked_row(t, cx));
         out.push(self.picture_privacy(t, cx));
@@ -6761,6 +7830,22 @@ fn list_picture(t: &Theme, lines: usize, pad: f32, starred_first: bool) -> Div {
 }
 
 /// How wide `text` is drawn in the controls' medium sans at `size` (`app::text_width_in`).
+/// How many of `count` tiles go in a row of `room` (design points) with `gap` between
+/// them: the most that leaves each at least `least` wide, from the counts that split them
+/// into rows of the same length (6 into 6, 3 or 2), so the rows stay even; the fewest of
+/// those where none leaves enough.
+fn per_row(count: usize, room: f32, gap: f32, least: f32) -> usize {
+    let counts: Vec<usize> = (1..=count.max(1))
+        .rev()
+        .filter(|k| count.is_multiple_of(*k))
+        .collect();
+    counts
+        .iter()
+        .copied()
+        .find(|&k| (room - gap * (k - 1) as f32) / k as f32 >= least)
+        .unwrap_or(counts.last().copied().unwrap_or(1))
+}
+
 fn label_width(cx: &App, text: &str, size: f32) -> f32 {
     crate::app::text_width_in(text, size, crate::theme::SANS, FontWeight::MEDIUM, cx)
 }
@@ -7248,12 +8333,10 @@ mod provider_tests {
     use crate::servers::{Security, Server, Servers};
 
     fn account(host: Option<&str>, oauth: Option<&str>) -> crate::settings::AccountRef {
-        let server = |host: &str| Server {
-            host: host.into(),
-            port: 993,
-            security: Security::Tls,
-        };
+        let server = |host: &str| Server::new(host, 993, Security::Tls);
         crate::settings::AccountRef {
+            nickname: String::new(),
+            color: None,
             id: "a".into(),
             email: "a@example.com".into(),
             name: String::new(),

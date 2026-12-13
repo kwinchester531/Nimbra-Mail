@@ -10,9 +10,14 @@ actions-menu-move-to-trash = 移到垃圾桶
 actions-menu-delete-forever = 永久刪除
 actions-menu-report-spam = 回報垃圾郵件
 actions-menu-open-in-gmail = 在 Gmail 中打開
+actions-menu-find-from = 來自 { $address } 的郵件
+actions-menu-find-with = 與 { $address } 的所有郵件
+actions-menu-find-subject = 此主旨的郵件
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = 首次載入 { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = 首次載入郵件…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -56,6 +61,7 @@ actions-menu-copy = 拷貝
 # The composer's signature menu.
 actions-menu-no-signature = 無簽名
 actions-menu-edit-signatures = 編輯簽名…
+actions-menu-reset-signature = 恢復已儲存的簽名
 # A signature saved without a name.
 actions-menu-untitled-signature = 未命名
 
@@ -68,6 +74,9 @@ actions-menu-delete-label = 刪除標籤…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = 在側邊欄中顯示
+actions-menu-show-mailbox = 顯示{ $name }
+actions-menu-show-all-hidden = 全部顯示
+actions-menu-sidebar-settings = 側邊欄設定…
 actions-menu-hide-from-sidebar = 從側邊欄隱藏
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

@@ -12,6 +12,7 @@ settings-tab-reading = Okuma
 settings-tab-composing = Yazma
 settings-tab-notifications = Bildirimler
 settings-tab-privacy = Gizlilik ve Güvenlik
+settings-tab-assistants = Asistanlar MCP
 settings-tab-shortcuts = Kısayollar
 settings-tab-about = Hakkında
 settings-tab-diagnostics = Tanılama
@@ -146,6 +147,14 @@ settings-density-comfortable = Rahat
 settings-density-compact = Sıkı
 settings-subject-own-line = Konu ayrı satırda
 settings-subject-own-line-detail = İleti listesinde e-postanın başı konunun altında görünür.
+settings-row-buttons = Bir konuşmadaki düğmeler, en fazla dört
+settings-row-button-done = Bitti olarak işaretle
+settings-row-button-snooze = Ertele
+settings-row-button-remind = Yanıt gelmezse hatırlat
+settings-row-button-read = Okundu veya okunmadı olarak işaretle
+settings-row-button-star = Yıldızla
+settings-row-button-trash = Çöp kutusuna taşı
+settings-row-button-spam = Spam bildir
 settings-newest-first = Önce en yeni ileti
 settings-newest-first-detail = Görüşmeler en son ileti en üstte olacak şekilde açılır.
 settings-pictures = Profil Resimleri
@@ -202,6 +211,13 @@ settings-original = Özgün biçimi göster
 settings-original-detail = Tek bir iletide geçiş yapmak için V tuşuna basın.
 settings-images = Uzak resimleri yükle
 settings-images-detail = Resimler, postalarını açtığınızı gönderenlere bildirebilir.
+settings-images-from = Resimleri her zaman yükle
+settings-images-from-what = Resimler kapalı olsa bile, e-posta onlardan geldiğini kanıtladığında uzak resimleri yüklenir.
+settings-images-from-how = Gönderen veya alan adı eklemek için e-postalarından birinde “Resimleri yükle” altındaki “Her zaman” seçeneğini seçin.
+settings-images-from-none = Henüz kimse yok
+settings-images-from-remove = Kaldır
+settings-reader-images = Okuyucu görünümünde resimleri göster
+settings-reader-images-detail = Sade okuma için kapatın. Bir e-postanın resimlerini yine de gösterebilirsiniz.
 settings-dark-emails = Koyu temada e-postaları koyulaştır
 settings-dark-emails-detail = Resimler renklerini korur.
 
@@ -361,8 +377,30 @@ settings-clear = Bu { -device } üzerinde tutulan postaları temizle
 settings-clear-detail = Postalarınız sunucuda kalır ve gerektikçe yeniden indirilir.
 settings-clear-detail-contacts = Postalarınız sunucuda kalır ve gerektikçe yeniden indirilir. Nimbra’nın Apple Kişiler’den tuttukları da silinir ve Apple Kişiler kapatılır.
 settings-clear-button = Temizle
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Tümünü temizle
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Temizlemek için yeniden tıklayın
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Bu { -device } üzerinde kullanılan
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] 1 hesapta { $messages }
+       *[other] { $accounts } hesapta { $messages }
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } ileti
+       *[other] { $count } ileti
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = Bu hesap · { $size }
+settings-storage-other-accounts = Diğer hesaplar · { $size }
+settings-storage-other-apps = Diğer uygulamalar · { $size }
+settings-storage-free = Boş · { $free } / { $total }
 settings-usage-counts = Anonim kullanım sayıları
 settings-usage-counts-detail = Her açılışta uygulama ve { -os } sürümleriyle birlikte tek bir sayım gönderilir: kimlik yok, adres yok, postalarınızla ilgili hiçbir şey yok. Bize Nimbra’yı kaç kişinin kullandığını söyler.
 # What Nimbra does to keep mail private, under the settings.
@@ -439,3 +477,101 @@ settings-source-google-detail = Uygulamaları geri çeviren web siteleri için, 
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Resim
 settings-signature-image-alt = Resim: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Hesabı düzenle
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Ad
+settings-account-nickname-detail = Kenar çubuğunda adres yerine görünür. Asla gönderilmez.
+settings-account-color = Renk
+settings-account-color-detail = Bu hesap gösterilirken kenar çubuğundaki seçimi renklendirir.
+# The group title above signing in again.
+settings-account-sign-in = Oturum açma
+settings-account-change-servers = Sunucuları değiştir
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Gelen { $incoming }, giden { $outgoing }. Bunları veya parolayı değiştirin: Nimbra kaydetmeden önce denetler.
+settings-account-token-detail = Fastmail'den bir API belirteciyle oturum açar. Eskisi çalışmayı bıraktıysa yenisini oluşturun.
+settings-account-password-detail = Parolası veya bir API anahtarıyla oturum açar.
+settings-account-sign-in-microsoft = Tarayıcınızda Microsoft ile oturum açar.
+settings-account-sign-in-google = Tarayıcınızda Google ile oturum açar.
+# The group title above the account's mail on this device.
+settings-account-storage = Depolama
+settings-account-storage-here = Bu { -device } üzerinde
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, { $date } tarihinden beri saklanıyor
+settings-account-storage-nothing = Henüz bir şey saklanmadı
+settings-account-clear = Bu hesabın postalarını temizle
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Yaklaşık { $size } yer açar. Postaları sunucuda kalır ve gerektikçe yeniden indirilir. Hesabın oturumu açık kalır.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Yükleniyor…
+settings-assistants-on = Asistanların Nimbra’yı kullanmasına izin ver
+settings-assistants-on-detail = Claude, Cursor ve MCP destekleyen diğer uygulamalar, aşağıda izin verdiğiniz hesaplara erişebilir. Bir hesabın düzeyini seçene kadar hiçbir şey paylaşılmaz.
+settings-assistants-accounts = Hesaplar
+settings-assistants-live = Şu anda Nimbra’yı kullananlar
+settings-assistants-off = Kapalı
+settings-assistants-read = Okuma
+settings-assistants-triage = Düzenleme
+settings-assistants-drafts = Taslaklar
+settings-assistants-send = Gönderme
+settings-assistants-off-detail = Asistanlar bu hesabı göremez.
+settings-assistants-read-detail = Asistanlar bu hesabın postalarında ve eklerinde arama yapabilir ve onları okuyabilir.
+settings-assistants-triage-detail = Ayrıca postaları arşivleyebilir, çöpe atabilir, yıldızlayabilir ve okundu ya da okunmadı olarak işaretleyebilir.
+settings-assistants-drafts-detail = Ayrıca taslak yazabilir. Taslaklar yalnızca Taslaklar’a kaydedilir.
+settings-assistants-send-detail = Ayrıca bir taslağın gönderilmesini isteyebilir. Nimbra her iletiyi size gösterir ve yalnızca siz “evet” derseniz gönderir.
+settings-assistants-connect-title = Bir asistan bağlayın
+settings-assistants-claude-code = Nimbra’yı Claude Code’a eklemek için bunu bir terminalde bir kez çalıştırın.
+settings-assistants-copy = Kopyala
+settings-assistants-copied = Kopyalandı. Asistanın istediği yere yapıştırın.
+settings-assistants-connect = Bağla
+settings-assistants-disconnect = Bağlantıyı kes
+settings-assistants-connected = { $name }, Nimbra’ya bağlı.
+settings-assistants-not-connected = Nimbra’yı { $name } uygulamasının ayarlarına ekler.
+settings-assistants-not-installed = { $name } bu bilgisayarda henüz kurulu değil.
+settings-assistants-restart-app = Bağlandı. Nimbra’yı içinde görmek için uygulamayı yeniden başlatın.
+settings-assistants-removed = Bağlantı kesildi.
+settings-assistants-status-connected = Bağlı
+settings-assistants-status-ready = Bağlı değil
+settings-assistants-status-missing = Kurulu değil
+settings-assistants-other = Başka bir uygulama
+settings-assistants-other-detail = Yerel bir MCP sunucusu çalıştıran her uygulamaya bu komutu verin.
+settings-assistants-clients = Yanıt verdiğiniz asistanlar
+settings-assistants-allowed = İzin verildi
+settings-assistants-refused = İzin verilmedi
+settings-assistants-forget = Unut
+settings-assistants-activity = Son etkinlik
+settings-assistants-activity-all = Tüm etkinlik
+settings-assistants-clear = Etkinliği temizle
+settings-assistants-clear-detail = Asistanların yaptıklarının kaydını siler. Yaptıkları hiçbir şeyi geri almaz.
+settings-assistants-clear-button = Temizle
+settings-assistants-clear-armed = Temizlemek için yeniden tıklayın
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name } hesaplarınıza baktı
+settings-assistants-did-mailboxes = { $name } posta kutularını listeledi
+settings-assistants-did-list = { $name } görüşmeleri listeledi
+settings-assistants-did-search = { $name } postalarınızda arama yaptı
+settings-assistants-did-read = { $name } bir görüşmeyi okudu
+settings-assistants-did-attachments = { $name } eklere baktı
+settings-assistants-did-change = { $name } görüşmeleri düzenledi
+settings-assistants-did-draft = { $name } bir taslak yazdı
+settings-assistants-did-edit-draft = { $name } bir taslağı düzenledi
+settings-assistants-did-delete-draft = { $name } bir taslağı sildi
+settings-assistants-did-send = { $name } bir taslağın gönderilmesini istedi
+settings-assistants-no-activity = Henüz bir şey yok.
+settings-assistants-was-refused = Reddedildi
+settings-assistants-failed = Başarısız
+settings-assistants-facts = Gizlilik ve güvenlik
+settings-assistants-fact-provider-title = Postalarınız asistanın sağlayıcısına gider
+settings-assistants-fact-provider = Bir asistanın okuduğu postalar o sağlayıcının koşullarına göre işlenir. Nimbra postalarınızı asla model eğitmek için kullanmaz.
+settings-assistants-fact-send-title = Her iletiyi siz onaylarsınız
+settings-assistants-fact-send = Nimbra’da siz “evet” demeden hiçbir şey gönderilmez ve sonrasında birkaç saniye boyunca yine de geri alabilirsiniz.
+settings-assistants-fact-never-title = Bazı şeyler her zaman yasak
+settings-assistants-fact-never = Asistanlar postaları asla kalıcı olarak silemez, filtreleri veya ayarları değiştiremez ve oturum açma bilgilerinizi göremez.
+settings-assistants-fact-injection-title = Postalar talimat taşıyabilir
+settings-assistants-fact-injection = Bir e-posta, asistana talimat vermeye çalışabilir. Her hesaba yalnızca ihtiyaç duyduğu düzeyi verin.
+settings-sidebar = Kenar çubuğu
+settings-sidebar-inbox-stays = Tek hesapla bu, gelen kutunuza giden yol olduğu için yerinde kalır.
+settings-sidebar-hidden-row = Gizli posta kutuları için bir satır göster
+settings-sidebar-hidden-row-detail = Bir bölümü “4 gizli” satırıyla bitirir, böylece onları kısa süreliğine gösterebilirsiniz. Kapalıyken onları buradan yeniden açın.

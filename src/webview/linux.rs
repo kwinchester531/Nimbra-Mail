@@ -111,7 +111,8 @@ type Applied = (Px, Option<Px>, Option<Px>);
 type Px = (i32, i32, i32, i32);
 
 pub struct HtmlView {
-    view: WebView,
+    /// Dropped in `drop`, with X errors ignored.
+    view: std::mem::ManuallyDrop<WebView>,
     /// GPUI's window, which the view sits in.
     parent: c_ulong,
     /// GPUI's scale (X11 pixels per point), read when the view is made.
@@ -233,7 +234,7 @@ impl HtmlView {
         let scale = window.scale_factor();
         webkit.set_zoom_level(zoom_for_scales(1., scale, webkit.scale_factor()));
         Some(Self {
-            view,
+            view: std::mem::ManuallyDrop::new(view),
             parent: parent.id(),
             scale,
             loads,
@@ -525,6 +526,12 @@ impl Drop for HtmlView {
         if self.keyboard.get() {
             self.blur();
         }
+        // Its window may have gone first (a message window closed), taking the view's X
+        // window with it: destroying that again must not end the app.
+        // SAFETY: dropped once, here, and never used again.
+        crate::gtk_loop::ignoring_x_errors(|| unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.view)
+        });
     }
 }
 
@@ -581,8 +588,62 @@ mod shape {
                 let _ = shown.subtract_rectangle(&band);
             }
         }
-        window.shape_combine_region(Some(&shown), 0, 0);
-        window.input_shape_combine_region(&shown, 0, 0);
+        // On the X window itself: GDK leaves a foreign window's drawn shape alone (wry's
+        // view window is one), so through GDK only clicks went through the hole while the
+        // email still drew over what the app put there (a floating reply, issue #373).
+        if !on_x_window(&window, &shown) {
+            window.shape_combine_region(Some(&shown), 0, 0);
+            window.input_shape_combine_region(&shown, 0, 0);
+        }
+    }
+
+    /// Sets `shown` as the X window's drawn and input shape, in its own pixels; false when
+    /// it can't (no XFixes, or not an X window).
+    fn on_x_window(window: &gtk::gdk::Window, shown: &Region) -> bool {
+        use x11_dl::xfixes;
+        use x11_dl::xlib::XRectangle;
+        // The Shape extension's kinds.
+        const BOUNDING: i32 = 0;
+        const INPUT: i32 = 2;
+        static XFIXES: std::sync::OnceLock<Option<xfixes::Xlib>> = std::sync::OnceLock::new();
+        let Some(fixes) = XFIXES.get_or_init(|| xfixes::Xlib::open().ok()).as_ref() else {
+            return false;
+        };
+        let Ok(x11) = window.clone().downcast::<gdkx11::X11Window>() else {
+            return false;
+        };
+        let xid = x11.xid();
+        let mut rects: Vec<XRectangle> = (0..shown.num_rectangles())
+            .map(|i| {
+                let r = shown.rectangle(i);
+                XRectangle {
+                    x: r.x() as i16,
+                    y: r.y() as i16,
+                    width: r.width().max(0) as u16,
+                    height: r.height().max(0) as u16,
+                }
+            })
+            .collect();
+        crate::gtk_loop::with_xlib(|xlib, display| {
+            // SAFETY: GDK's display and a window of it, alive while GTK is; the region is
+            // made, used and destroyed here.
+            unsafe {
+                // XFixes answers version 2's requests only once the client has said it
+                // knows them.
+                static VERSIONED: std::sync::Once = std::sync::Once::new();
+                VERSIONED.call_once(|| {
+                    let (mut major, minor) = (5, 0);
+                    (fixes.XFixesQueryVersion)(display, &mut major, &minor);
+                });
+                let region =
+                    (fixes.XFixesCreateRegion)(display, rects.as_mut_ptr(), rects.len() as i32);
+                (fixes.XFixesSetWindowShapeRegion)(display, xid, BOUNDING, 0, 0, region);
+                (fixes.XFixesSetWindowShapeRegion)(display, xid, INPUT, 0, 0, region);
+                (fixes.XFixesDestroyRegion)(display, region);
+                (xlib.XFlush)(display);
+            }
+        })
+        .is_some()
     }
 
     /// A rounded rectangle as rows of plain ones: one per pixel row along the corners, one

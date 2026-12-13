@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Mută la coș
 actions-menu-delete-forever = Șterge definitiv
 actions-menu-report-spam = Raportează ca spam
 actions-menu-open-in-gmail = Deschide în Gmail
+actions-menu-find-from = E-mailuri de la { $address }
+actions-menu-find-with = Toate e-mailurile cu { $address }
+actions-menu-find-subject = E-mailuri cu acest subiect
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Se încarcă { $service } pentru prima dată…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Se încarcă e-mailurile pentru prima dată…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -58,6 +63,7 @@ actions-menu-copy = Copiază
 # The composer's signature menu.
 actions-menu-no-signature = Fără semnătură
 actions-menu-edit-signatures = Editează semnăturile…
+actions-menu-reset-signature = Revino la semnătura salvată
 # A signature saved without a name.
 actions-menu-untitled-signature = Fără titlu
 
@@ -70,6 +76,9 @@ actions-menu-delete-label = Șterge eticheta…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Afișează în bara laterală
+actions-menu-show-mailbox = Afișează { $name }
+actions-menu-show-all-hidden = Afișează tot
+actions-menu-sidebar-settings = Setări pentru bara laterală…
 actions-menu-hide-from-sidebar = Ascunde din bara laterală
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

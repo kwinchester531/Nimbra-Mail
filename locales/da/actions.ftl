@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Flyt til papirkurv
 actions-menu-delete-forever = Slet permanent
 actions-menu-report-spam = Rapportér spam
 actions-menu-open-in-gmail = Åbn i Gmail
+actions-menu-find-from = Mail fra { $address }
+actions-menu-find-with = Al mail med { $address }
+actions-menu-find-subject = Mail med dette emne
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Indlæser { $service } for første gang…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Indlæser din mail for første gang…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopiér
 # The composer's signature menu.
 actions-menu-no-signature = Ingen signatur
 actions-menu-edit-signatures = Rediger signaturer…
+actions-menu-reset-signature = Gendan den gemte signatur
 # A signature saved without a name.
 actions-menu-untitled-signature = Uden navn
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Slet etiket…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Vis i indholdsoversigt
+actions-menu-show-mailbox = Vis { $name }
+actions-menu-show-all-hidden = Vis alle
+actions-menu-sidebar-settings = Indstillinger for indholdsoversigt…
 actions-menu-hide-from-sidebar = Skjul fra indholdsoversigt
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =

@@ -198,6 +198,9 @@ mod platform {
         }
     }
 
+    /// The Mac's pop-ups are tied to their window by `attach_to_front` and `enter`.
+    pub fn belong(_window: &gpui::Window) {}
+
     /// Keeps a pop-up on the desktop (Space) it opened on, as the window it belongs to.
     /// GPUI opens pop-ups able to join every Space, so a notice still on screen followed
     /// a swipe to another desktop, without its window. It may still show over Nimbra in
@@ -424,9 +427,125 @@ mod platform {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
+mod cursor {
+    use objc::runtime::Object;
+    use objc::{class, msg_send, sel, sel_impl};
+
+    pub fn pointing(on: bool) {
+        // SAFETY: main thread; NSCursor's shared cursors live for the app's whole run.
+        unsafe {
+            let cursor: *mut Object = if on {
+                msg_send![class!(NSCursor), pointingHandCursor]
+            } else {
+                msg_send![class!(NSCursor), arrowCursor]
+            };
+            let _: () = msg_send![cursor, set];
+        }
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
+mod cursor {
+    pub fn pointing(_on: bool) {}
+}
+
+/// The pointing hand while the pointer is over a button of a pop-up that never takes the
+/// keyboard (the Undo pill): GPUI sets the cursor only for the window it counts as hovered,
+/// and the main window and the email's web view under the pop-up set theirs back. On the
+/// Mac only; elsewhere the button's own cursor is used.
+pub fn pointing_cursor(on: bool) {
+    cursor::pointing(on);
+}
+
+/// Windows: GPUI opens a pop-up always on top of every app (`WS_EX_TOPMOST`), so a notice
+/// ("Update ready", the sending pill) showed over a full-screen game, and Do not disturb
+/// can't hold an app's own windows back. Each pop-up belongs to Nimbra instead, as on the
+/// Mac: owned by the Nimbra window in front (the main one when Nimbra isn't), and not on
+/// top of everything. An owned window stays above its owner and goes behind other apps'
+/// windows with it.
+#[cfg(target_os = "windows")]
+mod platform {
+    use std::cell::Cell;
+
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWLP_HWNDPARENT, HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW,
+        SetWindowPos,
+    };
+
+    thread_local! {
+        /// The main window's handle, as last drawn (`note_main`).
+        static MAIN: Cell<isize> = const { Cell::new(0) };
+    }
+
+    fn hwnd(window: &gpui::Window) -> Option<HWND> {
+        let handle = HasWindowHandle::window_handle(window).ok()?;
+        let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+            return None;
+        };
+        Some(HWND(handle.hwnd.get() as *mut _))
+    }
+
+    pub fn note_main(window: &gpui::Window) {
+        if let Some(hwnd) = hwnd(window) {
+            MAIN.with(|main| main.set(hwnd.0 as isize));
+        }
+    }
+
+    pub fn stay_on_its_desktop(_window: &gpui::Window) {}
+
+    /// Makes the pop-up Nimbra's (see the module): called for every pop-up as it opens.
+    pub fn belong(window: &gpui::Window) {
+        let Some(popup) = hwnd(window) else {
+            return;
+        };
+        // SAFETY: plain Win32 calls on the main thread, with live windows of this process.
+        unsafe {
+            // The Nimbra window in front (this thread's active one), else the main window.
+            let active = GetActiveWindow();
+            let owner = if !active.is_invalid() && active != popup {
+                active
+            } else {
+                HWND(MAIN.with(Cell::get) as *mut _)
+            };
+            if !owner.is_invalid() && owner != popup {
+                SetWindowLongPtrW(popup, GWLP_HWNDPARENT, owner.0 as isize);
+            }
+            let _ = SetWindowPos(
+                popup,
+                Some(HWND_NOTOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    pub fn screen_number_of(_window: &gpui::Window) -> Option<u32> {
+        None
+    }
+    pub fn attach_to_front(_window: &gpui::Window) {}
+    pub fn enter(_window: &gpui::Window, _attach: bool) {}
+    pub fn enter_over_key(_window: &gpui::Window) {}
+    pub fn leave(_window: &gpui::Window) {}
+    pub fn screen_number_at(_at: (f64, f64)) -> Option<u32> {
+        None
+    }
+    pub fn visible_area(_number: u32) -> Option<(f64, f64, f64, f64)> {
+        None
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod platform {
     pub fn note_main(_window: &gpui::Window) {}
+    pub fn belong(_window: &gpui::Window) {}
     pub fn screen_number_of(_window: &gpui::Window) -> Option<u32> {
         None
     }
@@ -514,6 +633,30 @@ pub fn over_main_window(
     (Some(display), Bounds::new(point(px(x), px(y)), size))
 }
 
+/// The room a window has on `display` (the primary one if None), in screen points: clear of
+/// the menu bar and the Dock where the system says where they are, otherwise the whole
+/// display less room for a panel or taskbar.
+pub fn usable_size(
+    display: Option<gpui::DisplayId>,
+    cx: &gpui::App,
+) -> Option<gpui::Size<gpui::Pixels>> {
+    const PANEL: f32 = 48.;
+    let display = display
+        .and_then(|id| cx.find_display(id))
+        .or_else(|| cx.primary_display())?;
+    if let Some((_, _, w, h)) = u32::try_from(u64::from(display.id()))
+        .ok()
+        .and_then(platform::visible_area)
+    {
+        return Some(gpui::size(gpui::px(w as f32), gpui::px(h as f32)));
+    }
+    let whole = display.visible_bounds().size;
+    Some(gpui::size(
+        whole.width,
+        (whole.height - gpui::px(PANEL)).max(gpui::px(0.)),
+    ))
+}
+
 /// The display `window` is on. A pop-up placed by a window's bounds opens on that display:
 /// GPUI places a new window relative to the display it is given (the primary one if none),
 /// as it gives a window's bounds relative to its own.
@@ -581,6 +724,7 @@ pub fn open<V: 'static + gpui::Render>(
         |window, cx| {
             crate::blur::no_window_shadow(window);
             platform::stay_on_its_desktop(window);
+            platform::belong(window);
             if attach {
                 platform::attach_to_front(window);
             }

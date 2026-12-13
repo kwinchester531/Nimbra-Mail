@@ -65,6 +65,15 @@ pub enum EditorEvent {
         session: u64,
         text: String,
     },
+    /// The signature as edited in this message (`signature::for_display`'s form, its
+    /// pictures as the page shows them): it never changes the saved one.
+    SignatureEdited {
+        session: u64,
+        html: String,
+    },
+    /// The pointer went onto one of the page's buttons (`true`) or off it: the app shows the
+    /// pointing hand there, since on the Mac its window sets the cursor over the view too.
+    Pointer(bool),
 }
 
 /// The largest message the page may send back (HTML of what the user wrote).
@@ -105,6 +114,13 @@ enum Raw {
     Source {
         s: u64,
         text: String,
+    },
+    Pointer {
+        on: bool,
+    },
+    Sigedit {
+        s: u64,
+        html: String,
     },
 }
 
@@ -155,6 +171,8 @@ fn parse(body: &str) -> Option<EditorEvent> {
             }
         }
         Raw::Source { s, text } => EditorEvent::Source { session: s, text },
+        Raw::Pointer { on } => EditorEvent::Pointer(on),
+        Raw::Sigedit { s, html } => EditorEvent::SignatureEdited { session: s, html },
     })
 }
 
@@ -190,6 +208,10 @@ fn page(nonce: &str) -> String {
         ),
         ("__SIGNATURE_TIP__", t!("compose-editor-signature-tip")),
         ("__SIGNATURE_ADD__", t!("compose-editor-signature-add")),
+        (
+            "__SIGNATURE_EDITED__",
+            t!("compose-editor-signature-edited"),
+        ),
         ("__QUOTE_TIP__", t!("compose-editor-quote-tip")),
         (
             "__LINK_PLACEHOLDER__",
@@ -232,7 +254,8 @@ mod platform {
     struct Waker;
 
     pub struct EditorView {
-        view: WebView,
+        /// Dropped in `drop`: on Linux, with X errors ignored.
+        view: std::mem::ManuallyDrop<WebView>,
         /// GPUI's window and its scale (X11 pixels per point): the view is placed in pixels,
         /// and gives the keyboard back to that window (Linux).
         #[cfg(target_os = "linux")]
@@ -242,6 +265,27 @@ mod platform {
         /// Its size as last set, in X11 pixels.
         #[cfg(target_os = "linux")]
         size: std::cell::Cell<(i32, i32)>,
+        /// Where it was last put, in X11 pixels: left, top, width, height.
+        #[cfg(target_os = "linux")]
+        placed: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
+    }
+
+    impl Drop for EditorView {
+        fn drop(&mut self) {
+            let _wake = Waker;
+            // Its window may have gone first (a message's own window closed), taking the
+            // view's X window with it: destroying that again must not end the app.
+            // SAFETY: dropped once, here, and never used again.
+            #[cfg(target_os = "linux")]
+            crate::gtk_loop::ignoring_x_errors(|| unsafe {
+                std::mem::ManuallyDrop::drop(&mut self.view)
+            });
+            // SAFETY: as above.
+            #[cfg(not(target_os = "linux"))]
+            unsafe {
+                std::mem::ManuallyDrop::drop(&mut self.view)
+            };
+        }
     }
 
     impl EditorView {
@@ -342,13 +386,15 @@ mod platform {
                 });
             }
             Some(Self {
-                view,
+                view: std::mem::ManuallyDrop::new(view),
                 #[cfg(target_os = "linux")]
                 parent: parent.id(),
                 #[cfg(target_os = "linux")]
                 scale: window.scale_factor(),
                 #[cfg(target_os = "linux")]
                 size: std::cell::Cell::new((1, 1)),
+                #[cfg(target_os = "linux")]
+                placed: std::cell::Cell::new(None),
             })
         }
 
@@ -379,13 +425,21 @@ mod platform {
             let _wake = Waker;
             let _ = self.view.focus();
             #[cfg(target_os = "linux")]
-            crate::gtk_loop::give_keyboard(&wry::WebViewExtUnix::webview(&self.view));
+            crate::gtk_loop::give_keyboard(&wry::WebViewExtUnix::webview(&*self.view));
         }
 
-        /// Shows `html` (from `signature::for_display`) as the signature, under a handle
-        /// that opens the menu of signatures. Empty: no signature, the handle only.
-        pub fn signature(&self, html: &str) {
-            self.call("signature", &[html.into()]);
+        /// Shows `html` (from `signature::for_display`) as the signature, editable for this
+        /// message, named `name` on the chip that opens the menu of signatures on hover, and
+        /// marked `edited` when it is no longer the saved one. Empty: no signature, only the
+        /// handle that adds one.
+        pub fn signature(&self, html: &str, name: &str, edited: bool) {
+            self.call("signature", &[html.into(), name.into(), edited.into()]);
+        }
+
+        /// Shows `html` (from `signature::for_display`) alone and read-only, as it is sent:
+        /// Settings' Preview. `load` or `source` goes back to editing.
+        pub fn preview(&self, html: &str) {
+            self.call("preview", &[html.into()]);
         }
 
         /// Shows `text` as editable HTML source for `session`, in place of the formatted
@@ -431,7 +485,7 @@ mod platform {
             #[cfg(not(target_os = "linux"))]
             let _ = self.view.focus_parent();
             #[cfg(target_os = "linux")]
-            crate::gtk_loop::focus_window(self.parent, &wry::WebViewExtUnix::webview(&self.view));
+            crate::gtk_loop::focus_window(self.parent, &wry::WebViewExtUnix::webview(&*self.view));
         }
 
         pub fn set_bounds(&self, x: f32, y: f32, width: f32, height: f32) {
@@ -447,11 +501,16 @@ mod platform {
                 let px = |v: f32| (v * self.scale).round() as i32;
                 let size = (px(width).max(1), px(height).max(1));
                 self.size.set(size);
+                let at = (px(x), px(y), size.0, size.1);
+                if self.placed.replace(Some(at)) == Some(at) {
+                    return;
+                }
                 let _ = self.view.set_bounds(Rect {
-                    position: wry::dpi::PhysicalPosition::new(px(x), px(y)).into(),
+                    position: wry::dpi::PhysicalPosition::new(at.0, at.1).into(),
                     size: wry::dpi::PhysicalSize::new(size.0 as u32, size.1 as u32).into(),
                 });
                 self.fit();
+                self.repaint();
             }
         }
 
@@ -461,14 +520,27 @@ mod platform {
             #[cfg(target_os = "linux")]
             if visible {
                 self.fit();
+                self.repaint();
             }
+        }
+
+        /// Has the page paint all of itself again. Moved, or shown again, the view window
+        /// is wiped by X, and GTK leaves a window inside wry's foreign one unpainted: only
+        /// what the page drew next showed (the line being typed), the rest black. A change
+        /// to the body's look makes WebKit draw the whole page.
+        #[cfg(target_os = "linux")]
+        fn repaint(&self) {
+            let _ = self.view.evaluate_script(
+                "(()=>{const b=document.body;if(!b)return;b.style.opacity='0.999';\
+                 requestAnimationFrame(()=>requestAnimationFrame(()=>{b.style.opacity='';}));})()",
+            );
         }
 
         /// GTK lays the page out at the size it is given (`gtk_loop::fit`).
         #[cfg(target_os = "linux")]
         fn fit(&self) {
             let (width, height) = self.size.get();
-            crate::gtk_loop::fit(&wry::WebViewExtUnix::webview(&self.view), width, height);
+            crate::gtk_loop::fit(&wry::WebViewExtUnix::webview(&*self.view), width, height);
         }
 
         /// See-through (`false`) or not: the view stays on screen and keeps running (a
@@ -505,7 +577,8 @@ mod platform {
             None
         }
         pub fn load(&self, _: u64, _: &str, _: &str, _: bool) {}
-        pub fn signature(&self, _: &str) {}
+        pub fn signature(&self, _: &str, _: &str, _: bool) {}
+        pub fn preview(&self, _: &str) {}
         pub fn source(&self, _: u64, _: &str) {}
         pub fn placeholder(&self, _: &str) {}
         pub fn exec(&self, _: &str) {}
@@ -563,6 +636,15 @@ mod tests {
             Some(EditorEvent::Up)
         ));
         assert!(parse(r#"{"t":"key","k":"rm -rf"}"#).is_none());
+        assert!(matches!(
+            parse(r#"{"t":"pointer","on":true}"#),
+            Some(EditorEvent::Pointer(true))
+        ));
+        assert!(parse(r#"{"t":"pointer","on":"yes"}"#).is_none());
+        assert!(matches!(
+            parse(r#"{"t":"sigedit","s":4,"html":"<b>Luan</b>"}"#),
+            Some(EditorEvent::SignatureEdited { session: 4, .. })
+        ));
         assert!(matches!(
             parse(r#"{"t":"sig","s":2,"x":20.5,"y":180}"#),
             Some(EditorEvent::SignatureMenu {
