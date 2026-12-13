@@ -74,6 +74,11 @@ reading-copy-code = Kopiér kode
 reading-quick-look = Eksempelvisning
 reading-show-in-folder = Vis i mappe
 reading-add-to-calendar = Føj til kalender
+reading-event-all-day = Hele dagen
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = Aflyst
+reading-event-join = Deltag
+reading-event-copy-phone = Kopiér nummer
 reading-saved = Gemt
 reading-save-ask = Gem…
 # { $folder } is a folder's name, such as Downloads.

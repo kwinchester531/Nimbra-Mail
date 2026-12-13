@@ -993,6 +993,9 @@ pub struct Nimbra {
     /// Where each attachment saved this session went, so Show in Folder shows that file
     /// again rather than saving another copy.
     attachment_files: HashMap<String, std::path::PathBuf>,
+    /// The events of each calendar invitation read this session (`invite.rs`), by message
+    /// and attachment id: `None` while it is fetched, or when it could not be.
+    invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
     /// Where saved attachments go (Settings › General, `saving.rs`).
     save_to: crate::saving::SaveTo,
     /// The message window at the bottom (floats above the email, which is a native view)
@@ -1719,6 +1722,7 @@ impl Nimbra {
             attachment_busy: HashMap::new(),
             attachment_saved: HashMap::new(),
             attachment_files: HashMap::new(),
+            invites: HashMap::new(),
             save_to: crate::saving::load(),
             notice_window: None,
             suggest_window: None,

@@ -74,6 +74,11 @@ reading-copy-code = Αντιγραφή κωδικού
 reading-quick-look = Γρήγορη ματιά
 reading-show-in-folder = Εμφάνιση σε φάκελο
 reading-add-to-calendar = Προσθήκη στο ημερολόγιο
+reading-event-all-day = Ολοήμερο
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = Ακυρώθηκε
+reading-event-join = Συμμετοχή
+reading-event-copy-phone = Αντιγραφή αριθμού
 reading-saved = Αποθηκεύτηκε
 reading-save-ask = Αποθήκευση…
 # { $folder } is a folder's name, such as Downloads.
