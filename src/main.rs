@@ -29,6 +29,7 @@ mod help;
 mod input;
 mod inspiration;
 mod integration;
+mod invite;
 mod keyboard;
 mod list_look;
 mod listing;
@@ -149,6 +150,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "bell",
     "users",
     "calendar",
+    "map-pin",
+    "phone",
     "news",
     "zap",
     "file",

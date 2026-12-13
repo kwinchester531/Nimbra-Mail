@@ -4135,6 +4135,7 @@ dependencies = [
  "gpui_platform_windows",
  "gtk",
  "image",
+ "jiff 0.2.46",
  "libc",
  "libsqlite3-sys",
  "log",

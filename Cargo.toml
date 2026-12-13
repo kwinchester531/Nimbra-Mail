@@ -31,6 +31,9 @@ gpui_platform = { version = "0.3.0", default-features = false, features = ["font
 # when they arrive (`pictures::on_white`), and an email's picture is read once, off the
 # main thread (`mail_views::picture`; TIFF on macOS).
 image = { version = "0.25", default-features = false, features = ["png", "tiff", "jpeg", "gif", "webp"] }
+# Already built for gpui: an invitation's time in its zone (`src/invite.rs`), from the
+# system's time zone database (bundled on Windows).
+jiff = "0.2"
 # GPUI's log, printed with NIMBRA_LOG set (`src/logging.rs`).
 log = "0.4"
 # Translations (`src/i18n.rs`): Fluent messages from `locales/<id>/*.ftl`, the system's
