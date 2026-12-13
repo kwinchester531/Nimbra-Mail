@@ -743,6 +743,16 @@ pub struct Nimbra {
     fills: HashMap<String, nimbra_core::mailstore::Backfill>,
     /// A mailbox was checked from the kept mail this session: the fills may start.
     fill_ready: bool,
+    /// The sidebar and Settings are redrawn now and then while a fill is under way
+    /// (`watch_fills`).
+    watching_fills: bool,
+    /// Each download bar's last two marks, `(from, to)`, moved on each tick so the bar
+    /// glides between them (`glide_bars`): the sidebar's under `None`, an account's under its
+    /// id.
+    bars: HashMap<Option<String>, (f32, f32)>,
+    /// The download just finished: the sidebar says so a moment (`false`), then folds the
+    /// note away (`true`).
+    downloaded: Option<bool>,
     /// Page loads in a row that failed (`page_failed`), tried again quietly at first.
     page_failures: u32,
     /// Background checks in a row the server asked to slow down (`check_failed`).
@@ -1649,6 +1659,9 @@ impl Nimbra {
             dbs: HashMap::new(),
             fills: HashMap::new(),
             fill_ready: false,
+            watching_fills: false,
+            bars: HashMap::new(),
+            downloaded: None,
             page_failures: 0,
             check_failures: 0,
             away_waiting: HashSet::new(),
@@ -3072,6 +3085,27 @@ impl Nimbra {
         account: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        self.open_settings_with(tab, account, false, cx);
+    }
+
+    /// Settings › Accounts, on `account`'s page.
+    pub(super) fn open_account_page(&mut self, account: String, cx: &mut Context<Self>) {
+        self.open_settings_with(
+            Some(settings_window::Tab::Accounts),
+            Some(account),
+            true,
+            cx,
+        );
+    }
+
+    /// `open_settings_on`; with `page`, on `account`'s page in Accounts.
+    fn open_settings_with(
+        &mut self,
+        tab: Option<settings_window::Tab>,
+        account: Option<String>,
+        page: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
         self.palette = false;
         self.login_item = crate::system::opens_at_login();
@@ -3080,6 +3114,9 @@ impl Nimbra {
                 .update(cx, |settings, window, cx| {
                     if let Some(tab) = tab {
                         settings.show(tab, account.clone(), cx);
+                    }
+                    if page {
+                        settings.open_account_page(account.clone());
                     }
                     window.activate_window()
                 })
@@ -3109,7 +3146,10 @@ impl Nimbra {
                     cx.new(|cx| {
                         let mut settings = SettingsWindow::new(owner, dark, cx);
                         if let Some(tab) = tab {
-                            settings.show(tab, account, cx);
+                            settings.show(tab, account.clone(), cx);
+                        }
+                        if page {
+                            settings.open_account_page(account);
                         }
                         settings
                     })

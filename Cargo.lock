@@ -3105,7 +3105,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4170,8 +4170,8 @@ dependencies = [
 
 [[package]]
 name = "nimbra-core"
-version = "0.1.71"
-source = "git+https://github.com/kwinchester531/core?branch=claude%2Fsearch-operators#6ad756ba83867eb57e1f8feeb9a2454662dcbbe0"
+version = "0.1.72"
+source = "git+https://github.com/kwinchester531/core?branch=claude%2Fsearch-operators#842b5e34c5fdd8f8522d487e08e4badbceaf2b28"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
