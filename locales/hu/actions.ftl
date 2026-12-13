@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Áthelyezés a Kukába
 actions-menu-delete-forever = Végleges törlés
 actions-menu-report-spam = Spam bejelentése
 actions-menu-open-in-gmail = Megnyitás a Gmailben
+actions-menu-find-from = Levelek tőle: { $address }
+actions-menu-find-with = Minden levél vele: { $address }
+actions-menu-find-subject = Levelek ezzel a tárggyal
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Első betöltés: { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = A levelek első betöltése…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Másolás
 # The composer's signature menu.
 actions-menu-no-signature = Nincs aláírás
 actions-menu-edit-signatures = Aláírások szerkesztése…
+actions-menu-reset-signature = Mentett aláírás visszaállítása
 # A signature saved without a name.
 actions-menu-untitled-signature = Névtelen
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Címke törlése…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Megjelenítés az oldalsávban
+actions-menu-show-mailbox = { $name } megjelenítése
+actions-menu-show-all-hidden = Összes megjelenítése
+actions-menu-sidebar-settings = Oldalsáv beállításai…
 actions-menu-hide-from-sidebar = Elrejtés az oldalsávból
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Ez az üzenet nyomtatása…
 actions-menu-print = Nyomtatás…
 actions-menu-block-sender = Feladó letiltása
 actions-menu-unblock-sender = Feladó tiltásának feloldása
+actions-menu-remind-if-no-reply = Emlékeztessen, ha nem jön válasz…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

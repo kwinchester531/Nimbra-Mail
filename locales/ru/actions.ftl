@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Переместить в корзину
 actions-menu-delete-forever = Удалить навсегда
 actions-menu-report-spam = Сообщить о спаме
 actions-menu-open-in-gmail = Открыть в Gmail
+actions-menu-find-from = Письма от { $address }
+actions-menu-find-with = Вся переписка с { $address }
+actions-menu-find-subject = Письма с этой темой
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Первая загрузка { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Первая загрузка почты…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -59,6 +64,7 @@ actions-menu-copy = Скопировать
 # The composer's signature menu.
 actions-menu-no-signature = Без подписи
 actions-menu-edit-signatures = Изменить подписи…
+actions-menu-reset-signature = Вернуть сохранённую подпись
 # A signature saved without a name.
 actions-menu-untitled-signature = Без названия
 
@@ -71,6 +77,9 @@ actions-menu-delete-label = Удалить ярлык…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Показать в боковой панели
+actions-menu-show-mailbox = Показать { $name }
+actions-menu-show-all-hidden = Показать все
+actions-menu-sidebar-settings = Настройки боковой панели…
 actions-menu-hide-from-sidebar = Скрыть из боковой панели
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -95,6 +104,7 @@ actions-menu-print-message = Напечатать это письмо…
 actions-menu-print = Напечатать…
 actions-menu-block-sender = Заблокировать отправителя
 actions-menu-unblock-sender = Разблокировать отправителя
+actions-menu-remind-if-no-reply = Напомнить, если нет ответа…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

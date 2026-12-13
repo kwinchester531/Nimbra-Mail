@@ -66,11 +66,14 @@ reading-copied = Kopierat
 reading-copy-all = Kopiera allt
 reading-copy-address = Kopiera adress
 reading-copy-date = Kopiera datum
+reading-code = Verifieringskod
+reading-copy-code = Kopiera kod
 
 ## Attachments
 
 reading-quick-look = Snabbtitt
 reading-show-in-folder = Visa i mapp
+reading-add-to-calendar = Lägg till i kalender
 reading-saved = Sparad
 reading-save-ask = Spara…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +160,13 @@ reading-long-message = Meddelandet är långt, så resten visas inte.
 reading-show-whole-message = Visa hela meddelandet
 reading-images-hidden = Fjärrbilder döljs för att skydda din integritet.
 reading-load-images = Läs in bilder
-reading-image = Bild
+reading-images-off = Bilder är dolda i läsläge.
+reading-show-images = Visa bilder
+reading-images-shown = Bilder visas i läsläge.
+reading-hide-images = Dölj bilder
+reading-images-always-from = Alltid från { $sender }
+reading-images-unverified = Nimbra kunde inte verifiera den här avsändaren.
+reading-images-failed = Det här mejlet klarade inte avsändarens kontroll, så bilderna läses inte in automatiskt.
 # An image that is not shown, with its description.
 reading-image-alt = Bild: { $alt }
 reading-no-content = Inget innehåll
@@ -206,3 +215,5 @@ reading-too-large = Meddelandet är för stort för att visas här.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } kB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

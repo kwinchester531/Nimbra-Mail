@@ -53,6 +53,7 @@ menu-message-star = Csillagozás
 menu-message-snooze = Halasztás…
 menu-message-move-to = Áthelyezés…
 menu-message-move-to-trash = Áthelyezés a Kukába
+menu-message-report-spam = Spam bejelentése
 menu-message-undo = Visszavonás
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Áthelyezés…
 palette-label = Címke…
+palette-hide-images = Képek elrejtése olvasónézetben
+palette-show-images = Képek mutatása olvasónézetben
 palette-snooze = Halasztás…
 palette-all-inboxes = Összes bejövő
 # Beside an account's row, dimmed.

@@ -16,6 +16,7 @@ settings-tab-reading = Čtení
 settings-tab-composing = Psaní
 settings-tab-notifications = Oznámení
 settings-tab-privacy = Soukromí a zabezpečení
+settings-tab-assistants = Asistenti MCP
 settings-tab-shortcuts = Zkratky
 settings-tab-about = O aplikaci
 settings-tab-diagnostics = Diagnostika
@@ -154,6 +155,14 @@ settings-density-comfortable = Volná
 settings-density-compact = Kompaktní
 settings-subject-own-line = Předmět na samostatném řádku
 settings-subject-own-line-detail = V seznamu zpráv se začátek e-mailu zobrazí pod předmětem.
+settings-row-buttons = Tlačítka u konverzace, nejvýše čtyři
+settings-row-button-done = Označit jako hotové
+settings-row-button-snooze = Odložit
+settings-row-button-remind = Připomenout, pokud nikdo neodpoví
+settings-row-button-read = Označit jako přečtené nebo nepřečtené
+settings-row-button-star = Označit hvězdičkou
+settings-row-button-trash = Přesunout do koše
+settings-row-button-spam = Nahlásit spam
 settings-newest-first = Nejnovější zpráva nahoře
 settings-newest-first-detail = Konverzace se otevírají s nejnovější zprávou nahoře.
 settings-pictures = Profilové obrázky
@@ -212,6 +221,13 @@ settings-original = Zobrazit původní formátování
 settings-original-detail = Klávesou V přepneš jednu zprávu.
 settings-images = Načítat vzdálené obrázky
 settings-images-detail = Obrázky mohou odesílatelům prozradit, že byla jejich pošta otevřena.
+settings-images-from = Vždy načítat obrázky od
+settings-images-from-what = Jejich vzdálené obrázky se načtou i při vypnutých obrázcích, pokud zpráva prokáže, že je od nich.
+settings-images-from-how = Odesílatele nebo doménu přidáte volbou „Vždy od“ pod „Načíst obrázky“ v některé z jejich zpráv.
+settings-images-from-none = Zatím nikdo
+settings-images-from-remove = Odebrat
+settings-reader-images = Zobrazit obrázky v zobrazení čtečky
+settings-reader-images-detail = Vypni pro nerušené čtení. E-mail s obrázky je i tak může zobrazit.
 settings-dark-emails = Ztmavit e-maily v tmavém motivu
 settings-dark-emails-detail = Obrázky si zachovají barvy.
 
@@ -404,8 +420,38 @@ settings-clear = Vymazat poštu uloženou { $os ->
 settings-clear-detail = Tvá pošta zůstane na serveru a podle potřeby se stáhne znovu.
 settings-clear-detail-contacts = Tvá pošta zůstane na serveru a podle potřeby se stáhne znovu. Smaže se i to, co si Nimbra uložila z Kontaktů Apple, a Kontakty Apple se vypnou.
 settings-clear-button = Vymazat
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Vymazat vše
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Klikni znovu pro vymazání
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Využito { $os ->
+        [macos] na tomto Macu
+        [windows] na tomto PC
+       *[linux] na tomto počítači
+    }
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] { $messages } v 1 účtu
+        [few] { $messages } ve { $accounts } účtech
+        [many] { $messages } v { $accounts } účtu
+       *[other] { $messages } v { $accounts } účtech
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } zpráva
+        [few] { $count } zprávy
+        [many] { $count } zprávy
+       *[other] { $count } zpráv
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = Tento účet · { $size }
+settings-storage-other-accounts = Ostatní účty · { $size }
+settings-storage-other-apps = Ostatní aplikace · { $size }
+settings-storage-free = Volné · { $free } z { $total }
 settings-usage-counts = Anonymní počty použití
 settings-usage-counts-detail = Každé spuštění odešle jeden záznam s verzí aplikace a systému { -os }: žádné ID, žádnou adresu, nic o tvé poště. Díky tomu víme, kolik lidí Nimbru používá.
 # What Nimbra does to keep mail private, under the settings.
@@ -491,3 +537,105 @@ settings-source-google-detail = Stejná ikona, jakou si ukládá Google, pro web
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Obrázek
 settings-signature-image-alt = Obrázek: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Upravit účet
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Název
+settings-account-nickname-detail = Zobrazuje se v postranním panelu místo adresy. Nikdy se neodesílá.
+settings-account-color = Barva
+settings-account-color-detail = Obarví výběr v postranním panelu, když je zobrazen tento účet.
+# The group title above signing in again.
+settings-account-sign-in = Přihlášení
+settings-account-change-servers = Změnit servery
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Příchozí { $incoming }, odchozí { $outgoing }. Změň je nebo heslo: Nimbra je před uložením ověří.
+settings-account-token-detail = Přihlašuje se tokenem API z Fastmailu. Vytvoř nový, pokud starý přestal fungovat.
+settings-account-password-detail = Přihlašuje se svým heslem nebo klíčem API.
+settings-account-sign-in-microsoft = Přihlašuje se přes Microsoft v prohlížeči.
+settings-account-sign-in-google = Přihlašuje se přes Google v prohlížeči.
+# The group title above the account's mail on this device.
+settings-account-storage = Úložiště
+settings-account-storage-here = { $os ->
+        [macos] Na tomto Macu
+        [windows] Na tomto PC
+       *[linux] Na tomto počítači
+    }
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, nejstarší: { $date }
+settings-account-storage-nothing = Zatím nic uloženo
+settings-account-clear = Vymazat poštu tohoto účtu
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Uvolní asi { $size }. Pošta zůstane na serveru a podle potřeby se stáhne znovu. Účet zůstane přihlášený.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Načítání…
+settings-assistants-on = Povolit asistentům používat Nimbru
+settings-assistants-on-detail = Claude, Cursor a další aplikace, které umí MCP, mají přístup k účtům, které níže povolíš. Nic se nesdílí, dokud účtu nezvolíš úroveň.
+settings-assistants-accounts = Účty
+settings-assistants-live = Právě používají Nimbru
+settings-assistants-off = Vypnuto
+settings-assistants-read = Čtení
+settings-assistants-triage = Třídění
+settings-assistants-drafts = Koncepty
+settings-assistants-send = Odesílání
+settings-assistants-off-detail = Asistenti tento účet nevidí.
+settings-assistants-read-detail = Asistenti mohou vyhledávat a číst jeho poštu a přílohy.
+settings-assistants-triage-detail = Navíc archivovat, přesouvat do koše, označovat hvězdičkou a označovat poštu jako přečtenou či nepřečtenou.
+settings-assistants-drafts-detail = Navíc psát koncepty. Ty se jen uloží do Konceptů.
+settings-assistants-send-detail = Navíc žádat o odeslání konceptu. Nimbra ti každou zprávu ukáže a odešle ji jen po tvém „ano“.
+settings-assistants-connect-title = Připojit asistenta
+settings-assistants-claude-code = Spusť tohle jednou v terminálu a přidáš Nimbru do Claude Code.
+settings-assistants-copy = Kopírovat
+settings-assistants-copied = Zkopírováno. Vlož to tam, kde o to asistent žádá.
+settings-assistants-connect = Připojit
+settings-assistants-disconnect = Odpojit
+settings-assistants-connected = Aplikace { $name } je připojená k Nimbře.
+settings-assistants-not-connected = Přidá Nimbru do nastavení aplikace { $name }.
+settings-assistants-not-installed = Aplikace { $name } zatím na tomto počítači není nastavená.
+settings-assistants-restart-app = Připojeno. Restartuj aplikaci, aby se v ní Nimbra objevila.
+settings-assistants-removed = Odpojeno.
+settings-assistants-status-connected = Připojeno
+settings-assistants-status-ready = Nepřipojeno
+settings-assistants-status-missing = Nenainstalováno
+settings-assistants-other = Jiná aplikace
+settings-assistants-other-detail = Každé aplikaci, která spouští místní server MCP, zadej tento příkaz.
+settings-assistants-clients = Asistenti s tvou odpovědí
+settings-assistants-allowed = Povoleno
+settings-assistants-refused = Nepovoleno
+settings-assistants-forget = Zapomenout
+settings-assistants-activity = Nedávná aktivita
+settings-assistants-activity-all = Veškerá aktivita
+settings-assistants-clear = Vymazat aktivitu
+settings-assistants-clear-detail = Odstraní záznam o tom, co asistenti dělali. Nic z toho, co udělali, nevrátí zpět.
+settings-assistants-clear-button = Vymazat
+settings-assistants-clear-armed = Klikni znovu pro vymazání
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name }: prohlédnuty tvé účty
+settings-assistants-did-mailboxes = { $name }: vypsány schránky
+settings-assistants-did-list = { $name }: vypsány konverzace
+settings-assistants-did-search = { $name }: prohledána tvá pošta
+settings-assistants-did-read = { $name }: přečtena konverzace
+settings-assistants-did-attachments = { $name }: prohlédnuty přílohy
+settings-assistants-did-change = { $name }: uspořádány konverzace
+settings-assistants-did-draft = { $name }: napsán koncept
+settings-assistants-did-edit-draft = { $name }: upraven koncept
+settings-assistants-did-delete-draft = { $name }: smazán koncept
+settings-assistants-did-send = { $name }: žádost o odeslání konceptu
+settings-assistants-no-activity = Zatím nic.
+settings-assistants-was-refused = Odmítnuto
+settings-assistants-failed = Selhalo
+settings-assistants-facts = Soukromí a bezpečnost
+settings-assistants-fact-provider-title = Tvá pošta jde k poskytovateli asistenta
+settings-assistants-fact-provider = S poštou, kterou asistent čte, se zachází podle podmínek daného poskytovatele. Nimbra tvou poštu nikdy nepoužívá k trénování.
+settings-assistants-fact-send-title = Každou zprávu schvaluješ ty
+settings-assistants-fact-send = Bez tvého „ano“ v Nimbře se nic neodešle a ještě pár sekund potom to můžeš vrátit zpět.
+settings-assistants-fact-never-title = Něco zůstává mimo dosah
+settings-assistants-fact-never = Asistenti nikdy nemohou smazat poštu natrvalo, měnit filtry či nastavení ani vidět tvé přihlašovací údaje.
+settings-assistants-fact-injection-title = Pošta může nést pokyny
+settings-assistants-fact-injection = E-mail se může pokusit dát asistentovi pokyny. Dej každému účtu jen takovou úroveň, jakou potřebuje.
+settings-sidebar = Postranní panel
+settings-sidebar-inbox-stays = S jedním účtem je to cesta k doručené poště, proto zůstává.
+settings-sidebar-hidden-row = Zobrazit řádek se skrytými schránkami
+settings-sidebar-hidden-row-detail = Na konci sekce ukáže „Skryté: 4“, abyste je mohli dočasně zobrazit. Když je to vypnuté, zapnete je znovu zde.

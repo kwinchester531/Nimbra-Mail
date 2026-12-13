@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Flytt til papirkurven
 actions-menu-delete-forever = Slett permanent
 actions-menu-report-spam = Rapporter som søppelpost
 actions-menu-open-in-gmail = Åpne i Gmail
+actions-menu-find-from = E-post fra { $address }
+actions-menu-find-with = All e-post med { $address }
+actions-menu-find-subject = E-post med dette emnet
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Laster inn { $service } for første gang…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Laster inn e-posten din for første gang…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopier
 # The composer's signature menu.
 actions-menu-no-signature = Ingen signatur
 actions-menu-edit-signatures = Rediger signaturer…
+actions-menu-reset-signature = Tilbakestill til lagret signatur
 # A signature saved without a name.
 actions-menu-untitled-signature = Uten navn
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Slett etikett…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Vis i sidepanelet
+actions-menu-show-mailbox = Vis { $name }
+actions-menu-show-all-hidden = Vis alle
+actions-menu-sidebar-settings = Innstillinger for sidepanelet …
 actions-menu-hide-from-sidebar = Skjul fra sidepanelet
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Skriv ut denne meldingen…
 actions-menu-print = Skriv ut…
 actions-menu-block-sender = Blokker avsender
 actions-menu-unblock-sender = Opphev blokkering av avsender
+actions-menu-remind-if-no-reply = Påminn meg hvis det ikke kommer svar…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

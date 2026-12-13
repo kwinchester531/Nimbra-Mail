@@ -53,6 +53,7 @@ menu-message-star = 加上星號
 menu-message-snooze = 延後…
 menu-message-move-to = 移到…
 menu-message-move-to-trash = 移到垃圾桶
+menu-message-report-spam = 回報垃圾郵件
 menu-message-undo = 還原
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = 移到…
 palette-label = 標籤…
+palette-hide-images = 在閱讀器檢視中隱藏圖片
+palette-show-images = 在閱讀器檢視中顯示圖片
 palette-snooze = 延後…
 palette-all-inboxes = 所有收件匣
 # Beside an account's row, dimmed.

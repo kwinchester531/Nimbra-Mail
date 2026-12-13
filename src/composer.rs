@@ -140,6 +140,9 @@ pub(super) struct Composer {
     pub(super) saved: bool,
     /// Fills a window of its own instead of floating over the mail.
     pub(super) full: bool,
+    /// The pointer is over a button of the editor's page ("•••", the signature's handle):
+    /// the editor's space shows the pointing hand (`EditorEvent::Pointer`).
+    pub(super) pointing: bool,
     /// A reply's conversation, under which it is written in the main window's reading
     /// pane while that conversation is open (`Nimbra::compose_docked`); `docked`: it is
     /// there, not floating (the pop-out button).
@@ -699,6 +702,7 @@ impl Nimbra {
             answers: None,
             reply_home: None,
             full: false,
+            pointing: false,
             // An answer goes under its conversation; a new message floats.
             dock_on: (kind != ComposeKind::New)
                 .then(|| self.mails.get(self.selected).map(|m| self.thread_key(m)))
@@ -1003,7 +1007,18 @@ impl Nimbra {
                 .as_ref()
                 .map(|(_, html)| crate::signature::for_display(html))
                 .unwrap_or_default();
-            editor.signature(&shown);
+            let saved = composer
+                .signature
+                .as_ref()
+                .and_then(|(id, _)| self.settings.signature(id));
+            let name = saved
+                .map(|s| super::menus::signature_name(&s.name))
+                .unwrap_or_default();
+            let edited = composer
+                .signature
+                .as_ref()
+                .is_some_and(|(_, html)| saved.is_some_and(|s| &s.html != html));
+            editor.signature(&shown, &name, edited);
             // Pictures not downloaded yet: shown once they are.
             let sources = composer
                 .signature
@@ -1030,10 +1045,38 @@ impl Nimbra {
         use crate::editor::EditorEvent;
         match event {
             EditorEvent::Ready => {
+                // A new page has no pointer over its buttons yet.
+                if let Some(composer) = &mut self.compose {
+                    composer.pointing = false;
+                }
                 self.editor_ready = true;
                 self.editor_painted = false;
                 self.editor_shown = None;
                 self.editor_theme = None;
+            }
+            EditorEvent::SignatureEdited { session, html } => {
+                let on_screen = self.compose.as_ref().is_some_and(|c| c.serial == session);
+                let Some(composer) = self.composer_mut(session) else {
+                    return;
+                };
+                let Some((_, kept)) = &mut composer.signature else {
+                    return;
+                };
+                let html = edited_signature(&html, kept);
+                if *kept != html {
+                    *kept = html;
+                    if on_screen {
+                        self.composer_changed(cx);
+                    }
+                }
+            }
+            EditorEvent::Pointer(on) => {
+                if let Some(composer) = &mut self.compose
+                    && composer.pointing != on
+                {
+                    composer.pointing = on;
+                    cx.notify();
+                }
             }
             EditorEvent::Painted => {
                 if !self.editor_painted {
@@ -1144,8 +1187,13 @@ impl Nimbra {
         let Some(handle) = self.editor_window else {
             return;
         };
+        // The editor's origin and the page's place are window points (the page is not
+        // zoomed with the interface); menus are placed in design points. At any interface
+        // size but 100% the menu fell further right and down the further the card was
+        // from the window's top left.
         let origin = self.editor_origin.get();
-        self.menu_at = (origin.0 + at.0, origin.1 + at.1 + 4.);
+        let zoom = crate::ui::zoom();
+        self.menu_at = ((origin.0 + at.0) / zoom, (origin.1 + at.1) / zoom + 4.);
         cx.spawn(async move |this, cx| {
             cx.update_window(handle, |_, window, cx| {
                 this.update(cx, |this, cx| this.toggle_menu(Menu::Signature, window, cx))
@@ -1183,7 +1231,48 @@ impl Nimbra {
             let mouse = (from_screen(event.position.x), from_screen(event.position.y));
             composer.grab = Some((grab, mouse, position, composer.size));
             cx.notify();
+            if grab == Grab::Move {
+                self.lift_editor(cx);
+            }
         }
+    }
+
+    /// The card is being moved: the editor, a native view, reaches the screen apart from the
+    /// app's drawing, so it trailed the card by a frame or two (on Linux, where X11 moves it).
+    /// A picture of it is drawn in its place instead, moving with the card, and the editor
+    /// is set aside until the card is let go (`release_composer`). Elsewhere no picture
+    /// comes, and the editor moves itself.
+    fn lift_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.clone() else {
+            return;
+        };
+        let (taken, picture) = futures::channel::oneshot::channel();
+        editor.picture(move |picture| {
+            let _ = taken.send(picture);
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Some(picture)) = picture.await else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                // Still being moved, by the same editor's card.
+                let moving = this
+                    .compose
+                    .as_ref()
+                    .is_some_and(|c| matches!(c.grab, Some((Grab::Move, ..))));
+                let same = this
+                    .editor
+                    .as_ref()
+                    .is_some_and(|now| std::rc::Rc::ptr_eq(now, &editor));
+                if moving && same {
+                    this.editor_picture = Some(picture);
+                    editor.set_aside(true);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Follows the mouse while the composer is grabbed, keeping it reachable on screen.
@@ -1383,8 +1472,19 @@ impl Nimbra {
             self.editor_theme = None;
             self.editor_keys = false;
         }
+        // The window it came from takes the keyboard back, so its keys work without a
+        // click: the main window if that one has closed meanwhile.
+        let home = self
+            .compose_home
+            .take()
+            .filter(|home| cx.windows().contains(home))
+            .or_else(|| crate::MAIN_WINDOW.with(|main| main.get()));
         cx.defer(move |cx| {
             host.update(cx, |_, window, _| window.remove_window()).ok();
+            if let Some(home) = home {
+                home.update(cx, |_, window, _| window.activate_window())
+                    .ok();
+            }
         });
     }
 
@@ -1560,6 +1660,13 @@ impl Nimbra {
         };
         if composer.grab.take().is_none() {
             return;
+        }
+        // The editor back in its place, from the picture that stood in for it.
+        if let Some(picture) = self.editor_picture.take() {
+            self.editor_pictures_dropped.push(picture);
+            if let Some(editor) = &self.editor {
+                editor.set_aside(false);
+            }
         }
         cx.notify();
         if docked || elsewhere || composer.full {
@@ -2349,6 +2456,11 @@ impl Nimbra {
             .account
             .clone()
             .unwrap_or_else(|| self.account_id.clone());
+        // One that matches no saved signature was edited for this message: it counts as an
+        // edit of the address's own signature, so it keeps a name and can be reset.
+        let fallback = self
+            .default_signature_for(&from, composer.from.as_ref())
+            .map(|(id, _)| id);
         composer.signature = signature.map(|html| {
             let html = crate::signature::clean(&html);
             let id = self
@@ -2356,6 +2468,7 @@ impl Nimbra {
                 .signatures_of(&from)
                 .find(|s| s.html == html)
                 .map(|s| s.id.clone())
+                .or(fallback)
                 .unwrap_or_default();
             (id, html)
         });
@@ -2898,6 +3011,12 @@ impl Nimbra {
                 cx.notify();
             }
             return false;
+        }
+        if here {
+            // Closed as the in-app button closes it: its editor, a native view inside this
+            // window, goes first. Left in it, the window took it down underneath GTK, which
+            // ended the app on Linux.
+            self.close_compose(cx);
         }
         true
     }
@@ -3744,6 +3863,10 @@ impl Nimbra {
     fn change_signature_to_from(&mut self, account: &str) {
         let from = self.compose.as_ref().and_then(|c| c.from.clone());
         let signature = self.default_signature_for(account, from.as_ref());
+        // One edited for this message stays: only choosing another signature replaces it.
+        if self.compose_signature_edited() {
+            return;
+        }
         let Some(composer) = &mut self.compose else {
             return;
         };
@@ -3753,6 +3876,19 @@ impl Nimbra {
             composer.edits += 1;
             composer.saved = false;
         }
+    }
+
+    /// The message's signature was edited for it alone: it is no longer the saved one it
+    /// came from.
+    pub(super) fn compose_signature_edited(&self) -> bool {
+        self.compose
+            .as_ref()
+            .and_then(|c| c.signature.as_ref())
+            .is_some_and(|(id, html)| {
+                self.settings
+                    .signature(id)
+                    .is_some_and(|saved| &saved.html != html)
+            })
     }
 
     /// From changes to `id` (to its `alias`, if one was picked), for a composer with
@@ -3848,6 +3984,7 @@ impl Nimbra {
             return div().into_any_element();
         };
         let full = composer.full;
+        let pointing = composer.pointing;
         let docked = self.compose_docked();
         let (width, height) = composer.size;
         let height = if docked {
@@ -4307,7 +4444,11 @@ impl Nimbra {
                 )
                 .child(kbd(t, "esc"))
             });
-        let (inline_controls, corner_controls) = if full {
+        // In its own window on the Mac they sit in the top corner, level with the traffic
+        // lights. Windows and Linux draw the window's buttons in their own title bar: there
+        // the composer starts with From, its buttons on that line, as in the floating card.
+        let lights = full && cfg!(target_os = "macos");
+        let (inline_controls, corner_controls) = if lights {
             (None, Some(controls))
         } else {
             (Some(controls), None)
@@ -4370,9 +4511,9 @@ impl Nimbra {
                 div()
                     .flex()
                     .justify_center()
-                    // In its own window the header also clears the traffic lights and is the
-                    // strip you drag or double-click.
-                    .when(full, |d| {
+                    // In its own window on the Mac the header also clears the traffic lights
+                    // and is the strip you drag or double-click (elsewhere the title bar is).
+                    .when(lights, |d| {
                         d.pt(dp(36.)).on_mouse_down(MouseButton::Left, drag_or_zoom)
                     })
                     .when(!full && !docked, |d| {
@@ -4476,7 +4617,7 @@ impl Nimbra {
                                                 .focus(move |s| s.border_color(ring))
                                                 .on_action(cx.listener(
                                                     |this, _: &PillOpen, window, cx| {
-                                                        if this.menu_window.is_none() {
+                                                        if !this.menu_open() {
                                                             this.toggle_menu(Menu::From, window, cx)
                                                         }
                                                     },
@@ -4536,9 +4677,14 @@ impl Nimbra {
                                 })
                             })
                             .child(div().flex_1())
-                            // Their icons end where the fields' text does (Cc Bcc): an icon
-                            // button's box reaches 7 past its icon (30 around 16).
-                            .children(inline_controls.map(|c| c.mr(dp(-7.)))),
+                            // They end where the fields' text does (Cc Bcc): an icon button's
+                            // box reaches 7 past its icon (30 around 16). In a window of its own
+                            // the last is the Esc key, which ends at its own edge.
+                            .children(
+                                inline_controls.map(|c| {
+                                    c.mr(dp(if self.compose_detached { 0. } else { -7. }))
+                                }),
+                            ),
                     ),
             )
             .child(field(
@@ -4579,6 +4725,21 @@ impl Nimbra {
             .when(composer.rich, |d| {
                 let editor = self.editor.clone();
                 let origin = self.editor_origin.clone();
+                // While the card moves, the editor's picture in its place (`lift_editor`).
+                let picture = self
+                    .editor_picture
+                    .clone()
+                    .filter(|_| matches!(composer.grab, Some((Grab::Move, ..))));
+                // The notices the main window draws over it (window points), cut out of it.
+                let zoom = crate::ui::zoom();
+                let notches: Vec<_> = if self.desk_at.is_none() {
+                    self.notches(viewport)
+                        .into_iter()
+                        .map(|(x, y, w, h)| (x * zoom, y * zoom, w * zoom, h * zoom))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let tool = |id: usize,
                             name: &'static str,
                             label: &'static str,
@@ -4708,8 +4869,22 @@ impl Nimbra {
                 .child(
                     div()
                         .id("compose-body")
+                        .relative()
                         .flex_1()
                         .min_h(dp(0.))
+                        .when(pointing, |d| d.cursor(gpui::CursorStyle::PointingHand))
+                        // Where the editor is set (`set_bounds` below, in window points).
+                        .when_some(picture, |d, picture| {
+                            let inset = gpui::px(if full { 0. } else { 6. });
+                            d.child(
+                                gpui::img(picture)
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left(inset)
+                                    .right(inset),
+                            )
+                        })
                         .key_context("Editor")
                         .track_focus(&self.editor_focus)
                         .child(
@@ -4735,6 +4910,7 @@ impl Nimbra {
                                             f32::from(bounds.size.width) - 2. * inset,
                                             (bottom - top).max(1.),
                                         );
+                                        editor.set_notches(&notches);
                                     }
                                 },
                                 |_, _, _, _| {},
@@ -4773,6 +4949,11 @@ impl Nimbra {
                                                 .border_color(t.border)
                                                 .text_color(t.text3)
                                                 .cursor_pointer()
+                                                // As the formatted editor's (`editor.html`).
+                                                .hover(|s| {
+                                                    s.text_color(t.text)
+                                                        .border_color(t.border_strong)
+                                                })
                                                 .child("•••")
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     if let Some(composer) = &mut this.compose {
@@ -5384,8 +5565,12 @@ impl Render for ComposeWindow {
         let owner = self.owner.clone();
         let content = owner.update(cx, |n, cx| n.hosted_compose(window, cx));
         let t = owner.read(cx).theme();
-        if content.is_some() {
+        if content.is_some() && !self.shown {
             self.shown = true;
+            // Drawn with its composer at last: it has the keyboard, so typing goes on here.
+            // The window was made active as it opened, but a desktop whose focus follows
+            // the mouse (Hyprland's default) gave it back to the window clicked in.
+            window.defer(cx, |window, _| window.activate_window());
         }
         if content.is_none() && self.shown {
             // Sent, closed or discarded: the window goes with it.
@@ -5530,9 +5715,69 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// A signature edited in the editor, as it is kept and sent: each picture the page shows
+/// from its downloaded copy (a `data:` address) is its web address again, as in `kept`, the
+/// signature it was edited from, and the whole is cleaned as any signature is.
+fn edited_signature(shown: &str, kept: &str) -> String {
+    edited_signature_with(shown, kept, nimbra_core::signature_images::data_uri)
+}
+
+/// `edited_signature`, with `copy` giving a picture's downloaded copy by its address.
+fn edited_signature_with(shown: &str, kept: &str, copy: impl Fn(&str) -> Option<String>) -> String {
+    let mut html = shown.to_string();
+    for url in crate::signature::image_sources(kept) {
+        if let Some(data) = copy(&url) {
+            let url = url.replace('&', "&amp;").replace('"', "&quot;");
+            html = html.replace(&data, &url);
+        }
+    }
+    crate::signature::clean(&html)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edited_signature_keeps_its_links() {
+        let kept = r#"<div>👋<br><strong>Luan Gjokaj</strong><br>UX Engineer &amp; Designer<br>🇲🇪 +382 69 660 777<br><a href="https://ch.linkedin.com/in/luangjokaj">LinkedIN</a><br> </div><div><strong>Riangle</strong> - <a href="https://riangle.com/">riangle.com</a></div>"#;
+        let shown = crate::signature::for_display(kept);
+        // The phone number taken out, as WebKit leaves the rest.
+        let edited =
+            edited_signature_with(&shown.replace("🇲🇪 +382 69 660 777<br>", ""), kept, |_| None);
+        assert!(!edited.contains("660 777"));
+        assert!(edited.contains(r#"<a href="https://ch.linkedin.com/in/luangjokaj">LinkedIN</a>"#));
+        assert!(edited.contains(r#"<a href="https://riangle.com/">riangle.com</a>"#));
+    }
+
+    #[test]
+    fn a_draft_keeps_its_signature_links() {
+        let kept = r#"<div>👋<br><strong>Luan Gjokaj</strong><br><a href="https://ch.linkedin.com/in/luangjokaj">LinkedIN</a><br> </div><div><strong>Riangle</strong> - <a href="https://riangle.com/">riangle.com</a></div>"#;
+        let saved = crate::editor::message_html("<p>Hi</p>", Some(kept), None);
+        let (_, signature) = crate::editor::split_signature(&saved);
+        let signature = crate::signature::clean(&signature.unwrap_or_default());
+        assert!(signature.contains(r#"<a href="https://riangle.com/">riangle.com</a>"#));
+    }
+
+    #[test]
+    fn an_edited_signature_sends_its_pictures_from_their_addresses() {
+        let kept = r#"<p>Luan</p><p>+382 69 660 777</p><img src="https://riangle.com/logo.png?a=1&amp;b=2" width="80">"#;
+        let copy = |url: &str| {
+            (url == "https://riangle.com/logo.png?a=1&b=2")
+                .then(|| "data:image/png;base64,AAAA".to_string())
+        };
+        // The phone number taken out; the logo as the page showed it, from its copy.
+        let shown = r#"<p>Luan</p><img class="nimbra-picture" src="data:image/png;base64,AAAA" alt="" width="80">"#;
+        let edited = edited_signature_with(shown, kept, copy);
+        assert!(!edited.contains("660 777"));
+        assert!(edited.contains("Luan"));
+        assert!(edited.contains(r#"src="https://riangle.com/logo.png?a=1&amp;b=2""#));
+        assert!(!edited.contains("data:"));
+        // Nothing the page could add survives cleaning.
+        let sneaky =
+            edited_signature_with(r#"<p onclick="x()">Hi</p><script>x()</script>"#, kept, copy);
+        assert!(!sneaky.contains("onclick") && !sneaky.contains("script"));
+    }
 
     #[test]
     fn a_draft_gone_elsewhere_is_saved_again_as_a_new_one() {
@@ -5564,6 +5809,8 @@ mod tests {
 
     fn account_with(email: &str, aliases: &[(&str, &str)]) -> crate::settings::AccountRef {
         let mut account = crate::settings::AccountRef {
+            nickname: String::new(),
+            color: None,
             id: email.into(),
             email: email.into(),
             name: String::new(),

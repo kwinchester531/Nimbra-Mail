@@ -55,3 +55,5 @@ search-hint-navigate = Navigieren
 search-hint-open = Öffnen
 search-hint-account = Konto
 search-hint-close = Schließen
+search-trash-and-spam = Papierkorb und Spam
+search-trash-and-spam-tip = Auch Papierkorb und Spam durchsuchen

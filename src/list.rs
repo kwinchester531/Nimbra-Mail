@@ -4,6 +4,7 @@
 use super::*;
 use crate::list_look::Density;
 use crate::when::Age;
+use nimbra_core::settings::RowButton;
 
 /// Pull-to-refresh distances, in points: where a release triggers a refresh, where the
 /// indicator rests while refreshing, and the distance the resistance is scaled to.
@@ -43,6 +44,35 @@ pub(super) const SETTLE_SECONDS: f32 = 0.7;
 /// How narrow and how wide the list can be dragged.
 pub(super) const LIST_MIN: f32 = 300.;
 pub(super) const LIST_MAX: f32 = 720.;
+/// The least the reading pane keeps beside the list in a narrow window: room for its
+/// toolbar's icons once they drop their words.
+pub(super) const READER_MIN: f32 = 420.;
+
+/// What a window too narrow for every pane goes without (design points). Tiling window
+/// managers on Linux size a window below `ui::MIN_WINDOW`, which macOS and Windows never do,
+/// so the steps sit below it: first the docked sidebar (it still floats in at the left
+/// edge), then the list beside the reading pane, which shows as with No split. A sidebar
+/// docked there all the same (← to it, or shown by hand) takes its room from the panes:
+/// the reading pane gives way to it, as with No split, rather than being squeezed to a
+/// column of single words, and comes back once the sidebar goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Narrow {
+    pub no_sidebar: bool,
+    pub no_split: bool,
+}
+
+impl Narrow {
+    /// For a window `width` wide with a sidebar `docked` that wide (0 for none). Half a
+    /// point of slack, for a window at exactly its smallest.
+    pub(super) fn at(width: f32, docked: f32) -> Self {
+        let no_sidebar = width < crate::ui::MIN_WINDOW.0 - 0.5;
+        let room = if no_sidebar { width - docked } else { width };
+        Narrow {
+            no_sidebar,
+            no_split: room < LIST_MIN + READER_MIN - 0.5,
+        }
+    }
+}
 
 /// The most Select all picks: more than that is loaded and acted on one by one, which
 /// takes too long to be what was meant.
@@ -589,7 +619,7 @@ impl Nimbra {
         if self.list_fills() {
             return Some(self.list(t, window, cx).into_any_element());
         }
-        let width = self.list_width;
+        let width = self.list_shown();
         // The list keeps its width while the slot around it grows or shrinks, so its rows
         // slide instead of re-wrapping on every frame.
         let slot = div()
@@ -619,9 +649,58 @@ impl Nimbra {
         )
     }
 
+    /// No split: picked in Settings › Appearance, or the window is too narrow for the list
+    /// beside the reading pane (`Narrow`).
+    pub(super) fn no_split(&self) -> bool {
+        self.look.no_split || self.narrow.no_split
+    }
+
+    /// The list shown, at once, as when switching between beside and no split.
+    pub(super) fn reset_list(&mut self) {
+        self.list_open = true;
+        self.list_toggled = None;
+        self.focus_restore = None;
+    }
+
+    /// Fits the panes to `window`'s width each time it crosses one of `Narrow`'s steps. The
+    /// sidebar sent away comes back once there is room, unless it was hidden or shown by
+    /// hand meanwhile; the choice kept for the next launch stays as it was.
+    pub(super) fn fit_panes(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let width = from_screen(window.bounds().size.width);
+        let mut narrow = Narrow::at(width, 0.);
+        let was = self.narrow;
+        self.narrow.no_sidebar = narrow.no_sidebar;
+        if narrow.no_sidebar != was.no_sidebar {
+            let away = narrow.no_sidebar && self.sidebar_open && !self.sidebar_for_keys;
+            let back = !narrow.no_sidebar
+                && self.sidebar_narrowed
+                && !self.sidebar_open
+                && self.focus_restore.is_none();
+            if away || back {
+                self.slide_sidebar(cx);
+                // The first frame (no frame kept yet): opening narrow, nothing slides.
+                if self.frame.is_none() {
+                    self.sidebar_toggled = None;
+                }
+            }
+            if away && self.pane == Pane::Sidebar {
+                self.pane = Pane::List;
+            }
+            self.sidebar_narrowed = away;
+        }
+        // The split, with the sidebar as it now is: docked (or on its way in), it takes its
+        // room from the panes.
+        let docked = if self.sidebar_open { self.side_w() } else { 0. };
+        narrow = Narrow::at(width, docked);
+        self.narrow = narrow;
+        if narrow.no_split != was.no_split && !self.look.no_split {
+            self.reset_list();
+        }
+    }
+
     /// Hides or shows the message list, leaving the reading pane the full width.
     pub(super) fn toggle_list(&mut self, cx: &mut Context<Self>) {
-        if self.look.no_split {
+        if self.no_split() {
             return self.show_list(!self.list_open, cx);
         }
         self.list_open = !self.list_open;
@@ -637,7 +716,7 @@ impl Nimbra {
     /// No split: the list across the window, or the open conversation in its place (at
     /// once: nothing slides). Beside the reading pane it does nothing.
     pub(super) fn show_list(&mut self, open: bool, cx: &mut Context<Self>) {
-        if self.look.no_split && self.list_open != open {
+        if self.no_split() && self.list_open != open {
             self.list_open = open;
             self.list_toggled = None;
             self.focus_restore = None;
@@ -647,7 +726,18 @@ impl Nimbra {
 
     /// No split, and the list is showing: it has the window, and no conversation is open.
     pub(super) fn list_fills(&self) -> bool {
-        self.look.no_split && self.list_open
+        self.no_split() && self.list_open
+    }
+
+    /// The list's width beside the reading pane: as dragged, but a narrow window takes it
+    /// back (down to `LIST_MIN`) so the pane keeps `READER_MIN`. The dragged width is kept,
+    /// and comes back when the window is wider again.
+    pub(super) fn list_shown(&self) -> f32 {
+        let window = self.frame.map_or(f32::MAX, |f| from_screen(f.size.width));
+        let side = if self.sidebar_open { self.side_w() } else { 0. };
+        self.list_width
+            .min(window - side - READER_MIN)
+            .max(LIST_MIN)
     }
 
     /// The list's width: as dragged beside the reading pane, else what the sidebar leaves.
@@ -657,7 +747,7 @@ impl Nimbra {
                 .map_or(self.list_width, |f| from_screen(f.size.width))
                 - self.sidebar_width(0.)
         } else {
-            self.list_width
+            self.list_shown()
         }
     }
 
@@ -787,9 +877,12 @@ impl Nimbra {
         );
         let picked = self.picked.contains(&i);
         let selected = i == self.selected && self.picked.len() < 2 && !self.aimless();
-        // With no split, every row has them while none is picked: no row is open there.
-        let quick =
-            (selected || (self.list_fills() && self.picked.is_empty())) && !self.in_scheduled();
+        // Every row has them under the pointer, each acting on its own row: the open one,
+        // and the others too (they are not opened for it). Not while several are picked,
+        // whose actions are the toolbar's, nor on a scheduled message.
+        let quick = (selected || self.picked.len() < 2)
+            && !self.in_scheduled()
+            && !self.settings.row_buttons.is_empty();
         let scheduled_at = self.scheduled_draft_at(m);
         let hover = t.hover;
         // How many characters fit on a row at the list's current width (the text is cut
@@ -849,7 +942,7 @@ impl Nimbra {
         let extras = (extras as f32 * 7.4 / text.char_w()).ceil() as usize;
         // On one line, and across the window (no split), the paperclip is before the time,
         // where it is seen at a glance and always has its room.
-        let by_time = text.one_line || self.look.no_split;
+        let by_time = text.one_line || self.no_split();
         let clip = m.has_attachments == Some(true) && by_time;
         let extras = extras + if clip { clip_chars(text.char_w()) } else { 0 };
         // On one line the sender has a column of its own, so subjects line up; the
@@ -970,12 +1063,17 @@ impl Nimbra {
                 }
             })
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                // The release of a press that swiped it (Swipe with the mouse).
+                if this.swiping.swiped_by_mouse() {
+                    return;
+                }
                 this.click_row(i, event.modifiers(), event.click_count(), cx)
             }))
             // Dragged onto the sidebar: the inbox, Done, Trash, Spam, Starred, Snoozed or a
             // label (`drag_threads.rs`). A click still opens it: a drag starts as it moves.
+            // Not with Swipe with the mouse on: pressing and moving swipes it instead.
             .when_some(
-                (!saving)
+                (!saving && !self.swipes.mouse)
                     .then(|| self.dragged_threads(i, t.dark))
                     .flatten(),
                 |d, dragged| {
@@ -1052,7 +1150,12 @@ impl Nimbra {
                             // A point up: the star's points weigh its glyph low in its box, so centred it
                             // sat under the count and the pills beside it.
                             .when(m.starred, |d| {
-                                d.child(div().relative().top(dp(-1.)).child(icon("star", 13., t.amber)))
+                                d.child(
+                                    div()
+                                        .relative()
+                                        .top(dp(-1.))
+                                        .child(icon("star", 13., t.amber)),
+                                )
                             })
                             // Half a point up: measured, its box and letters sat a third of a
                             // point below the name's middle, and its lowercase looked lower.
@@ -1070,7 +1173,8 @@ impl Nimbra {
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
                                 d.child(
-                                    attachment_pill(t).when(quick, |d| d.group_hover("row", |s| s.invisible())),
+                                    attachment_pill(t)
+                                        .when(quick, |d| d.group_hover("row", |s| s.invisible())),
                                 )
                             })
                             // Snoozed: when it comes back, in place of when it came. On the
@@ -1095,11 +1199,7 @@ impl Nimbra {
                                                 crate::scheduled_box::when(at).into(),
                                             )
                                             .id(("draft-scheduled", i))
-                                            .tooltip(tip(
-                                                t.dark,
-                                                t!("list-scheduled-to-send"),
-                                                "",
-                                            ))
+                                            .tooltip(tip(t.dark, t!("list-scheduled-to-send"), ""))
                                         },
                                     ))
                                     .when(snoozed.is_none() && scheduled_at.is_none(), |d| {
@@ -1135,7 +1235,7 @@ impl Nimbra {
                                                 }),
                                         )
                                 };
-                                let archivable = self.can_mark_done(i);
+                                let buttons = self.row_buttons(i, m);
                                 d.relative().child(
                                     div()
                                         .absolute()
@@ -1145,70 +1245,27 @@ impl Nimbra {
                                         .gap(dp(2.))
                                         .invisible()
                                         .group_hover("row", |s| s.visible())
-                                        .when(archivable, |d| {
-                                            d.child(
-                                                quick("quick-done", "done")
-                                                    .tooltip(tip(
-                                                        t.dark,
-                                                        if matches!(
-                                                            self.mailbox.base(),
-                                                            View::Done
-                                                                | View::Spam
-                                                                | View::Trash
-                                                                | View::Snoozed
-                                                                | View::Reminders
-                                                        ) {
-                                                            t!("list-move-to-inbox")
-                                                        } else {
-                                                            t!("list-mark-done")
-                                                        },
-                                                        crate::shortcuts::label("mark-done"),
-                                                    ))
+                                        .children(buttons.into_iter().map(
+                                            |(button, name, label, key)| {
+                                                quick(row_button_id(button), name)
+                                                    .tooltip(tip(t.dark, label, key))
                                                     .on_click(cx.listener(
-                                                        move |this, _, _, cx| {
+                                                        move |this,
+                                                              event: &gpui::ClickEvent,
+                                                              window,
+                                                              cx| {
                                                             cx.stop_propagation();
-                                                            this.selected = i;
-                                                            this.mark_done(cx);
+                                                            this.press_row_button(
+                                                                i,
+                                                                button,
+                                                                event.position(),
+                                                                window,
+                                                                cx,
+                                                            );
                                                         },
-                                                    )),
-                                            )
-                                        })
-                                        .child(
-                                            quick("quick-snooze", "clock")
-                                                .tooltip(tip(t.dark, t!("list-snooze"), crate::shortcuts::label("snooze")))
-                                                .on_click(cx.listener(
-                                                    move |this, event: &gpui::ClickEvent, window, cx| {
-                                                        cx.stop_propagation();
-                                                        this.selected = i;
-                                                        this.picked.clear();
-                                                        this.open_selected(cx);
-                                                        this.open_snooze(
-                                                            Some(event.position()),
-                                                            window,
-                                                            cx,
-                                                        );
-                                                    },
-                                                )),
-                                        )
-                                        .child(
-                                            quick("quick-remind", "bell")
-                                                .tooltip(tip(
-                                                    t.dark,
-                                                    t!("list-remind-if-no-reply"),
-                                                    "",
-                                                ))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    this.selected = i;
-                                                    this.picked.clear();
-                                                    if let Some(choice) = Self::snooze_choices()
-                                                        .into_iter()
-                                                        .find(|c| c.no_reply)
-                                                    {
-                                                        this.snooze(choice, cx);
-                                                    }
-                                                })),
-                                        ),
+                                                    ))
+                                            },
+                                        )),
                                 )
                             }),
                     )
@@ -1216,19 +1273,53 @@ impl Nimbra {
             )
     }
 
+    /// Unread picked with nothing unread left (read here, elsewhere, or none in the
+    /// mailbox opened): back to All, where the read mail is, once the mailbox is listed.
+    /// `listed_empty`: the Unread list has no row at all, which has no switch of its own
+    /// to leave by, so it goes whatever the count says. Drawing can't switch it, so it is
+    /// switched right after.
+    fn leave_empty_unread(&self, listed_empty: bool, cx: &mut Context<Self>) {
+        if !self.unread_only || (!listed_empty && (self.status != Status::Ready || self.fetching()))
+        {
+            return;
+        }
+        let this = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            this.update(cx, |this, cx| {
+                let none = listed_empty || (this.unread_shown() == 0 && !this.fetching());
+                if this.unread_only && none {
+                    this.set_unread_only(false, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
     fn list(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let unread = self.unread_shown();
+        if unread == 0 {
+            self.leave_empty_unread(false, cx);
+        }
         let slots = self.list_slots(&self.visible());
 
         // The filters are the toolbar's actions (an icon and a word, 30pt tall): each has a
         // fixed width, so the active look behind them can slide from one to the other (and
         // nothing shifts when it does).
-        let unread_text = unread.to_string();
+        // Nothing unread: the filter has no number, and can't be picked (picked already, it
+        // stays, and All goes back).
+        let unread_text = (unread > 0).then(|| unread.to_string());
+        let unread_off = unread == 0 && !self.unread_only;
         let word = |label: &str| text_width(label, 13.5, crate::theme::SANS, cx);
         let (all_text, unread_word) = (t!("list-filter-all"), t!("list-filter-unread"));
         let widths = [
             9. + 16. + 6. + word(&all_text) + 9.,
-            9. + 16. + 6. + word(&unread_word) + 6. + 7. * unread_text.len() as f32 + 9.,
+            9. + 16.
+                + 6.
+                + word(&unread_word)
+                + unread_text
+                    .as_ref()
+                    .map_or(0., |n| 6. + 7. * n.len() as f32)
+                + 9.,
         ];
         // The filters and the 2pt between them.
         let mut switch_w = widths[0] + widths[1] + 2.;
@@ -1245,26 +1336,36 @@ impl Nimbra {
             offline_w,
         );
         let hover = t.hover;
-        let segment =
-            |name: &str, label: &str, count: Option<(&str, Hsla)>, active: bool, width: f32| {
-                let color = if active { t.text } else { t.text2 };
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(dp(6.))
-                    .w(dp(width))
-                    .h(dp(30.))
-                    .px(dp(9.))
-                    .rounded(dp(8.))
-                    .text_size(dp(13.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(color)
-                    .when(!active, |d| d.hover(move |s| s.bg(hover)))
-                    .child(icon(name, 16., color))
-                    .child(label.to_string())
-                    .children(count.map(|(n, color)| mono(n.to_string(), color)))
+        let segment = |name: &str,
+                       label: &str,
+                       count: Option<(&str, Hsla)>,
+                       active: bool,
+                       off: bool,
+                       width: f32| {
+            let color = if active {
+                t.text
+            } else if off {
+                t.faint
+            } else {
+                t.text2
             };
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(6.))
+                .w(dp(width))
+                .h(dp(30.))
+                .px(dp(9.))
+                .rounded(dp(8.))
+                .text_size(dp(13.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color)
+                .when(!active && !off, |d| d.hover(move |s| s.bg(hover)))
+                .child(icon(name, 16., color))
+                .child(label.to_string())
+                .children(count.map(|(n, color)| mono(n.to_string(), color)))
+        };
         // The highlight: where it is, and where it was before the last switch.
         let spot = |unread: bool| {
             if unread {
@@ -1335,7 +1436,7 @@ impl Nimbra {
                                     cx.notify();
                                 } else {
                                     this.list_grab =
-                                        Some((from_screen(event.position.x), this.list_width));
+                                        Some((from_screen(event.position.x), this.list_shown()));
                                 }
                             }),
                         ),
@@ -1367,32 +1468,44 @@ impl Nimbra {
                             .gap(dp(2.))
                             .child(pill)
                             .child(
-                                segment("inbox", &all_text, None, !self.unread_only, widths[0])
-                                    .id("filter-all")
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.set_unread_only(false, cx)
-                                    })),
+                                segment(
+                                    "inbox",
+                                    &all_text,
+                                    None,
+                                    !self.unread_only,
+                                    false,
+                                    widths[0],
+                                )
+                                .id("filter-all")
+                                .cursor_pointer()
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.set_unread_only(false, cx)),
+                                ),
                             )
                             .child(
                                 segment(
                                     "mail-dot",
                                     &unread_word,
-                                    Some((&unread_text, t.faint)),
+                                    unread_text.as_deref().map(|n| (n, t.faint)),
                                     self.unread_only,
+                                    unread_off,
                                     widths[1],
                                 )
                                 .id("filter-unread")
-                                .cursor_pointer()
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.set_unread_only(true, cx)),
-                                ),
+                                .when(!unread_off, |d| {
+                                    d.cursor_pointer().on_click(
+                                        cx.listener(|this, _, _, cx| {
+                                            this.set_unread_only(true, cx)
+                                        }),
+                                    )
+                                }),
                             )
                             .when(self.is_demo(), |d| {
                                 d.child(segment(
                                     "reply",
                                     &t!("list-filter-needs-reply"),
                                     Some(("2", t.rose)),
+                                    false,
                                     false,
                                     140.,
                                 ))
@@ -1686,7 +1799,7 @@ impl Nimbra {
     /// A thread row's text: the mail text size is the emails' alone, the list keeps its
     /// size (the interface zoom makes it bigger).
     pub(super) fn row_text(&self) -> RowText {
-        self.row_text_at(self.look.no_split)
+        self.row_text_at(self.no_split())
     }
 
     /// As `row_text`, across the window (`wide`, no split) or beside the reading pane.
@@ -1752,23 +1865,27 @@ impl Nimbra {
     }
 
     /// An empty mailbox other than an inbox (which gets the Inbox Zero screen, see `shows_zero`).
-    pub(super) fn empty_mailbox(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn empty_mailbox(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let search = self.mailbox.base() == View::Search;
         // Not empty at all: filtered, or the rest could not be had.
         let filtered = self.unread_only && !self.all_cleared();
+        if filtered {
+            // Nothing unread listed under Unread: back to All (`leave_empty_unread`), even
+            // if the count still says otherwise (a thread not listed yet, a count behind).
+            self.leave_empty_unread(true, cx);
+            return div().into_any_element();
+        }
         let unlisted = match self.mailbox {
             View::ALL_INBOXES => !self.all_inboxes_whole,
             view => self.next_pages.contains_key(&view),
         };
-        let (title, line) = if filtered {
-            (
-                t!("list-empty-unread-title", mailbox = self.inbox_name()),
-                t!("list-empty-unread-line"),
-            )
-        } else if search {
+        let (title, line) = if search {
             (
                 t!("list-empty-search-title"),
-                t!("list-empty-search-line", query = short(&self.query, 60)),
+                t!(
+                    "list-empty-search-line",
+                    query = short(&self.typed_query(), 60)
+                ),
             )
         } else if unlisted {
             (
@@ -1807,15 +1924,7 @@ impl Nimbra {
                     .text_color(t.text2)
                     .child(line),
             )
-            // The filter's own switch is in the list's header, which is not drawn here.
-            .when(filtered, |d| {
-                d.child(
-                    button(t, ButtonKind::Secondary, &t!("list-show-all"), None)
-                        .id("show-all")
-                        .press_soft()
-                        .on_click(cx.listener(|this, _, _, cx| this.set_unread_only(false, cx))),
-                )
-            })
+            .into_any_element()
     }
 
     /// A star falls now and then while Inbox Zero is in front of you, drawn every frame
@@ -2666,8 +2775,172 @@ fn waiting_row(t: &Theme, n: usize) -> AnyElement {
 /// How far down Inbox Zero's horizon is.
 pub(super) const HORIZON: f32 = 0.72;
 
+/// The id of a row button's element (each row's own with its index).
+fn row_button_id(button: RowButton) -> &'static str {
+    match button {
+        RowButton::Done => "quick-done",
+        RowButton::Snooze => "quick-snooze",
+        RowButton::Remind => "quick-remind",
+        RowButton::Read => "quick-read",
+        RowButton::Star => "quick-star",
+        RowButton::Trash => "quick-trash",
+        RowButton::Spam => "quick-spam",
+    }
+}
+
+impl Nimbra {
+    /// The buttons the row of `mail` (at `i`) shows under the pointer, as Settings ›
+    /// Appearance chose them, each with its icon, tooltip and key: only those that apply
+    /// to it where it is.
+    fn row_buttons(
+        &self,
+        i: usize,
+        mail: &Mail,
+    ) -> Vec<(RowButton, &'static str, SharedString, SharedString)> {
+        let base = self.mailbox.base();
+        let key = crate::shortcuts::label;
+        self.settings
+            .row_buttons
+            .iter()
+            .filter_map(|&button| {
+                let (icon, label, key) = match button {
+                    RowButton::Done => {
+                        if !self.can_mark_done(i) {
+                            return None;
+                        }
+                        let label = if matches!(
+                            base,
+                            View::Done | View::Spam | View::Trash | View::Snoozed | View::Reminders
+                        ) {
+                            t!("list-move-to-inbox")
+                        } else {
+                            t!("list-mark-done")
+                        };
+                        ("done", label, key("mark-done"))
+                    }
+                    RowButton::Snooze => ("clock", t!("list-snooze"), key("snooze")),
+                    RowButton::Remind => (
+                        "bell",
+                        t!("list-remind-if-no-reply"),
+                        SharedString::default(),
+                    ),
+                    RowButton::Read if mail.unread => (
+                        "mail-open",
+                        t!("actions-menu-mark-read"),
+                        key("mark-unread"),
+                    ),
+                    RowButton::Read => (
+                        "mail-dot",
+                        t!("actions-menu-mark-unread"),
+                        key("mark-unread"),
+                    ),
+                    RowButton::Star if mail.starred => {
+                        ("star-minus", t!("actions-menu-unstar"), key("toggle-star"))
+                    }
+                    RowButton::Star => ("star", t!("actions-menu-star"), key("toggle-star")),
+                    RowButton::Trash if base == View::Trash => {
+                        ("trash", t!("actions-menu-delete-forever"), key("trash"))
+                    }
+                    RowButton::Trash => ("trash", t!("actions-menu-move-to-trash"), key("trash")),
+                    RowButton::Spam => {
+                        if self.is_demo() || matches!(base, View::Spam | View::Trash) {
+                            return None;
+                        }
+                        ("ban", t!("actions-menu-report-spam"), key("report-spam"))
+                    }
+                };
+                Some((button, icon, label, key))
+            })
+            .collect()
+    }
+
+    /// A row button pressed: acts on that row alone, as its right-click menu does, without
+    /// opening it. Snooze opens it, for its menu to say when.
+    fn press_row_button(
+        &mut self,
+        i: usize,
+        button: RowButton,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mail) = self.mails.get(i) else {
+            return;
+        };
+        let (unread, starred) = (mail.unread, mail.starred);
+        let action = match button {
+            RowButton::Done => RowAction::Done,
+            RowButton::Read if unread => RowAction::MarkRead,
+            RowButton::Read => RowAction::MarkUnread,
+            RowButton::Star if starred => RowAction::Unstar,
+            RowButton::Star => RowAction::Star,
+            RowButton::Trash if self.mailbox.base() == View::Trash => RowAction::DeleteForever,
+            RowButton::Trash => RowAction::Trash,
+            RowButton::Spam => RowAction::ReportSpam,
+            RowButton::Snooze => {
+                self.selected = i;
+                self.picked.clear();
+                self.open_selected(cx);
+                self.open_snooze(Some(at), window, cx);
+                return;
+            }
+            RowButton::Remind => {
+                self.selected = i;
+                self.picked.clear();
+                if let Some(choice) = Self::snooze_choices().into_iter().find(|c| c.no_reply) {
+                    self.snooze(choice, cx);
+                }
+                return;
+            }
+        };
+        self.row_action(i, action, cx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_narrow_window_drops_the_sidebar_then_the_split() {
+        use super::Narrow;
+        let all = Narrow::default();
+        // As small as macOS and Windows let the window be: every pane stays.
+        assert_eq!(Narrow::at(crate::ui::MIN_WINDOW.0, 0.), all);
+        assert_eq!(Narrow::at(1480., 0.), all);
+        let no_sidebar = Narrow {
+            no_sidebar: true,
+            no_split: false,
+        };
+        assert_eq!(Narrow::at(crate::ui::MIN_WINDOW.0 - 1., 0.), no_sidebar);
+        // Just room for the list and a readable email.
+        assert_eq!(
+            Narrow::at(super::LIST_MIN + super::READER_MIN, 0.),
+            no_sidebar
+        );
+        let neither = Narrow {
+            no_sidebar: true,
+            no_split: true,
+        };
+        assert_eq!(
+            Narrow::at(super::LIST_MIN + super::READER_MIN - 1., 0.),
+            neither
+        );
+        // The window in the report: a tile 560 points wide.
+        assert_eq!(Narrow::at(560., 0.), neither);
+    }
+
+    #[test]
+    fn a_sidebar_docked_in_a_narrow_window_takes_the_reading_panes_room() {
+        use super::Narrow;
+        // The window in the report: 766 points, the sidebar brought in with ←. The email
+        // was left 230 points, a word to a line.
+        let docked = Narrow::at(766., 240.);
+        assert!(docked.no_sidebar && docked.no_split);
+        // It goes again: the list and the email side by side.
+        assert!(!Narrow::at(766., 0.).no_split);
+        // At the smallest window macOS and Windows allow, the panes stay as they were.
+        assert!(!Narrow::at(crate::ui::MIN_WINDOW.0, 240.).no_split);
+    }
 
     #[test]
     fn the_paperclip_fits_the_narrowest_list_and_gives_way_below_it() {

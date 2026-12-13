@@ -15,6 +15,43 @@ fn no_microsoft() -> SharedString {
     t!("accounts-no-microsoft")
 }
 
+/// A browser can finish after the account has been removed. The empty ID is
+/// also a valid legacy Gmail account, so comparing account IDs alone is unsafe.
+struct BrowserLogin {
+    id: String,
+    generation: u64,
+    listed: bool,
+}
+
+impl BrowserLogin {
+    fn new(app: &Nimbra) -> Self {
+        Self {
+            id: app.account_id.clone(),
+            generation: app.account_gen,
+            listed: app.account_ref(&app.account_id).is_some(),
+        }
+    }
+
+    fn current(&self, shown: &str, generation: u64, listed: bool) -> bool {
+        self.id == shown && self.generation == generation && (!self.listed || listed)
+    }
+
+    /// Gmail's exchange stores the token before returning. A switched-away
+    /// account keeps it, but a removed one must not regain it: the token is
+    /// revoked at Google, as signing out does, then forgotten, off the UI thread.
+    fn accept_google(&self, app: &Nimbra, saved: bool) -> bool {
+        let listed = app.account_ref(&self.id).is_some();
+        if saved && self.listed && !listed {
+            let removed = self.id.clone();
+            std::thread::spawn(move || {
+                gmail::revoke_refresh_token(&removed);
+                gmail::forget_refresh_token(&removed);
+            });
+        }
+        self.current(&app.account_id, app.account_gen, listed)
+    }
+}
+
 impl Nimbra {
     /// Opens Google's consent page in the browser and waits for it in the background. For
     /// an account with its own servers, asks for its password again instead, and for a
@@ -35,8 +72,8 @@ impl Nimbra {
         let Some(config) = self.config.clone() else {
             return;
         };
-        let account = self.account_id.clone();
-        let generation = self.account_gen;
+        let login = BrowserLogin::new(self);
+        let account = login.id.clone();
         let expected = self.email_of(&account);
         match gmail::SignIn::start(&config, false, expected.as_deref()) {
             Ok((pending, url)) => {
@@ -48,19 +85,22 @@ impl Nimbra {
                         .background_executor()
                         .spawn(async move { pending.finish(&config, &account) })
                         .await;
-                    this.update(cx, |this, cx| match result {
-                        // Saved for its account, which is not the one shown any more.
-                        _ if this.account_gen != generation => {}
-                        Ok(client) => {
-                            this.connection = Some(this.signed_in_again(client));
-                            this.open_store(cx);
+                    this.update(cx, |this, cx| {
+                        if !login.accept_google(this, result.is_ok()) {
+                            return;
                         }
-                        // Given up on meanwhile (Use an app password, while it waited):
-                        // nothing to say when Google's page times out.
-                        Err(_) if this.status != Status::SigningIn => {}
-                        Err(error) => {
-                            this.status = Status::Failed(error_text(&error).into());
-                            cx.notify();
+                        match result {
+                            Ok(client) => {
+                                this.connection = Some(this.signed_in_again(client));
+                                this.open_store(cx);
+                            }
+                            // Given up on meanwhile (Use an app password, while it waited):
+                            // nothing to say when Google's page times out.
+                            Err(_) if this.status != Status::SigningIn => {}
+                            Err(error) => {
+                                this.status = Status::Failed(error_text(&error).into());
+                                cx.notify();
+                            }
                         }
                     })
                     .ok();
@@ -81,8 +121,8 @@ impl Nimbra {
             cx.notify();
             return;
         };
-        let account = self.account_id.clone();
-        let generation = self.account_gen;
+        let login = BrowserLogin::new(self);
+        let account = login.id.clone();
         let expected = self.email_of(&account);
         match crate::microsoft::SignIn::start(&config, expected.as_deref()) {
             Ok((pending, url)) => {
@@ -102,7 +142,11 @@ impl Nimbra {
                         .await;
                     this.update(cx, |this, cx| {
                         // Another account was switched to meanwhile: nothing is kept.
-                        if this.account_gen != generation {
+                        if !login.current(
+                            &this.account_id,
+                            this.account_gen,
+                            this.account_ref(&account).is_some(),
+                        ) {
                             return;
                         }
                         let kept = match result {
@@ -493,10 +537,11 @@ impl Nimbra {
                         store.load(nimbra_core::snooze::LIST).unwrap_or_default();
                     let inbox_empty = crate::store::Store::saved_empty(&key, &record(View::Inbox));
                     let db = Self::open_db(&store, window);
-                    anyhow::Ok((store, waiting, snoozed, inbox_empty, db))
+                    let tally = store.load::<crate::tally::Kept>(crate::tally::RECORD);
+                    anyhow::Ok((store, waiting, snoozed, inbox_empty, db, tally))
                 })
                 .await;
-            let Ok((store, waiting, snoozed, inbox_empty, db)) = opened else {
+            let Ok((store, waiting, snoozed, inbox_empty, db, tally)) = opened else {
                 return;
             };
             this.update(cx, |this, cx| {
@@ -506,6 +551,12 @@ impl Nimbra {
                         this.away_waiting.insert(account.clone());
                     }
                     this.other_stores.insert(account.clone(), store);
+                    // Its counts last known, until its first check: in the sidebar, its
+                    // row and the badge from launch.
+                    if let Some(kept) = tally {
+                        this.restore_tally(&account, kept);
+                        cx.notify();
+                    }
                     if let Some(db) = db {
                         this.db_opened(account.clone(), db, cx);
                     }
@@ -797,6 +848,8 @@ impl Nimbra {
             Some(entry) => entry.email = email.to_string(),
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    nickname: String::new(),
+                    color: None,
                     id: id.clone(),
                     email: email.to_string(),
                     name: String::new(),
@@ -836,7 +889,8 @@ impl Nimbra {
                     .spawn(async move {
                         let card = crate::system_contacts::my_photo(&email_kept);
                         (
-                            nimbra_core::accounts::shown_photo(&store, card, gravatar_on),
+                            nimbra_core::accounts::shown_photo(&store, card, gravatar_on)
+                                .and_then(|(_, bytes)| photo_image(bytes)),
                             nimbra_core::accounts::chosen_photo(&store).is_some(),
                         )
                     })
@@ -846,7 +900,7 @@ impl Nimbra {
                         return;
                     }
                     this.set_chosen(&account, chosen);
-                    match shown.and_then(|(_, bytes)| photo_image(bytes)) {
+                    match shown {
                         Some(image) => this.photos.insert(account.clone(), image),
                         None => this.photos.remove(&account),
                     };
@@ -875,6 +929,14 @@ impl Nimbra {
                         ),
                         None => client.profile_photo(),
                     }
+                    .map(|photo| match photo {
+                        mail::Photo::Image(bytes) => (PhotoAnswer::Theirs, photo_image(bytes)),
+                        mail::Photo::Unchecked(bytes) => {
+                            (PhotoAnswer::Unchecked, photo_image(bytes))
+                        }
+                        mail::Photo::NoPhoto => (PhotoAnswer::None, None),
+                        mail::Photo::NotAllowed => (PhotoAnswer::NotAllowed, None),
+                    })
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -882,8 +944,8 @@ impl Nimbra {
                 if !this.keeps(&account) {
                     return;
                 }
-                let photo = match fetched {
-                    Ok(photo) => photo,
+                let (answer, image) = match fetched {
+                    Ok(answered) => answered,
                     Err(error) => {
                         // Never the address or the photo's link.
                         eprintln!("nimbra: profile photo not loaded ({error})");
@@ -891,13 +953,7 @@ impl Nimbra {
                         return;
                     }
                 };
-                let (answer, bytes) = match photo {
-                    mail::Photo::Image(bytes) => (PhotoAnswer::Theirs, Some(bytes)),
-                    mail::Photo::Unchecked(bytes) => (PhotoAnswer::Unchecked, Some(bytes)),
-                    mail::Photo::NoPhoto => (PhotoAnswer::None, None),
-                    mail::Photo::NotAllowed => (PhotoAnswer::NotAllowed, None),
-                };
-                if let Some(image) = bytes.and_then(photo_image) {
+                if let Some(image) = image {
                     this.photos.insert(account.clone(), image);
                 } else if answer == PhotoAnswer::None {
                     this.photos.remove(&account);
@@ -976,20 +1032,22 @@ impl Nimbra {
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
-            let chosen =
-                cx.background_executor()
-                    .spawn(async move {
-                        read_picture(&path).and_then(|bytes| keep_picture(&store, bytes))
-                    })
-                    .await;
+            let chosen = cx
+                .background_executor()
+                .spawn(async move {
+                    read_picture(&path)
+                        .and_then(|bytes| keep_picture(&store, bytes))
+                        .map(photo_image)
+                })
+                .await;
             this.update(cx, |this, cx| {
                 if !this.keeps(&account) {
                     return;
                 }
                 match chosen {
-                    Ok(bytes) => {
+                    Ok(image) => {
                         this.set_chosen(&account, true);
-                        if let Some(image) = photo_image(bytes) {
+                        if let Some(image) = image {
                             this.photos.insert(account.clone(), image);
                         }
                         // The chosen picture answers for the account now.
@@ -1020,6 +1078,27 @@ impl Nimbra {
         self.account_hint = Some((account, t!("accounts-continues-in-browser")));
         crate::show_main_window(cx);
         self.sign_in_to_microsoft_again(cx);
+    }
+
+    /// Settings › Accounts › an account › Sign in again: Google's or Microsoft's sign-in
+    /// (in the browser, from the main window, which comes forward, with that account shown);
+    /// for an account with its own servers or a JMAP one, the form for its servers and
+    /// password or its token, here in Settings.
+    pub(super) fn sign_in_again(&mut self, account: String, cx: &mut Context<Self>) {
+        if matches!(
+            self.kind_of(&account),
+            Some(AccountKind::Imap | AccountKind::Jmap)
+        ) && !self.is_microsoft(&account)
+        {
+            self.open_token_form_in_settings(account, cx);
+            return;
+        }
+        if account != self.account_id {
+            self.switch_account(account.clone(), cx);
+        }
+        self.account_hint = Some((account, t!("accounts-continues-in-browser")));
+        crate::show_main_window(cx);
+        self.sign_in(cx);
     }
 
     /// Settings › Accounts, the × on a chosen picture: forgets the picture the user chose,
@@ -1080,8 +1159,8 @@ impl Nimbra {
         let Some(config) = self.config.clone() else {
             return;
         };
-        let account = self.account_id.clone();
-        let generation = self.account_gen;
+        let login = BrowserLogin::new(self);
+        let account = login.id.clone();
         let expected = self.email_of(&account);
         match gmail::SignIn::start(&config, false, expected.as_deref()) {
             Ok((pending, url)) => {
@@ -1092,18 +1171,23 @@ impl Nimbra {
                         .background_executor()
                         .spawn(async move { pending.finish(&config, &account) })
                         .await;
-                    this.update(cx, |this, cx| match result {
-                        // Another account was switched to while the browser was open.
-                        Ok(_) if this.account_gen != generation => {}
-                        Ok(client) => {
-                            this.connection = Some(this.signed_in_again(client));
-                            this.notice = None;
-                            this.check_photo_again(cx);
+                    this.update(cx, |this, cx| {
+                        if !login.accept_google(this, result.is_ok()) {
+                            return;
                         }
-                        Err(error) => {
-                            this.notice =
-                                Some(t!("accounts-photo-not-added", error = error_text(&error)));
-                            cx.notify();
+                        match result {
+                            Ok(client) => {
+                                this.connection = Some(this.signed_in_again(client));
+                                this.notice = None;
+                                this.check_photo_again(cx);
+                            }
+                            Err(error) => {
+                                this.notice = Some(t!(
+                                    "accounts-photo-not-added",
+                                    error = error_text(&error)
+                                ));
+                                cx.notify();
+                            }
                         }
                     })
                     .ok();
@@ -1212,7 +1296,7 @@ impl Nimbra {
             self.notice = None;
         }
         self.loaded();
-        self.cache.insert(self.mailbox, self.listed());
+        self.cache.insert(self.mailbox, self.listed_light());
         self.count_listed();
         self.persist(cx);
         self.prefetch(cx);
@@ -1259,8 +1343,8 @@ impl Nimbra {
         let Some(config) = self.config.clone() else {
             return;
         };
-        let account = self.account_id.clone();
-        let generation = self.account_gen;
+        let login = BrowserLogin::new(self);
+        let account = login.id.clone();
         let expected = self.email_of(&account);
         match gmail::SignIn::start(&config, true, expected.as_deref()) {
             Ok((pending, url)) => {
@@ -1271,23 +1355,28 @@ impl Nimbra {
                         .background_executor()
                         .spawn(async move { pending.finish(&config, &account) })
                         .await;
-                    this.update(cx, |this, cx| match result {
-                        // Those threads are not the account's that is shown by now.
-                        Ok(_) if this.account_gen != generation => {}
-                        Ok(client) => {
-                            this.connection = Some(this.signed_in_again(client));
-                            match granted {
-                                Granted::Delete(ids) => this.delete_forever(ids, cx),
-                                Granted::Empty(bin) => {
-                                    let account = this.account_id.clone();
-                                    this.empty_bin(bin, vec![account], cx)
+                    this.update(cx, |this, cx| {
+                        if !login.accept_google(this, result.is_ok()) {
+                            return;
+                        }
+                        match result {
+                            Ok(client) => {
+                                this.connection = Some(this.signed_in_again(client));
+                                match granted {
+                                    Granted::Delete(ids) => this.delete_forever(ids, cx),
+                                    Granted::Empty(bin) => {
+                                        let account = this.account_id.clone();
+                                        this.empty_bin(bin, vec![account], cx)
+                                    }
                                 }
                             }
-                        }
-                        Err(error) => {
-                            this.notice =
-                                Some(t!("accounts-nothing-deleted", error = error_text(&error)));
-                            cx.notify();
+                            Err(error) => {
+                                this.notice = Some(t!(
+                                    "accounts-nothing-deleted",
+                                    error = error_text(&error)
+                                ));
+                                cx.notify();
+                            }
                         }
                     })
                     .ok();
@@ -1319,32 +1408,65 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// Settings › Privacy: forgets the mail kept on this Mac (Gmail is untouched) and loads
-    /// the open mailbox again.
+    /// Settings › Privacy › Clear all: forgets the mail kept on this Mac for every account
+    /// (the servers are untouched), the senders' pictures and what came from Apple
+    /// Contacts, and loads the open mailbox again.
     pub(super) fn clear_local_mail(&mut self, cx: &mut Context<Self>) {
-        if let Some(store) = &self.store {
-            // The picture the user chose is theirs, not kept mail: written back after the
-            // clear, in the writer's order (as `accounts::clear_kept_mail` does).
+        let accounts: Vec<String> = self
+            .settings
+            .accounts
+            .iter()
+            .map(|a| a.id.clone())
+            .collect();
+        for account in &accounts {
+            self.clear_kept_of(account);
+        }
+        self.clear_pictures(cx);
+        // What Nimbra kept from Apple Contacts goes too, and the switch goes off.
+        self.reset_apple_contacts(cx);
+        self.mail_cleared(cx);
+    }
+
+    /// Settings › Accounts › an account › Clear: forgets the mail kept on this Mac for
+    /// `account` alone. It stays signed in; the other accounts, the senders' pictures and
+    /// Apple Contacts are left as they are.
+    pub(super) fn clear_account_mail(&mut self, account: String, cx: &mut Context<Self>) {
+        self.clear_kept_of(&account);
+        if account == self.account_id {
+            self.mail_cleared(cx);
+        } else {
+            self.notice = Some(t!("accounts-cleared"));
+            cx.notify();
+        }
+    }
+
+    /// Empties `account`'s record store and mail database (each through its writer, so
+    /// what is read after finds them empty, and the database gives its space back) and
+    /// its connection's rows. The picture the user chose is theirs, not kept mail: it is
+    /// written back after the clear, in the writer's order (as
+    /// `accounts::clear_kept_mail` does).
+    fn clear_kept_of(&mut self, account: &str) {
+        if let Some(store) = self.store_of(account) {
             let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
             store.clear_soon();
             if let Some(chosen) = chosen {
                 store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
             }
+            // Its database whether or not it is open: through its writer, or its files.
+            nimbra_core::mailstore::clear(&store);
         }
-        // The mail database too, through its writer: what is read after it finds it empty.
-        if let Some(db) = self.db_of(&self.account_id) {
-            db.clear_soon();
+        if let Some(client) = self.client_for(Some(account)) {
+            client.forget_rows();
         }
+    }
+
+    /// After the shown account's kept mail is cleared: what the window holds of it goes,
+    /// and the open mailbox loads again from the server.
+    fn mail_cleared(&mut self, cx: &mut Context<Self>) {
         self.cache.clear();
         self.synced_to.clear();
         self.notify_from = None;
         self.forget_checked();
-        for client in self.connection.iter().chain(self.others.values()) {
-            client.forget_rows();
-        }
-        self.clear_pictures(cx);
-        // What Nimbra kept from Apple Contacts goes too, and the switch goes off.
-        self.reset_apple_contacts(cx);
         self.notice = Some(t!("accounts-cleared"));
         self.fetch_inbox(cx);
         cx.notify();
@@ -1384,19 +1506,7 @@ impl Nimbra {
             forget_previews(&gone);
         });
         nimbra_core::accounts::remove(&mut self.settings, &account);
-        self.forget_db(&account);
-        self.others.remove(&account);
-        self.forget_photo(&account);
-        self.other_stores.remove(&account);
-        self.snoozed_away.remove(&account);
-        self.away_waiting.remove(&account);
-        self.account_unread.remove(&account);
-        self.unread_elsewhere.remove(&account);
-        self.tally.forget(&account);
-        self.account_counts.remove(&account);
-        self.inboxes_saved_empty.remove(&account);
-        self.snoozed_elsewhere
-            .retain(|s| s.mail.account.as_deref() != Some(account.as_str()));
+        self.detach_account(&account);
         self.save_settings(cx);
         // Every account's mailboxes kept so far still have its mail.
         self.cache.retain(|view, _| !view.is_every());
@@ -1410,6 +1520,24 @@ impl Nimbra {
         }
         self.notice = Some(t!("accounts-removed", email = &email));
         cx.notify();
+    }
+
+    pub(super) fn detach_account(&mut self, account: &str) {
+        self.forget_db(account);
+        self.others.remove(account);
+        self.forget_photo(account);
+        self.other_stores.remove(account);
+        self.snoozed_away.remove(account);
+        self.scheduled_away.remove(account);
+        self.away_waiting.remove(account);
+        self.account_unread.remove(account);
+        self.unread_elsewhere.remove(account);
+        self.tallies_kept.remove(account);
+        self.tally.forget(account);
+        self.account_counts.remove(account);
+        self.inboxes_saved_empty.remove(account);
+        self.snoozed_elsewhere
+            .retain(|s| s.mail.account.as_deref() != Some(account));
     }
 
     /// Signs out: ends a Google sign-in at Google, forgets the sign-in (Google's, the password,
@@ -1442,6 +1570,8 @@ impl Nimbra {
         self.away_waiting.remove(&account);
         self.account_unread.remove(&account);
         self.unread_elsewhere.remove(&account);
+        self.tallies_kept.remove(&account);
+        self.account_counts.remove(&account);
         self.tally.forget(&account);
         self.inboxes_saved_empty.remove(&account);
         // Another account is signed in: show that one.
@@ -1450,6 +1580,9 @@ impl Nimbra {
             self.notice = Some(t!("accounts-signed-out-other"));
             return;
         }
+        // No switch_account/reset_account follows the last removal. Invalidate
+        // late browser and mailbox callbacks here too.
+        self.account_gen += 1;
         self.settings.active = String::new();
         self.account_id = String::new();
         self.save_settings(cx);
@@ -1536,6 +1669,28 @@ fn keep_picture(store: &crate::store::Store, bytes: Vec<u8>) -> anyhow::Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_browser_results_cannot_restore_the_last_account() {
+        for id in ["ab", ""] {
+            let login = BrowserLogin {
+                id: id.into(),
+                generation: 7,
+                listed: true,
+            };
+            assert!(login.current(id, 7, true));
+            assert!(!login.current("", 8, false));
+            assert!(!login.current(id, 7, false));
+            assert!(!login.current(id, 8, true));
+            assert!(!login.current("cd", 7, true));
+        }
+        let first = BrowserLogin {
+            id: String::new(),
+            generation: 7,
+            listed: false,
+        };
+        assert!(first.current("", 7, false));
+    }
 
     #[test]
     fn a_picked_file_is_read_no_further_than_the_largest_picture_taken() {

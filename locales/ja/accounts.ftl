@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = JMAPに切り替え
+accounts-convert-wait = 先に下書きと保留中の変更を済ませてください。
+accounts-convert-later = 先に送信予定とスヌーズを解除してください。
+accounts-convert-failed = 切り替えられませんでした。IMAPはそのままです。
+accounts-convert-busy = 前回の切り替えがまだ終わっていません。少し待ってからもう一度お試しください。
+accounts-convert-restart = Nimbraを再起動して前回の切り替えを完了してから、もう一度お試しください。
+accounts-convert-save = 切り替えが中断されました。IMAPのデータは保持されています。
+accounts-check-jmap = JMAPを確認
+accounts-checking-jmap = JMAPを確認中…
+accounts-jmap-missing = このサーバはJMAPに対応していません。
+accounts-jmap-unreachable = JMAPを確認するためにサーバに接続できませんでした。
+accounts-jmap-found = このサーバはJMAPにも対応しています。
+accounts-protocol = プロトコル
+
 accounts-no-microsoft = このアカウントはMicrosoftでサインインしますが、この{ -device }ではMicrosoftが設定されていません（NIMBRA_MICROSOFT_CLIENT_ID）。
 accounts-google-not-set-up = Gmailアカウントを追加するには、先にGoogleサインインの設定が必要です。
 accounts-sign-in-other = ブラウザでもう一方のアカウントにサインインしてください。
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] 送信ポートは993や465などの数字です。
     }
 accounts-already-with-google = そのアドレスはすでにGoogle経由でNimbraにあります。
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] 受信（IMAP）サーバーの証明書は別の名前 { $name } 用です。Nimbra はその名前を使い、証明書をいつもどおり確認します。
+       *[outgoing] 送信（SMTP）サーバーの証明書は別の名前 { $name } 用です。Nimbra はその名前を使い、証明書をいつもどおり確認します。
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] このコンピュータ上の受信（IMAP）サーバー（{ $host }）は、Proton Mail Bridge のように独自の証明書を使っています。そのようなプログラムを設定した場合にのみ信頼してください。SHA-256: { $fingerprint }
+       *[outgoing] このコンピュータ上の送信（SMTP）サーバー（{ $host }）は、Proton Mail Bridge のように独自の証明書を使っています。そのようなプログラムを設定した場合にのみ信頼してください。SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = { $name } を使う
+# The button under accounts-certificate-local.
+accounts-certificate-trust = この証明書を信頼

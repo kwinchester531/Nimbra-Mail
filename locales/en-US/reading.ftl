@@ -66,11 +66,16 @@ reading-copied = Copied
 reading-copy-all = Copy all
 reading-copy-address = Copy address
 reading-copy-date = Copy date
+# The card under the subject of a message that gives a sign-in or verification code.
+reading-code = Verification code
+reading-copy-code = Copy code
 
 ## Attachments
 
 reading-quick-look = Quick Look
 reading-show-in-folder = Show in Folder
+# The button on a calendar invitation (.ics): opens it in the system's calendar app, which offers to add it.
+reading-add-to-calendar = Add to Calendar
 reading-saved = Saved
 reading-save-ask = Save…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +162,20 @@ reading-long-message = This message is long, so the rest of it isn't shown.
 reading-show-whole-message = Show the whole message
 reading-images-hidden = Remote images are hidden to protect your privacy.
 reading-load-images = Load images
-reading-image = Image
+# The strip over an email's images when Settings leaves them out of reader mode (for plain reading, not privacy).
+reading-images-off = Images are hidden in reader mode.
+# The strip's button: shows this conversation's images in reader mode.
+reading-show-images = Show images
+# The strip over an email's images in reader mode while they are shown; its button hides them (for readability, not privacy).
+reading-images-shown = Images are shown in reader mode.
+# The strip's button: hides this conversation's images in reader mode.
+reading-hide-images = Hide images
+# A button by remote images held back: they load for every email from this sender from now on. $sender is an email address or a domain, such as news@example.com or example.com.
+reading-images-always-from = Always from { $sender }
+# Under the Always from buttons, for an email whose sender couldn't be checked: its sender is trusted by address all the same.
+reading-images-unverified = Nimbra couldn't verify this sender.
+# Over held images of an email that failed its sender's check (DMARC): why there are no Always from buttons.
+reading-images-failed = This email didn't pass its sender's check, so its images won't load automatically.
 # An image that is not shown, with its description.
 reading-image-alt = Image: { $alt }
 reading-no-content = No content
@@ -206,3 +224,5 @@ reading-too-large = This message is too large to show here.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } KB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

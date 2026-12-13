@@ -16,6 +16,7 @@ pub(super) struct Import {
 
 const SHORTCUTS: &str = "shortcuts";
 const SWIPES: &str = "swipes";
+const SIDEBAR: &str = "sidebar";
 const APP_ICON: &str = "app_icon";
 
 impl Nimbra {
@@ -27,6 +28,10 @@ impl Nimbra {
             serde_json::to_value(crate::shortcuts::current())?,
         );
         app.insert(SWIPES.to_string(), serde_json::to_value(self.swipes)?);
+        app.insert(
+            SIDEBAR.to_string(),
+            serde_json::to_value(self.sidebar_prefs)?,
+        );
         app.insert(APP_ICON.to_string(), crate::app_icon::current().into());
         backup::export(&self.settings, app)
     }
@@ -44,6 +49,18 @@ impl Nimbra {
         self.set_avatar_sources(next.avatar_sources.clone(), cx);
         self.settings = next;
         self.save_settings(cx);
+        // Accounts the file added are signed out. With none shown before (a new computer),
+        // the default one comes up, on its Sign in.
+        if !self
+            .settings
+            .accounts
+            .iter()
+            .any(|a| a.id == self.account_id)
+            && let Some(id) = self.settings.default_account().map(str::to_string)
+        {
+            self.reset_account(id, cx);
+            self.connect(false, cx);
+        }
         // The Mac app's own part, each checked as its own file is when read.
         if let Some(overrides) = backup
             .app
@@ -62,6 +79,13 @@ impl Nimbra {
             .and_then(|swipes| serde_json::from_value(swipes.clone()).ok())
         {
             self.set_swipes(swipes, cx);
+        }
+        if let Some(prefs) = backup
+            .app
+            .get(SIDEBAR)
+            .and_then(|prefs| serde_json::from_value(prefs.clone()).ok())
+        {
+            self.set_sidebar_prefs(prefs, cx);
         }
         if let Some(icon) = backup.app.get(APP_ICON).and_then(|icon| icon.as_str()) {
             crate::app_icon::choose(icon);
@@ -212,7 +236,7 @@ impl SettingsWindow {
         self.dialog_closed();
         self.owner
             .update(cx, |n, cx| n.import_backup(&import.backup, cx));
-        let note = match import.plan.missing.as_slice() {
+        let mut note = match import.plan.missing.as_slice() {
             [] => t!("settings-backup-imported", name = &import.name),
             [one] => t!(
                 "settings-backup-imported-missing",
@@ -226,7 +250,15 @@ impl SettingsWindow {
                 accounts = listed(more),
                 n = more.len()
             ),
-        };
+        }
+        .to_string();
+        if !import.plan.added.is_empty() {
+            note.push(' ');
+            note.push_str(&t!(
+                "settings-backup-imported-added",
+                accounts = listed(&import.plan.added)
+            ));
+        }
         self.note(note, cx);
     }
 
@@ -254,6 +286,13 @@ impl SettingsWindow {
         if let Some(missing) = missing {
             detail.push(' ');
             detail.push_str(&missing);
+        }
+        if !import.plan.added.is_empty() {
+            detail.push(' ');
+            detail.push_str(&t!(
+                "settings-backup-replace-added",
+                accounts = listed(&import.plan.added)
+            ));
         }
         let replace = div()
             .id("confirm-import")

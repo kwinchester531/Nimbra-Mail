@@ -66,11 +66,14 @@ reading-copied = U kopjua
 reading-copy-all = Kopjoji të gjitha
 reading-copy-address = Kopjo adresën
 reading-copy-date = Kopjo datën
+reading-code = Kodi i verifikimit
+reading-copy-code = Kopjo kodin
 
 ## Attachments
 
 reading-quick-look = Quick Look
 reading-show-in-folder = Shfaq në dosje
+reading-add-to-calendar = Shto në kalendar
 reading-saved = U ruajt
 reading-save-ask = Ruaj…
 # { $folder } is a folder's name, such as Downloads.
@@ -160,7 +163,13 @@ reading-long-message = Ky mesazh është i gjatë, ndaj pjesa tjetër nuk shfaqe
 reading-show-whole-message = Shfaq gjithë mesazhin
 reading-images-hidden = Imazhet e largëta janë fshehur për të mbrojtur privatësinë tuaj.
 reading-load-images = Ngarko imazhet
-reading-image = Imazh
+reading-images-off = Imazhet janë fshehur në pamjen e leximit.
+reading-show-images = Shfaq imazhet
+reading-images-shown = Imazhet shfaqen në pamjen e leximit.
+reading-hide-images = Fshih imazhet
+reading-images-always-from = Gjithmonë nga { $sender }
+reading-images-unverified = Nimbra nuk mundi ta verifikonte këtë dërgues.
+reading-images-failed = Ky email nuk e kaloi kontrollin e dërguesit të tij, ndaj imazhet e tij nuk do të ngarkohen automatikisht.
 # An image that is not shown, with its description.
 reading-image-alt = Imazh: { $alt }
 reading-no-content = Pa përmbajtje
@@ -209,3 +218,5 @@ reading-too-large = Ky mesazh është shumë i madh për t’u shfaqur këtu.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } KB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

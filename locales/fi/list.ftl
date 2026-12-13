@@ -59,8 +59,6 @@ list-new-message = Uusi viesti
 ## Empty mailboxes
 
 # { $mailbox } is the mailbox's name, such as Inbox.
-list-empty-unread-title = Ei lukemattomia: { $mailbox }
-list-empty-unread-line = Lukemasi viestit ovat yhä täällä.
 list-empty-search-title = Ei tuloksia
 # { $query } is what was searched for.
 list-empty-search-line = Mikään ei vastaa hakua ”{ $query }”.
@@ -82,7 +80,6 @@ list-empty-snoozed-line = Paina H ketjun kohdalla siirtääksesi sen syrjään m
 list-empty-scheduled-line = Myöhemmin lähetettävät viestit odottavat täällä lähtöään.
 list-empty-reminders-line = Paina H ja valitse ”Muistuta, jos ei vastausta”, niin saat tiedon, kun kukaan ei vastaa.
 list-empty-line = Ketjut näkyvät täällä.
-list-show-all = Näytä kaikki
 
 ## Inbox Zero
 

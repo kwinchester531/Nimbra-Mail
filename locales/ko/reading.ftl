@@ -66,11 +66,14 @@ reading-copied = 복사됨
 reading-copy-all = 모두 복사
 reading-copy-address = 주소 복사
 reading-copy-date = 날짜 복사
+reading-code = 인증 코드
+reading-copy-code = 코드 복사
 
 ## Attachments
 
 reading-quick-look = 훑어보기
 reading-show-in-folder = 폴더에서 보기
+reading-add-to-calendar = 캘린더에 추가
 reading-saved = 저장됨
 reading-save-ask = 저장…
 # { $folder } is a folder's name, such as Downloads.
@@ -150,7 +153,13 @@ reading-long-message = 메시지가 길어서 나머지 부분은 표시되지 �
 reading-show-whole-message = 전체 메시지 보기
 reading-images-hidden = 개인 정보 보호를 위해 원격 이미지를 숨겼습니다.
 reading-load-images = 이미지 불러오기
-reading-image = 이미지
+reading-images-off = 읽기 도우미에서 이미지를 숨겼습니다.
+reading-show-images = 이미지 보기
+reading-images-shown = 읽기 도우미에서 이미지를 표시합니다.
+reading-hide-images = 이미지 숨기기
+reading-images-always-from = { $sender } 항상 허용
+reading-images-unverified = Nimbra가 이 보낸 사람을 확인하지 못했습니다.
+reading-images-failed = 이 이메일은 보낸 사람 확인을 통과하지 못해 이미지가 자동으로 불러와지지 않습니다.
 # An image that is not shown, with its description.
 reading-image-alt = 이미지: { $alt }
 reading-no-content = 내용 없음
@@ -197,3 +206,5 @@ reading-too-large = 이 메시지는 너무 커서 여기에 표시할 수 없�
 reading-size-bytes = { $size }B
 reading-size-kb = { $size }KB
 reading-size-mb = { $size }MB
+reading-size-gb = { $size }GB
+reading-size-tb = { $size }TB

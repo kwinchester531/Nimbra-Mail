@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Μετακίνηση στον Κάδο
 actions-menu-delete-forever = Οριστική διαγραφή
 actions-menu-report-spam = Αναφορά ως ανεπιθύμητου
 actions-menu-open-in-gmail = Άνοιγμα στο Gmail
+actions-menu-find-from = Μηνύματα από { $address }
+actions-menu-find-with = Όλα τα μηνύματα με { $address }
+actions-menu-find-subject = Μηνύματα με αυτό το θέμα
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Πρώτη φόρτωση του { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Πρώτη φόρτωση της αλληλογραφίας…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Αντιγραφή
 # The composer's signature menu.
 actions-menu-no-signature = Χωρίς υπογραφή
 actions-menu-edit-signatures = Επεξεργασία υπογραφών…
+actions-menu-reset-signature = Επαναφορά αποθηκευμένης υπογραφής
 # A signature saved without a name.
 actions-menu-untitled-signature = Χωρίς τίτλο
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Διαγραφή ετικέτας…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Εμφάνιση στην πλαϊνή στήλη
+actions-menu-show-mailbox = Εμφάνιση { $name }
+actions-menu-show-all-hidden = Εμφάνιση όλων
+actions-menu-sidebar-settings = Ρυθμίσεις πλαϊνής στήλης…
 actions-menu-hide-from-sidebar = Απόκρυψη από την πλαϊνή στήλη
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Εκτύπωση αυτού του μηνύματο
 actions-menu-print = Εκτύπωση…
 actions-menu-block-sender = Αποκλεισμός αποστολέα
 actions-menu-unblock-sender = Άρση αποκλεισμού αποστολέα
+actions-menu-remind-if-no-reply = Υπενθύμιση αν δεν υπάρξει απάντηση…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

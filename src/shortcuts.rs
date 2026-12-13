@@ -19,13 +19,14 @@ use gpui::{
 };
 
 use crate::app::{
-    AttachFiles, Back, Compose, Confirm, First, FocusSearch, FocusSidebar, Forward, ForwardMessage,
-    GoAllMail, GoDrafts, GoInbox, GoScheduled, GoSent, GoSnoozed, GoStarred, HideApp, HideWindow,
-    Last, MarkDone, MarkUnread, Minimize, MoveTo, Next, OpenInWindow, OpenSettings, OpenSnooze,
-    PageDown, PageUp, PickDown, PickThread, PickUp, Prev, Print, PrintMessage, Reload, Reply,
-    ReplyAll, SaveDraft, SelectAllThreads, SendLaterMenu, SendMail, SendScheduledNow,
-    ToggleFullCompose, ToggleList, ToggleOriginal, TogglePalette, ToggleShortcuts, ToggleSidebar,
-    ToggleStar, ToggleTheme, Trash, Undo,
+    AttachFiles, Back, Compose, Confirm, FindFromSender, FindSameSubject, FindWithSender, First,
+    FocusSearch, FocusSidebar, Forward, ForwardMessage, GoAllMail, GoDrafts, GoInbox, GoScheduled,
+    GoSent, GoSnoozed, GoStarred, HideApp, HideWindow, Last, MarkDone, MarkUnread, Minimize,
+    MoveTo, Next, OpenInWindow, OpenSettings, OpenSnooze, PageDown, PageUp, PickDown, PickThread,
+    PickUp, Prev, Print, PrintMessage, Reload, Reply, ReplyAll, ReportSpam, SaveDraft,
+    SelectAllThreads, SendLaterMenu, SendMail, SendScheduledNow, ToggleFullCompose, ToggleList,
+    ToggleOriginal, TogglePalette, ToggleReaderImages, ToggleShortcuts, ToggleSidebar, ToggleStar,
+    ToggleTheme, Trash, Undo,
 };
 
 /// The operating system key bindings are read and written for: GPUI spells the platform
@@ -166,6 +167,24 @@ pub static TABLE: &[Shortcut] = {
             &["backspace", "delete", "cmd-backspace", "ctrl-backspace"],
             M,
             boxed::<Trash>,
+        ),
+        s(
+            "report-spam",
+            Organising,
+            &["!", "shift-1"],
+            M,
+            boxed::<ReportSpam>,
+        ),
+        // No keys out of the box: Settings can give them some.
+        s("find-from", Reading, &[], M, boxed::<FindFromSender>),
+        s("find-with", Reading, &[], M, boxed::<FindWithSender>),
+        s("find-subject", Reading, &[], M, boxed::<FindSameSubject>),
+        s(
+            "reader-images",
+            Reading,
+            &[],
+            M,
+            boxed::<ToggleReaderImages>,
         ),
         s(
             "undo",
@@ -957,6 +976,7 @@ static APPLE_MAIL: &[(&str, &[&str])] = &[
     ("mark-unread", &["u", "cmd-shift-u"]),
     ("send", &["cmd-shift-d", "cmd-enter", "ctrl-enter"]),
     ("toggle-sidebar", &["ctrl-cmd-s", "cmd-b", "ctrl-b"]),
+    ("report-spam", &["!", "shift-1", "cmd-shift-j"]),
 ];
 
 /// Outlook for Mac's.
@@ -1236,6 +1256,9 @@ mod tests {
         ("g l", M, "GoScheduled"),
         ("cmd-shift-s", M, "SendScheduledNow"),
         ("ctrl-shift-s", M, "SendScheduledNow"),
+        // And Report spam.
+        ("!", M, "ReportSpam"),
+        ("shift-1", M, "ReportSpam"),
     ];
 
     fn spelled(key: &str) -> Vec<String> {

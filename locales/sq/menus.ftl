@@ -53,6 +53,7 @@ menu-message-star = Vendos yll
 menu-message-snooze = Shtyj…
 menu-message-move-to = Zhvendos te…
 menu-message-move-to-trash = Zhvendos në kosh
+menu-message-report-spam = Raporto si spam
 menu-message-undo = Zhbëj
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Zhvendos te…
 palette-label = Etiketë…
+palette-hide-images = Fshih imazhet në pamjen e leximit
+palette-show-images = Shfaq imazhet në pamjen e leximit
 palette-snooze = Shtyj…
 palette-all-inboxes = Të gjitha kutitë hyrëse
 # Beside an account's row, dimmed.

@@ -67,6 +67,9 @@ pub struct Wanted<'a> {
     /// Its quoted history alone (`quoted.rs`), shown under the message's toggle; the
     /// message's own view leaves it out.
     pub history: bool,
+    /// Its remote images load although the look holds them back: its sender is one whose
+    /// images always load (`reading::sender_trusted`).
+    pub images: bool,
 }
 
 pub enum Event {
@@ -404,8 +407,10 @@ impl Slot {
 }
 
 /// How many emails no longer wanted stay loaded, hidden, so that going back to them is
-/// instant: the most recently left first.
-const KEEP_LEFT: usize = 3;
+/// instant. Each is a page of its own in the emails' web process (on a Mac, some 16 MB
+/// for a newsletter), so only one: of the conversation left last, its open message (the
+/// latest message when that was open), or its latest when none was.
+const KEEP_LEFT: usize = 1;
 
 /// The web views of the conversation a window shows.
 pub struct MailViews {
@@ -434,6 +439,9 @@ pub struct MailViews {
     /// Hidden emails not made yet, waiting for an open one to load (`sync`).
     deferred: bool,
     pub peek: Peek,
+    /// Where the app's notices sit over the emails (design points), cut out of every open
+    /// one (`set_notches`).
+    notches: Vec<(f32, f32, f32, f32)>,
 }
 
 impl Drop for Slot {
@@ -487,9 +495,16 @@ impl MailViews {
                 kept: None,
                 deferred: false,
                 peek: Peek::default(),
+                notches: Vec::new(),
             },
             events,
         )
+    }
+
+    /// The app's notices drawn in the window over the emails, in design points, cut out of
+    /// the open ones at the next `sync` (`menus::NOTICES_IN_WINDOW`).
+    pub fn set_notches(&mut self, notches: Vec<(f32, f32, f32, f32)>) {
+        self.notches = notches;
     }
 
     /// Makes the views match `wanted`: new ones are made and loaded; the others are
@@ -512,14 +527,19 @@ impl MailViews {
         }
         // Nothing else of the app's over the emails: a hole where the link shows.
         let cover = cover.or_else(|| self.peek_hole());
-        // Left now: hidden, and kept among the last few left; older ones go.
+        // Left now: hidden, and kept if among the last `KEEP_LEFT` left; older ones go.
+        // Of those left together, an open message goes in last (the latest message before
+        // other open ones; the latest when none was open), so it is the one kept.
         let mut gone: Vec<String> = self
             .slots
             .keys()
             .filter(|key| !wanted.iter().any(|w| w.key == **key) && !self.left.contains(key))
             .cloned()
             .collect();
-        gone.sort();
+        gone.sort_by_cached_key(|key| {
+            let slot = &self.slots[key];
+            (slot.open.get(), slot.latest.get(), key.clone())
+        });
         for key in gone {
             if let Some(slot) = self.slots.get(&key) {
                 slot.view.set_visible(false);
@@ -552,8 +572,15 @@ impl MailViews {
             latest,
             account: own,
             history,
+            images,
         } in wanted
         {
+            // This message's own look: the thread's, with its images let in when its sender
+            // is trusted.
+            let look = Look {
+                images: look.images || images,
+                ..look
+            };
             let slot = match self.slots.get(&key) {
                 Some(slot) => slot.clone(),
                 None if !open && open_loading => {
@@ -653,6 +680,13 @@ impl MailViews {
                 let (hole, left) = Cover::in_window(cover, crate::ui::zoom());
                 slot.view.set_hole(hole);
                 slot.view.set_left(left);
+                let zoom = crate::ui::zoom();
+                let notches: Vec<_> = self
+                    .notches
+                    .iter()
+                    .map(|&(x, y, w, h)| (x * zoom, y * zoom, w * zoom, h * zoom))
+                    .collect();
+                slot.view.set_notches(&notches);
                 // One that never answered stays out of the way of the reader's offer to try
                 // again; a late answer still gives it its height, and it shows then.
                 slot.view.set_visible(shown && !slot.failed());
@@ -1050,28 +1084,32 @@ const AHEAD: usize = 4;
 /// The messages of `mail` with HTML to have as emails: the open ones, shown, and the
 /// latest folded ones, hidden (`all`: every message open, as a message window shows them;
 /// `history`: the keys of the messages
-/// whose quoted history is shown, which have a view for it too, `history_key`).
+/// whose quoted history is shown, which have a view for it too, `history_key`). `trusted`
+/// says by a message's header whether its remote images load whatever the look says
+/// (`reading::sender_trusted`).
 pub fn wanted<'a>(
     mail: &'a crate::data::Mail,
     thread: &str,
     all: bool,
     history: &std::collections::HashSet<String>,
+    trusted: impl Fn(&crate::data::Header) -> bool,
 ) -> Vec<Wanted<'a>> {
     let latest = mail
         .html
         .as_deref()
-        .map(|html| (0, mail.header.message_id.as_str(), html, true));
+        .map(|html| (0, &mail.header, html, true));
     // Newest first, so the ones loaded ahead are the latest.
     let earlier = mail.earlier.iter().enumerate().filter_map(|(k, e)| {
         let open = all || e.expanded;
         let html = e.html.as_deref().filter(|_| open || k < AHEAD)?;
-        Some((k + 1, e.header.message_id.as_str(), html, open))
+        Some((k + 1, &e.header, html, open))
     });
     latest
         .into_iter()
         .chain(earlier)
-        .flat_map(|(index, id, html, open)| {
-            let key = message_key(thread, id, index);
+        .flat_map(|(index, header, html, open)| {
+            let key = message_key(thread, &header.message_id, index);
+            let images = trusted(header);
             let old = history.contains(&key).then(|| (history_key(&key), true));
             std::iter::once((key, false))
                 .chain(old)
@@ -1083,6 +1121,7 @@ pub fn wanted<'a>(
                     // In a window of its own every message is open at once: none grows into place.
                     latest: index == 0 || all,
                     account: None,
+                    images,
                 })
         })
         .collect()
@@ -1178,13 +1217,13 @@ mod tests {
     fn the_open_messages_with_html_are_shown_as_emails() {
         let mut m = crate::data::inbox().remove(0);
         let keys = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, &Default::default())
+            wanted(m, "t", all, &Default::default(), |_| false)
                 .into_iter()
                 .map(|w| w.key)
                 .collect()
         };
         let open = |m: &crate::data::Mail, all: bool| -> Vec<String> {
-            wanted(m, "t", all, &Default::default())
+            wanted(m, "t", all, &Default::default(), |_| false)
                 .into_iter()
                 .filter(|w| w.open)
                 .map(|w| w.key)
@@ -1201,9 +1240,22 @@ mod tests {
         m.earlier[0].html = None;
         assert_eq!(keys(&m, true), ["t#0", "t#2"]);
         assert!(
-            wanted(&m, "t", false, &Default::default())[1]
+            wanted(&m, "t", false, &Default::default(), |_| false)[1]
                 .html
                 .contains("first pass")
         );
+    }
+
+    #[test]
+    fn each_message_says_whether_its_own_images_load() {
+        let mut m = crate::data::inbox().remove(0);
+        m.earlier[0].header.from.address = "news@shop.com".into();
+        let images: Vec<bool> = wanted(&m, "t", true, &Default::default(), |h| {
+            h.from.address == "news@shop.com"
+        })
+        .into_iter()
+        .map(|w| w.images)
+        .collect();
+        assert_eq!(images, [false, true, false]);
     }
 }

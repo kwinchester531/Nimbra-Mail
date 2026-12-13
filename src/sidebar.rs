@@ -304,16 +304,46 @@ impl Nimbra {
 
     /// Hides a mailbox from the sidebar, or shows it again.
     pub(super) fn set_hidden(&mut self, view: View, hidden: bool, cx: &mut Context<Self>) {
+        self.mark_hidden(view, hidden);
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// `set_hidden` without saving (Settings saves once it is done). The inbox only while
+    /// it can be (`keyboard::Sidebar::can_hide`).
+    pub(super) fn mark_hidden(&mut self, view: View, hidden: bool) {
         // Every account's is hidden with each account's own.
         let view = view.base();
-        let Some(name) = keyboard::view_name(view).filter(|_| view != View::Inbox) else {
+        if !self.sidebar_now().can_hide(view) {
+            return;
+        }
+        let Some(name) = keyboard::view_name(view) else {
             return;
         };
         self.settings.sidebar_hidden.retain(|h| h != name);
         if hidden {
             self.settings.sidebar_hidden.push(name.to_string());
         }
+    }
+
+    /// Shows every hidden mailbox of a section again (a right-click on its "4 hidden").
+    pub(super) fn show_hidden_in(&mut self, section: &'static str, cx: &mut Context<Self>) {
+        for view in self.sidebar_now().hidden_views(section) {
+            self.mark_hidden(view, false);
+        }
+        self.revealing.retain(|s| *s != section);
         self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// The desktop's own sidebar preferences, changed: saved, and drawn.
+    pub(super) fn set_sidebar_prefs(
+        &mut self,
+        prefs: crate::sidebar_prefs::SidebarPrefs,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_prefs = prefs;
+        crate::sidebar_prefs::save(prefs);
         cx.notify();
     }
 
@@ -406,6 +436,7 @@ impl Nimbra {
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.slide_sidebar(cx);
         self.sidebar_for_keys = false;
+        self.sidebar_narrowed = false;
         if !self.sidebar_open {
             self.pane = Pane::List;
         }
@@ -519,7 +550,7 @@ impl Nimbra {
         }
         // An open menu is a window of its own, which takes the focus from this one.
         // So does dragging its edge: the pointer is past it while it widens.
-        let hold = self.menu_window.is_some() || self.sidebar_grab.is_some();
+        let hold = self.menu_open() || self.sidebar_grab.is_some();
         let right = FLOAT_INSET + self.side_w();
         let pointer = if self.sidebar_sliding() || self.window_covered() {
             None
@@ -550,6 +581,7 @@ impl Nimbra {
         &self,
         t: &Theme,
         x: f32,
+        inset: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let hover = t.hover;
@@ -570,7 +602,7 @@ impl Nimbra {
             // the zoom: centred on their line (y = 25) and clear of them (84 from the
             // sidebar's edge). Elsewhere the window has no traffic lights: they start where
             // the sidebar's content does, 12 in, as reload ends 12 in on the other side.
-            .top(dp(25. / crate::ui::zoom() - 14.))
+            .top(dp(controls_top(inset)))
             .left(dp(x + if cfg!(target_os = "macos") {
                 84. / crate::ui::zoom()
             } else {
@@ -623,13 +655,14 @@ impl Nimbra {
         &self,
         t: &Theme,
         x: f32,
+        inset: f32,
         list_shown: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let hover = t.hover;
         div()
             .absolute()
-            .top(dp(25. / crate::ui::zoom() - 14.))
+            .top(dp(controls_top(inset)))
             // The sidebar's content is 12 in from its right border (1).
             .left(dp(x + self.side_w() - 1. - 12. - 28.))
             .child(
@@ -742,6 +775,20 @@ impl Nimbra {
         floating: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // One account shown: what is selected takes its colour, if it has one. All inboxes
+        // keeps the app's own.
+        let tinted = if self.mailbox.is_every() {
+            *t
+        } else {
+            t.with_account_color(
+                self.settings
+                    .accounts
+                    .iter()
+                    .find(|a| a.id == self.account_id)
+                    .and_then(|a| a.color.as_deref()),
+            )
+        };
+        let t = &tinted;
         let cursor = (self.pane == Pane::Sidebar)
             .then(|| {
                 let rows = self.sidebar_now().rows();
@@ -753,8 +800,8 @@ impl Nimbra {
         // The other mailboxes are not connected yet, so their counts only show in the demo.
         let demo = self.is_demo();
         let fake = |n: &str| demo.then(|| n.to_string());
-        // Real counts from Gmail: unread in the inbox for mailboxes and labels (archived
-        // "Done" threads left out), total for Drafts.
+        // The server's counts: unread in the inbox for the inbox and its tabs, unread
+        // wherever they are for labels and folders, total for Drafts.
         let unread_in = |id: &str| {
             // The inbox as the Dock counts it (see `inbox_unread`).
             let unread = if id == "INBOX" {
@@ -789,6 +836,16 @@ impl Nimbra {
             .iter()
             .map(|a| unread_of(&a.id))
             .sum();
+        // An account's row: its inbox, and with Badge counts: All folders its own folders
+        // too, as the Dock counts them, so mail filed away in another account shows.
+        let row_unread = |id: &str| -> u32 {
+            let elsewhere = if self.wants_elsewhere() {
+                self.unread_elsewhere.get(id).copied().unwrap_or(0)
+            } else {
+                0
+            };
+            unread_of(id).saturating_add(elsewhere)
+        };
         let accounts_toggle =
             many.then(|| self.section_toggle(t, "accounts", t!("sidebar-section-accounts"), cx));
         let account_rows: Vec<AnyElement> = if many {
@@ -800,13 +857,14 @@ impl Nimbra {
                     // Not under every account's mailboxes: All inboxes is the one highlighted then.
                     let shown = account.id == self.account_id && !self.mailbox.is_every();
                     let id = account.id.clone();
-                    let initial = account
-                        .email
+                    // Its nickname, if it has one, else its address.
+                    let shown_name = account.shown_name().to_string();
+                    let initial = shown_name
                         .chars()
                         .next()
                         .map(|c| c.to_uppercase().to_string())
                         .unwrap_or_default();
-                    let count = Some(unread_of(&account.id))
+                    let count = Some(row_unread(&account.id))
                         .filter(|n| *n > 0)
                         .map(|n| n.to_string());
                     let hover = t.hover;
@@ -838,7 +896,7 @@ impl Nimbra {
                                 .whitespace_nowrap()
                                 .text_color(if shown { t.text } else { t.text2 })
                                 .child(fit(
-                                    &account.email,
+                                    &shown_name,
                                     label_room(self.side_w(), count.as_deref(), cx),
                                     cx,
                                 )),
@@ -865,9 +923,11 @@ impl Nimbra {
                             account.email.clone(),
                             self.photos.get(&account.id).cloned(),
                         );
-                        let (initial, count) = (initial.clone(), count.clone());
+                        let (initial, count, name) =
+                            (initial.clone(), count.clone(), shown_name.clone());
+                        let color = account.color.clone();
                         std::rc::Rc::new(move || {
-                            let t = Theme::of(dark);
+                            let t = Theme::of(dark).with_account_color(color.as_deref());
                             div()
                                 .flex()
                                 .flex_none()
@@ -888,7 +948,7 @@ impl Nimbra {
                                         .min_w(dp(0.))
                                         .truncate()
                                         .text_color(if shown { t.text } else { t.text2 })
-                                        .child(email.clone()),
+                                        .child(name.clone()),
                                 )
                                 .children(
                                     count
@@ -1088,7 +1148,8 @@ impl Nimbra {
         // "2 hidden": shows the section's hidden mailboxes for now, or hides them again.
         let hidden_row = |key: &'static str, cx: &Context<Self>| -> Option<AnyElement> {
             let count = bar.hidden_in(key);
-            if count == 0 || !self.section_open(key) {
+            // Settings › Appearance › Sidebar can leave it out.
+            if count == 0 || !self.section_open(key) || !self.sidebar_prefs.hidden_row {
                 return None;
             }
             let showing = self.revealing.contains(&key);
@@ -1107,6 +1168,16 @@ impl Nimbra {
                     Some(if showing { t.text3 } else { t.text2 }),
                 )
                 .id(("sidebar-hidden", view_key_for_section(key)))
+                // Right-click: show one of them again, or them all, or Settings.
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        this.menu_at =
+                            (from_screen(event.position.x), from_screen(event.position.y));
+                        this.menu_dismissed = None;
+                        this.toggle_menu(Menu::Hidden(key), window, cx);
+                    }),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.revealing.contains(&key) {
                         this.revealing.retain(|s| *s != key);
@@ -1181,7 +1252,7 @@ impl Nimbra {
                             .child(if self.query.is_empty() {
                                 t!("sidebar-search")
                             } else {
-                                short(&self.query, 24)
+                                short(&self.typed_query(), 24)
                             }),
                     )
                     // A search is on: ✕ ends it (back to where it started), in place of /.
@@ -1979,6 +2050,21 @@ pub(super) const NAV_RADIUS: f32 = 8.;
 
 /// Between the search field and the first row under it.
 pub(super) const SEARCH_GAP: f32 = 10.;
+
+/// The top of the sidebar's row of window controls (points), with the sidebar `inset` from
+/// the window's edges as it floats. On a Mac the row is centred on the traffic lights'
+/// line (y = 25), which keeps its place whatever the zoom and the float. Elsewhere there
+/// are no traffic lights, and it moves down with the floating panel: left where the
+/// docked sidebar has it, the buttons sat on the panel's top edge and the sidebar
+/// button's highlight showed past its round corner.
+fn controls_top(inset: f32) -> f32 {
+    let top = 25. / crate::ui::zoom() - 14.;
+    if cfg!(target_os = "macos") {
+        top
+    } else {
+        top + inset
+    }
+}
 
 /// The sidebar's row of window controls. Nothing scrolls into it, so nothing shows through
 /// the buttons or outside the floating panel's round corners.

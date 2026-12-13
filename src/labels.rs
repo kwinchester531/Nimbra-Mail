@@ -73,6 +73,29 @@ impl Nimbra {
         }
     }
 
+    /// Whether a listing of the open mailbox should bring the account's labels with it:
+    /// none are known yet. For a JMAP account, not once a listing (or `refresh_labels`) has
+    /// asked this session, as one with no folders of its own is listed with none: asked
+    /// every time, each check would ask again. `refresh_labels` still picks up new ones.
+    pub(super) fn needs_listing_labels(&self) -> bool {
+        listing_wants_labels(
+            self.labels.is_empty(),
+            self.kind_of(&self.account_id),
+            self.labels_asked
+                .is_some_and(|(_, generation)| generation == self.account_gen),
+        )
+    }
+
+    /// The labels a listing brought (`needs_listing_labels`). For a JMAP account, marked as
+    /// asked this session, so the next check does not ask again for a list that may be
+    /// empty, and `refresh_labels` waits its few minutes.
+    pub(super) fn take_listing_labels(&mut self, labels: Vec<mail::Label>) {
+        self.labels = labels;
+        if self.kind_of(&self.account_id) == Some(AccountKind::Jmap) {
+            self.labels_asked = Some((std::time::Instant::now(), self.account_gen));
+        }
+    }
+
     /// Asks Gmail for the account's labels again, unless it was asked a few minutes ago
     /// (`now` asks whatever). The list is kept over a relaunch, so without this a label
     /// made or renamed in Gmail itself, or on another device, never showed up here.
@@ -99,9 +122,17 @@ impl Nimbra {
                 .spawn(async move { client.labels() })
                 .await;
             this.update(cx, |this, cx| {
+                // Asked again next time, unless something newer has asked since (a later
+                // refresh, or a listing that brought the labels, `take_listing_labels`):
+                // its mark stands.
+                let forget = |this: &mut Self| {
+                    if this.labels_asked == Some(asked) {
+                        this.labels_asked = None;
+                    }
+                };
                 // Labels are a nicety: one that fails is asked again next time.
                 let Ok(listed) = listed else {
-                    this.labels_asked = None;
+                    forget(this);
                     return;
                 };
                 // Another account by now, or a label made, renamed or deleted here since
@@ -110,7 +141,7 @@ impl Nimbra {
                     || this.labels_asked != Some(asked)
                     || this.writes.any()
                 {
-                    this.labels_asked = None;
+                    forget(this);
                     return;
                 }
                 // Kept in an order from before (`label_order`): put in order.
@@ -137,7 +168,7 @@ impl Nimbra {
     /// (`AccountRef::set_listed_aliases`; typed ones stay).
     /// Settings are saved only when they changed. An account not connected yet is asked
     /// once it is. One request an account, in the background.
-    fn refresh_send_as(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_send_as(&mut self, cx: &mut Context<Self>) {
         const EVERY: Duration = Duration::from_secs(300);
         if self.is_demo() {
             return;
@@ -165,7 +196,13 @@ impl Nimbra {
             cx.spawn(async move |this, cx| {
                 let listed = cx
                     .background_executor()
-                    .spawn(async move { client.send_as() })
+                    .spawn(async move {
+                        if source == AliasSource::Jmap {
+                            nimbra_core::quota::background(|| client.send_as())
+                        } else {
+                            client.send_as()
+                        }
+                    })
                     .await;
                 // A nicety, like labels: one that fails is asked again next time.
                 let Ok(listed) = listed else {
@@ -1303,40 +1340,19 @@ impl Nimbra {
     /// `label_colors::PALETTE`, the one picked ringed. Under it, where the colour is kept
     /// when not on the mail server.
     fn color_choice(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let picked = self.label_color.clone();
-        let swatch = |n: usize, color: Option<&'static str>| {
-            let selected = picked.as_deref() == color;
-            let dot = div().size(dp(20.)).rounded_full();
-            let dot = match color {
-                // As it is, also in Mono: it is the colour Gmail shows.
-                Some(color) => dot.when_some(crate::theme::hex_color(color), |d, c| d.bg(c)),
-                None => dot.border_1().border_dashed().border_color(t.text3),
-            };
-            div()
-                .id(("label-color", n))
-                .size(dp(26.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .cursor_pointer()
-                .when(selected, |d| d.border_1().border_color(t.text))
-                .child(dot)
-                .on_click(cx.listener(move |this, _, _, cx| {
+        let swatches =
+            crate::ui::color_swatches(t, "label-color", self.label_color.as_deref(), |color| {
+                Box::new(cx.listener(move |this, _, _, cx| {
                     this.label_color = color.map(str::to_string);
                     cx.notify();
                 }))
-        };
-        let mut row = vec![swatch(0, None)];
-        for (n, (_, color)) in nimbra_core::label_colors::PALETTE.iter().enumerate() {
-            row.push(swatch(n + 1, Some(color)));
-        }
+            });
         div()
             .flex()
             .flex_col()
             .gap(dp(8.))
             .child(meta(t!("labels-color"), t.text3))
-            .child(div().flex().items_center().gap(dp(6.)).children(row))
+            .child(swatches)
             .when_some(self.color_kept_here(), |d, note| {
                 d.child(meta(note, t.text3))
             })
@@ -1522,12 +1538,22 @@ impl Nimbra {
                     .iter()
                     .filter_map(|&row| self.mails[row].id.clone())
                     .collect();
-                self.apply_label(label_id.clone(), cx);
+                // A selection: its label goes first, and the threads leave after it, so
+                // none is archived before it is in the label.
+                let after = if self.picked.len() >= 2 {
+                    self.menu = None;
+                    Some(self.label_picked(label_id.clone(), cx))
+                } else {
+                    self.apply_label(label_id.clone(), cx);
+                    None
+                };
                 if leaves {
                     for thread in threads {
                         self.moved.insert(thread, label_id.clone());
                     }
-                    self.remove_selected(mail::Change::Archive, cx);
+                    self.gather_after(after, cx, |this, cx| {
+                        this.remove_selected(mail::Change::Archive, cx)
+                    });
                 }
             }
         }
@@ -1881,6 +1907,10 @@ impl Nimbra {
         {
             self.pending.add(View::Label(position), &account, &now);
         }
+        if let Some(labelling) = &mut self.labelling {
+            labelling.push((client, account, id));
+            return;
+        }
         let working = self.writes.begin();
         let turn = self.turns.wait();
         cx.spawn(async move |this, cx| {
@@ -1967,19 +1997,100 @@ impl Nimbra {
         .detach();
     }
 
+    /// `apply_label` on every picked thread: each shows it at once, and the server is told
+    /// a batch of each account's threads at a time (`relabel_many`), not a request each.
+    /// Over once every batch has its answer.
+    pub(super) fn label_picked(
+        &mut self,
+        label_id: String,
+        cx: &mut Context<Self>,
+    ) -> super::mailbox::Over {
+        let (over, done) = futures::channel::oneshot::channel::<()>();
+        let done = futures::FutureExt::shared(done);
+        let selected = self.selected;
+        let targets = self.targets();
+        let picked = std::mem::take(&mut self.picked);
+        let outer = self.labelling.replace(Vec::new());
+        let mut name = None;
+        for index in targets {
+            self.selected = index;
+            name = name.or_else(|| {
+                self.labels_of(self.account_of(&self.mails[index]))
+                    .iter()
+                    .find(|l| l.id == label_id)
+                    .map(|l| l.name.clone())
+            });
+            if name.is_some() {
+                self.label_row(index, label_id.clone(), None, cx);
+            }
+        }
+        let sends = std::mem::replace(&mut self.labelling, outer).unwrap_or_default();
+        self.selected = selected;
+        self.picked = picked;
+        cx.notify();
+        // Each account's threads, in batches.
+        let mut batches: Vec<(Arc<mail::Client>, String, Vec<String>)> = Vec::new();
+        for (client, account, id) in sends {
+            match batches.last_mut() {
+                Some((_, last, ids)) if *last == account && ids.len() < super::mailbox::BATCH => {
+                    ids.push(id)
+                }
+                _ => batches.push((client, account, vec![id])),
+            }
+        }
+        let waits: Vec<_> = batches
+            .into_iter()
+            .map(|(client, _, ids)| {
+                let working = self.writes.begin();
+                let turn = self.turns.wait();
+                let label_id = label_id.clone();
+                cx.spawn(async move |_, cx| {
+                    let turn = turn.await;
+                    let failed = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let _working = working;
+                            client
+                                .relabel_many(&ids, &[&label_id], &[])
+                                .into_iter()
+                                .find_map(Result::err)
+                        })
+                        .await;
+                    drop(turn);
+                    failed
+                })
+            })
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let mut failed = None;
+            for wait in waits {
+                if let Some(error) = wait.await {
+                    failed.get_or_insert(error);
+                }
+            }
+            this.update(cx, |this, cx| match failed {
+                // Once for the selection, not for each thread.
+                Some(error) => this.fail(error, cx),
+                None => {
+                    if let Some(name) = name {
+                        this.notice = Some(t!("labels-labelled", name = short(&name, 30)));
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+            over.send(()).ok();
+        })
+        .detach();
+        done
+    }
+
     /// Adds a label of the open thread's own account to it (to each picked one).
     pub(super) fn apply_label(&mut self, label_id: String, cx: &mut Context<Self>) {
         self.menu = None;
         if self.picked.len() >= 2 {
-            let selected = self.selected;
-            let targets = self.targets();
-            let picked = std::mem::take(&mut self.picked);
-            for index in targets {
-                self.selected = index;
-                self.apply_label(label_id.clone(), cx);
-            }
-            self.selected = selected;
-            self.picked = picked;
+            // Nothing waits for it here: a move (`move_selected`) does.
+            drop(self.label_picked(label_id, cx));
             return;
         }
         let index = self.selected;
@@ -2174,6 +2285,45 @@ fn renamed_path(name: &str, old: &str, new: &str) -> Option<String> {
         name.strip_prefix(old)
             .filter(|rest| rest.starts_with('/'))
             .map(|rest| format!("{new}{rest}"))
+    }
+}
+
+/// `Nimbra::needs_listing_labels`: no labels known, and for a JMAP account (`kind`) none
+/// asked for this session (`asked`).
+fn listing_wants_labels(none_known: bool, kind: Option<AccountKind>, asked: bool) -> bool {
+    none_known && (kind != Some(AccountKind::Jmap) || !asked)
+}
+
+#[cfg(test)]
+mod listing_labels_tests {
+    use super::*;
+
+    #[test]
+    fn a_listing_asks_for_labels_only_while_none_are_known() {
+        for kind in [
+            Some(AccountKind::Gmail),
+            Some(AccountKind::Microsoft),
+            Some(AccountKind::Imap),
+            Some(AccountKind::Jmap),
+            None,
+        ] {
+            assert!(listing_wants_labels(true, kind, false), "{kind:?}");
+            assert!(!listing_wants_labels(false, kind, false), "{kind:?}");
+            assert!(!listing_wants_labels(false, kind, true), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_jmap_account_with_no_folders_is_not_asked_at_every_check() {
+        assert!(!listing_wants_labels(true, Some(AccountKind::Jmap), true));
+        // The others have labels or folders of their own: asked until some come.
+        for kind in [
+            AccountKind::Gmail,
+            AccountKind::Microsoft,
+            AccountKind::Imap,
+        ] {
+            assert!(listing_wants_labels(true, Some(kind), true), "{kind:?}");
+        }
     }
 }
 

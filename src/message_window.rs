@@ -164,11 +164,22 @@ impl MessageWindow {
             .find(|m| key_of(m) == self.key && n.account_of(m) == self.account)
     }
 
+    /// `found` with this window's content when that copy has none: a cached list keeps
+    /// none (`listed_light`), and the thread is unchanged since (`data::merge`).
+    fn with_content(&self, found: &Mail) -> Mail {
+        if found.loaded || !self.last.loaded {
+            return found.clone();
+        }
+        crate::data::merge(std::slice::from_ref(&self.last), vec![found.clone()])
+            .pop()
+            .unwrap_or_else(|| found.clone())
+    }
+
     /// The thread as this window shows it: fresh from the app when it still has it, else
     /// as last seen, with the messages opened or folded here since.
     pub(super) fn current(&self, n: &Nimbra) -> Mail {
         let found = self.found(n);
-        let mut mail = found.unwrap_or(&self.last).clone();
+        let mut mail = found.map_or_else(|| self.last.clone(), |m| self.with_content(m));
         // On a mail no account means the one shown, which may no longer be this one's.
         mail.account = (self.account != n.account_id).then(|| self.account.clone());
         if found.is_none() {
@@ -198,8 +209,8 @@ impl MessageWindow {
         if self.account.is_empty() && !n.settings.accounts.iter().any(|a| a.id.is_empty()) {
             self.account = n.account_id.clone();
         }
-        if let Some(mail) = self.found(n) {
-            self.last = mail.clone();
+        if let Some(mail) = self.found(n).map(|m| self.with_content(m)) {
+            self.last = mail;
         }
         self.current(n)
     }
@@ -397,7 +408,10 @@ impl Render for MessageWindow {
         // main window.
         let wanted = if original {
             let history = &self.owner.read(cx).history_shown;
-            crate::mail_views::wanted(&m, &thread, false, history)
+            let images_from = &self.owner.read(cx).settings.images_from;
+            crate::mail_views::wanted(&m, &thread, false, history, |header| {
+                super::reading::sender_trusted(images_from, header, false)
+            })
         } else {
             Vec::new()
         };
@@ -484,8 +498,15 @@ impl Render for MessageWindow {
             .items_center()
             .gap(dp(2.))
             .h(dp(crate::ui::top_bar()))
-            .pl(dp(84.))
-            .pr(dp(14.))
+            // On a Mac the first icon clears the window's traffic lights. Elsewhere the
+            // window's buttons are in its own title bar: the icons sit as far from both
+            // edges as the main window's reading pane toolbar's (`reading::toolbar`).
+            .pl(dp(if cfg!(target_os = "macos") {
+                84.
+            } else {
+                LIST_RIGHT - 7.
+            }))
+            .pr(dp(LIST_RIGHT - 7.))
             .border_b_1()
             .border_color(t.border)
             .on_mouse_down(MouseButton::Left, |event, window, cx| {
@@ -645,9 +666,32 @@ impl Render for MessageWindow {
                 lead: 0.,
                 fold_lead: &self.fold_lead,
             };
-            // Remote images held back: the button that loads them here, as in the pane.
+            // Remote images held back: the buttons that load them here, or their sender's
+            // from now on, as in the pane.
             let mut under = Vec::new();
-            if original && !images && super::reading::has_remote_images(&m) {
+            let held = (original && !images)
+                .then(|| {
+                    let images_from = &self.owner.read(cx).settings.images_from;
+                    super::reading::first_held(&m, |header| {
+                        super::reading::sender_trusted(images_from, header, false)
+                    })
+                    .cloned()
+                })
+                .flatten();
+            if let Some(header) = held {
+                let always = super::reading::always_offer(&header, false).map(|offer| {
+                    let sender = header.from.address.clone();
+                    // The window draws again as its owner changes (`observe`).
+                    let owner = self.owner.downgrade();
+                    super::reading::Trust::of(
+                        offer,
+                        std::rc::Rc::new(move |whole, _, cx| {
+                            owner
+                                .update(cx, |n, cx| n.always_load_images(&sender, whole, cx))
+                                .ok();
+                        }),
+                    )
+                });
                 under.push(
                     super::reading::images_hidden(
                         &t,
@@ -656,6 +700,7 @@ impl Render for MessageWindow {
                             this.images_loaded = true;
                             cx.notify();
                         }),
+                        always,
                         cx,
                     )
                     .into_any_element(),
@@ -732,6 +777,17 @@ impl Render for MessageWindow {
             .on_action(cx.listener(|this, _: &Trash, window, cx| {
                 this.act(window, cx, mail::Change::Trash, |n, row, cx| {
                     n.trash_thread(row, cx)
+                })
+            }))
+            // !: Report spam, or Not spam for a thread already in Spam.
+            .on_action(cx.listener(|this, _: &ReportSpam, window, cx| {
+                let mail = this.mail(cx);
+                let Some(change) = this.owner.read(cx).spam_change_of(&mail) else {
+                    return;
+                };
+                this.act(window, cx, change, move |n, row, cx| {
+                    n.remove_thread(row, change, cx);
+                    true
                 })
             }))
             // H, and Message › Snooze… in the menu bar, while this window is key.

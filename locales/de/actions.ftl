@@ -10,9 +10,14 @@ actions-menu-move-to-trash = In den Papierkorb
 actions-menu-delete-forever = Endgültig löschen
 actions-menu-report-spam = Als Spam melden
 actions-menu-open-in-gmail = In Gmail öffnen
+actions-menu-find-from = E-Mails von { $address }
+actions-menu-find-with = Alle E-Mails mit { $address }
+actions-menu-find-subject = E-Mails mit diesem Betreff
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = { $service } wird zum ersten Mal geladen …
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Deine E-Mails werden zum ersten Mal geladen …
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopieren
 # The composer's signature menu.
 actions-menu-no-signature = Keine Signatur
 actions-menu-edit-signatures = Signaturen bearbeiten …
+actions-menu-reset-signature = Gespeicherte Signatur wiederherstellen
 # A signature saved without a name.
 actions-menu-untitled-signature = Ohne Titel
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Label löschen …
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = In der Seitenleiste zeigen
+actions-menu-show-mailbox = { $name } zeigen
+actions-menu-show-all-hidden = Alle zeigen
+actions-menu-sidebar-settings = Einstellungen der Seitenleiste …
 actions-menu-hide-from-sidebar = In der Seitenleiste ausblenden
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Diese Nachricht drucken …
 actions-menu-print = Drucken …
 actions-menu-block-sender = Absender blockieren
 actions-menu-unblock-sender = Absender nicht mehr blockieren
+actions-menu-remind-if-no-reply = Erinnern, wenn keine Antwort kommt …
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

@@ -12,6 +12,7 @@ settings-tab-reading = Czytanie
 settings-tab-composing = Pisanie
 settings-tab-notifications = Powiadomienia
 settings-tab-privacy = Prywatność i ochrona
+settings-tab-assistants = Asystenci MCP
 settings-tab-shortcuts = Skróty
 settings-tab-about = Informacje
 settings-tab-diagnostics = Diagnostyka
@@ -146,6 +147,14 @@ settings-density-comfortable = Wygodna
 settings-density-compact = Zwarta
 settings-subject-own-line = Temat w osobnym wierszu
 settings-subject-own-line-detail = Na liście wiadomości początek wiadomości jest pod tematem.
+settings-row-buttons = Przyciski przy rozmowie, do czterech
+settings-row-button-done = Oznacz jako gotowe
+settings-row-button-snooze = Odłóż
+settings-row-button-remind = Przypomnij, jeśli nie będzie odpowiedzi
+settings-row-button-read = Oznacz jako przeczytane lub nieprzeczytane
+settings-row-button-star = Oznacz gwiazdką
+settings-row-button-trash = Przenieś do kosza
+settings-row-button-spam = Zgłoś spam
 settings-newest-first = Najnowsza wiadomość na górze
 settings-newest-first-detail = Wątki otwierają się z najnowszą wiadomością na górze.
 settings-pictures = Zdjęcia profilowe
@@ -204,6 +213,13 @@ settings-original = Pokazuj oryginalne formatowanie
 settings-original-detail = Naciśnij V, aby przełączyć jedną wiadomość.
 settings-images = Wczytuj zdalne obrazy
 settings-images-detail = Obrazy mogą zdradzić nadawcom, że ich wiadomość została otwarta.
+settings-images-from = Zawsze wczytuj obrazy od
+settings-images-from-what = Ich zdalne obrazy wczytują się nawet przy wyłączonych obrazach, jeśli wiadomość dowodzi, że pochodzi od nich.
+settings-images-from-how = Aby dodać nadawcę lub domenę, wybierz „Zawsze od” pod „Wczytaj obrazy” w jednej z ich wiadomości.
+settings-images-from-none = Jeszcze nikogo
+settings-images-from-remove = Usuń
+settings-reader-images = Pokazuj obrazy w widoku czytnika
+settings-reader-images-detail = Wyłącz, aby czytać bez rozpraszania. Obrazy w wiadomości nadal możesz pokazać.
 settings-dark-emails = Przyciemniaj wiadomości w ciemnym motywie
 settings-dark-emails-detail = Zdjęcia zachowują swoje kolory.
 
@@ -380,8 +396,34 @@ settings-clear = Wyczyść pocztę przechowywaną na tym { -device }
 settings-clear-detail = Twoja poczta zostaje na serwerze i w razie potrzeby zostanie pobrana ponownie.
 settings-clear-detail-contacts = Twoja poczta zostaje na serwerze i w razie potrzeby zostanie pobrana ponownie. To, co Nimbra przechowuje z Kontaktów Apple, też zostanie usunięte, a Kontakty Apple zostaną wyłączone.
 settings-clear-button = Wyczyść
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Wyczyść wszystko
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Kliknij ponownie, aby wyczyścić
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Zajęte na tym { -device }
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] { $messages } na 1 koncie
+        [few] { $messages } na { $accounts } kontach
+        [many] { $messages } na { $accounts } kontach
+       *[other] { $messages } na { $accounts } konta
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } wiadomość
+        [few] { $count } wiadomości
+        [many] { $count } wiadomości
+       *[other] { $count } wiadomości
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = To konto · { $size }
+settings-storage-other-accounts = Inne konta · { $size }
+settings-storage-other-apps = Inne aplikacje · { $size }
+settings-storage-free = Wolne · { $free } z { $total }
 settings-usage-counts = Anonimowe statystyki użycia
 settings-usage-counts-detail = Każde uruchomienie wysyła jedno zliczenie z wersją aplikacji i systemu { -os }: bez ID, bez adresu, nic o twojej poczcie. Dzięki temu wiemy, ile osób używa Nimbry.
 # What Nimbra does to keep mail private, under the settings.
@@ -458,3 +500,101 @@ settings-source-google-detail = Ta sama ikona, którą przechowuje Google, dla w
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Obraz
 settings-signature-image-alt = Obraz: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Edytuj konto
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Nazwa
+settings-account-nickname-detail = Wyświetlana na pasku bocznym zamiast adresu. Nigdy nie jest wysyłana.
+settings-account-color = Kolor
+settings-account-color-detail = Barwi zaznaczenie na pasku bocznym, gdy wyświetlane jest to konto.
+# The group title above signing in again.
+settings-account-sign-in = Logowanie
+settings-account-change-servers = Zmień serwery
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Przychodzący { $incoming }, wychodzący { $outgoing }. Zmień je lub hasło: Nimbra sprawdzi je przed zapisaniem.
+settings-account-token-detail = Loguje się tokenem API z Fastmail. Utwórz nowy, jeśli stary przestał działać.
+settings-account-password-detail = Loguje się hasłem lub kluczem API.
+settings-account-sign-in-microsoft = Loguje się przez Microsoft w przeglądarce.
+settings-account-sign-in-google = Loguje się przez Google w przeglądarce.
+# The group title above the account's mail on this device.
+settings-account-storage = Pamięć
+settings-account-storage-here = Na tym { -device }
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, najstarsza: { $date }
+settings-account-storage-nothing = Jeszcze nic nie zapisano
+settings-account-clear = Wyczyść pocztę tego konta
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Zwalnia około { $size }. Poczta zostaje na serwerze i w razie potrzeby zostanie pobrana ponownie. Konto pozostaje zalogowane.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Wczytywanie…
+settings-assistants-on = Pozwól asystentom używać Nimbry
+settings-assistants-on-detail = Claude, Cursor i inne aplikacje obsługujące MCP mają dostęp do kont, na które zezwolisz poniżej. Nic nie jest udostępniane, dopóki nie wybierzesz poziomu dla konta.
+settings-assistants-accounts = Konta
+settings-assistants-live = Teraz korzystają z Nimbry
+settings-assistants-off = Wyłączone
+settings-assistants-read = Odczyt
+settings-assistants-triage = Porządkowanie
+settings-assistants-drafts = Wersje robocze
+settings-assistants-send = Wysyłanie
+settings-assistants-off-detail = Asystenci nie widzą tego konta.
+settings-assistants-read-detail = Asystenci mogą wyszukiwać i czytać jego pocztę oraz załączniki.
+settings-assistants-triage-detail = Także archiwizować, przenosić do kosza, oznaczać gwiazdką i oznaczać pocztę jako przeczytaną lub nieprzeczytaną.
+settings-assistants-drafts-detail = Także pisać wersje robocze. Są one tylko zapisywane w Wersjach roboczych.
+settings-assistants-send-detail = Także prosić o wysłanie wersji roboczej. Nimbra pokazuje ci każdą wiadomość i wysyła ją tylko po twoim „tak”.
+settings-assistants-connect-title = Połącz asystenta
+settings-assistants-claude-code = Uruchom to raz w terminalu, aby dodać Nimbrę do Claude Code.
+settings-assistants-copy = Kopiuj
+settings-assistants-copied = Skopiowano. Wklej to tam, gdzie prosi o to asystent.
+settings-assistants-connect = Połącz
+settings-assistants-disconnect = Rozłącz
+settings-assistants-connected = Aplikacja { $name } jest połączona z Nimbrą.
+settings-assistants-not-connected = Dodaje Nimbrę do ustawień aplikacji { $name }.
+settings-assistants-not-installed = Aplikacja { $name } nie jest jeszcze skonfigurowana na tym komputerze.
+settings-assistants-restart-app = Połączono. Uruchom aplikację ponownie, aby zobaczyć w niej Nimbrę.
+settings-assistants-removed = Rozłączono.
+settings-assistants-status-connected = Połączono
+settings-assistants-status-ready = Nie połączono
+settings-assistants-status-missing = Nie zainstalowano
+settings-assistants-other = Inna aplikacja
+settings-assistants-other-detail = Każdej aplikacji, która uruchamia lokalny serwer MCP, podaj to polecenie.
+settings-assistants-clients = Asystenci, którym już odpowiedziano
+settings-assistants-allowed = Zezwolono
+settings-assistants-refused = Nie zezwolono
+settings-assistants-forget = Zapomnij
+settings-assistants-activity = Ostatnia aktywność
+settings-assistants-activity-all = Cała aktywność
+settings-assistants-clear = Wyczyść aktywność
+settings-assistants-clear-detail = Usuwa zapis tego, co robili asystenci. Nie cofa niczego, co zrobili.
+settings-assistants-clear-button = Wyczyść
+settings-assistants-clear-armed = Kliknij ponownie, aby wyczyścić
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name }: przejrzano twoje konta
+settings-assistants-did-mailboxes = { $name }: wyświetlono listę skrzynek
+settings-assistants-did-list = { $name }: wyświetlono listę wątków
+settings-assistants-did-search = { $name }: przeszukano twoją pocztę
+settings-assistants-did-read = { $name }: przeczytano wątek
+settings-assistants-did-attachments = { $name }: przejrzano załączniki
+settings-assistants-did-change = { $name }: uporządkowano wątki
+settings-assistants-did-draft = { $name }: napisano wersję roboczą
+settings-assistants-did-edit-draft = { $name }: zmieniono wersję roboczą
+settings-assistants-did-delete-draft = { $name }: usunięto wersję roboczą
+settings-assistants-did-send = { $name }: poproszono o wysłanie wersji roboczej
+settings-assistants-no-activity = Na razie nic.
+settings-assistants-was-refused = Odmówiono
+settings-assistants-failed = Nie powiodło się
+settings-assistants-facts = Prywatność i bezpieczeństwo
+settings-assistants-fact-provider-title = Twoja poczta trafia do dostawcy asystenta
+settings-assistants-fact-provider = Poczta, którą czyta asystent, jest przetwarzana na warunkach tego dostawcy. Nimbra nigdy nie używa twojej poczty do trenowania.
+settings-assistants-fact-send-title = Zatwierdzasz każdą wiadomość
+settings-assistants-fact-send = Nic nie zostanie wysłane bez twojego „tak” w Nimbrze, a przez kilka sekund po wysłaniu nadal możesz to cofnąć.
+settings-assistants-fact-never-title = Niektóre rzeczy pozostają niedostępne
+settings-assistants-fact-never = Asystenci nigdy nie mogą trwale usunąć poczty, zmienić filtrów ani ustawień, ani zobaczyć twoich danych logowania.
+settings-assistants-fact-injection-title = Poczta może zawierać polecenia
+settings-assistants-fact-injection = E-mail może próbować wydawać asystentowi polecenia. Daj każdemu kontu tylko taki poziom, jakiego potrzebuje.
+settings-sidebar = Pasek boczny
+settings-sidebar-inbox-stays = Przy jednym koncie to droga do odebranych, więc zostaje.
+settings-sidebar-hidden-row = Pokazuj wiersz z ukrytymi skrzynkami
+settings-sidebar-hidden-row-detail = Kończy sekcję wierszem „Ukryte: 4”, by na chwilę je pokazać. Gdy jest wyłączone, włącz je ponownie tutaj.

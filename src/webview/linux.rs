@@ -65,6 +65,9 @@ fn dark_surface() -> wry::RGBA {
 /// The corner radius of a hole (points), as the Mac's.
 const HOLE_RADIUS: f32 = 18.;
 
+/// The corner radius of a notch (points): a notice's, 12 (`menus::NoticeToast`).
+const NOTCH_RADIUS: f32 = 12.;
+
 /// Nimbra's script in every page, before the mail: up and down scrolling goes to the app
 /// (the email is as tall as its page, so it has nothing to scroll), sideways scrolling stays
 /// with the email. Says how far and where; the app checks what it is told (`wheel`).
@@ -105,13 +108,15 @@ fn wheel_points(message: &str, zoom: f32) -> Option<((f32, f32), f32)> {
     (points != 0.).then(|| ((x, y), -points.clamp(-100_000., 100_000.)))
 }
 
-/// The view window's frame and shape, as last set (X11 pixels).
-type Applied = (Px, Option<Px>, Option<Px>);
+/// The view window's frame and shape, as last set (X11 pixels): its frame, the part of it
+/// seen, its hole and its notches.
+type Applied = (Px, Option<Px>, Option<Px>, Vec<Px>);
 /// Left, top, right and bottom.
 type Px = (i32, i32, i32, i32);
 
 pub struct HtmlView {
-    view: WebView,
+    /// Dropped in `drop`, with X errors ignored.
+    view: std::mem::ManuallyDrop<WebView>,
     /// GPUI's window, which the view sits in.
     parent: c_ulong,
     /// GPUI's scale (X11 pixels per point), read when the view is made.
@@ -139,10 +144,13 @@ pub struct HtmlView {
     /// either changes.
     hole: Cell<Option<Bounds>>,
     left: Cell<f32>,
+    /// Smaller holes, rounded as the app's notices are, where those sit on the email
+    /// (window points; `set_notches`).
+    notches: RefCell<Vec<Bounds>>,
     last: Cell<Option<(Bounds, Bounds)>>,
     /// How far down the email its page is scrolled (points; `anchor_for`).
     anchor: Cell<f32>,
-    applied: Cell<Option<Applied>>,
+    applied: RefCell<Option<Applied>>,
 }
 
 impl HtmlView {
@@ -177,6 +185,8 @@ impl HtmlView {
             .with_incognito(true)
             .with_devtools(false)
             .with_visible(false)
+            // Made out of sight: `apply` puts it in place before it shows.
+            .with_bounds(gtk_loop::out_of_sight())
             .with_focused(false)
             .with_download_started_handler(|_, _| false)
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
@@ -233,7 +243,7 @@ impl HtmlView {
         let scale = window.scale_factor();
         webkit.set_zoom_level(zoom_for_scales(1., scale, webkit.scale_factor()));
         Some(Self {
-            view,
+            view: std::mem::ManuallyDrop::new(view),
             parent: parent.id(),
             scale,
             loads,
@@ -247,9 +257,10 @@ impl HtmlView {
             placed: Cell::new(false),
             hole: Cell::new(None),
             left: Cell::new(0.),
+            notches: RefCell::new(Vec::new()),
             last: Cell::new(None),
             anchor: Cell::new(0.),
-            applied: Cell::new(None),
+            applied: RefCell::new(None),
         })
     }
 
@@ -270,6 +281,17 @@ impl HtmlView {
     pub fn set_left(&self, left: f32) {
         let _wake = Waker;
         if (self.left.replace(left) - left).abs() >= 0.01 {
+            self.place_again();
+        }
+    }
+
+    /// Cuts a notch, with a notice's round corners, wherever one of the app's notices at
+    /// the bottom of the window (`notches`, window points) sits over the email: drawn in the
+    /// app, under the email's native view, they would be hidden (`menus::NOTICES_IN_WINDOW`).
+    pub fn set_notches(&self, notches: &[Bounds]) {
+        let _wake = Waker;
+        if self.notches.borrow().as_slice() != notches {
+            self.notches.replace(notches.to_vec());
             self.place_again();
         }
     }
@@ -301,7 +323,7 @@ impl HtmlView {
         let _wake = Waker;
         // A new page starts at its top.
         self.anchor.set(0.);
-        self.applied.set(None);
+        self.applied.replace(None);
         self.loads.set(self.loads.get() + 1);
         if self.view.load_html(html).is_err() {
             self.loads.set(self.loads.get().saturating_sub(1));
@@ -376,23 +398,43 @@ impl HtmlView {
         };
         let seen = seen.map(local);
         let hole = hole.filter(|h| h.2 > 0. && h.3 > 0.).map(local);
-        let state = (at, seen, hole);
-        let before = self.applied.replace(Some(state));
-        if before == Some(state) {
+        let notches: Vec<Px> = self
+            .notches
+            .borrow()
+            .iter()
+            .filter(|n| n.2 > 0. && n.3 > 0.)
+            .map(|&n| local(n))
+            .collect();
+        let state = (at, seen, hole, notches.clone());
+        let before = self.applied.replace(Some(state.clone()));
+        if before.as_ref() == Some(&state) {
             return;
         }
-        if before.map(|(at, _, _)| at) != Some(at) {
-            let _ = self.view.set_bounds(Rect {
-                position: PhysicalPosition::new(at.0, at.1).into(),
-                size: PhysicalSize::new((at.2 - at.0) as u32, (at.3 - at.1) as u32).into(),
-            });
-            gtk_loop::fit(&self.view.webview(), at.2 - at.0, at.3 - at.1);
+        let was = before.map(|(at, ..)| at);
+        if was != Some(at) {
+            let size = |at: Px| (at.2 - at.0, at.3 - at.1);
+            // GTK is told only of a new size: its move comes at its next layout, a round of
+            // its loop later, from where the view had been by then.
+            if was.map(size) != Some(size(at)) {
+                let _ = self.view.set_bounds(Rect {
+                    position: PhysicalPosition::new(at.0, at.1).into(),
+                    size: PhysicalSize::new((at.2 - at.0) as u32, (at.3 - at.1) as u32).into(),
+                });
+                gtk_loop::fit(&self.view.webview(), at.2 - at.0, at.3 - at.1);
+            }
+            // Moved now, with the shape below: the shape goes to X at once, and a move left to
+            // GTK sat the view where it was with the shape of where it was going, the email
+            // showing over the subject and the toolbar's row as a conversation scrolled, or
+            // not at all.
+            gtk_loop::move_now(&self.view.webview(), at.0, at.1);
         }
         shape::set(
             &self.view.webview(),
             seen,
             hole,
             px(HOLE_RADIUS),
+            &notches,
+            px(NOTCH_RADIUS),
             at.2 - at.0,
             at.3 - at.1,
         );
@@ -471,7 +513,8 @@ impl HtmlView {
         let show = visible && self.placed.get();
         let _ = self.view.set_visible(show);
         // Shown, GTK lays it out again: at the size it was given.
-        if let Some(((left, top, right, bottom), _, _)) = self.applied.get().filter(|_| show) {
+        let at = self.applied.borrow().as_ref().map(|(at, ..)| *at);
+        if let Some((left, top, right, bottom)) = at.filter(|_| show) {
             gtk_loop::fit(&self.view.webview(), right - left, bottom - top);
         }
     }
@@ -525,6 +568,12 @@ impl Drop for HtmlView {
         if self.keyboard.get() {
             self.blur();
         }
+        // Its window may have gone first (a message window closed), taking the view's X
+        // window with it: destroying that again must not end the app.
+        // SAFETY: dropped once, here, and never used again.
+        crate::gtk_loop::ignoring_x_errors(|| unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.view)
+        });
     }
 }
 
@@ -546,6 +595,20 @@ fn wheel(message: &str, zoom: f32, frame: Bounds, host: gpui::AnyWindowHandle) {
     gtk_loop::scroll(host, position, gpui::point(gpui::px(0.), gpui::px(delta)));
 }
 
+/// Shapes another web view's window (the composer's editor, `width` by `height` X11
+/// pixels, `scale` of them a point) around `notches` (its own pixels: left, top, right,
+/// bottom), with a notice's round corners.
+pub fn cut_notches(
+    webview: &webkit2gtk::WebView,
+    notches: &[Px],
+    scale: f32,
+    width: i32,
+    height: i32,
+) {
+    let radius = (NOTCH_RADIUS * scale).round() as i32;
+    shape::set(webview, None, None, 0, notches, radius, width, height);
+}
+
 /// What of the view window shows and takes clicks.
 mod shape {
     use gtk::cairo::{RectangleInt, Region};
@@ -553,13 +616,17 @@ mod shape {
 
     use super::Px;
 
-    /// Only `seen` (the window's own pixels), less a hole with rounded corners of `radius`;
-    /// all of the window (`width` by `height`) with `seen` `None`.
+    /// Only `seen` (the window's own pixels), less a hole with rounded corners of `radius`
+    /// and `notches` with corners of `notch_radius`; all of the window (`width` by
+    /// `height`) with `seen` `None`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn set(
         webview: &webkit2gtk::WebView,
         seen: Option<Px>,
         hole: Option<Px>,
         radius: i32,
+        notches: &[Px],
+        notch_radius: i32,
         width: i32,
         height: i32,
     ) {
@@ -576,13 +643,71 @@ mod shape {
             (right - left).max(0),
             (bottom - top).max(0),
         ));
-        if let Some(hole) = hole {
+        let holes = hole
+            .map(|hole| (hole, radius))
+            .into_iter()
+            .chain(notches.iter().map(|&notch| (notch, notch_radius)));
+        for (hole, radius) in holes {
             for band in rounded(hole, radius) {
                 let _ = shown.subtract_rectangle(&band);
             }
         }
-        window.shape_combine_region(Some(&shown), 0, 0);
-        window.input_shape_combine_region(&shown, 0, 0);
+        // On the X window itself: GDK leaves a foreign window's drawn shape alone (wry's
+        // view window is one), so through GDK only clicks went through the hole while the
+        // email still drew over what the app put there (a floating reply, issue #373).
+        if !on_x_window(&window, &shown) {
+            window.shape_combine_region(Some(&shown), 0, 0);
+            window.input_shape_combine_region(&shown, 0, 0);
+        }
+    }
+
+    /// Sets `shown` as the X window's drawn and input shape, in its own pixels; false when
+    /// it can't (no XFixes, or not an X window).
+    fn on_x_window(window: &gtk::gdk::Window, shown: &Region) -> bool {
+        use x11_dl::xfixes;
+        use x11_dl::xlib::XRectangle;
+        // The Shape extension's kinds.
+        const BOUNDING: i32 = 0;
+        const INPUT: i32 = 2;
+        static XFIXES: std::sync::OnceLock<Option<xfixes::Xlib>> = std::sync::OnceLock::new();
+        let Some(fixes) = XFIXES.get_or_init(|| xfixes::Xlib::open().ok()).as_ref() else {
+            return false;
+        };
+        let Ok(x11) = window.clone().downcast::<gdkx11::X11Window>() else {
+            return false;
+        };
+        let xid = x11.xid();
+        let mut rects: Vec<XRectangle> = (0..shown.num_rectangles())
+            .map(|i| {
+                let r = shown.rectangle(i);
+                XRectangle {
+                    x: r.x() as i16,
+                    y: r.y() as i16,
+                    width: r.width().max(0) as u16,
+                    height: r.height().max(0) as u16,
+                }
+            })
+            .collect();
+        crate::gtk_loop::with_xlib(|xlib, display| {
+            // SAFETY: GDK's display and a window of it, alive while GTK is; the region is
+            // made, used and destroyed here.
+            unsafe {
+                // XFixes answers version 2's requests only once the client has said it
+                // knows them.
+                static VERSIONED: std::sync::Once = std::sync::Once::new();
+                VERSIONED.call_once(|| {
+                    let (mut major, minor) = (5, 0);
+                    (fixes.XFixesQueryVersion)(display, &mut major, &minor);
+                });
+                let region =
+                    (fixes.XFixesCreateRegion)(display, rects.as_mut_ptr(), rects.len() as i32);
+                (fixes.XFixesSetWindowShapeRegion)(display, xid, BOUNDING, 0, 0, region);
+                (fixes.XFixesSetWindowShapeRegion)(display, xid, INPUT, 0, 0, region);
+                (fixes.XFixesDestroyRegion)(display, region);
+                (xlib.XFlush)(display);
+            }
+        })
+        .is_some()
     }
 
     /// A rounded rectangle as rows of plain ones: one per pixel row along the corners, one

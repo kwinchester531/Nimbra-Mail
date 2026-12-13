@@ -16,7 +16,17 @@ use crate::imap_mail::Credential;
 use crate::mail::AppPasswordProvider;
 use crate::servers::{Secret, Security, Server, Servers};
 use crate::settings::AccountRef;
-use crate::ui::{error_callout, primary_fill};
+use crate::ui::{error_callout, primary_fill, warning_callout};
+
+#[path = "add_account/convert.rs"]
+mod convert;
+pub(super) use convert::{finish_interrupted_switch, upgrade_domain};
+
+fn next_attempt() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Google’s "G", in its colours, for the Add account cards. A PNG made from
 /// `assets/google.svg` (`rsvg-convert -h 64 assets/google.svg -o assets/google.png`): GPUI
@@ -72,6 +82,7 @@ pub(super) struct AccountSheet {
     /// a JMAP account. Fastmail's takes an API token in the password field; any other
     /// server's takes the password, or an API key where the server makes them.
     jmap: bool,
+    conversion: Option<convert::Conversion>,
     /// The JMAP form is Fastmail's: its title, the button to its page for a token, and a
     /// token, not a password. Kept after "Use a password instead", for the link back.
     fastmail: bool,
@@ -92,6 +103,9 @@ pub(super) struct AccountSheet {
     smtp_host: Entity<TextInput>,
     smtp_port: Entity<TextInput>,
     smtp_security: Security,
+    /// The certificates the user trusted for servers on this computer (incoming,
+    /// outgoing), by fingerprint: `Server::certificate`.
+    certificates: (Option<String>, Option<String>),
     /// Finding servers or checking the password.
     busy: bool,
     /// The security switches (incoming, outgoing): when each last changed, and how many
@@ -200,8 +214,8 @@ impl Nimbra {
         self.open_account_form(None, true, cx);
     }
 
-    /// Opens the form for a JMAP account's new API token in the Settings window's
-    /// Accounts section.
+    /// Opens the form for an existing account in the Settings window's Accounts section:
+    /// a JMAP account's new API token, or an account's servers and password.
     pub(super) fn open_token_form_in_settings(&mut self, account: String, cx: &mut Context<Self>) {
         self.open_account_form(Some(account), true, cx);
     }
@@ -233,6 +247,7 @@ impl Nimbra {
         let smtp_port = field(cx, "465");
         let mut manual = false;
         let mut security = (Security::Tls, Security::Tls);
+        let mut certificates = (None, None);
         let (mut jmap, mut fastmail) = (false, false);
         if let Some(account) = for_account
             .as_deref()
@@ -252,6 +267,10 @@ impl Nimbra {
             if let Some(servers) = &account.servers {
                 manual = true;
                 security = (servers.imap.security, servers.smtp.security);
+                certificates = (
+                    servers.imap.certificate.clone(),
+                    servers.smtp.certificate.clone(),
+                );
                 for (input, text) in [
                     (&username, servers.username.clone()),
                     (&imap_host, servers.imap.host.clone()),
@@ -320,6 +339,7 @@ impl Nimbra {
             choices,
             gmail: false,
             jmap,
+            conversion: None,
             fastmail,
             looked_up: None,
             chose_password: None,
@@ -333,6 +353,7 @@ impl Nimbra {
             smtp_host,
             smtp_port,
             smtp_security: security.1,
+            certificates,
             busy: false,
             slid: [(None, 0); 2],
             microsoft: false,
@@ -371,7 +392,10 @@ impl Nimbra {
         let Some(sheet) = &mut self.account_sheet else {
             return;
         };
-        let mut inputs = vec![&sheet.email, &sheet.password];
+        let mut inputs = vec![&sheet.password];
+        if sheet.conversion.is_none() {
+            inputs.insert(0, &sheet.email);
+        }
         if sheet.manual {
             inputs.extend([
                 &sheet.username,
@@ -387,7 +411,10 @@ impl Nimbra {
             .collect();
         if sheet.gmail {
             order.extend([sheet.how.clone(), sheet.steps.clone()]);
-        } else if (sheet.jmap && sheet.fastmail) || sheet.app_password().is_some() {
+        } else if (sheet.jmap && sheet.fastmail)
+            || sheet.app_password().is_some()
+            || sheet.certificate_fix().is_some()
+        {
             order.push(sheet.how.clone());
         }
         if footer {
@@ -416,12 +443,15 @@ impl Nimbra {
         };
         if sheet.busy && !sheet.microsoft {
             sheet.busy = false;
-            sheet.attempt += 1;
+            sheet.attempt = next_attempt();
             cx.notify();
         }
     }
 
     pub(super) fn close_account_sheet(&mut self, cx: &mut Context<Self>) {
+        if self.conversion_pending {
+            self.save_settings(cx);
+        }
         let in_settings = self
             .account_sheet
             .take()
@@ -434,15 +464,46 @@ impl Nimbra {
 
     /// Continue: finds the servers (unless they are typed in), checks the password with
     /// both, and keeps the account.
+    /// The certificate fix shown is picked: the server's name put in its field, or its
+    /// certificate trusted, and the account checked again.
+    fn apply_certificate_fix(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &mut self.account_sheet else {
+            return;
+        };
+        let Some(fix) = sheet.error.as_mut().and_then(|error| error.fix.take()) else {
+            return;
+        };
+        match fix {
+            CertificateFix::UseHost { incoming, host } => {
+                let field = if incoming {
+                    &sheet.imap_host
+                } else {
+                    &sheet.smtp_host
+                };
+                field.update(cx, |input, cx| input.set(host, usize::MAX, cx));
+            }
+            CertificateFix::Trust {
+                incoming,
+                fingerprint,
+                ..
+            } => {
+                if incoming {
+                    sheet.certificates.0 = Some(fingerprint);
+                } else {
+                    sheet.certificates.1 = Some(fingerprint);
+                }
+            }
+        }
+        sheet.error = None;
+        self.account_sheet_continue(cx);
+    }
+
     fn account_sheet_continue(&mut self, cx: &mut Context<Self>) {
         // Signing in again to a JMAP account: its session, as it was found when it was added.
         let session = self
             .account_sheet
             .as_ref()
-            .and_then(|sheet| sheet.for_account.as_deref())
-            .and_then(|id| self.settings.accounts.iter().find(|a| a.id == id))
-            .and_then(|account| account.jmap.as_ref())
-            .map(|server| (server.session_url.clone(), server.login.clone()));
+            .and_then(|sheet| sheet.jmap_session(&self.settings.accounts));
         let Some(sheet) = &mut self.account_sheet else {
             return;
         };
@@ -482,7 +543,7 @@ impl Nimbra {
             sheet.busy = true;
             sheet.microsoft = false;
             sheet.error = None;
-            sheet.attempt += 1;
+            sheet.attempt = next_attempt();
             let attempt = sheet.attempt;
             cx.notify();
             cx.spawn(async move |this, cx| {
@@ -524,7 +585,7 @@ impl Nimbra {
         sheet.busy = true;
         sheet.microsoft = false;
         sheet.error = None;
-        sheet.attempt += 1;
+        sheet.attempt = next_attempt();
         let attempt = sheet.attempt;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -603,6 +664,7 @@ impl Nimbra {
                 refused,
                 app_password,
                 ask_username,
+                fix,
             } => {
                 // Gmail's servers are right whatever the password, and so are those of a
                 // provider that wants an app password: only the password is asked. But an
@@ -626,6 +688,7 @@ impl Nimbra {
                 sheet.error = Some(Problem {
                     text: why,
                     app_password,
+                    fix,
                 });
                 if ask_username {
                     sheet.type_username(&mut self.pending_focus, cx);
@@ -677,7 +740,7 @@ impl Nimbra {
         sheet.busy = true;
         sheet.microsoft = true;
         sheet.error = None;
-        sheet.attempt += 1;
+        sheet.attempt = next_attempt();
         let attempt = sheet.attempt;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -756,7 +819,7 @@ impl Nimbra {
             .map(|sheet| {
                 sheet.busy = true;
                 sheet.error = None;
-                sheet.attempt += 1;
+                sheet.attempt = next_attempt();
                 sheet.attempt
             });
         let generation = self.account_gen;
@@ -828,6 +891,8 @@ impl Nimbra {
             }
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    nickname: String::new(),
+                    color: None,
                     id: id.clone(),
                     email: email.clone(),
                     name: String::new(),
@@ -876,6 +941,10 @@ impl Nimbra {
         match outcome {
             JmapChecked::Works(server, token) => {
                 let for_account = sheet.for_account.clone();
+                if sheet.conversion.is_some() {
+                    self.convert_imap(attempt, email, server, token, cx);
+                    return;
+                }
                 if let Err(error) = self.keep_jmap_account(for_account, email, server, token, cx)
                     && let Some(sheet) = &mut self.account_sheet
                 {
@@ -919,7 +988,7 @@ impl Nimbra {
         };
         sheet.busy = true;
         sheet.error = None;
-        sheet.attempt += 1;
+        sheet.attempt = next_attempt();
         let attempt = sheet.attempt;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -977,6 +1046,8 @@ impl Nimbra {
             }
             None => {
                 let account = AccountRef {
+                    nickname: String::new(),
+                    color: None,
                     id: id.clone(),
                     email,
                     name: String::new(),
@@ -1176,6 +1247,7 @@ impl Nimbra {
         let sheet = self.account_sheet.as_ref().filter(|s| s.in_settings)?;
         let (accounts, add) = (t!("accounts-accounts"), t!("accounts-add-account"));
         Some(match () {
+            _ if sheet.conversion.is_some() => (accounts, t!("accounts-convert-jmap")),
             _ if sheet.for_account.is_some() => (accounts, t!("app-status-sign-in-again")),
             _ if sheet.choosing => (accounts, add),
             _ if sheet.gmail => (add, "Gmail".into()),
@@ -1366,7 +1438,9 @@ impl Nimbra {
             .flex()
             .flex_col()
             .gap(dp(14.))
-            .child(field(&t!("accounts-email"), &sheet.email))
+            .when(sheet.conversion.is_none(), |d| {
+                d.child(field(&t!("accounts-email"), &sheet.email))
+            })
             .child(field(
                 &match () {
                     _ if sheet.gmail => t!("accounts-app-password"),
@@ -1391,19 +1465,29 @@ impl Nimbra {
                             .into_any_element(),
                     ))
             })
-            .child(match &sheet.error {
-                Some(error) => error_callout(
-                    t,
-                    &error.text,
-                    error
-                        .app_password
-                        // The Gmail form has its callout under its title already.
-                        .filter(|_| !sheet.gmail)
-                        .map(|provider| {
-                            let (label, url) = app_password_action(provider);
-                            link_button(t, "account-app-password", label, url, &sheet.how, cx)
-                        }),
-                ),
+            .children(match &sheet.error {
+                None if sheet.conversion.is_some() => None,
+                Some(error) => match &error.fix {
+                    // A choice, not a failure: amber, with its button.
+                    Some(fix) => warning_callout(
+                        t,
+                        &error.text,
+                        Some(fix_button(t, fix.label(), &sheet.how, cx)),
+                    ),
+                    None => error_callout(
+                        t,
+                        &error.text,
+                        error
+                            .app_password
+                            // The Gmail form has its callout under its title already.
+                            .filter(|_| !sheet.gmail)
+                            .map(|provider| {
+                                let (label, url) = app_password_action(provider);
+                                link_button(t, "account-app-password", label, url, &sheet.how, cx)
+                            }),
+                    ),
+                }
+                .into(),
                 None => meta(
                     match () {
                         _ if sheet.microsoft => t!("accounts-finish-microsoft"),
@@ -1420,7 +1504,8 @@ impl Nimbra {
                 )
                 // One line whichever shows, so the form does not move as it changes.
                 .truncate()
-                .into_any_element(),
+                .into_any_element()
+                .into(),
             })
             .child(
                 div()
@@ -1449,7 +1534,7 @@ impl Nimbra {
                     .child(div().flex_1())
                     // Next to Add, help with app passwords: on the section for the
                     // address's provider, when it is one the page covers.
-                    .when(!sheet.microsoft, |row| {
+                    .when(!sheet.microsoft && sheet.conversion.is_none(), |row| {
                         let url =
                             help_for(&sheet.email.read(cx).text(), sheet.jmap && sheet.fastmail);
                         row.child(
@@ -1471,7 +1556,9 @@ impl Nimbra {
                             button(
                                 t,
                                 ButtonKind::Primary,
-                                &if asking_again {
+                                &if sheet.conversion.is_some() {
+                                    t!("accounts-convert-jmap")
+                                } else if asking_again {
                                     t!("app-status-sign-in")
                                 } else {
                                     t!("accounts-add")
@@ -1515,6 +1602,8 @@ enum Checked {
         /// iCloud refused a custom domain's address as the user name: it wants the
         /// account's iCloud address there (`icloud_wants_its_address`).
         ask_username: bool,
+        /// A certificate the user can still decide on, and what to do (its button).
+        fix: Option<CertificateFix>,
     },
     /// Both servers took it: the password as it is kept.
     Works(Servers, String),
@@ -1531,6 +1620,7 @@ fn google_without_password(open: bool, set_up: bool) -> Result<(), Problem> {
         (false, _) => Err(Problem {
             text: t!("accounts-google-app-password-only"),
             app_password: Some(AppPasswordProvider::Google),
+            fix: None,
         }),
         (true, false) => Err(t!("accounts-type-password").into()),
     }
@@ -1700,16 +1790,115 @@ fn explain_jmap(error: &anyhow::Error) -> SharedString {
 fn failed(email: &str, servers: Servers, error: &anyhow::Error, which: &str) -> Checked {
     let app_password = app_password(error);
     let ask_username = icloud_wants_its_address(email, &servers, app_password);
+    let fix = certificate_fix(&servers, error, which);
     Checked::Failed {
-        why: if ask_username {
-            icloud_custom_domain()
-        } else {
-            explain(error, which, servers.is_gmail())
+        why: match &fix {
+            _ if ask_username => icloud_custom_domain(),
+            Some(fix) => fix.explain(which),
+            None => explain(error, which, servers.is_gmail()),
         },
         refused: refused(error),
         app_password,
         ask_username,
+        fix,
         servers,
+    }
+}
+
+/// What the user can do about a certificate a server showed (`tls::CertificateProblem`),
+/// offered as a button under why it failed.
+#[derive(Clone, Debug, PartialEq)]
+enum CertificateFix {
+    /// Reach the server by `host`, a name its certificate is for. Nothing is sent to it
+    /// before the user picks it: then it is signed in to, its certificate checked again.
+    UseHost { incoming: bool, host: String },
+    /// Trust the certificate of a program on this computer (Proton Mail Bridge, say), by
+    /// its SHA-256 fingerprint.
+    Trust {
+        incoming: bool,
+        host: String,
+        fingerprint: String,
+    },
+}
+
+impl CertificateFix {
+    /// Why it failed, saying what the button does.
+    fn explain(&self, which: &str) -> SharedString {
+        match self {
+            CertificateFix::UseHost { host, .. } => t!(
+                "accounts-certificate-other-name",
+                which = which,
+                name = host.clone()
+            ),
+            CertificateFix::Trust {
+                host, fingerprint, ..
+            } => t!(
+                "accounts-certificate-local",
+                which = which,
+                host = host.clone(),
+                fingerprint = grouped(fingerprint)
+            ),
+        }
+    }
+
+    /// The button's words.
+    fn label(&self) -> SharedString {
+        match self {
+            CertificateFix::UseHost { host, .. } => {
+                t!("accounts-certificate-use-host", name = host.clone())
+            }
+            CertificateFix::Trust { .. } => t!("accounts-certificate-trust"),
+        }
+    }
+}
+
+/// A fingerprint as certificate viewers show it: uppercase pairs with colons between.
+fn grouped(fingerprint: &str) -> String {
+    fingerprint
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| String::from_utf8_lossy(pair).to_ascii_uppercase())
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// The fix to offer for a certificate `which` server ("incoming" or "outgoing") showed, if
+/// there is one. For one that is for other names, the first of those names whose server
+/// can be reached with its certificate checked, as the server is (TLS from the start), or
+/// whose name is found (STARTTLS, which needs the protocol to reach). No password goes
+/// there before the user picks it. Network.
+fn certificate_fix(
+    servers: &Servers,
+    error: &anyhow::Error,
+    which: &str,
+) -> Option<CertificateFix> {
+    use std::net::ToSocketAddrs as _;
+    let incoming = which == "incoming";
+    let server = if incoming {
+        &servers.imap
+    } else {
+        &servers.smtp
+    };
+    match error.downcast_ref::<crate::tls::CertificateProblem>()? {
+        crate::tls::CertificateProblem::OtherName { host, names } => {
+            let kind = if incoming { "imap" } else { "smtp" };
+            crate::tls::names_to_try(names, host, kind)
+                .into_iter()
+                .find(|name| match server.security {
+                    Security::Tls => crate::tls::connect(name, server.port).is_ok(),
+                    Security::StartTls => (name.as_str(), server.port)
+                        .to_socket_addrs()
+                        .is_ok_and(|mut found| found.next().is_some()),
+                })
+                .map(|host| CertificateFix::UseHost { incoming, host })
+        }
+        crate::tls::CertificateProblem::Local { host, fingerprint } => {
+            Some(CertificateFix::Trust {
+                incoming,
+                host: host.clone(),
+                fingerprint: fingerprint.clone(),
+            })
+        }
     }
 }
 
@@ -1944,6 +2133,49 @@ fn link_button(
     as_link(button, url, focus, cx)
 }
 
+/// The button under a certificate problem (`CertificateFix`): framed as `link_button`,
+/// without the arrow, as it stays in the sheet. It applies the fix and checks again.
+fn fix_button(
+    t: &Theme,
+    label: SharedString,
+    focus: &FocusHandle,
+    cx: &mut Context<Nimbra>,
+) -> AnyElement {
+    let (lit, strong, accent) = (t.selected, t.border_strong, t.violet);
+    let (next, prev) = (focus.clone(), focus.clone());
+    div()
+        .id("account-certificate-fix")
+        .flex()
+        .flex_none()
+        .items_center()
+        .px(dp(10.))
+        .py(dp(4.))
+        .rounded(dp(8.))
+        .bg(t.hover)
+        .border_1()
+        .border_color(strong)
+        .text_size(dp(12.5))
+        .line_height(dp(18.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(t.text)
+        .hover(move |s| s.bg(lit))
+        .active(|s| s.opacity(0.72))
+        .focus(move |s| s.border_color(accent))
+        .child(label)
+        .key_context("AccountLink")
+        .track_focus(focus)
+        .cursor_pointer()
+        .on_action(|_: &LinkOpen, _, _| {})
+        .on_action(
+            cx.listener(move |this, _: &LinkNext, _, cx| this.account_sheet_tab(&next, false, cx)),
+        )
+        .on_action(
+            cx.listener(move |this, _: &LinkPrev, _, cx| this.account_sheet_tab(&prev, true, cx)),
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.apply_certificate_fix(cx)))
+        .into_any_element()
+}
+
 /// A link in text, in the accent: underlined on hover and when the keyboard is on it.
 fn text_link(
     t: &Theme,
@@ -2119,6 +2351,8 @@ fn provider_card(
                 .flex()
                 .flex_col()
                 .gap(dp(3.))
+                // Left aligned wherever the cards sit: the welcome screen centers its text.
+                .text_left()
                 .child(
                     div()
                         .text_size(dp(14.5))
@@ -2186,6 +2420,8 @@ pub(crate) fn link_bindings() -> Vec<gpui::KeyBinding> {
 struct Problem {
     text: SharedString,
     app_password: Option<AppPasswordProvider>,
+    /// A certificate the user can decide on: its button is shown.
+    fix: Option<CertificateFix>,
 }
 
 impl<T: Into<SharedString>> From<T> for Problem {
@@ -2193,6 +2429,7 @@ impl<T: Into<SharedString>> From<T> for Problem {
         Problem {
             text: text.into(),
             app_password: None,
+            fix: None,
         }
     }
 }
@@ -2358,7 +2595,7 @@ impl Nimbra {
         }
         sheet.busy = false;
         sheet.microsoft = false;
-        sheet.attempt += 1;
+        sheet.attempt = next_attempt();
         cx.notify();
     }
 
@@ -2415,7 +2652,7 @@ impl Nimbra {
         if sheet.busy {
             sheet.busy = false;
             sheet.microsoft = false;
-            sheet.attempt += 1;
+            sheet.attempt = next_attempt();
         }
         let first = sheet.choices[0].clone();
         self.account_sheet_focus(first);
@@ -2487,7 +2724,9 @@ impl Nimbra {
             })
             .collect::<Vec<_>>();
         let below = match &sheet.error {
-            Some(error) => Some(error_callout(t, &error.text, None)),
+            // An open form shows its error itself: only the cards' own goes under them.
+            Some(error) if sheet.choosing => Some(error_callout(t, &error.text, None)),
+            Some(_) => None,
             None if sheet.microsoft => {
                 let bright = t.text;
                 Some(
@@ -2529,11 +2768,6 @@ impl Nimbra {
             return div().into_any_element();
         };
         if sheet.jmap {
-            let (title, body) = if sheet.fastmail {
-                (t!("accounts-fastmail-title"), t!("accounts-fastmail-body"))
-            } else {
-                (t!("accounts-jmap-title"), t!("accounts-jmap-body"))
-            };
             let actions = sheet.fastmail.then(|| {
                 link_button(
                     t,
@@ -2544,6 +2778,22 @@ impl Nimbra {
                     cx,
                 )
             });
+            if let Some(conversion) = &sheet.conversion {
+                let address = sheet.email.read(cx).text();
+                let host = conversion
+                    .server
+                    .session_url
+                    .trim_start_matches("https://")
+                    .split('/')
+                    .next()
+                    .unwrap_or_default();
+                return key_callout(t, &address, host, actions);
+            }
+            let (title, body) = if sheet.fastmail {
+                (t!("accounts-fastmail-title"), t!("accounts-fastmail-body"))
+            } else {
+                (t!("accounts-jmap-title"), t!("accounts-jmap-body"))
+            };
             return key_callout(t, &title, &body, actions);
         }
         if !sheet.gmail {
@@ -2836,6 +3086,11 @@ impl AccountSheet {
         self.error.as_ref().and_then(|error| error.app_password)
     }
 
+    /// The certificate fix the message shown offers (its button is shown).
+    fn certificate_fix(&self) -> Option<&CertificateFix> {
+        self.error.as_ref().and_then(|error| error.fix.as_ref())
+    }
+
     /// Puts the cursor in the User name field, to type it.
     fn type_username(&mut self, pending_focus: &mut Option<FocusHandle>, cx: &mut Context<Nimbra>) {
         let focus = self.username.read(cx).focus_handle(cx);
@@ -2869,6 +3124,10 @@ impl AccountSheet {
 fn fill(sheet: &mut AccountSheet, servers: &Servers, cx: &mut Context<Nimbra>) {
     sheet.imap_security = servers.imap.security;
     sheet.smtp_security = servers.smtp.security;
+    sheet.certificates = (
+        servers.imap.certificate.clone(),
+        servers.smtp.certificate.clone(),
+    );
     for (input, text) in [
         (&sheet.username, servers.username.clone()),
         (&sheet.imap_host, servers.imap.host.clone()),
@@ -2892,17 +3151,27 @@ fn typed_servers(sheet: &AccountSheet, cx: &mut Context<Nimbra>) -> anyhow::Resu
             .filter(|p| *p > 0)
             .ok_or_else(|| anyhow::anyhow!(t!("accounts-port-number", which = which).to_string()))
     };
+    let trusting = |server: Server, certificate: &Option<String>| match certificate {
+        Some(fingerprint) => server.trusting(fingerprint),
+        None => server,
+    };
     let servers = Servers {
         username: sheet.username.read(cx).text().trim().to_string(),
-        imap: Server::new(
-            &sheet.imap_host.read(cx).text(),
-            port(&sheet.imap_port, "incoming")?,
-            sheet.imap_security,
+        imap: trusting(
+            Server::new(
+                &sheet.imap_host.read(cx).text(),
+                port(&sheet.imap_port, "incoming")?,
+                sheet.imap_security,
+            ),
+            &sheet.certificates.0,
         ),
-        smtp: Server::new(
-            &sheet.smtp_host.read(cx).text(),
-            port(&sheet.smtp_port, "outgoing")?,
-            sheet.smtp_security,
+        smtp: trusting(
+            Server::new(
+                &sheet.smtp_host.read(cx).text(),
+                port(&sheet.smtp_port, "outgoing")?,
+                sheet.smtp_security,
+            ),
+            &sheet.certificates.1,
         ),
     };
     servers.check()?;
@@ -3190,6 +3459,8 @@ mod tests {
     #[test]
     fn an_address_already_here_is_refused_however_it_signs_in() {
         let account = |id: &str, email: &str, servers: Option<Servers>| AccountRef {
+            nickname: String::new(),
+            color: None,
             id: id.into(),
             email: email.into(),
             name: String::new(),
@@ -3246,6 +3517,39 @@ mod tests {
                 "{email}"
             );
         }
+    }
+
+    #[test]
+    fn a_fingerprint_reads_as_certificate_viewers_show_it() {
+        assert_eq!(grouped("af5dff95"), "AF:5D:FF:95");
+    }
+
+    #[test]
+    fn a_program_on_this_computer_with_its_own_certificate_offers_to_trust_it() {
+        let servers = Servers {
+            username: "me@proton.me".into(),
+            imap: Server::new("127.0.0.1", 1143, Security::StartTls),
+            smtp: Server::new("127.0.0.1", 1025, Security::StartTls),
+        };
+        let problem = anyhow::Error::new(crate::tls::CertificateProblem::Local {
+            host: "127.0.0.1".into(),
+            fingerprint: "af5dff95".into(),
+        });
+        let Checked::Failed { fix, why, .. } =
+            failed("me@proton.me", servers, &problem, "outgoing")
+        else {
+            panic!("not a failure");
+        };
+        assert_eq!(
+            fix,
+            Some(CertificateFix::Trust {
+                incoming: false,
+                host: "127.0.0.1".into(),
+                fingerprint: "af5dff95".into(),
+            })
+        );
+        assert!(why.contains("AF:5D:FF:95"), "{why}");
+        assert!(why.contains("outgoing (SMTP)"), "{why}");
     }
 
     #[test]

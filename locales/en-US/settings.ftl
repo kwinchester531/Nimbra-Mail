@@ -12,6 +12,7 @@ settings-tab-reading = Reading
 settings-tab-composing = Composing
 settings-tab-notifications = Notifications
 settings-tab-privacy = Privacy & Security
+settings-tab-assistants = Assistants MCP
 settings-tab-shortcuts = Shortcuts
 settings-tab-about = About
 settings-tab-diagnostics = Diagnostics
@@ -146,6 +147,15 @@ settings-density-comfortable = Comfortable
 settings-density-compact = Compact
 settings-subject-own-line = Subject on its own line
 settings-subject-own-line-detail = In the message list, the start of the email goes under the subject.
+# Settings › Appearance: which buttons a conversation's row in the list shows under the pointer.
+settings-row-buttons = Buttons on a conversation, up to four
+settings-row-button-done = Mark done
+settings-row-button-snooze = Snooze
+settings-row-button-remind = Remind me if no reply
+settings-row-button-read = Mark as read or unread
+settings-row-button-star = Star
+settings-row-button-trash = Move to trash
+settings-row-button-spam = Report spam
 settings-newest-first = Newest message first
 settings-newest-first-detail = Conversations open with the latest message at the top.
 settings-pictures = Profile Pictures
@@ -202,6 +212,14 @@ settings-original = Show original formatting
 settings-original-detail = Press V to switch one message.
 settings-images = Load remote images
 settings-images-detail = Images can tell senders you opened their mail.
+# A list of senders (email addresses) and domains whose remote images load although the switch above is off.
+settings-images-from = Always load images from
+settings-images-from-what = Their remote images load even with Load remote images off, when the email proves it comes from them.
+settings-images-from-how = To add a sender or a domain, choose Always from under Load images in one of their emails.
+settings-images-from-none = No one yet
+settings-images-from-remove = Remove
+settings-reader-images = Show images in reader mode
+settings-reader-images-detail = Turn off for plain reading. An email with images can still show them.
 settings-dark-emails = Darken emails in dark theme
 settings-dark-emails-detail = Pictures keep their colours.
 
@@ -362,8 +380,30 @@ settings-clear = Clear mail kept on this { -device }
 settings-clear-detail = Your mail stays on the server and downloads again as needed.
 settings-clear-detail-contacts = Your mail stays on the server and downloads again as needed. What Nimbra keeps from Apple Contacts is deleted too, and Apple Contacts is turned off.
 settings-clear-button = Clear
+# Privacy's Clear: every account's mail.
+settings-clear-all-button = Clear all
 # The Clear button once clicked, asking for a second click.
 settings-clear-armed = Click again to clear
+# Every account's mail on this device. { $size } is a size such as "4.8 GB".
+settings-used = Used on this { -device }
+# { $messages } is settings-messages; { $accounts } is how many accounts.
+settings-used-detail =
+    { $accounts ->
+        [one] { $messages } in 1 account
+       *[other] { $messages } across { $accounts } accounts
+    }
+# How many messages are kept. { $count } is the number, written for the language.
+settings-messages =
+    { $n ->
+        [one] { $count } message
+       *[other] { $count } messages
+    }
+# The storage bar's key. { $size }, { $free } and { $total } are sizes such as "4.8 GB".
+settings-storage-nimbra = Nimbra · { $size }
+settings-storage-this-account = This account · { $size }
+settings-storage-other-accounts = Other accounts · { $size }
+settings-storage-other-apps = Other apps · { $size }
+settings-storage-free = Free · { $free } of { $total }
 settings-usage-counts = Anonymous usage counts
 settings-usage-counts-detail = Each launch sends one count with the app and { -os } versions: no ID, no address, nothing about your mail. It tells us how many people use Nimbra.
 # What Nimbra does to keep mail private, under the settings.
@@ -440,3 +480,104 @@ settings-source-google-detail = The same icon as Google keeps it, for websites t
 # A picture in a signature's preview not downloaded yet; { $alt } is its description.
 settings-signature-image = Image
 settings-signature-image-alt = Image: { $alt }
+
+# Settings › Accounts › an account's page (its pencil button).
+settings-account-edit = Edit account
+# What the user calls the account, shown in the sidebar instead of its address.
+settings-account-nickname = Name
+settings-account-nickname-detail = Shown in the sidebar instead of the address. Never sent.
+settings-account-color = Color
+settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
+# The group title above signing in again.
+settings-account-sign-in = Sign-in
+settings-account-change-servers = Change servers
+# { $incoming } and { $outgoing } are the account's IMAP and SMTP server names.
+settings-account-servers-detail = Incoming { $incoming }, outgoing { $outgoing }. Change them or the password: Nimbra checks them before keeping them.
+settings-account-token-detail = Signs in with an API token from Fastmail. Make a new one if the old one stopped working.
+settings-account-password-detail = Signs in with its password or an API key.
+settings-account-sign-in-microsoft = Signs in with Microsoft, in your browser.
+settings-account-sign-in-google = Signs in with Google, in your browser.
+# The group title above the account's mail on this device.
+settings-account-storage = Storage
+settings-account-storage-here = On this { -device }
+# { $messages } is settings-messages; { $date } a month and year, such as "January 2025".
+settings-account-storage-detail = { $messages }, kept since { $date }
+settings-account-storage-nothing = Nothing kept yet
+settings-account-clear = Clear this account’s mail
+# { $size } is how much it frees, such as "1.2 GB".
+settings-account-clear-detail = Frees about { $size }. Its mail stays on the server and downloads again as needed. The account stays signed in.
+
+## Assistants: apps like Claude or Cursor that use Nimbra through MCP.
+
+settings-assistants-loading = Loading…
+settings-assistants-on = Let assistants use Nimbra
+settings-assistants-on-detail = Claude, Cursor and other apps that speak MCP can reach the accounts you allow below. Nothing is shared until you choose an account’s level.
+settings-assistants-accounts = Accounts
+settings-assistants-live = Using Nimbra now
+settings-assistants-off = Off
+settings-assistants-read = Read
+settings-assistants-triage = Triage
+settings-assistants-drafts = Drafts
+settings-assistants-send = Send
+settings-assistants-off-detail = Assistants can’t see this account.
+settings-assistants-read-detail = Assistants can search and read its mail and attachments.
+settings-assistants-triage-detail = Also archive, trash, star and mark mail read or unread.
+settings-assistants-drafts-detail = Also write drafts. They are only saved in Drafts.
+settings-assistants-send-detail = Also ask to send a draft. Nimbra shows you each message, and only your yes sends it.
+settings-assistants-connect-title = Connect an assistant
+settings-assistants-claude-code = Run this once in a terminal to add Nimbra to Claude Code.
+settings-assistants-copy = Copy
+settings-assistants-copied = Copied. Paste it where the assistant asks for it.
+settings-assistants-connect = Connect
+settings-assistants-disconnect = Disconnect
+settings-assistants-connected = { $name } is connected to Nimbra.
+settings-assistants-not-connected = Adds Nimbra to { $name }’s settings.
+settings-assistants-not-installed = { $name } isn’t set up on this computer yet.
+settings-assistants-restart-app = Connected. Restart the app to see Nimbra in it.
+settings-assistants-removed = Disconnected.
+settings-assistants-status-connected = Connected
+settings-assistants-status-ready = Not connected
+settings-assistants-status-missing = Not installed
+settings-assistants-other = Another app
+settings-assistants-other-detail = For any app that runs a local MCP server, give it this command.
+settings-assistants-clients = Assistants you answered
+settings-assistants-allowed = Allowed
+settings-assistants-refused = Not allowed
+settings-assistants-forget = Forget
+settings-assistants-activity = Recent activity
+settings-assistants-activity-all = All activity
+settings-assistants-clear = Clear activity
+settings-assistants-clear-detail = Removes the record of what assistants did. It doesn’t undo anything they did.
+settings-assistants-clear-button = Clear
+settings-assistants-clear-armed = Click again to clear
+# { $name } is the assistant, such as "Claude".
+settings-assistants-did-accounts = { $name } looked at your accounts
+settings-assistants-did-mailboxes = { $name } listed mailboxes
+settings-assistants-did-list = { $name } listed threads
+settings-assistants-did-search = { $name } searched your mail
+settings-assistants-did-read = { $name } read a thread
+settings-assistants-did-attachments = { $name } looked at attachments
+settings-assistants-did-change = { $name } organised threads
+settings-assistants-did-draft = { $name } wrote a draft
+settings-assistants-did-edit-draft = { $name } edited a draft
+settings-assistants-did-delete-draft = { $name } deleted a draft
+settings-assistants-did-send = { $name } asked to send a draft
+settings-assistants-no-activity = Nothing yet.
+settings-assistants-was-refused = Refused
+settings-assistants-failed = Failed
+settings-assistants-facts = Privacy and safety
+settings-assistants-fact-provider-title = Your mail goes to the assistant’s provider
+settings-assistants-fact-provider = Mail an assistant reads is handled under that provider’s terms. Nimbra never trains on your mail.
+settings-assistants-fact-send-title = You approve every message
+settings-assistants-fact-send = Nothing is sent without your yes in Nimbra, and you can still undo it for a few seconds after.
+settings-assistants-fact-never-title = Some things stay off limits
+settings-assistants-fact-never = Assistants can never delete mail for good, change filters or settings, or see your sign-ins.
+settings-assistants-fact-injection-title = Mail can carry instructions
+settings-assistants-fact-injection = An email can try to give an assistant instructions. Give each account only the level it needs.
+
+## Appearance › Sidebar: which mailboxes the sidebar shows.
+
+settings-sidebar = Sidebar
+settings-sidebar-inbox-stays = With one account, this is the way to your inbox, so it stays.
+settings-sidebar-hidden-row = Show a row for hidden mailboxes
+settings-sidebar-hidden-row-detail = Ends a section with “4 hidden”, to show them for now. Off, turn them back on here.

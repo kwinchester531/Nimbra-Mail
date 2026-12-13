@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Cambiar a JMAP
+accounts-convert-wait = Termina primero los borradores y los cambios pendientes.
+accounts-convert-later = Quita primero los envíos programados y los pospuestos.
+accounts-convert-failed = No se pudo cambiar. IMAP sigue igual.
+accounts-convert-busy = El cambio anterior aún está terminando. Vuelve a intentarlo en un momento.
+accounts-convert-restart = Reinicia Nimbra para terminar el cambio anterior y vuelve a intentarlo.
+accounts-convert-save = Cambio interrumpido. Los datos de IMAP se conservan.
+accounts-check-jmap = Buscar JMAP
+accounts-checking-jmap = Buscando JMAP…
+accounts-jmap-missing = Este servidor no ofrece JMAP.
+accounts-jmap-unreachable = No se pudo contactar con el servidor para buscar JMAP.
+accounts-jmap-found = Este servidor también ofrece JMAP.
+accounts-protocol = Protocolo
+
 accounts-no-microsoft = Esta cuenta inicia sesión con Microsoft, que no está configurado en este { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Para añadir una cuenta de Gmail, antes hay que configurar el inicio de sesión de Google.
 accounts-sign-in-other = Inicia sesión en la otra cuenta en tu navegador.
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] El puerto saliente es un número, como 993 o 465.
     }
 accounts-already-with-google = Esa dirección ya está en Nimbra, con Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] El certificado del servidor entrante (IMAP) es para otro nombre: { $name }. Nimbra puede usar ese nombre y comprueba el certificado como siempre.
+       *[outgoing] El certificado del servidor saliente (SMTP) es para otro nombre: { $name }. Nimbra puede usar ese nombre y comprueba el certificado como siempre.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] El servidor entrante (IMAP) de este equipo ({ $host }) tiene un certificado propio, como Proton Mail Bridge. Confía en él solo si configuraste un programa así. SHA-256: { $fingerprint }
+       *[outgoing] El servidor saliente (SMTP) de este equipo ({ $host }) tiene un certificado propio, como Proton Mail Bridge. Confía en él solo si configuraste un programa así. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Usar { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Confiar en este certificado

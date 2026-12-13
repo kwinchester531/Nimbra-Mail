@@ -66,11 +66,14 @@ reading-copied = Kopiert
 reading-copy-all = Kopier alt
 reading-copy-address = Kopier adresse
 reading-copy-date = Kopier dato
+reading-code = Bekreftelseskode
+reading-copy-code = Kopier kode
 
 ## Attachments
 
 reading-quick-look = Hurtigvisning
 reading-show-in-folder = Vis i mappe
+reading-add-to-calendar = Legg til i kalender
 reading-saved = Lagret
 reading-save-ask = Lagre…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +160,13 @@ reading-long-message = Denne meldingen er lang, så resten av den vises ikke.
 reading-show-whole-message = Vis hele meldingen
 reading-images-hidden = Eksterne bilder er skjult for å beskytte personvernet ditt.
 reading-load-images = Last inn bilder
-reading-image = Bilde
+reading-images-off = Bilder er skjult i lesevisning.
+reading-show-images = Vis bilder
+reading-images-shown = Bilder vises i lesevisning.
+reading-hide-images = Skjul bilder
+reading-images-always-from = Alltid fra { $sender }
+reading-images-unverified = Nimbra kunne ikke bekrefte denne avsenderen.
+reading-images-failed = Denne e-posten besto ikke avsenderens kontroll, så bildene lastes ikke inn automatisk.
 # An image that is not shown, with its description.
 reading-image-alt = Bilde: { $alt }
 reading-no-content = Uten innhold
@@ -206,3 +215,5 @@ reading-too-large = Denne meldingen er for stor til å vises her.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } kB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

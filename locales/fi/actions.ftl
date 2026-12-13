@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Siirrä roskakoriin
 actions-menu-delete-forever = Poista pysyvästi
 actions-menu-report-spam = Ilmoita roskapostiksi
 actions-menu-open-in-gmail = Avaa Gmailissa
+actions-menu-find-from = Viestit lähettäjältä { $address }
+actions-menu-find-with = Kaikki viestit: { $address }
+actions-menu-find-subject = Viestit tällä aiheella
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = Ladataan ensimmäistä kertaa: { $service }…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = Ladataan sähköposteja ensimmäistä kertaa…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopioi
 # The composer's signature menu.
 actions-menu-no-signature = Ei allekirjoitusta
 actions-menu-edit-signatures = Muokkaa allekirjoituksia…
+actions-menu-reset-signature = Palauta tallennettu allekirjoitus
 # A signature saved without a name.
 actions-menu-untitled-signature = Nimetön
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Poista tunniste…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Näytä sivupalkissa
+actions-menu-show-mailbox = Näytä { $name }
+actions-menu-show-all-hidden = Näytä kaikki
+actions-menu-sidebar-settings = Sivupalkin asetukset…
 actions-menu-hide-from-sidebar = Piilota sivupalkista
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Tulosta tämä viesti…
 actions-menu-print = Tulosta…
 actions-menu-block-sender = Estä lähettäjä
 actions-menu-unblock-sender = Poista lähettäjän esto
+actions-menu-remind-if-no-reply = Muistuta, jos vastausta ei tule…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

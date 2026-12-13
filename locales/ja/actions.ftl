@@ -10,9 +10,14 @@ actions-menu-move-to-trash = ゴミ箱に入れる
 actions-menu-delete-forever = 完全に削除
 actions-menu-report-spam = 迷惑メールとして報告
 actions-menu-open-in-gmail = Gmailで開く
+actions-menu-find-from = { $address } からのメール
+actions-menu-find-with = { $address } とのすべてのメール
+actions-menu-find-subject = この件名のメール
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = { $service }を初めて読み込んでいます…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = メールを初めて読み込んでいます…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -56,6 +61,7 @@ actions-menu-copy = コピー
 # The composer's signature menu.
 actions-menu-no-signature = 署名なし
 actions-menu-edit-signatures = 署名を編集…
+actions-menu-reset-signature = 保存した署名に戻す
 # A signature saved without a name.
 actions-menu-untitled-signature = 名称未設定
 
@@ -68,6 +74,9 @@ actions-menu-delete-label = ラベルを削除…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = サイドバーに表示
+actions-menu-show-mailbox = { $name }を表示
+actions-menu-show-all-hidden = すべて表示
+actions-menu-sidebar-settings = サイドバーの設定…
 actions-menu-hide-from-sidebar = サイドバーで非表示
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -92,6 +101,7 @@ actions-menu-print-message = このメッセージをプリント…
 actions-menu-print = プリント…
 actions-menu-block-sender = 送信者をブロック
 actions-menu-unblock-sender = 送信者のブロックを解除
+actions-menu-remind-if-no-reply = 返信がなければリマインド…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

@@ -121,31 +121,31 @@ folder in [`locales/`](locales/), with one [Fluent](https://projectfluent.org) f
 <!-- i18n:start -->
 | Language | Translated | Coverage |
 | --- | --- | --- |
-| English (`en-US`) | 1766 of 1766 | 100% |
-| Deutsch (`de`) | 1766 of 1766 | 100% |
-| Français (`fr`) | 1766 of 1766 | 100% |
-| Español (`es`) | 1766 of 1766 | 100% |
-| Italiano (`it`) | 1766 of 1766 | 100% |
-| Português (Brasil) (`pt-BR`) | 1766 of 1766 | 100% |
-| Português (Portugal) (`pt-PT`) | 1766 of 1766 | 100% |
-| Shqip (`sq`) | 1766 of 1766 | 100% |
-| Nederlands (`nl`) | 1766 of 1766 | 100% |
-| Dansk (`da`) | 1766 of 1766 | 100% |
-| Svenska (`sv`) | 1766 of 1766 | 100% |
-| Norsk bokmål (`nb`) | 1766 of 1766 | 100% |
-| Polski (`pl`) | 1766 of 1766 | 100% |
-| Čeština (`cs`) | 1766 of 1766 | 100% |
-| Türkçe (`tr`) | 1766 of 1766 | 100% |
-| Русский (`ru`) | 1766 of 1766 | 100% |
-| Українська (`uk`) | 1766 of 1766 | 100% |
-| 日本語 (`ja`) | 1766 of 1766 | 100% |
-| 한국어 (`ko`) | 1766 of 1766 | 100% |
-| 简体中文 (`zh-Hans`) | 1766 of 1766 | 100% |
-| 繁體中文 (`zh-Hant`) | 1766 of 1766 | 100% |
-| Suomi (`fi`) | 1766 of 1766 | 100% |
-| Magyar (`hu`) | 1766 of 1766 | 100% |
-| Română (`ro`) | 1766 of 1766 | 100% |
-| Ελληνικά (`el`) | 1766 of 1766 | 100% |
+| English (`en-US`) | 1943 of 1943 | 100% |
+| Deutsch (`de`) | 1943 of 1943 | 100% |
+| Français (`fr`) | 1943 of 1943 | 100% |
+| Español (`es`) | 1943 of 1943 | 100% |
+| Italiano (`it`) | 1943 of 1943 | 100% |
+| Português (Brasil) (`pt-BR`) | 1943 of 1943 | 100% |
+| Português (Portugal) (`pt-PT`) | 1943 of 1943 | 100% |
+| Shqip (`sq`) | 1943 of 1943 | 100% |
+| Nederlands (`nl`) | 1943 of 1943 | 100% |
+| Dansk (`da`) | 1943 of 1943 | 100% |
+| Svenska (`sv`) | 1943 of 1943 | 100% |
+| Norsk bokmål (`nb`) | 1943 of 1943 | 100% |
+| Polski (`pl`) | 1943 of 1943 | 100% |
+| Čeština (`cs`) | 1943 of 1943 | 100% |
+| Türkçe (`tr`) | 1943 of 1943 | 100% |
+| Русский (`ru`) | 1943 of 1943 | 100% |
+| Українська (`uk`) | 1943 of 1943 | 100% |
+| 日本語 (`ja`) | 1943 of 1943 | 100% |
+| 한국어 (`ko`) | 1943 of 1943 | 100% |
+| 简体中文 (`zh-Hans`) | 1943 of 1943 | 100% |
+| 繁體中文 (`zh-Hant`) | 1943 of 1943 | 100% |
+| Suomi (`fi`) | 1943 of 1943 | 100% |
+| Magyar (`hu`) | 1943 of 1943 | 100% |
+| Română (`ro`) | 1943 of 1943 | 100% |
+| Ελληνικά (`el`) | 1943 of 1943 | 100% |
 <!-- i18n:end -->
 
 - **Changing copy?** Change the English message in `locales/en-US/` in the same pull request. A new message gets a
@@ -161,7 +161,11 @@ folder in [`locales/`](locales/), with one [Fluent](https://projectfluent.org) f
 - **What is missing?** `scripts/i18n-coverage.py de` lists the messages a language lacks and the ones English no
   longer has; `scripts/i18n-coverage.py` writes the table above.
 - **A new language** needs its folder (with the three `platform/` files), a line in `Language` in
-  [`src/i18n.rs`](src/i18n.rs), and its id in `CFBundleLocalizations` in `scripts/bundle-macos.sh`.
+  [`src/i18n.rs`](src/i18n.rs), and its id in `CFBundleLocalizations` in `scripts/bundle-macos.sh`, plus a
+  translated README in [`docs/readme/`](docs/readme/) listed in that folder's `README.md`.
+- **The README** is translated in [`docs/readme/`](docs/readme/), one `README.<id>.md` per language. English is
+  the original: a change to `README.md` can land without them, and a translation that falls behind is fixed in a
+  later pull request.
 
 `cargo test` checks every language against English: no message English lacks, the same `{ $variables }` in each,
 every message drawn without an error on every system, and every key the code draws present in English.

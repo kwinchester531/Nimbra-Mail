@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Treci la JMAP
+accounts-convert-wait = Finalizați mai întâi ciornele și modificările în așteptare.
+accounts-convert-later = Eliminați mai întâi trimiterile programate și mesajele amânate.
+accounts-convert-failed = Trecerea nu a reușit. IMAP rămâne neschimbat.
+accounts-convert-busy = Trecerea anterioară încă se finalizează. Încercați din nou peste câteva momente.
+accounts-convert-restart = Reporniți Nimbra pentru a finaliza trecerea anterioară, apoi încercați din nou.
+accounts-convert-save = Trecerea a fost întreruptă. Datele IMAP au fost păstrate.
+accounts-check-jmap = Căutați JMAP
+accounts-checking-jmap = Se caută JMAP…
+accounts-jmap-missing = Acest server nu oferă JMAP.
+accounts-jmap-unreachable = Serverul nu a putut fi contactat pentru a căuta JMAP.
+accounts-jmap-found = Acest server oferă și JMAP.
+accounts-protocol = Protocol
+
 accounts-no-microsoft = Acest cont se conectează cu Microsoft, care nu este configurat pe acest { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Pentru a adăuga un cont Gmail, configurați mai întâi conectarea cu Google.
 accounts-sign-in-other = Conectați-vă la celălalt cont în browser.
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] Portul de trimitere este un număr, de exemplu 993 sau 465.
     }
 accounts-already-with-google = Adresa este deja în Nimbra, cu Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Certificatul serverului de primire (IMAP) este pentru alt nume: { $name }. Nimbra poate folosi acest nume și verifică certificatul ca de obicei.
+       *[outgoing] Certificatul serverului de trimitere (SMTP) este pentru alt nume: { $name }. Nimbra poate folosi acest nume și verifică certificatul ca de obicei.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Serverul de primire (IMAP) de pe acest computer ({ $host }) are un certificat propriu, ca Proton Mail Bridge. Aveți încredere în el doar dacă ați configurat un astfel de program. SHA-256: { $fingerprint }
+       *[outgoing] Serverul de trimitere (SMTP) de pe acest computer ({ $host }) are un certificat propriu, ca Proton Mail Bridge. Aveți încredere în el doar dacă ați configurat un astfel de program. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Folosiți { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Aveți încredere în acest certificat

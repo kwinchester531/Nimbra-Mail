@@ -10,9 +10,14 @@ actions-menu-move-to-trash = Çöp kutusuna taşı
 actions-menu-delete-forever = Kalıcı olarak sil
 actions-menu-report-spam = Spam bildir
 actions-menu-open-in-gmail = Gmail’de aç
+actions-menu-find-from = { $address } adresinden gelen postalar
+actions-menu-find-with = { $address } ile tüm postalar
+actions-menu-find-subject = Bu konuya sahip postalar
 
 # The pill shown while an account's mail first loads. { $service } is the provider's name ("Gmail").
 actions-menu-first-sync = { $service } ilk kez yükleniyor…
+# The same, for an account with no service name to show (IMAP, JMAP).
+actions-menu-first-sync-mail = E-postalar ilk kez yükleniyor…
 # Beside it: how many conversations were kept so far.
 actions-menu-first-sync-count =
     { $n ->
@@ -57,6 +62,7 @@ actions-menu-copy = Kopyala
 # The composer's signature menu.
 actions-menu-no-signature = İmza yok
 actions-menu-edit-signatures = İmzaları düzenle…
+actions-menu-reset-signature = Kayıtlı imzaya geri dön
 # A signature saved without a name.
 actions-menu-untitled-signature = Adsız
 
@@ -69,6 +75,9 @@ actions-menu-delete-label = Etiketi sil…
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Kenar çubuğunda göster
+actions-menu-show-mailbox = { $name } göster
+actions-menu-show-all-hidden = Tümünü göster
+actions-menu-sidebar-settings = Kenar çubuğu ayarları…
 actions-menu-hide-from-sidebar = Kenar çubuğunda gizle
 # Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the Split Inbox), "labels" or another.
 actions-menu-reset-order =
@@ -93,6 +102,7 @@ actions-menu-print-message = Bu iletiyi yazdır…
 actions-menu-print = Yazdır…
 actions-menu-block-sender = Göndereni engelle
 actions-menu-unblock-sender = Gönderenin engelini kaldır
+actions-menu-remind-if-no-reply = Yanıt gelmezse hatırlat…
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 

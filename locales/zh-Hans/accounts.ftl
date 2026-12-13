@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = 切换到 JMAP
+accounts-convert-wait = 请先处理完草稿和待处理的更改。
+accounts-convert-later = 请先取消已安排的发送和延后。
+accounts-convert-failed = 无法切换。IMAP 保持不变。
+accounts-convert-busy = 上一次切换仍在完成中。请稍后再试。
+accounts-convert-restart = 请重新启动 Nimbra 以完成上一次切换，然后再试一次。
+accounts-convert-save = 切换已中断。IMAP 数据已保留。
+accounts-check-jmap = 检查 JMAP
+accounts-checking-jmap = 正在检查 JMAP…
+accounts-jmap-missing = 此服务器不提供 JMAP。
+accounts-jmap-unreachable = 无法连接服务器以检查 JMAP。
+accounts-jmap-found = 此服务器也提供 JMAP。
+accounts-protocol = 协议
+
 accounts-no-microsoft = 此账户使用 Microsoft 登录，但这台{ -device }上尚未设置（NIMBRA_MICROSOFT_CLIENT_ID）。
 accounts-google-not-set-up = 添加 Gmail 账户需要先设置 Google 登录。
 accounts-sign-in-other = 请在浏览器中登录另一个账户。
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] 发件端口应为数字，例如 993 或 465。
     }
 accounts-already-with-google = 该地址已通过 Google 添加到 Nimbra 中。
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] 收件（IMAP）服务器的证书属于另一个名称：{ $name }。Nimbra 可以改用该名称，并照常检查证书。
+       *[outgoing] 发件（SMTP）服务器的证书属于另一个名称：{ $name }。Nimbra 可以改用该名称，并照常检查证书。
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] 此电脑上的收件（IMAP）服务器（{ $host }）使用自己的证书，就像 Proton Mail Bridge 一样。仅当你设置了此类程序时才信任它。SHA-256：{ $fingerprint }
+       *[outgoing] 此电脑上的发件（SMTP）服务器（{ $host }）使用自己的证书，就像 Proton Mail Bridge 一样。仅当你设置了此类程序时才信任它。SHA-256：{ $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = 使用 { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = 信任此证书

@@ -66,11 +66,14 @@ reading-copied = Kimásolva
 reading-copy-all = Összes másolása
 reading-copy-address = Cím másolása
 reading-copy-date = Dátum másolása
+reading-code = Ellenőrző kód
+reading-copy-code = Kód másolása
 
 ## Attachments
 
 reading-quick-look = Gyorsnézet
 reading-show-in-folder = Megjelenítés a mappában
+reading-add-to-calendar = Hozzáadás a naptárhoz
 reading-saved = Mentve
 reading-save-ask = Mentés…
 # { $folder } is a folder's name, such as Downloads.
@@ -157,7 +160,13 @@ reading-long-message = Ez az üzenet hosszú, ezért a többi része nem láthat
 reading-show-whole-message = A teljes üzenet mutatása
 reading-images-hidden = A távoli képek az adatvédelem érdekében rejtve vannak.
 reading-load-images = Képek betöltése
-reading-image = Kép
+reading-images-off = A képek rejtve vannak olvasónézetben.
+reading-show-images = Képek mutatása
+reading-images-shown = A képek láthatók olvasónézetben.
+reading-hide-images = Képek elrejtése
+reading-images-always-from = Mindig ettől: { $sender }
+reading-images-unverified = A Nimbra nem tudta ellenőrizni ezt a feladót.
+reading-images-failed = Ez az e-mail nem felelt meg a feladója ellenőrzésének, ezért a képei nem töltődnek be automatikusan.
 # An image that is not shown, with its description.
 reading-image-alt = Kép: { $alt }
 reading-no-content = Nincs tartalom
@@ -206,3 +215,5 @@ reading-too-large = Ez az üzenet túl nagy ahhoz, hogy itt megjelenjen.
 reading-size-bytes = { $size } B
 reading-size-kb = { $size } KB
 reading-size-mb = { $size } MB
+reading-size-gb = { $size } GB
+reading-size-tb = { $size } TB

@@ -66,9 +66,14 @@ const COMMANDS: &[(&str, &str, bool)] = &[
     ("toggle-star", "star", true),
     ("mark-unread", "mail", true),
     ("trash", "trash", true),
+    ("report-spam", "ban", true),
     ("toggle-original", "eye", true),
     ("open-in-window", "detach", true),
     ("print", "printer", true),
+    ("find-from", "search", true),
+    ("find-with", "users", true),
+    ("find-subject", "file-text", true),
+    ("reader-images", "image", true),
     ("compose", "draft", false),
     ("undo", "back", false),
     ("focus-search", "search", false),
@@ -298,11 +303,28 @@ impl Nimbra {
             .filter(|(_, _, conversation)| open || !conversation)
             // Where the mail is in folders, a label would only move it, as Move to does.
             .filter(|(id, _, _)| !(folders && *id == "label"))
+            // Only with someone or a subject to go by.
+            .filter(|(id, _, _)| {
+                let related = match *id {
+                    "find-from" => super::finder::Related::From,
+                    "find-with" => super::finder::Related::With,
+                    "find-subject" => super::finder::Related::Subject,
+                    _ => return true,
+                };
+                self.related_query_at(self.selected, related).is_some()
+            })
+            // Images in the reader: only where the reader is what is shown.
+            .filter(|(id, _, _)| *id != "reader-images" || !self.original_on())
             .filter_map(|&(id, icon, conversation)| {
                 let (name, run) = match id {
                     "move-to" => (t!("palette-move-to"), PaletteRun::MoveMode),
                     "label" => (t!("palette-label"), PaletteRun::Labels),
                     "snooze" => (t!("palette-snooze"), PaletteRun::Command(id)),
+                    // Says what it will do, by the setting it changes.
+                    "reader-images" if self.settings.reader_images => {
+                        (t!("palette-hide-images"), PaletteRun::Command(id))
+                    }
+                    "reader-images" => (t!("palette-show-images"), PaletteRun::Command(id)),
                     _ => (crate::shortcuts::find(id)?.name(), PaletteRun::Command(id)),
                 };
                 let key = if id == "label" {

@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = JMAP'e geç
+accounts-convert-wait = Önce taslakları ve bekleyen değişiklikleri tamamlayın.
+accounts-convert-later = Önce planlanan ve ertelenen iletileri kaldırın.
+accounts-convert-failed = Geçiş yapılamadı. IMAP değişmedi.
+accounts-convert-busy = Önceki geçiş hâlâ tamamlanıyor. Biraz sonra yeniden deneyin.
+accounts-convert-restart = Önceki geçişi tamamlamak için Nimbra’yı yeniden başlatın, ardından yeniden deneyin.
+accounts-convert-save = Geçiş yarıda kaldı. IMAP verileri korundu.
+accounts-check-jmap = JMAP’i denetle
+accounts-checking-jmap = JMAP denetleniyor…
+accounts-jmap-missing = Bu sunucu JMAP sunmuyor.
+accounts-jmap-unreachable = JMAP’i denetlemek için sunucuya ulaşılamadı.
+accounts-jmap-found = Bu sunucu JMAP de sunuyor.
+accounts-protocol = Protokol
+
 accounts-no-microsoft = Bu hesap Microsoft ile oturum açıyor, ancak bu { -device } üzerinde Microsoft ayarlı değil (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Gmail hesabı eklemek için önce Google ile oturum açmanın ayarlanması gerekiyor.
 accounts-sign-in-other = Tarayıcınızda diğer hesapta oturum açın.
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] Giden bağlantı noktası 993 veya 465 gibi bir sayıdır.
     }
 accounts-already-with-google = Bu adres zaten Nimbra’da, Google ile.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] Gelen (IMAP) sunucusunun sertifikası başka bir ad için: { $name }. Nimbra bu adı kullanabilir ve sertifikayı her zamanki gibi denetler.
+       *[outgoing] Giden (SMTP) sunucusunun sertifikası başka bir ad için: { $name }. Nimbra bu adı kullanabilir ve sertifikayı her zamanki gibi denetler.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] Bu bilgisayardaki gelen (IMAP) sunucusunun ({ $host }) kendi sertifikası var, Proton Mail Bridge'de olduğu gibi. Yalnızca böyle bir program kurduysanız ona güvenin. SHA-256: { $fingerprint }
+       *[outgoing] Bu bilgisayardaki giden (SMTP) sunucusunun ({ $host }) kendi sertifikası var, Proton Mail Bridge'de olduğu gibi. Yalnızca böyle bir program kurduysanız ona güvenin. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = { $name } adını kullan
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Bu sertifikaya güven

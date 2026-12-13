@@ -358,15 +358,18 @@ impl Nimbra {
             && targets
                 .iter()
                 .any(|&index| self.blocked_to_leave(index).is_some());
-        for &index in &targets {
-            self.recount(index, change);
-            self.done[index] = true;
-            self.history.push(index);
-            if let Some(id) = self.mails[index].id.clone() {
-                self.removed_by.insert(id, change);
+        // Sent together, a batch at a time, not a request each (`gather`).
+        self.gather(cx, |this, cx| {
+            for &index in &targets {
+                this.recount(index, change);
+                this.done[index] = true;
+                this.history.push(index);
+                if let Some(id) = this.mails[index].id.clone() {
+                    this.removed_by.insert(id, change);
+                }
+                this.sync(index, change, true, cx);
             }
-            self.sync(index, change, true, cx);
-        }
+        });
         self.history_groups.push(targets.len());
         self.undo_in_place = None;
         self.picked.clear();
@@ -963,9 +966,11 @@ impl Nimbra {
         if self.picked.len() >= 2 {
             let targets = self.targets();
             let unread = !targets.iter().all(|i| self.mails[*i].unread);
-            for index in targets {
-                self.set_unread(index, unread, cx);
-            }
+            self.gather(cx, |this, cx| {
+                for index in targets {
+                    this.set_unread(index, unread, cx);
+                }
+            });
             return;
         }
         let index = self.selected;
@@ -1319,6 +1324,40 @@ impl Nimbra {
         self.remove_selected(mail::Change::Trash, cx);
     }
 
+    /// What Report spam (`!`) does in the open mailbox: Spam, or Not spam in Spam itself.
+    /// Nothing in Trash, in Scheduled (drafts), or in the demo, which has no server.
+    pub(super) fn spam_change(&self) -> Option<mail::Change> {
+        if self.is_demo() || self.in_scheduled() {
+            return None;
+        }
+        match self.mailbox.base() {
+            View::Spam => Some(mail::Change::NotSpam),
+            View::Trash | View::Drafts => None,
+            _ => Some(mail::Change::Spam),
+        }
+    }
+
+    /// Reports the open (or picked) threads as spam, or, in Spam, moves them back to the
+    /// inbox.
+    pub(super) fn report_spam(&mut self, cx: &mut Context<Self>) {
+        if let Some(change) = self.spam_change() {
+            self.remove_selected(change, cx);
+        }
+    }
+
+    /// What Report spam does to one thread by its own labels (a message window's, whose
+    /// thread may not be in the mailbox the list shows): Not spam for one in Spam.
+    pub(super) fn spam_change_of(&self, mail: &Mail) -> Option<mail::Change> {
+        let has = |label: &str| mail.labels.iter().any(|l| l == label);
+        if self.is_demo() || has("TRASH") || has("DRAFT") {
+            None
+        } else if has("SPAM") {
+            Some(mail::Change::NotSpam)
+        } else {
+            Some(mail::Change::Spam)
+        }
+    }
+
     /// Takes the open thread out of the list and applies `change` to it in Gmail.
     pub(super) fn remove_selected(&mut self, change: mail::Change, cx: &mut Context<Self>) {
         if self.in_scheduled() {
@@ -1339,7 +1378,7 @@ impl Nimbra {
     /// The thread after one taken out: opened beside the list; with no split, the list
     /// is shown and the next is only under the cursor, as Gmail goes back to its list.
     fn after_removed(&mut self, cx: &mut Context<Self>) {
-        if self.look.no_split {
+        if self.no_split() {
             self.show_list(true, cx);
             self.load_selected(cx);
         } else {
@@ -1429,6 +1468,7 @@ impl Nimbra {
         let typing = self.compose.is_some() && self.compose_host.is_none();
         !typing
             && (self.held_back().is_some()
+                || self.assistant_send_held()
                 || self.undo_unscheduled.is_some()
                 || self.undo_in_place.is_some()
                 || !self.history.is_empty())
@@ -1436,6 +1476,10 @@ impl Nimbra {
 
     /// `Z`: brings back the last thread that was archived, moved or trashed.
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) {
+        // An assistant's message still waiting to go: it stays in Drafts.
+        if self.undo_assistant_send(cx) {
+            return;
+        }
         // A schedule just cancelled is scheduled again.
         if self.held_back().is_none() && self.undo_cancel_schedule(cx) {
             self.close_undo(cx);
@@ -1464,15 +1508,19 @@ impl Nimbra {
             .pop()
             .unwrap_or(1)
             .clamp(1, self.history.len().max(1));
-        for _ in 1..group {
-            if let Some(index) = self.history.pop() {
-                self.undo_one(index, cx);
+        // Sent back together too, a batch at a time (`gather`).
+        let mut last = None;
+        self.gather(cx, |this, cx| {
+            for _ in 0..group {
+                if let Some(index) = this.history.pop() {
+                    this.undo_one(index, cx);
+                    last = Some(index);
+                }
             }
-        }
-        let Some(index) = self.history.pop() else {
+        });
+        let Some(index) = last else {
             return;
         };
-        self.undo_one(index, cx);
         self.selected = index;
         self.load_selected(cx);
         cx.notify();
@@ -1535,17 +1583,19 @@ impl Nimbra {
         if self.picked.len() >= 2 {
             let targets = self.targets();
             let starred = !targets.iter().all(|i| self.mails[*i].starred);
-            for index in targets {
-                if self.mails[index].starred != starred {
-                    self.mails[index].starred = starred;
-                    let change = if starred {
-                        mail::Change::Star
-                    } else {
-                        mail::Change::Unstar
-                    };
-                    self.sync(index, change, false, cx);
+            self.gather(cx, |this, cx| {
+                for index in targets {
+                    if this.mails[index].starred != starred {
+                        this.mails[index].starred = starred;
+                        let change = if starred {
+                            mail::Change::Star
+                        } else {
+                            mail::Change::Unstar
+                        };
+                        this.sync(index, change, false, cx);
+                    }
                 }
-            }
+            });
             cx.notify();
             return;
         }

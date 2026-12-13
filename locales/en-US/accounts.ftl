@@ -1,5 +1,19 @@
 # Accounts: signing in and out, adding and removing them, and their pictures.
 
+accounts-convert-jmap = Switch to JMAP
+accounts-convert-wait = Finish drafts and pending changes first.
+accounts-convert-later = Clear schedules and snoozes first.
+accounts-convert-failed = Couldn’t switch. IMAP is unchanged.
+accounts-convert-busy = The last switch is still finishing. Try again in a moment.
+accounts-convert-restart = Restart Nimbra to finish the last switch, then try again.
+accounts-convert-save = Switch interrupted. IMAP data kept.
+accounts-check-jmap = Check for JMAP
+accounts-checking-jmap = Checking for JMAP…
+accounts-jmap-missing = This server doesn’t offer JMAP.
+accounts-jmap-unreachable = Couldn’t reach the server to check for JMAP.
+accounts-jmap-found = This server also offers JMAP.
+accounts-protocol = Protocol
+
 accounts-no-microsoft = This account signs in with Microsoft, which is not set up on this { -device } (NIMBRA_MICROSOFT_CLIENT_ID).
 accounts-google-not-set-up = Adding a Gmail account needs the Google sign-in set up first.
 accounts-sign-in-other = Sign in to the other account in your browser.
@@ -139,3 +153,17 @@ accounts-port-number = { $which ->
        *[outgoing] The outgoing port is a number, such as 993 or 465.
     }
 accounts-already-with-google = That address is already in Nimbra, with Google.
+# The certificate a server showed is for another name: { $name } is a name it is for, that works. { $which } is "incoming" (IMAP) or "outgoing" (SMTP).
+accounts-certificate-other-name = { $which ->
+        [incoming] The incoming (IMAP) server’s certificate is for another name: { $name }. Nimbra can use that name, and checks the certificate as usual.
+       *[outgoing] The outgoing (SMTP) server’s certificate is for another name: { $name }. Nimbra can use that name, and checks the certificate as usual.
+    }
+# A server on this computer (a program such as Proton Mail Bridge) has a certificate of its own. { $fingerprint } is its SHA-256 fingerprint.
+accounts-certificate-local = { $which ->
+        [incoming] The incoming (IMAP) server on this computer ({ $host }) has a certificate of its own, as Proton Mail Bridge does. Trust it only if you set up such a program. SHA-256: { $fingerprint }
+       *[outgoing] The outgoing (SMTP) server on this computer ({ $host }) has a certificate of its own, as Proton Mail Bridge does. Trust it only if you set up such a program. SHA-256: { $fingerprint }
+    }
+# The button under accounts-certificate-other-name.
+accounts-certificate-use-host = Use { $name }
+# The button under accounts-certificate-local.
+accounts-certificate-trust = Trust this certificate

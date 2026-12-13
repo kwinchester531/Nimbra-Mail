@@ -4,6 +4,9 @@
 //! opened, answer search offline, and fill in older mail in the background, back as far
 //! as Settings says.
 
+#[path = "kept/refresh.rs"]
+mod refresh;
+
 use super::*;
 use nimbra_core::listing;
 use nimbra_core::mailstore::{self, Backfill, MailStore, Pace, Window};
@@ -18,6 +21,12 @@ const KEPT_PAGE: usize = 50;
 /// the engine's own tries.
 pub(super) fn is_busy(error: &anyhow::Error) -> bool {
     error.is::<mail::RateLimited>()
+}
+
+/// A JMAP read that could not get a request slot can wait for the next
+/// page or sync attempt. Keep reporting failed edits that were not queued.
+fn retry_read(error: &anyhow::Error) -> bool {
+    is_busy(error) || error.is::<mail::Busy>()
 }
 
 /// Whether a failed check is kept quiet (tried again at the next check): whenever the
@@ -244,10 +253,15 @@ impl Nimbra {
             let Some(db) = self.db_of(&account) else {
                 continue;
             };
+            let start = if self.kind_of(&account) == Some(AccountKind::Jmap) {
+                Backfill::start_adaptive
+            } else {
+                Backfill::start
+            };
             let fill = self
                 .fills
                 .entry(account)
-                .or_insert_with(|| Backfill::start(client, db, Pace::default()));
+                .or_insert_with(|| start(client, db, Pace::default()));
             if busy {
                 fill.pause();
             } else {
@@ -260,7 +274,7 @@ impl Nimbra {
     /// again quietly after a pause, longer each time (a rate limit passes), and never said.
     /// Any other failure is said at once.
     pub(super) fn page_failed(&mut self, view: View, error: anyhow::Error, cx: &mut Context<Self>) {
-        let waits = is_busy(&error);
+        let waits = retry_read(&error);
         self.page_failures += 1;
         // A rate limit: tried again quietly, waiting longer each time, never said.
         if waits {
@@ -496,48 +510,54 @@ impl Nimbra {
         let asked = Asked::now(self.changes_seen());
         // The account's address once a session per mailbox, as a first listing asks it.
         let first = !self.paged.contains(&view);
-        let need_labels = self.labels.is_empty();
+        let jmap = self.kind_of(&self.account_id) == Some(AccountKind::Jmap);
+        let known_email = if jmap && first {
+            self.email_of(&self.account_id)
+        } else {
+            None
+        };
+        let need_labels = self.needs_listing_labels();
         let count = need_labels
             || self
                 .counted
                 .is_none_or(|at| !at.stands(self.changes_seen()));
         let known_ids = listing::count_ids(self.labels.iter().map(|l| l.id.as_str()));
         let depth = self.listed().len().clamp(listing::PAGE, 500);
+        let request = refresh::Refresh {
+            view,
+            label,
+            depth,
+            first,
+            jmap,
+            known_email,
+            need_labels,
+            known_ids,
+            count,
+        };
         let generation = self.account_gen;
         let stamp = self.tally.stamp();
         let store = self.store.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = within(cx.background_executor(), async move {
-                let email = if first {
-                    Some(client.profile()?.0)
-                } else {
-                    None
-                };
-                let labels = need_labels.then(|| client.labels().unwrap_or_default());
-                let ids = match &labels {
-                    Some(labels) => listing::count_ids(labels.iter().map(|l| l.id.as_str())),
-                    None => known_ids,
-                };
-                let wanted: &[String] = if count { &ids } else { &[] };
-                let synced = mailstore::sync(&*client, &db, wanted)?;
-                let mut page = mailstore::page(&*client, &db, view, label.as_deref(), None, depth)?;
+                let refresh::Refreshed {
+                    email,
+                    labels,
+                    counts,
+                    count_after,
+                    mut page,
+                    changed,
+                } = request.load(&*client, &db)?;
                 super::mailbox::screened(store.as_deref(), view, &mut page.rows);
-                let counts = match synced.counts {
-                    Some(counts) => counts,
-                    None if count && (need_labels || page.fetched) => client.counts(&ids),
-                    None => HashMap::new(),
-                };
                 let rows: Vec<Mail> = page
                     .rows
                     .into_iter()
                     .map(|row| kept_mail(row, None))
                     .collect();
-                let changed = synced.changed.len() + synced.gone.len();
                 anyhow::Ok((
                     email,
                     labels,
-                    counts,
+                    (counts, count_after),
                     rows,
                     next_token(page.more, page.cursor),
                     changed,
@@ -553,7 +573,7 @@ impl Nimbra {
                     return;
                 }
                 match result {
-                    Ok((email, labels, counts, rows, next, changed)) => {
+                    Ok((email, labels, (counts, count_after), rows, next, changed)) => {
                         this.check_failures = 0;
                         this.checked.insert(this.record_for(view), asked);
                         this.paged.insert(view);
@@ -566,7 +586,7 @@ impl Nimbra {
                         };
                         this.take_counts(counts, stamp, asked);
                         if let Some(labels) = labels {
-                            this.labels = labels;
+                            this.take_listing_labels(labels);
                         }
                         // Count only; never log subjects or addresses.
                         eprintln!(
@@ -578,6 +598,10 @@ impl Nimbra {
                         }
                         this.fill_ready = true;
                         this.tend_fills(cx);
+                        // Now that the page is shown.
+                        if let Some(ids) = count_after {
+                            this.count_shown(ids, cx);
+                        }
                         // A change seen while this was loading may have come after it.
                         this.keep_up(cx);
                     }
@@ -606,18 +630,21 @@ impl Nimbra {
         self.loading_more = true;
         self.pause_fills();
         cx.notify();
+        let jmap = self.kind_of(&self.account_id) == Some(AccountKind::Jmap);
         let generation = self.account_gen;
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
             let result = within(cx.background_executor(), async move {
-                let mut page = mailstore::page(
-                    &*client,
-                    &db,
-                    view,
-                    label.as_deref(),
-                    Some(&cursor),
-                    KEPT_PAGE,
-                )?;
+                let mut page = crate::checking::interactive_if(jmap, || {
+                    mailstore::page(
+                        &*client,
+                        &db,
+                        view,
+                        label.as_deref(),
+                        Some(&cursor),
+                        KEPT_PAGE,
+                    )
+                })?;
                 super::mailbox::screened(store.as_deref(), view, &mut page.rows);
                 let rows: Vec<Mail> = page
                     .rows
@@ -656,7 +683,7 @@ impl Nimbra {
                             .collect();
                         this.done.extend(std::iter::repeat_n(false, fresh.len()));
                         this.mails.extend(fresh);
-                        this.cache.insert(this.mailbox, this.listed());
+                        this.cache.insert(this.mailbox, this.listed_light());
                     }
                     Err(error) => this.page_failed(view, error, cx),
                 }
@@ -730,48 +757,78 @@ impl Nimbra {
     /// time (`TooSlow`) while the account's requests waited on that limit, which is no slow
     /// server. Said and tried again as a slow-down, not as "took too long".
     pub(super) fn held_by_limit(&self, error: &anyhow::Error) -> bool {
-        is_busy(error)
+        retry_read(error)
             || (error.is::<crate::checking::TooSlow>()
                 && nimbra_core::quota::held_back(&self.account_id))
     }
 
-    /// A search of the account shown lists what its kept mail has at once, while Gmail is
-    /// asked (`check`): Gmail's answer, which goes further back and knows Gmail's words,
-    /// takes its place when it comes. Only what the kept mail surely finds
-    /// (`MailStore::search`). Nothing when the account keeps no mail or cannot answer.
+    /// A search lists what the kept mail has at once, while the servers are asked
+    /// (`check`): their answer, which goes further back and knows their words, takes its
+    /// place when it comes. The account shown's kept mail for its own search; for every
+    /// account's (`View::every(View::Search)`), that of each account searched, newest first.
+    /// Only what the kept mail surely finds (`MailStore::search`).
+    /// Nothing when no account searched keeps mail.
     pub(super) fn search_kept_first(&mut self, check: u64, cx: &mut Context<Self>) {
         let query = self.query.clone();
-        let Some(asked) = finder::read_query(&query).filter(mailstore::can_search) else {
+        let Some(request) = finder::read_query(&query).filter(mailstore::can_search) else {
             return;
         };
-        let Some(db) = self.db_of(&self.account_id) else {
-            return;
+        let view = self.mailbox;
+        let asked: Vec<(String, Arc<MailStore>)> = if view.is_every() {
+            self.every_accounts(view)
+                .into_iter()
+                .filter_map(|(id, _, _)| Some((id.clone(), self.db_of(&id)?)))
+                .collect()
+        } else {
+            self.db_of(&self.account_id)
+                .map(|db| (self.account_id.clone(), db))
+                .into_iter()
+                .collect()
         };
+        if asked.is_empty() {
+            return;
+        }
         let labels = self.label_ids();
         let generation = self.account_gen;
+        let shown = self.account_id.clone();
         // Trash and Spam only when the search says to look there (`in:`), as the servers.
-        let anywhere = asked.has_place();
+        let anywhere = request.has_place();
         cx.spawn(async move |this, cx| {
-            let rows = cx
+            let mails = cx
                 .background_spawn(async move {
-                    db.search(&asked, listing::PAGE, |name| labels.id(None, name))
-                        .unwrap_or_default()
+                    let mut mails: Vec<Mail> = Vec::new();
+                    for (account, db) in asked {
+                        let rows = db
+                            .search(&request, listing::PAGE, |name| {
+                                labels.id(Some(&account), name)
+                            })
+                            .unwrap_or_default();
+                        // Rows of every account's list are marked with theirs.
+                        let mark =
+                            (view.is_every() || account != shown).then_some(account.as_str());
+                        mails.extend(
+                            rows.into_iter()
+                                .filter(|row| anywhere || !hidden_from_search(&row.labels))
+                                .map(|row| kept_mail(row, mark)),
+                        );
+                    }
+                    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
+                    mails.truncate(listing::PAGE);
+                    mails
                 })
                 .await;
             this.update(cx, |this, cx| {
-                // Gmail answered first, or the search changed: its answer stands.
+                // The servers answered first, or the search changed: their answer stands.
+                // Every account's check runs until the last account answers: there the
+                // first answer to be listed ends the wait.
                 if this.account_gen != generation
-                    || this.mailbox != View::Search
+                    || this.mailbox != view
                     || this.query != query
-                    || !this.checks.is_current(check, View::Search, &query)
+                    || !this.checks.is_current(check, view, &query)
+                    || (view.is_every() && this.status != Status::Loading)
                 {
                     return;
                 }
-                let mails: Vec<Mail> = rows
-                    .into_iter()
-                    .filter(|row| anywhere || !hidden_from_search(&row.labels))
-                    .map(|row| kept_mail(row, None))
-                    .collect();
                 if mails.is_empty() {
                     return;
                 }
@@ -802,6 +859,18 @@ pub(super) fn hidden_from_search(labels: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_anywhere_says_where_to_look_not_what_to_find() {
+        let can = |text: &str| {
+            finder::read_query(text).is_some_and(|q| mailstore::can_search(&q))
+                && finder::read_query(text).is_some_and(|q| q.has_place())
+        };
+        assert!(can("x11 in:anywhere"));
+        assert!(can("IN:ANYWHERE x11"));
+        // Nothing to find in the kept mail, only where to look.
+        assert!(!finder::read_query("in:anywhere").is_some_and(|q| mailstore::can_search(&q)));
+    }
 
     #[test]
     fn a_kept_cursor_is_told_apart_from_a_server_token() {
@@ -864,6 +933,15 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_jmap_read_waits_without_hiding_failed_edits() {
+        let busy = anyhow::Error::new(mail::Busy);
+        assert!(super::retry_read(&busy));
+        assert!(!is_busy(&busy));
+        assert!(super::retry_read(&anyhow::Error::new(mail::RateLimited)));
+        assert!(!super::retry_read(&anyhow::Error::new(mail::Offline)));
+    }
+
+    #[test]
     fn a_rate_limit_is_never_said() {
         assert!(quiet_failure(true));
         // Any other failure: said, as before.
@@ -871,6 +949,15 @@ mod tests {
         assert!(is_busy(&anyhow::Error::new(mail::RateLimited)));
         // The words alone are not the server asking to slow down.
         assert!(!is_busy(&anyhow::anyhow!("too many requests")));
+    }
+
+    #[test]
+    fn a_busy_server_is_said_in_the_language_shown() {
+        // An edit or a send that could not get a slot, when it is said.
+        assert_eq!(
+            error_text(&anyhow::Error::new(mail::Busy)),
+            t!("errors-busy").to_string()
+        );
     }
 
     fn row(id: &str, account: &str, timestamp_ms: i64) -> Mail {

@@ -53,6 +53,7 @@ menu-message-star = Lisää tähti
 menu-message-snooze = Torkuta…
 menu-message-move-to = Siirrä…
 menu-message-move-to-trash = Siirrä roskakoriin
+menu-message-report-spam = Ilmoita roskapostiksi
 menu-message-undo = Kumoa
 
 # The system's Window menu: macOS adds its list of windows to it.
@@ -85,6 +86,8 @@ palette-move-placeholder =
     }
 palette-move-to = Siirrä…
 palette-label = Tunniste…
+palette-hide-images = Piilota kuvat lukunäkymässä
+palette-show-images = Näytä kuvat lukunäkymässä
 palette-snooze = Torkuta…
 palette-all-inboxes = Kaikki saapuneet
 # Beside an account's row, dimmed.
