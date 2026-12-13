@@ -1353,7 +1353,18 @@ impl Nimbra {
                         }
                         this.attachment_files.insert(key.clone(), path);
                         if what == Fetch::Save {
-                            this.show_done(key, cx);
+                            // A check mark on the attachment for a moment.
+                            this.attachment_saved
+                                .insert(key.clone(), std::time::Instant::now());
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(Duration::from_secs(3)).await;
+                                this.update(cx, |this, cx| {
+                                    this.attachment_saved.remove(&key);
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            .detach();
                         }
                     }
                     Err(error) => {
@@ -1365,22 +1376,6 @@ impl Nimbra {
             .ok();
         })
         .detach();
-    }
-
-    /// A check mark on an attachment (or on what else `key` names) for a moment.
-    fn show_done(&mut self, key: String, cx: &mut Context<Self>) {
-        self.attachment_saved
-            .insert(key.clone(), std::time::Instant::now());
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(3)).await;
-            this.update(cx, |this, cx| {
-                this.attachment_saved.remove(&key);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
     }
 
     /// Leaves a mailing list: an https link opens in the browser (where the list asks for
@@ -4325,10 +4320,8 @@ impl Nimbra {
         };
         let account = m.account.clone();
         let invitation = att.clone();
-        let copied = event
-            .phone
-            .as_ref()
-            .is_some_and(|p| self.attachment_saved.contains_key(&format!("phone:{p}")));
+        let phone_key = format!("event-phone-{i}");
+        let copied = self.copied.as_ref().is_some_and(|(k, _)| *k == phone_key);
         card(t)
             .flex()
             .items_start()
@@ -4410,7 +4403,7 @@ impl Nimbra {
                             .map(|place| line("map-pin", t.text3, place)),
                     )
                     .children(event.phone.clone().map(|number| {
-                        let key = format!("phone:{number}");
+                        let key = phone_key.clone();
                         let hover = t.hover;
                         // A check mark for a moment once copied.
                         let (glyph, tint) = if copied {
@@ -4428,10 +4421,7 @@ impl Nimbra {
                             .hover(move |s| s.bg(hover))
                             .tooltip(tip(t.dark, t!("reading-event-copy-phone"), ""))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                    number.clone(),
-                                ));
-                                this.show_done(key.clone(), cx);
+                                this.copy_text(key.clone(), number.clone(), cx)
                             }))
                     }))
                     .when(!event.cancelled, |d| {
