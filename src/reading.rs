@@ -4344,6 +4344,8 @@ impl Nimbra {
                         div()
                             .w_full()
                             .py(dp(2.))
+                            // The page's corners, inside its border.
+                            .rounded_t(dp(9.))
                             .flex()
                             .justify_center()
                             .bg(if event.cancelled { t.text3 } else { t.rose })
