@@ -478,7 +478,7 @@ impl Nimbra {
         let Some(client) = self.others.get(&account).cloned() else {
             return;
         };
-        let window = super::kept::window_of(&self.settings);
+        let window = super::kept::window_of(&self.settings, &account);
         cx.spawn(async move |this, cx| {
             let key = account.clone();
             let opened = cx
