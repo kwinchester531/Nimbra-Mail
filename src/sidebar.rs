@@ -1688,58 +1688,72 @@ impl Nimbra {
         // Mail coming down in the background (`downloading`): how far, and one click opens
         // Settings › Privacy & Security, on the account's page when it is one account's. Not
         // beside the card of a new account's first download.
-        let downloading = self
-            .downloading()
-            .filter(|_| self.first_sync.is_none())
-            .map(|(fraction, only)| {
-                let hover = t.hover;
-                div()
-                    .id("downloading-mail")
-                    .flex()
-                    .flex_col()
-                    .gap(dp(5.))
-                    .mb(dp(6.))
-                    .px(dp(10.))
-                    .py(dp(6.))
-                    .rounded(dp(10.))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_settings_on(
-                            Some(settings_window::Tab::Privacy),
-                            only.clone(),
-                            cx,
-                        );
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(dp(8.))
-                            .child(one_line(meta(t!("sidebar-downloading"), t.text2)))
-                            .children(fraction.map(|f| {
-                                meta(
-                                    t!("sidebar-downloading-percent", percent = (f * 100.) as u32),
-                                    t.text3,
-                                )
-                            })),
-                    )
-                    .child(
-                        div()
-                            .h(dp(3.))
-                            .w_full()
-                            .rounded_full()
-                            .bg(t.hover)
-                            .children(fraction.map(|f| {
-                                div()
-                                    .h_full()
-                                    .rounded_full()
-                                    .bg(t.violet)
-                                    .w(gpui::relative(f.clamp(0., 1.)))
-                            })),
-                    )
-            });
+        // Once done it says so a moment, then folds away.
+        let downloading = match (self.downloading(), self.downloaded) {
+            (Some((fraction, only)), _) => Some((fraction.map(|f| self.bar(None, f)), only, false)),
+            (None, Some(_)) => Some((Some((1., 1.)), None, true)),
+            (None, None) => None,
+        }
+        .filter(|_| self.first_sync.is_none())
+        .map(|(bar, only, done)| {
+            let hover = t.hover;
+            let note = div()
+                .id("downloading-mail")
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(dp(5.))
+                .h(dp(DOWNLOADING_H))
+                .px(dp(10.))
+                .rounded(dp(10.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .tooltip(tip(t.dark, t!("sidebar-downloading-tip"), ""))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_settings_on(Some(settings_window::Tab::Privacy), only.clone(), cx);
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(dp(8.))
+                        .child(one_line(meta(
+                            if done {
+                                t!("sidebar-downloaded")
+                            } else {
+                                t!("sidebar-downloading")
+                            },
+                            t.text2,
+                        )))
+                        .child(if done {
+                            icon("done", 13., t.violet).into_any_element()
+                        } else {
+                            div()
+                                .children(bar.map(|(_, to)| {
+                                    meta(
+                                        t!(
+                                            "sidebar-downloading-percent",
+                                            percent = (to * 100.) as u32
+                                        ),
+                                        t.text3,
+                                    )
+                                }))
+                                .into_any_element()
+                        }),
+                )
+                .child(match bar {
+                    Some(bar) => crate::ui::progress_bar(&t, "downloading-bar", bar, 3.),
+                    None => div().w_full().h(dp(3.)).rounded_full().bg(t.hover),
+                });
+            let shown = div().pb(dp(6.)).child(note).into_any_element();
+            match self.downloaded {
+                Some(true) if done => {
+                    folding_row(shown, ("downloaded", 0), false, DOWNLOADING_H + 6.)
+                }
+                _ => shown,
+            }
+        });
         // The first run after an update: one click reads what is new, or the X dismisses it.
         let updated = self.just_updated.clone().map(|version| {
             let (hover, close_hover) = (t.selected, t.hover);
@@ -2260,6 +2274,9 @@ pub(super) fn fold_chevron(
             .into_any_element(),
     }
 }
+
+/// The download note's height above the footer (`downloading`).
+const DOWNLOADING_H: f32 = 40.;
 
 /// How far in a nested label's row starts, for each label it is under.
 pub(super) const LABEL_INDENT: f32 = 16.;

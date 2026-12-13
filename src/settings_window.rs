@@ -1425,28 +1425,19 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
 
 /// How far an account's mail is kept and the room it takes, with a bar while its
 /// messages download (`fraction`, done of all).
-fn kept_status(t: &Theme, hint: &str, fraction: Option<f32>) -> Div {
+fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(dp(6.))
         .w_full()
         .child(meta(hint.to_string(), t.text3))
-        .when_some(fraction, |d, fraction| {
+        .when_some(bar, |d, bar| {
             d.child(
                 div()
                     .w_full()
                     .max_w(dp(320.))
-                    .h(dp(4.))
-                    .rounded_full()
-                    .bg(t.hover)
-                    .child(
-                        div()
-                            .h_full()
-                            .rounded_full()
-                            .bg(t.violet)
-                            .w(gpui::relative(fraction.clamp(0., 1.))),
-                    ),
+                    .child(crate::ui::progress_bar(t, "kept-bar", bar, 4.)),
             )
         })
 }
@@ -5662,7 +5653,7 @@ impl SettingsWindow {
     /// it takes, that opens its page (`kept_mail`).
     fn kept_rows(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let accounts: Vec<(String, String, String, Option<f32>)> = n
+        let accounts: Vec<(String, String, String, Option<(f32, f32)>)> = n
             .settings
             .accounts
             .iter()
@@ -5672,14 +5663,17 @@ impl SettingsWindow {
             })
             .collect();
         let hover = t.hover;
+        let last = accounts.len().saturating_sub(1);
         accounts
             .into_iter()
             .enumerate()
             .map(|(i, (account, email, hint, fraction))| {
+                // The hover follows the card's corners, inside its border.
                 div()
                     .id(("kept-account", i))
                     .stop(self.stops.get(("kept-account", i), cx), t)
-                    .rounded(dp(14.))
+                    .when(i == 0, |d| d.rounded_t(dp(13.)))
+                    .when(i == last, |d| d.rounded_b(dp(13.)))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
                     .child(row_with(

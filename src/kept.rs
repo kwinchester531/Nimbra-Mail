@@ -16,6 +16,8 @@ const KEPT_PAGE: usize = 50;
 
 /// How often the sidebar and Settings are redrawn while a fill is under way.
 const FILL_TICK: Duration = Duration::from_secs(2);
+/// How long the sidebar says the download finished before it folds the note away.
+const DOWNLOADED_FOR: Duration = Duration::from_secs(4);
 
 /// Whether the server asked to slow down (too many requests, or the quota used up), after
 /// the engine's own tries.
@@ -286,14 +288,21 @@ impl Nimbra {
             return;
         }
         self.watching_fills = true;
+        self.downloaded = None;
+        self.glide_bars();
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(FILL_TICK).await;
                 let going = this
                     .update(cx, |this, cx| {
                         cx.notify();
+                        this.glide_bars();
                         let going = this.downloading().is_some();
                         this.watching_fills = going;
+                        // Finished, not stopped: said a moment, then folded away.
+                        if !going && this.fills.values().any(|f| f.progress().done) {
+                            this.downloaded = Some(false);
+                        }
                         going
                     })
                     .unwrap_or(false);
@@ -301,8 +310,49 @@ impl Nimbra {
                     break;
                 }
             }
+            cx.background_executor().timer(DOWNLOADED_FOR).await;
+            this.update(cx, |this, cx| {
+                if this.downloaded.is_some() {
+                    this.downloaded = Some(true);
+                    cx.notify();
+                }
+            })
+            .ok();
+            cx.background_executor().timer(sidebar::FOLD).await;
+            this.update(cx, |this, cx| {
+                if this.downloaded == Some(true) {
+                    this.downloaded = None;
+                    this.bars.clear();
+                    cx.notify();
+                }
+            })
+            .ok();
         })
         .detach();
+    }
+
+    /// Each download bar's next mark: where it is now, the one before kept to glide from.
+    fn glide_bars(&mut self) {
+        let mut now: Vec<(Option<String>, f32)> = self
+            .fills
+            .iter()
+            .filter_map(|(account, fill)| {
+                Some((Some(account.clone()), fill_fraction(&fill.progress())?))
+            })
+            .collect();
+        now.extend(self.downloading().and_then(|(f, _)| f).map(|f| (None, f)));
+        for (key, to) in now {
+            let bar = self.bars.entry(key).or_insert((to, to));
+            *bar = (bar.1, to);
+        }
+    }
+
+    /// A download bar's marks to glide between (`glide_bars`), or `to` when it has none yet.
+    pub(super) fn bar(&self, key: Option<&str>, to: f32) -> (f32, f32) {
+        self.bars
+            .get(&key.map(String::from))
+            .copied()
+            .unwrap_or((to, to))
     }
 
     /// The fills under way, for the sidebar: how far the messages are, every account's
@@ -462,7 +512,7 @@ impl Nimbra {
 
     /// What Settings says of an account's kept mail: how far its fill has come and the
     /// room it takes, and how far its messages are for a bar (`fill_fraction`).
-    pub(super) fn kept_hint(&self, account: &str) -> (String, Option<f32>) {
+    pub(super) fn kept_hint(&self, account: &str) -> (String, Option<(f32, f32)>) {
         let progress = self.fills.get(account).map(|fill| fill.progress());
         let fill = progress.as_ref().and_then(fill_hint);
         let bytes = self.db_of(account).map_or(0, |db| db.size_on_disk());
@@ -471,7 +521,8 @@ impl Nimbra {
             (Some(fill), Some(size)) => format!("{fill} · {size}"),
             (fill, size) => fill.or(size).unwrap_or_default(),
         };
-        (hint, progress.as_ref().and_then(fill_fraction))
+        let bar = progress.as_ref().and_then(fill_fraction);
+        (hint, bar.map(|to| self.bar(Some(account), to)))
     }
 
     /// Quitting: the fills stop and what was handed to each database's writer is written.

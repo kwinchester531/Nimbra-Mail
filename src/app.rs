@@ -555,6 +555,13 @@ pub struct Nimbra {
     /// The sidebar and Settings are redrawn now and then while a fill is under way
     /// (`watch_fills`).
     watching_fills: bool,
+    /// Each download bar's last two marks, `(from, to)`, moved on each tick so the bar
+    /// glides between them (`glide_bars`): the sidebar's under `None`, an account's under its
+    /// id.
+    bars: HashMap<Option<String>, (f32, f32)>,
+    /// The download just finished: the sidebar says so a moment (`false`), then folds the
+    /// note away (`true`).
+    downloaded: Option<bool>,
     /// Page loads in a row that failed (`page_failed`), tried again quietly at first.
     page_failures: u32,
     /// Background checks in a row the server asked to slow down (`check_failed`).
@@ -1398,6 +1405,8 @@ impl Nimbra {
             fills: HashMap::new(),
             fill_ready: false,
             watching_fills: false,
+            bars: HashMap::new(),
+            downloaded: None,
             page_failures: 0,
             check_failures: 0,
             away_waiting: HashSet::new(),

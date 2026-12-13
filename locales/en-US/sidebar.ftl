@@ -87,3 +87,5 @@ sidebar-accounts =
 sidebar-downloading = Downloading mail
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
+sidebar-downloading-tip = Saving your mail on this computer so it opens and searches without the server
+sidebar-downloaded = Mail downloaded
