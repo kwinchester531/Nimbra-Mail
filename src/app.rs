@@ -883,6 +883,12 @@ pub struct Nimbra {
     /// Where the editor was last placed in its window (its top left), for a menu opened
     /// from inside it.
     editor_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
+    /// A picture of the editor, drawn in its place while the card is moved and the editor
+    /// itself is set aside (`composer::lift_editor`).
+    editor_picture: Option<Arc<gpui::RenderImage>>,
+    /// Pictures of the editor let go, for the window to drop at its next frame: GPUI keeps
+    /// a picture it drew until told.
+    editor_pictures_dropped: Vec<Arc<gpui::RenderImage>>,
     /// What each item of the open signature menu does, in order.
     signature_choices: Vec<SignatureChoice>,
     /// The composer's From menu's choices, as it opened (`menus::from_choices`).
@@ -1007,7 +1013,7 @@ pub struct Nimbra {
     save_to: crate::saving::SaveTo,
     /// The message window at the bottom (floats above the email, which is a native view)
     /// and the message it shows.
-    notice_window: Option<gpui::WindowHandle<NoticeToast>>,
+    notice_window: Option<menus::Floating<NoticeToast>>,
     /// A newer Nimbra, downloaded and checked, waiting to replace this one (`update.rs`).
     update_ready: Option<String>,
     /// Linux: a newer Nimbra the system can install, once asked to (`update_linux.rs`).
@@ -1034,7 +1040,7 @@ pub struct Nimbra {
     /// How far the new version has got while it downloads and is checked (`update.rs`).
     update_progress: Option<crate::update::Progress>,
     /// The window showing `update_progress`, and where it was placed (`UpdatePlace`).
-    update_window: Option<gpui::WindowHandle<UpdatePill>>,
+    update_window: Option<menus::Floating<UpdatePill>>,
     update_window_for: Option<UpdatePlace>,
     /// What the last check found, for Settings › About.
     update_status: Option<SharedString>,
@@ -1264,7 +1270,7 @@ pub struct Nimbra {
     send_as_asked: HashMap<String, std::time::Instant>,
     /// The "Undo" pill shown after a thread is removed, in a window of its own so it
     /// floats above the email's web view; `undo_gen` restarts its timer.
-    undo_window: Option<gpui::WindowHandle<UndoToast>>,
+    undo_window: Option<menus::Floating<UndoToast>>,
     /// The pill in `undo_window` is a message's being sent: it turns into "Sent".
     undo_sending: bool,
     undo_gen: usize,
@@ -1276,6 +1282,11 @@ pub struct Nimbra {
         HashMap<gpui::AnyWindowHandle, (gpui::Bounds<gpui::Pixels>, Option<gpui::DisplayId>)>,
     /// The toolbar menu's own window, while it is open.
     menu_window: Option<gpui::WindowHandle<MenuPopup>>,
+    /// The menu drawn in the main window on Linux, and where (design points), in place of
+    /// `menu_window` (`menus::NOTICES_IN_WINDOW`).
+    menu_inline: Option<(gpui::Entity<MenuPopup>, menus::Bounds4)>,
+    /// Where the keyboard goes back to when that menu goes (its search took it).
+    menu_focus_back: Option<FocusHandle>,
     /// The Aa button's popover (`text_size.rs`), while it is open, and the message whose
     /// button opened it.
     text_size_window: Option<gpui::WindowHandle<text_size::TextSizePopup>>,
@@ -1844,6 +1855,8 @@ impl Nimbra {
             modal_return: None,
             editor_window: None,
             editor_origin: Default::default(),
+            editor_picture: None,
+            editor_pictures_dropped: Vec::new(),
             signature_choices: Vec::new(),
             from_choices: Vec::new(),
             copied: None,
@@ -1906,6 +1919,8 @@ impl Nimbra {
             reader_layouts: Default::default(),
             link_peek: None,
             menu_window: None,
+            menu_inline: None,
+            menu_focus_back: None,
             text_size_window: None,
             text_size_for: None,
             text_size_dismissed: None,
@@ -4090,6 +4105,10 @@ impl Nimbra {
             .composer_place
             .card_in(viewport, COMPOSER_MIN)
             .filter(|_| !self.compose_docked());
+        for picture in self.editor_pictures_dropped.drain(..) {
+            let _ = window.drop_image(picture);
+        }
+        let floating = !composing_elsewhere && !self.compose_docked();
         if let Some(composer) = &mut self.compose
             && composer.position.is_none()
             && !composing_elsewhere
@@ -4098,7 +4117,29 @@ impl Nimbra {
                 composer.position = Some((x, y));
                 composer.size = (w, h);
             } else {
-                composer.position = Some((((viewport.0 - composer.size.0) / 2.).max(0.), 96.));
+                composer.size = fit_card(composer.size, viewport);
+                composer.position = Some((
+                    ((viewport.0 - composer.size.0) / 2.).max(0.),
+                    96f32.min(viewport.1 - composer.size.1).max(0.),
+                ));
+            }
+        }
+        // Never larger than the window, which may have narrowed since it opened (a tiling
+        // window manager, the window dragged smaller), nor left out of it further than a
+        // drag may take it (`drag_composer`).
+        if let Some(composer) = &mut self.compose
+            && floating
+            && composer.grab.is_none()
+            && let Some((x, y)) = composer.position
+        {
+            let size = fit_card(composer.size, viewport);
+            let at = (
+                x.min(viewport.0 - 80.).max(80. - size.0),
+                y.min(viewport.1 - 60.).max(0.),
+            );
+            if size != composer.size || at != (x, y) {
+                composer.size = size;
+                composer.position = Some(at);
             }
         }
         // Measure the display's frame interval from back-to-back frames (an animation keeps
@@ -4234,7 +4275,8 @@ impl Nimbra {
         });
         let pushed = self
             .update_window
-            .and_then(|h| h.read(cx).ok().map(|pill| pill.progress.clone()));
+            .as_ref()
+            .and_then(|floating| floating.read(cx).map(|pill| pill.progress.clone()));
         if !menus::UpdatePlace::holds(self.update_window_for, placed) || shown != pushed {
             cx.spawn(async move |this, cx| {
                 this.update(cx, |this, cx| this.sync_update_window(shown, placed, cx))
@@ -4777,8 +4819,14 @@ impl Nimbra {
                             }),
                         ),
                 ))
-                .child(self.window_controls(&t, place.x, cx))
-                .child(self.reload_control(&t, place.x, list_shown, cx))
+                .child(self.window_controls(&t, place.x, place.inset, cx))
+                .child(self.reload_control(
+                    &t,
+                    place.x,
+                    place.inset,
+                    list_shown,
+                    cx,
+                ))
             })
             .when(self.palette && !empty, |d| d.child(self.palette(&t, cx)))
             .when(
@@ -4795,7 +4843,26 @@ impl Nimbra {
                 d.child(self.confirm_view(&t, cx))
             })
             .when(self.finder_open, |d| d.child(self.finder_view(&t, cx)))
+            // On Linux the notices at the bottom are drawn here, over everything else
+            // (`menus::NOTICES_IN_WINDOW`).
+            .children(self.inline_notice_views(viewport))
+            .children(self.inline_menu_view(cx))
     }
+}
+
+/// The floating composer's size, made to fit a window `viewport` big (design points): no
+/// larger than the window less a margin, and no smaller than `COMPOSER_MIN` where there is
+/// room for it.
+fn fit_card(size: (f32, f32), viewport: (f32, f32)) -> (f32, f32) {
+    const MARGIN: f32 = 12.;
+    let fit = |length: f32, room: f32, min: f32| {
+        let room = (room - 2. * MARGIN).max(1.);
+        length.min(room).max(min.min(room))
+    };
+    (
+        fit(size.0, viewport.0, COMPOSER_MIN.0),
+        fit(size.1, viewport.1, COMPOSER_MIN.1),
+    )
 }
 
 /// A profile photo's bytes as an image, if they are one of the formats Google serves, no
