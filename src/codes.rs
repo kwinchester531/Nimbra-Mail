@@ -3,14 +3,17 @@
 //!
 //! A code is 4 to 8 digits (or two even groups, "123 456" or "1234-5678") that the
 //! message names as a code, in any language Nimbra speaks:
-//! - on a line of its own, in a message that speaks of a code ("Please enter the following
-//!   code:", then "319132");
+//! - on a line of its own, under a line that names a code or in a message whose subject
+//!   does ("Please enter the following code:", then "319132");
 //! - or in the sentence that names it, with no other number between ("Your code is
 //!   123456", "123456 is your login code", "認証コードは123456です").
 //!
 //! A number that is part of something else is never one: a price, a date or time, a phone
 //! number, an address, a link or an order "#". Nor is a promo, gift, postal or tracking
 //! code. When a message names two different codes, it shows none.
+//!
+//! Mail is untrusted: only its first `READ` bytes are read, with no regular expressions,
+//! and nothing of it is logged.
 
 use crate::rich::{Block, Kind};
 
@@ -81,28 +84,34 @@ const OTHER: &[&str] = &[
 
 /// The code the message gives, if it gives exactly one (`subject` and its text are read).
 pub fn code(subject: &str, blocks: &[Block]) -> Option<String> {
-    let mut lines = vec![subject.to_string()];
-    let mut read = subject.len();
+    // At most `READ` bytes in all, however long the message or any one paragraph of it.
+    let mut lines = vec![cut(subject, READ).to_string()];
+    let mut left = READ.saturating_sub(lines[0].len());
     for block in blocks {
-        if read > READ {
+        if left == 0 {
             break;
         }
         if block.quote > 0 || matches!(block.kind, Kind::Image { .. } | Kind::Rule) {
             continue;
         }
-        let text = unlinked(block);
-        read += text.len();
-        lines.push(text);
+        let text = unlinked(block, left);
+        left = left.saturating_sub(text.len().max(1));
+        // A paragraph's lines (plain text's, or an HTML <br>'s) are read one by one.
+        lines.extend(text.split('\n').map(str::to_string));
     }
-    let named = lines.iter().any(|line| !names(line).is_empty());
-    if !named {
+    let naming: Vec<bool> = lines.iter().map(|line| !names(line).is_empty()).collect();
+    if !naming.contains(&true) {
         return None;
     }
-    // Codes on a line of their own outrank those in a sentence.
+    // Codes on a line of their own outrank those in a sentence. Such a line is a code
+    // when the subject names one, or a line just before or after it does (not a number
+    // alone far below "Code of conduct").
     let (mut alone, mut inline) = (Vec::new(), Vec::new());
-    for line in &lines {
+    for (i, line) in lines.iter().enumerate() {
         if let Some(code) = whole_line(line) {
-            alone.push(code);
+            if naming[0] || named_near(&lines, &naming, i) {
+                alone.push(code);
+            }
             continue;
         }
         inline.extend(in_sentence(line));
@@ -115,18 +124,47 @@ pub fn code(subject: &str, blocks: &[Block]) -> Option<String> {
     pick(alone).or_else(|| pick(inline)).flatten()
 }
 
-/// A block's text with its links' words blanked: a link's text is not a code.
-fn unlinked(block: &Block) -> String {
-    let linked = |i: usize| {
-        block
-            .spans
-            .iter()
-            .any(|s| s.link.is_some() && s.range.contains(&i))
-    };
-    block
-        .text
-        .char_indices()
-        .map(|(i, ch)| if linked(i) { ' ' } else { ch })
+/// How many lines with words on them, before a code's own line, may name it.
+const LINES_BEFORE: usize = 3;
+
+/// Whether one of the few lines before line `i`, or the one after it, names a code (blank
+/// lines are passed over).
+fn named_near(lines: &[String], naming: &[bool], i: usize) -> bool {
+    let filled = |&j: &usize| !lines[j].trim().is_empty();
+    let mut before = (1..i).rev().filter(filled).take(LINES_BEFORE);
+    let mut after = (i + 1..lines.len()).filter(filled).take(1);
+    before.any(|j| naming[j]) || after.any(|j| naming[j])
+}
+
+/// The start of `text`, at most `max` bytes, ending on a character's boundary.
+fn cut(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// A block's text, up to `max` bytes, with its links' words blanked: a link's text is not
+/// a code. Its spans come in order and never overlap (`rich::Block`).
+fn unlinked(block: &Block, max: usize) -> String {
+    let text = cut(&block.text, max);
+    let mut links = block
+        .spans
+        .iter()
+        .filter(|s| s.link.is_some())
+        .map(|s| s.range.clone())
+        .take_while(|r| r.start < text.len())
+        .peekable();
+    text.char_indices()
+        .map(|(i, ch)| {
+            while links.next_if(|r| r.end <= i).is_some() {}
+            if links.peek().is_some_and(|r| r.contains(&i)) {
+                ' '
+            } else {
+                ch
+            }
+        })
         .collect()
 }
 
@@ -276,6 +314,8 @@ fn stands_alone(line: &str, start: usize, end: usize) -> bool {
             back.next().is_some_and(|c| c.is_ascii_uppercase())
                 && back.next().is_none_or(|c| !c.is_alphanumeric())
         }
+        // The last part of a number written in groups, as a phone number's "555 1234".
+        Some(' ') => back.next().is_none_or(|c| !c.is_ascii_digit() && c != ')'),
         Some(c) => !joined(c) && !"$€£¥#+./:,@".contains(c),
     };
     let mut ahead = line[end..].chars();
@@ -283,6 +323,8 @@ fn stands_alone(line: &str, start: usize, end: usize) -> bool {
         None => true,
         // The end of a sentence, not a decimal or a thousands separator.
         Some('.' | ',') => ahead.next().is_none_or(char::is_whitespace),
+        // Or its first part.
+        Some(' ') => ahead.next().is_none_or(|c| !c.is_ascii_digit()),
         Some(c) => !joined(c) && !"%/:-@€$".contains(c),
     };
     ok_before && ok_after
@@ -414,6 +456,64 @@ mod tests {
         let mut quoted = blocks(&["Your code is 482913"]);
         quoted[0].quote = 1;
         assert_eq!(code("", &quoted), None);
+    }
+
+    #[test]
+    fn a_paragraph_is_read_line_by_line() {
+        // Plain text keeps a paragraph's lines together, as HTML's <br> does.
+        assert_eq!(
+            found(
+                "Sign in",
+                &["Your verification code:\n482913\nIt expires soon."]
+            ),
+            Some("482913".into())
+        );
+        assert_eq!(
+            found("", &["Your verification code is\n482913"]),
+            Some("482913".into())
+        );
+    }
+
+    #[test]
+    fn a_number_alone_far_from_the_word_for_a_code_is_not_one() {
+        let order = [
+            "Thanks for your order!",
+            "Order number",
+            "48291375",
+            "Shipping to",
+            "Springfield",
+            "Questions?",
+            "Read our code of conduct.",
+        ];
+        assert_eq!(found("Your order", &order), None);
+        assert_eq!(
+            found(
+                "Hello",
+                &["Call us on", "555 1234", "if the code does not arrive."]
+            ),
+            None
+        );
+        assert_eq!(
+            found("Hello", &["Enter the code at checkout or call 555 1234"]),
+            None
+        );
+        assert_eq!(
+            found("Hello", &["Enter the code at checkout or call (555) 1234"]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_long_message_is_read_only_at_its_start() {
+        let mut long = "Your code is 482913. ".to_string();
+        long.push_str(&"word https://example.com/x ".repeat(50_000));
+        let mut blocks = crate::rich::from_text(vec![long]);
+        assert!(blocks[0].spans.len() > 1000);
+        let start = std::time::Instant::now();
+        assert_eq!(code("", &blocks), Some("482913".into()));
+        blocks[0].text.insert_str(0, &"é".repeat(READ));
+        assert_eq!(code("", &blocks), None);
+        assert!(start.elapsed() < std::time::Duration::from_millis(200));
     }
 
     #[test]

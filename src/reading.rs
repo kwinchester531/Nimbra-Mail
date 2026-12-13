@@ -4215,14 +4215,16 @@ impl Nimbra {
     }
 
     /// The sign-in or verification code the latest message gives (`codes`), large, with
-    /// Copy code, under the subject as Gmail shows it. Not for mail in Spam, mail that
-    /// failed DMARC, or the account's own.
+    /// Copy code, under the subject as Gmail shows it. Not for mail in Spam (a label, or
+    /// the Spam folder open), mail that failed DMARC, or the account's own. Only a click
+    /// copies it.
     pub(super) fn code_card(&self, t: &Theme, m: &Mail, cx: &mut Context<Self>) -> Option<Div> {
         let header = &m.header;
         let doubtful = header.own_copy
             || header.authenticity == mail::Authenticity::Fail
             || m.listed_in == Some(mail::Bin::Spam)
-            || m.labels.iter().any(|l| l == "SPAM");
+            || m.labels.iter().any(|l| l == "SPAM")
+            || self.mailbox.base() == View::Spam;
         if doubtful || self.in_drafts() {
             return None;
         }
