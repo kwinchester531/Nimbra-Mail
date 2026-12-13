@@ -199,8 +199,8 @@ impl Nimbra {
         // Only a mailbox the store lists has its threads there: not Snoozed, every
         // account's, a label not known yet.
         let listed_there = self.lists_kept(self.mailbox);
-        let cutoff =
-            kept::window_of(&self.settings).cutoff_ms(chrono::Utc::now().timestamp_millis());
+        let cutoff = kept::window_of(&self.settings, &self.account_id)
+            .cutoff_ms(chrono::Utc::now().timestamp_millis());
         light(&self.mails, &self.done, &keep, |mail| {
             listed_there && in_store(mail, cutoff)
         })
@@ -936,7 +936,7 @@ impl Nimbra {
             view,
             view_record: self.record_for(view),
             kept_label: self.kept_label(view),
-            window: kept::window_of(&self.settings),
+            window: kept::window_of(&self.settings, &self.account_id),
             client: self.connection.clone(),
         };
         let reading = self.read_keychain(cx);

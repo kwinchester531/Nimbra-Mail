@@ -997,6 +997,14 @@ impl Nimbra {
         };
         let account = self.account_of(mail).to_string();
         let shown = self.original_shown();
+        // The notices drawn in the window are cut out of the emails under them.
+        let viewport = window.viewport_size();
+        let viewport = (
+            crate::ui::from_screen(viewport.width),
+            crate::ui::from_screen(viewport.height),
+        );
+        let notches = self.notches(viewport);
+        self.mail_views.set_notches(notches);
         if !self
             .mail_views
             .sync(wanted, look, &account, zoom, shown, cover, window)
