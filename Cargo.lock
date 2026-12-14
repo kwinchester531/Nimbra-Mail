@@ -4114,7 +4114,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nimbra"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4135,6 +4135,7 @@ dependencies = [
  "gpui_platform_windows",
  "gtk",
  "image",
+ "jiff 0.2.46",
  "libc",
  "libsqlite3-sys",
  "log",

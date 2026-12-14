@@ -74,6 +74,11 @@ reading-copy-code = Kopiuj kod
 reading-quick-look = Szybki przegląd
 reading-show-in-folder = Pokaż w folderze
 reading-add-to-calendar = Dodaj do kalendarza
+reading-event-all-day = Cały dzień
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = Odwołane
+reading-event-join = Dołącz
+reading-event-copy-phone = Kopiuj numer
 reading-saved = Zapisano
 reading-save-ask = Zapisz…
 # { $folder } is a folder's name, such as Downloads.

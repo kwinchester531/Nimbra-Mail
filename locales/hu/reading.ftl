@@ -74,6 +74,11 @@ reading-copy-code = Kód másolása
 reading-quick-look = Gyorsnézet
 reading-show-in-folder = Megjelenítés a mappában
 reading-add-to-calendar = Hozzáadás a naptárhoz
+reading-event-all-day = Egész nap
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = Lemondva
+reading-event-join = Csatlakozás
+reading-event-copy-phone = Szám másolása
 reading-saved = Mentve
 reading-save-ask = Mentés…
 # { $folder } is a folder's name, such as Downloads.

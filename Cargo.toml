@@ -2,7 +2,7 @@
 name = "nimbra"
 # `src/bin/nimbra-mcp.rs` is the assistants' helper; `cargo run` runs the app.
 default-run = "nimbra"
-version = "0.1.61"
+version = "0.1.62"
 edition = "2024"
 # GPUI 0.3 follows the latest stable Rust.
 rust-version = "1.100"
@@ -31,6 +31,9 @@ gpui_platform = { version = "0.3.0", default-features = false, features = ["font
 # when they arrive (`pictures::on_white`), and an email's picture is read once, off the
 # main thread (`mail_views::picture`; TIFF on macOS).
 image = { version = "0.25", default-features = false, features = ["png", "tiff", "jpeg", "gif", "webp"] }
+# Already built for gpui: an invitation's time in its zone (`src/invite.rs`), from the
+# system's time zone database (bundled on Windows).
+jiff = "0.2"
 # GPUI's log, printed with NIMBRA_LOG set (`src/logging.rs`).
 log = "0.4"
 # Translations (`src/i18n.rs`): Fluent messages from `locales/<id>/*.ftl`, the system's
@@ -101,6 +104,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Console",
   "Win32_System_DataExchange",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
   "Win32_System_LibraryLoader",
   "Win32_System_Pipes",
   "Win32_System_Registry",

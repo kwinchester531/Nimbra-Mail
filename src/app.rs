@@ -1010,6 +1010,9 @@ pub struct Nimbra {
     /// Where each attachment saved this session went, so Show in Folder shows that file
     /// again rather than saving another copy.
     attachment_files: HashMap<String, std::path::PathBuf>,
+    /// The events of each calendar invitation read this session (`invite.rs`), by message
+    /// and attachment id: `None` while it is fetched, or when it could not be.
+    invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
     /// Where saved attachments go (Settings › General, `saving.rs`).
     save_to: crate::saving::SaveTo,
     /// The message window at the bottom (floats above the email, which is a native view)
@@ -1775,6 +1778,7 @@ impl Nimbra {
             attachment_busy: HashMap::new(),
             attachment_saved: HashMap::new(),
             attachment_files: HashMap::new(),
+            invites: HashMap::new(),
             save_to: crate::saving::load(),
             notice_window: None,
             suggest_window: None,
@@ -2373,7 +2377,9 @@ impl Nimbra {
             this.checks.start(View::Inbox, "");
         }
         // Listed before a preview can be made, so that none made since is removed.
-        let previews = previews_now();
+        let mut previews = previews_now();
+        // Earlier versions kept assistants' copies (decrypted mail) here, for good.
+        previews.extend(crate::folders::cache().map(|cache| cache.join("Assistant files")));
         cx.background_spawn(async move { remove_previews(previews) })
             .detach();
         this.watch_for_mail(cx);

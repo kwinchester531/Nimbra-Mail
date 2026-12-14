@@ -74,6 +74,11 @@ reading-copy-code = Kodu kopyala
 reading-quick-look = Hızlı Bakış
 reading-show-in-folder = Klasörde Göster
 reading-add-to-calendar = Takvime ekle
+reading-event-all-day = Tüm gün
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = İptal edildi
+reading-event-join = Katıl
+reading-event-copy-phone = Numarayı kopyala
 reading-saved = Kaydedildi
 reading-save-ask = Kaydet…
 # { $folder } is a folder's name, such as Downloads.

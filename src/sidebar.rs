@@ -567,11 +567,11 @@ impl Nimbra {
             cx.notify();
         }
         // Nothing can happen while inactive except becoming active: look less often.
-        Some(Duration::from_millis(if window.is_window_active() {
-            16
+        Some(if window.is_window_active() {
+            Duration::from_secs_f32(self.peek.next_look(pointer) / 1000.)
         } else {
-            250
-        }))
+            Duration::from_millis(250)
+        })
     }
 
     /// Sidebar toggle, back and forward, sitting beside the traffic lights on a Mac and at
@@ -689,17 +689,11 @@ impl Nimbra {
                     .on_click(cx.listener(|this, _, _, cx| this.reload(cx)))
                     .child(if self.shows_checking() {
                         // Keeps turning for as long as a mailbox request is in flight.
-                        icon("reload", 17., t.violet)
-                            .with_animation(
-                                "reload-loop",
-                                Animation::new(Duration::from_millis(900)).repeat(),
-                                |svg, delta| {
-                                    svg.with_transformation(Transformation::rotate(percentage(
-                                        delta,
-                                    )))
-                                },
-                            )
-                            .into_any_element()
+                        crate::ui::spinning(
+                            icon("reload", 17., t.violet),
+                            Duration::from_millis(900),
+                        )
+                        .into_any_element()
                     } else if self.reload_gen == 0 {
                         icon("reload", 17., t.text2).into_any_element()
                     } else {

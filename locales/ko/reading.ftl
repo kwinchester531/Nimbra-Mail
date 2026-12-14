@@ -74,6 +74,11 @@ reading-copy-code = 코드 복사
 reading-quick-look = 훑어보기
 reading-show-in-folder = 폴더에서 보기
 reading-add-to-calendar = 캘린더에 추가
+reading-event-all-day = 종일
+reading-event-range = { $start } – { $end }
+reading-event-cancelled = 취소됨
+reading-event-join = 참여
+reading-event-copy-phone = 번호 복사
 reading-saved = 저장됨
 reading-save-ask = 저장…
 # { $folder } is a folder's name, such as Downloads.
