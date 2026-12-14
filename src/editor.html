@@ -281,11 +281,12 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
   // line it is on stands in, one line tall: the field opens at the top of the message,
   // not under the whole editor by the signature.
   function caretLine(selection) {
-    const range = selection.rangeCount && editor.contains(selection.getRangeAt(0).startContainer)
+    const into = target();
+    const range = selection.rangeCount && into.contains(selection.getRangeAt(0).startContainer)
       ? selection.getRangeAt(0) : null;
     const rect = range && range.getBoundingClientRect();
     if (rect && (rect.width || rect.height)) return rect;
-    let line = editor;
+    let line = into;
     if (range) {
       const at = range.startContainer;
       const child = at.nodeType === 1 ? at.childNodes[range.startOffset] : null;
@@ -296,8 +297,8 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
     const box = line.getBoundingClientRect();
     const style = getComputedStyle(line);
     const height = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5 || 22;
-    const top = box.top + (line === editor ? parseFloat(style.paddingTop) || 0 : 0);
-    return { left: box.left + (line === editor ? parseFloat(style.paddingLeft) || 0 : 0), top, bottom: top + height };
+    const top = box.top + (line === into ? parseFloat(style.paddingTop) || 0 : 0);
+    return { left: box.left + (line === into ? parseFloat(style.paddingLeft) || 0 : 0), top, bottom: top + height };
   }
 
   // Keeps the cursor a line clear of the bottom (and top) as you type. WebKit scrolls only
