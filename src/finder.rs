@@ -172,6 +172,12 @@ impl Coming {
     fn any(self) -> bool {
         self.local || self.kept || self.server
     }
+
+    /// Still coming from this Mac (in a moment): only these keep the last results up. The
+    /// servers can take seconds, too long to show results that are not this search's.
+    fn here(self) -> bool {
+        self.local || self.kept
+    }
 }
 
 /// The last search's results held on screen while a new search gathers its own.
@@ -974,7 +980,14 @@ impl Nimbra {
         // Too few yet to fill the panel, with more on its way: the last results stay and
         // these wait with whatever comes next (`add_hits`), so the panel does not drop to a
         // row or two between letters.
-        if !self.finder_hits.is_empty() && holds(local.len(), self.finder_coming.any()) {
+        // Of the last results, only those that show this search's words stay meanwhile: a
+        // result for "pr" is no result for "proud".
+        let words = read_query(&self.finder_query).map_or_else(Vec::new, |q| found_words(&q));
+        self.finder_hits.retain(|hit| {
+            let says = |text: &str| !found_ranges(text, &words).is_empty();
+            says(&hit.sender) || says(&hit.subject) || says(&found_preview(&hit.mail, &words))
+        });
+        if !self.finder_hits.is_empty() && holds(local.len(), self.finder_coming.here()) {
             self.finder_held = Some(Held {
                 pending: local,
                 see_all,
@@ -1258,7 +1271,7 @@ impl Nimbra {
             |hit| hit.mail.timestamp_ms,
             FINDER_HITS,
         );
-        if holds(held.pending.len(), self.finder_coming.any()) {
+        if holds(held.pending.len(), self.finder_coming.here()) {
             self.finder_held = Some(held);
         } else {
             self.show_gathered(held.pending);
