@@ -994,8 +994,9 @@ impl Nimbra {
         };
         let slot = [
             &mut side.background,
-            &mut side.sidebar,
             &mut side.text,
+            &mut side.sidebar,
+            &mut side.sidebar_text,
             &mut side.accent,
             &mut side.gradient_end,
             &mut side.alert,
@@ -1006,6 +1007,28 @@ impl Nimbra {
         .nth(role);
         let Some(slot) = slot else { return };
         *slot = format!("#{hex:06x}");
+        self.set_custom_colors(custom);
+        self.save_settings(cx);
+        cx.refresh_windows();
+    }
+
+    /// The custom sidebar's label icons all in its plain colour, or each in its own.
+    pub(super) fn set_custom_icons_plain(
+        &mut self,
+        dark: bool,
+        plain: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let mut custom = self
+            .settings
+            .custom_colors
+            .clone()
+            .unwrap_or_else(|| crate::theme::custom_from(crate::theme::Colors::Nimbra));
+        if dark {
+            custom.dark.sidebar_icons_plain = plain;
+        } else {
+            custom.light.sidebar_icons_plain = plain;
+        }
         self.set_custom_colors(custom);
         self.save_settings(cx);
         cx.refresh_windows();

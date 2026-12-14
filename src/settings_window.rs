@@ -1409,6 +1409,7 @@ impl Render for SettingsWindow {
                             .pb(dp(12.))
                             .gap(dp(2.))
                             .children(Tab::ALL.iter().enumerate().map(|(i, item)| {
+                                let t = t.in_sidebar();
                                 let item = *item;
                                 let on = item == tab;
                                 div()
@@ -3286,12 +3287,49 @@ impl SettingsWindow {
         );
         // Each in light and dark, as the Theme above shows it.
         let shown = (theme != ThemeChoice::Dark, theme != ThemeChoice::Light);
+        // Custom stands apart from the presets' windows: a fan of colours over them, its
+        // own once made, else a spectrum of the label colours.
+        let made = self.owner.read(cx).settings.custom_colors.is_some();
+        let fan: Vec<gpui::Hsla> = if made {
+            let th = Theme::of_colors(Colors::Custom, t.dark);
+            vec![th.violet, th.rose, th.amber, th.mint, th.sky]
+        } else {
+            [0, 1, 3, 6, 7]
+                .iter()
+                .filter_map(|&i| crate::theme::hex_color(nimbra_core::label_colors::PALETTE[i].1))
+                .collect()
+        };
+        let fan = || {
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(fan.iter().copied().enumerate().map(|(i, color)| {
+                    div()
+                        .size(dp(20.))
+                        .when(i > 0, |d| d.ml(dp(-6.)))
+                        .rounded_full()
+                        .border_2()
+                        .border_color(t.raised)
+                        .bg(color)
+                }))
+        };
+        let picture = |c: Colors| {
+            let window = both(c, shown.0, shown.1);
+            if c == Colors::Custom {
+                div().relative().size_full().child(window).child(fan())
+            } else {
+                window
+            }
+        };
         let colors_tiles = self.picture_tiles(
             t,
             "colors-tile",
             Colors::ALL
                 .iter()
-                .map(|c| (colors_name(*c), both(*c, shown.0, shown.1)))
+                .map(|c| (colors_name(*c), picture(*c)))
                 .collect(),
             Colors::ALL.iter().position(|c| *c == colors).unwrap_or(0),
             cx,
@@ -3694,6 +3732,26 @@ impl SettingsWindow {
                 },
             ),
         );
+        let in_color = t!("settings-custom-icons-color");
+        let one_color = t!("settings-custom-icons-plain");
+        let icons_name = t!("settings-custom-icons");
+        let icons = row(
+            t,
+            &icons_name,
+            &t!("settings-custom-icons-detail"),
+            self.choice_with(
+                t,
+                "custom-icons",
+                &icons_name,
+                &[in_color.as_ref(), one_color.as_ref()],
+                side.sidebar_icons_plain as usize,
+                cx,
+                move |this, i, cx| {
+                    this.owner
+                        .update(cx, |n, cx| n.set_custom_icons_plain(dark, i == 1, cx));
+                },
+            ),
+        );
         let role_names = custom_role_names();
         let chips = div().w_full().flex().flex_wrap().gap(dp(6.)).children(
             role_names.iter().enumerate().map(|(i, name)| {
@@ -3735,8 +3793,9 @@ impl SettingsWindow {
             }),
         );
         let th = Theme::of_colors(Colors::Custom, dark);
-        // Beside two columns of the colours where they fit, else above them.
-        let mut preview = div().flex_none().w(dp(240.));
+        // Beside two columns of the colours where they fit (as in Settings' first size),
+        // else above them.
+        let mut preview = div().flex_1().min_w(dp(180.)).max_w(dp(280.));
         preview.style().aspect_ratio = Some(240. / 164.);
         let pictured = div()
             .w_full()
@@ -3747,10 +3806,11 @@ impl SettingsWindow {
             .p(dp(16.))
             .child(
                 preview
+                    .flex()
                     .rounded(dp(10.))
                     .border_1()
                     .border_color(t.border)
-                    .child(custom_preview(&th, (hexes[3], hexes[4]))),
+                    .child(custom_preview(&th, (hexes[4], hexes[5]))),
             )
             .child(div().flex_none().w(dp(2. * 150. + 6.)).child(chips));
         // Others to choose from: each preset's for this colour, then the label colours.
@@ -3787,7 +3847,7 @@ impl SettingsWindow {
                                 .update(cx, |n, cx| n.set_custom_color(dark, role, hex, cx));
                         }))
                 }));
-        let readable = contrast(hexes[2], hexes[0]) >= 4.5;
+        let readable = contrast(hexes[1], hexes[0]).min(contrast(hexes[3], hexes[2])) >= 4.5;
         let focus = self.custom_hex.read(cx).focus_handle(cx);
         let field = div()
             .relative()
@@ -3834,6 +3894,7 @@ impl SettingsWindow {
             editing,
             pictured.into_any_element(),
             hex_row.into_any_element(),
+            icons,
         ]
     }
 
@@ -8029,8 +8090,9 @@ fn colors_name(colors: Colors) -> SharedString {
 fn custom_role_names() -> [SharedString; crate::theme::CUSTOM_ROLES] {
     [
         t!("settings-custom-background"),
-        t!("settings-custom-sidebar"),
         t!("settings-custom-text"),
+        t!("settings-custom-sidebar"),
+        t!("settings-custom-sidebar-text"),
         t!("settings-custom-accent"),
         t!("settings-custom-gradient-end"),
         t!("settings-custom-alert"),
@@ -8096,19 +8158,36 @@ fn custom_preview(th: &Theme, (from, to): (u32, u32)) -> Div {
     );
     div()
         .flex()
+        .flex_1()
         .size_full()
         .rounded(dp(INNER))
         .overflow_hidden()
         .bg(th.surface)
         .text_size(dp(10.))
-        .child(
+        .child({
+            let side = th.in_sidebar();
+            // A folder's icon and name, the icon in its tint or the plain colour.
+            let item = |i: usize, w: f32| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(4.))
+                    .px(dp(4.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(dp(5.))
+                            .rounded(dp(1.5))
+                            .bg(side.label_tint(None, i)),
+                    )
+                    .child(line(w, side.text2))
+            };
             div()
                 .flex_none()
                 .w(gpui::relative(0.28))
-                .h_full()
-                .bg(th.sidebar)
+                .bg(side.sidebar)
                 .border_r_1()
-                .border_color(th.border)
+                .border_color(side.border)
                 .flex()
                 .flex_col()
                 .gap(dp(7.))
@@ -8119,13 +8198,14 @@ fn custom_preview(th: &Theme, (from, to): (u32, u32)) -> Div {
                         .px(dp(4.))
                         .py(dp(4.))
                         .rounded(dp(5.))
-                        .bg(th.selected)
-                        .child(line(0.7, th.violet)),
+                        .bg(side.selected)
+                        .child(line(0.7, side.violet)),
                 )
-                .child(div().px(dp(4.)).child(line(0.6, th.text2)))
-                .child(div().px(dp(4.)).child(line(0.5, th.text2)))
-                .child(div().px(dp(4.)).child(line(0.65, th.text3))),
-        )
+                .child(div().px(dp(4.)).child(line(0.6, side.text)))
+                .child(item(0, 0.55))
+                .child(item(1, 0.45))
+                .child(item(2, 0.6))
+        })
         .child(
             div()
                 .flex_1()
