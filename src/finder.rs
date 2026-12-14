@@ -565,6 +565,38 @@ fn quoted_line(mail: &Mail, words: &[String]) -> Option<(usize, String)> {
 /// A result's preview: its own, or, when that lacks the words, the text of the message
 /// that has them (as Gmail shows), started near them (`from_found`).
 pub(super) fn found_preview(mail: &Mail, words: &[String]) -> String {
+    // Drawn every frame for each row shown, and reading a quote parses its HTML: worked out
+    // once for each result as it is (its messages, the words).
+    type Key = (Option<String>, String, usize, usize, usize, Vec<String>);
+    thread_local! {
+        static MADE: std::cell::RefCell<HashMap<Key, String>> = Default::default();
+    }
+    if words.is_empty() {
+        return mail.snippet.clone();
+    }
+    let key: Key = (
+        mail.id.clone(),
+        mail.snippet.clone(),
+        mail.body.len(),
+        mail.earlier.len(),
+        mail.html.as_ref().map_or(0, String::len),
+        words.to_vec(),
+    );
+    if let Some(made) = MADE.with(|m| m.borrow().get(&key).cloned()) {
+        return made;
+    }
+    let made = preview_of(mail, words);
+    MADE.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 1000 {
+            m.clear();
+        }
+        m.insert(key, made.clone());
+    });
+    made
+}
+
+fn preview_of(mail: &Mail, words: &[String]) -> String {
     let says = |text: &&str| !found_ranges(text, words).is_empty();
     let messages =
         || std::iter::once(&mail.body[..]).chain(mail.earlier.iter().map(|e| &e.blocks[..]));
