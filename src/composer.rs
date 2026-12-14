@@ -955,7 +955,14 @@ impl Nimbra {
         let look = (
             self.dark,
             full,
-            [t.raised, t.text, t.text3, t.violet, t.border_strong, t.shadow],
+            [
+                t.raised,
+                t.text,
+                t.text3,
+                t.violet,
+                t.border_strong,
+                t.shadow,
+            ],
             column,
         );
         if self.editor_theme != Some(look) {
