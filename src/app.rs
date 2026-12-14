@@ -1352,6 +1352,9 @@ pub struct Nimbra {
     menu_anchors: menus::Anchors,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
+    /// The conversation `original` was turned on for, to show a search's words only its
+    /// quoted history has (`open_found`); it goes off again when another opens.
+    original_for_found: Option<ThreadKey>,
     /// Remote images allowed in the web view for the open thread. On by default; the
     /// strip above the message can block them.
     original_images: bool,
@@ -1983,6 +1986,7 @@ impl Nimbra {
             from_anchor: Default::default(),
             menu_anchors: Default::default(),
             original: false,
+            original_for_found: None,
             original_images: true,
             reader_images_in: None,
             mail_views,

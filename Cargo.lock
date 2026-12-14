@@ -4171,7 +4171,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.72"
-source = "git+https://github.com/kwinchester531/core?branch=claude%2Fsearch-operators#5ecd0a742a3a53221be2665cc51c4b21568e359e"
+source = "git+https://github.com/kwinchester531/core?branch=claude%2Fsearch-operators#52dae6943fea67690cba3b924e048177f8404e67"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

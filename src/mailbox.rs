@@ -2834,6 +2834,10 @@ impl Nimbra {
         };
         // The one left opens as it first showed, next time.
         if self.opened.as_ref() != Some(&thread) {
+            // Shown in its own formatting for a search's sake only (`open_found`): no more.
+            if self.original_for_found.take_if(|k| *k != thread).is_some() {
+                self.original = false;
+            }
             if let Some(left) = self.opened.replace(thread) {
                 self.first_look(&left);
             }
@@ -2848,15 +2852,45 @@ impl Nimbra {
         self.load_body(id, account, cx);
     }
 
-    /// A conversation opened from a search opens the message the search found, when it is
-    /// not the latest (which is open anyway): the newest earlier one with the words in it.
+    /// A conversation opened from a search opens the message the search found (the latest
+    /// is open anyway), its quoted history too when only that has the words, and scrolls
+    /// to them (`found_scroll`).
     fn open_found(&mut self, row: usize) {
         let found = (self.mailbox.base() == View::Search)
-            .then(|| super::finder::found_message(&self.mails[row], &self.search_words))
+            .then(|| super::finder::found_place(&self.mails[row], &self.search_words))
             .flatten();
         self.found_scroll.set(found.is_some());
-        if let Some(k) = found.and_then(|k| k.checked_sub(1)) {
-            self.mails[row].earlier[k].expanded = true;
+        let Some((k, quoted)) = found else {
+            return;
+        };
+        if let Some(e) = k.checked_sub(1) {
+            self.mails[row].earlier[e].expanded = true;
+        }
+        // Only its quoted history has them: shown, as its "•••" would.
+        if quoted {
+            let mail = &self.mails[row];
+            let header = if k == 0 {
+                &mail.header
+            } else {
+                &mail.earlier[k - 1].header
+            };
+            let key =
+                crate::mail_views::message_key(&self.original_thread(mail), &header.message_id, k);
+            self.history_shown.insert(key);
+            // Gmail-style history is only in its HTML (the native reader leaves it out):
+            // this conversation shows in its own formatting, until another is opened.
+            let blocks = if k == 0 {
+                &mail.body
+            } else {
+                &mail.earlier[k - 1].blocks
+            };
+            let in_blocks = blocks
+                .iter()
+                .any(|b| !super::finder::found_ranges(&b.text, &self.search_words).is_empty());
+            if !in_blocks && !self.original {
+                self.original = true;
+                self.original_for_found = Some(self.thread_key(mail));
+            }
         }
     }
 

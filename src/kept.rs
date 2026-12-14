@@ -955,9 +955,7 @@ impl Nimbra {
         if self.server_search.as_ref() == Some(&query) {
             return false;
         }
-        let Some(request) =
-            finder::read_query(&query).filter(|q| mailstore::answers_whole(q) && !q.has_place())
-        else {
+        let Some(request) = finder::read_query(&query).filter(mailstore::answers_whole) else {
             return false;
         };
         let view = self.mailbox;

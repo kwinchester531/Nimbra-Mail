@@ -4549,7 +4549,14 @@ impl Nimbra {
                     .emails
                     .filter(|_| shown)
                     .and_then(|(views, _)| views.slot(&crate::mail_views::history_key(&key)))
-                    .map(|slot| frame(slot, (FOLD_LINE_PAD, gaps.1), false));
+                    .map(|slot| {
+                        let found = slot.found();
+                        let old = frame(slot, (FOLD_LINE_PAD, gaps.1), false);
+                        match found {
+                            Some(y) => old.relative().child(self.found_mark(y)),
+                            None => old,
+                        }
+                    });
                 (own, has.then_some(old), 0.)
             }
             None => {

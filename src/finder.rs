@@ -531,6 +531,37 @@ pub(super) fn found_message(mail: &Mail, words: &[String]) -> Option<usize> {
         .position(|blocks| own_text(blocks).any(|text| !found_ranges(text, words).is_empty()))
 }
 
+/// `found_message`, or else the first message whose quoted history has the words: which,
+/// and whether only its history has them.
+pub(super) fn found_place(mail: &Mail, words: &[String]) -> Option<(usize, bool)> {
+    found_message(mail, words).map(|k| (k, false)).or_else(|| {
+        std::iter::once(&mail.body[..])
+            .chain(mail.earlier.iter().map(|e| &e.blocks[..]))
+            .position(|blocks| {
+                blocks
+                    .iter()
+                    .any(|b| !found_ranges(&b.text, words).is_empty())
+            })
+            .or_else(|| quoted_line(mail, words).map(|(k, _)| k))
+            .map(|k| (k, true))
+    })
+}
+
+/// The first line of a message's Gmail-style quoted history (`gmail_quote`, which its
+/// blocks leave out: only its HTML has it) with the words, and which message: 0 for the
+/// latest, `k + 1` for `earlier[k]`.
+fn quoted_line(mail: &Mail, words: &[String]) -> Option<(usize, String)> {
+    std::iter::once(mail.html.as_deref())
+        .chain(mail.earlier.iter().map(|e| e.html.as_deref()))
+        .enumerate()
+        .filter_map(|(k, html)| Some((k, html.filter(|h| h.contains("gmail_quote"))?)))
+        .find_map(|(k, html)| {
+            let text = nimbra_core::signature::to_text(html);
+            let line = text.lines().find(|l| !found_ranges(l, words).is_empty())?;
+            Some((k, line.trim().to_string()))
+        })
+}
+
 /// A result's preview: its own, or, when that lacks the words, the text of the message
 /// that has them (as Gmail shows), started near them (`from_found`).
 pub(super) fn found_preview(mail: &Mail, words: &[String]) -> String {
@@ -544,9 +575,10 @@ pub(super) fn found_preview(mail: &Mail, words: &[String]) -> String {
             found_message(mail, words)
                 .and_then(|k| own_text(messages().nth(k)?).find(says))
                 .or_else(|| messages().flatten().map(|b| b.text.as_str()).find(says))
+                .map(|text| text.replace('\n', " "))
+                .or_else(|| quoted_line(mail, words).map(|(_, line)| line))
         })
-        .flatten()
-        .map(|text| text.replace('\n', " "));
+        .flatten();
     from_found(text.as_deref().unwrap_or(&mail.snippet), words)
 }
 
@@ -1225,7 +1257,62 @@ impl Nimbra {
                             hit.mail.body = row.body.clone();
                             // Not `loaded`: only what the preview needs.
                             hit.mail.earlier = row.earlier.clone();
+                            hit.mail.html = row.html.clone();
                         }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The search's rows whose subject and preview lack its words get their messages from
+    /// the kept mail, at once, so their preview shows the one that has them (the servers'
+    /// copies come with `prefetch`, for the top rows).
+    pub(super) fn fill_found_rows(&mut self, cx: &mut Context<Self>) {
+        if self.mailbox.base() != View::Search || self.search_words.is_empty() {
+            return;
+        }
+        let lacks = |text: &str| found_ranges(text, &self.search_words).is_empty();
+        let asked: Vec<(String, String, Arc<nimbra_core::mailstore::MailStore>)> = self
+            .mails
+            .iter()
+            .filter(|m| !m.loaded && lacks(&m.subject) && lacks(&m.snippet))
+            .filter_map(|m| {
+                let account = self.account_of(m).to_string();
+                Some((m.id.clone()?, account.clone(), self.db_of(&account)?))
+            })
+            .collect();
+        if asked.is_empty() {
+            return;
+        }
+        let query = self.query.clone();
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_spawn(async move {
+                    asked
+                        .into_iter()
+                        .filter_map(|(id, account, db)| {
+                            let row = db.thread(&id).ok().flatten().filter(|r| r.loaded)?;
+                            Some((id, account, row))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.query != query {
+                    return;
+                }
+                for (id, account, row) in got {
+                    if let Some(at) = this.row_of(&id, &account)
+                        && !this.mails[at].loaded
+                    {
+                        // Not `loaded`: only what the preview needs.
+                        this.mails[at].body = row.body.clone();
+                        this.mails[at].earlier = row.earlier.clone();
+                        this.mails[at].html = row.html.clone();
                     }
                 }
                 cx.notify();
@@ -1654,6 +1741,8 @@ impl Nimbra {
     pub(super) fn search_for(&mut self, query: &str, open: Option<Mail>, cx: &mut Context<Self>) {
         let open_mail = open;
         let open = open_mail.as_ref().and_then(|m| m.id.clone());
+        // Opened afresh for this search (`open_found`), even if it was open before it.
+        self.opened = None;
         let recent = &mut self.settings.recent_searches;
         recent.retain(|q| !q.eq_ignore_ascii_case(query));
         recent.insert(0, query.to_string());

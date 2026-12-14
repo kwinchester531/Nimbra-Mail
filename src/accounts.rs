@@ -1299,6 +1299,7 @@ impl Nimbra {
         self.cache.insert(self.mailbox, self.listed_light());
         self.count_listed();
         self.persist(cx);
+        self.fill_found_rows(cx);
         self.prefetch(cx);
         let opened = self.search_opened.take();
         if let Some(mut wanted) = self.open_when_listed.take()
