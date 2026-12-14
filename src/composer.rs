@@ -1083,6 +1083,18 @@ impl Nimbra {
                     }
                 }
             }
+            EditorEvent::Quoted { session, text } => {
+                let on_screen = self.compose.as_ref().is_some_and(|c| c.serial == session);
+                let Some(composer) = self.composer_mut(session) else {
+                    return;
+                };
+                // Sent as edited: rebuilt from the text, never the block it started as.
+                composer.quoted = edited_quote(&text);
+                composer.quoted_html = None;
+                if on_screen {
+                    self.composer_changed(cx);
+                }
+            }
             EditorEvent::Pointer(on) => {
                 if let Some(composer) = &mut self.compose
                     && composer.pointing != on
@@ -5731,6 +5743,30 @@ fn now_ms() -> i64 {
 /// A signature edited in the editor, as it is kept and sent: each picture the page shows
 /// from its downloaded copy (a `data:` address) is its web address again, as in `kept`, the
 /// signature it was edited from, and the whole is cleaned as any signature is.
+/// The quote as edited in the editor, which shows its lines without "> ": the lines under
+/// a reply's "… wrote:" get theirs back, so the text stays quoted and `message_html` puts
+/// them in its quote bar again. `None` once all of it is deleted.
+fn edited_quote(text: &str) -> Option<String> {
+    let text = text.trim_end();
+    if text.trim().is_empty() {
+        return None;
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(intro) = lines
+        .iter()
+        .take(2)
+        .position(|l| l.trim_end().ends_with("wrote:"))
+    else {
+        return Some(text.to_string());
+    };
+    let mut quoted = lines[..=intro].join("\n");
+    for line in &lines[intro + 1..] {
+        quoted.push_str(if line.is_empty() { "\n>" } else { "\n> " });
+        quoted.push_str(line);
+    }
+    Some(quoted)
+}
+
 fn edited_signature(shown: &str, kept: &str) -> String {
     edited_signature_with(shown, kept, nimbra_core::signature_images::data_uri)
 }
@@ -5750,6 +5786,20 @@ fn edited_signature_with(shown: &str, kept: &str, copy: impl Fn(&str) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edited_quote_stays_quoted() {
+        // A line taken out of a reply's quote, as the editor shows it (no "> ").
+        let edited = edited_quote("On 1 Dec, Kristina wrote:\nLunch?\n\nRoom 4\n").unwrap();
+        assert_eq!(edited, "On 1 Dec, Kristina wrote:\n> Lunch?\n>\n> Room 4");
+        let html = crate::editor::message_html("Yes.", None, Some(&edited));
+        assert!(html.contains("<blockquote") && html.contains("Lunch?<br><br>Room 4"));
+        assert!(!html.contains("&gt;"));
+        // A forward has no "wrote:" and stays as it is; all of it deleted leaves none.
+        let forward = "---------- Forwarded message ---------\nFrom: Kristina";
+        assert_eq!(edited_quote(forward).as_deref(), Some(forward));
+        assert_eq!(edited_quote(" \n\n"), None);
+    }
 
     #[test]
     fn an_edited_signature_keeps_its_links() {

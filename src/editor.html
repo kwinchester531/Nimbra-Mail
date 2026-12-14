@@ -55,7 +55,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #more { display: none; margin-top: 12px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: inherit; line-height: 18px; cursor: pointer; transition: color .12s, background-color .12s, border-color .12s; }
 #more:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 28%, transparent); background: color-mix(in srgb, var(--text) 7%, transparent); }
 @media (prefers-reduced-motion: reduce) { #more { transition: none; } }
-#quote { display: none; margin-top: 10px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--dim); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: break-word; }
+#quote { display: none; outline: none; caret-color: var(--accent); margin-top: 10px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--dim); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: break-word; }
 #quote.open { display: block; }
 #linkbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
 #linkbar.open { display: flex; }
@@ -69,7 +69,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
   <button id="sighandle" title="__SIGNATURE_TIP__"><span class="dash"></span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg><span class="label">__SIGNATURE_ADD__</span></button>
   <div id="sigbox"><div id="signature" contenteditable="true" spellcheck="true" autocorrect="off" writingsuggestions="false"></div><button id="sigchip" title="__SIGNATURE_TIP__"><span class="name"></span><span class="edited">__SIGNATURE_EDITED__</span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button></div>
   <button id="more" title="__QUOTE_TIP__">•••</button>
-  <div id="quote"></div>
+  <div id="quote" contenteditable="plaintext-only" spellcheck="true" autocorrect="off" writingsuggestions="false"></div>
 </div>
 <div id="linkbar"><input id="url" placeholder="__LINK_PLACEHOLDER__" autocomplete="off" spellcheck="false"></div>
 <script nonce="__NONCE__">
@@ -544,15 +544,23 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
   // The signature, edited for this message: the app's own shortcuts work while typing in
   // it, as in the message.
   sig.addEventListener('focus', () => post({ t: 'focus', s: session }));
-  sig.addEventListener('keydown', (event) => {
+  const appKey = (event) => {
     for (const key of ['send', 'later', 'save', 'attach', 'full']) {
-      if (is(event, key)) { event.preventDefault(); post({ t: 'key', k: key }); return; }
+      if (is(event, key)) { event.preventDefault(); post({ t: 'key', k: key }); return true; }
     }
+    if (event.key === 'Escape') { event.preventDefault(); post({ t: 'key', k: 'esc' }); return true; }
+    return false;
+  };
+  sig.addEventListener('keydown', (event) => {
+    if (appKey(event)) return;
     for (const command of ['bold', 'italic', 'underline', 'link']) {
       if (is(event, command)) { event.preventDefault(); field = sig; window.nimbra.exec(command); return; }
     }
-    if (event.key === 'Escape') { event.preventDefault(); post({ t: 'key', k: 'esc' }); }
   });
+  // The quoted message, edited as text: parts of it, or all of it, can go.
+  quote.addEventListener('focus', () => post({ t: 'focus', s: session }));
+  quote.addEventListener('keydown', appKey);
+  quote.addEventListener('input', () => post({ t: 'quote', s: session, text: quote.innerText }));
   document.addEventListener('selectionchange', () => {
     const selection = window.getSelection();
     const at = selection.rangeCount && selection.anchorNode;

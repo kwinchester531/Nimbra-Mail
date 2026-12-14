@@ -65,6 +65,11 @@ pub enum EditorEvent {
         session: u64,
         text: String,
     },
+    /// The quoted message as edited in this message, as text (its lines without "> ").
+    Quoted {
+        session: u64,
+        text: String,
+    },
     /// The signature as edited in this message (`signature::for_display`'s form, its
     /// pictures as the page shows them): it never changes the saved one.
     SignatureEdited {
@@ -122,6 +127,10 @@ enum Raw {
         s: u64,
         html: String,
     },
+    Quote {
+        s: u64,
+        text: String,
+    },
 }
 
 /// Turns a message from the page into an event; anything unexpected is dropped.
@@ -173,6 +182,7 @@ fn parse(body: &str) -> Option<EditorEvent> {
         Raw::Source { s, text } => EditorEvent::Source { session: s, text },
         Raw::Pointer { on } => EditorEvent::Pointer(on),
         Raw::Sigedit { s, html } => EditorEvent::SignatureEdited { session: s, html },
+        Raw::Quote { s, text } => EditorEvent::Quoted { session: s, text },
     })
 }
 
@@ -948,6 +958,10 @@ mod tests {
             Some(EditorEvent::Source { session: 4, .. })
         ));
         assert!(parse(r#"{"t":"source","s":4}"#).is_none());
+        assert!(matches!(
+            parse(r#"{"t":"quote","s":4,"text":"Kristina wrote:"}"#),
+            Some(EditorEvent::Quoted { session: 4, .. })
+        ));
         assert!(parse(r#"{"t":"navigate","to":"https://x"}"#).is_none());
         assert!(parse("not json").is_none());
     }
