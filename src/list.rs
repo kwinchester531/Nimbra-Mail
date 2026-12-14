@@ -1,7 +1,7 @@
 //! The list of threads: its header and rows, pulling it down to reload, the pane for several
 //! picked threads, and what an empty or cleared mailbox shows.
 
-use super::finder::{from_found, lit};
+use super::finder::{found_preview, lit};
 use super::*;
 use crate::list_look::Density;
 use crate::when::Age;
@@ -970,7 +970,7 @@ impl Nimbra {
             line.saturating_sub(subject.chars().count() + 2 + files.unwrap_or(0))
         };
         let snippet = if snippet_max >= 8 {
-            short(&from_found(&m.snippet, found), snippet_max)
+            short(&found_preview(m, found), snippet_max)
         } else {
             SharedString::default()
         };

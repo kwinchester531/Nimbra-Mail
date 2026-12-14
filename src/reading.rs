@@ -969,6 +969,12 @@ impl Nimbra {
             images: look.images || latest_images,
             ..look
         };
+        let lit: &[String] = if self.mailbox.base() == View::Search {
+            &self.search_words
+        } else {
+            &[]
+        };
+        self.mail_views.set_lit(lit);
         if self.mail_views.defer_first(first, zoom) {
             window.request_animation_frame();
             return;

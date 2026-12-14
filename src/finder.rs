@@ -448,7 +448,7 @@ pub(super) fn found_words(query: &Query) -> Vec<String> {
 }
 
 /// Where `words` start a word of `text` (any case): the ranges to light up, in order.
-pub(super) fn found_ranges(text: &str, words: &[String]) -> Vec<std::ops::Range<usize>> {
+pub(crate) fn found_ranges(text: &str, words: &[String]) -> Vec<std::ops::Range<usize>> {
     if words.is_empty() {
         return Vec::new();
     }
@@ -502,6 +502,44 @@ pub(super) fn from_found(text: &str, words: &[String]) -> String {
         .map_or(start, |gap| start + gap + 1)
         .min(first.start);
     format!("…{}", &text[from..])
+}
+
+/// A message's own text: its blocks before its quoted history (`quoted.rs`), unquoted.
+fn own_text(blocks: &[nimbra_core::rich::Block]) -> impl Iterator<Item = &str> {
+    let end = crate::quoted::history_block(blocks).unwrap_or(blocks.len());
+    blocks[..end]
+        .iter()
+        .filter(|b| b.quote == 0)
+        .map(|b| b.text.as_str())
+}
+
+/// Which of a conversation's messages the search found its words in, by its own text: 0
+/// for the latest, `k + 1` for `earlier[k]`. `None` when its messages are not here, or
+/// none says them.
+pub(super) fn found_message(mail: &Mail, words: &[String]) -> Option<usize> {
+    if words.is_empty() {
+        return None;
+    }
+    std::iter::once(&mail.body[..])
+        .chain(mail.earlier.iter().map(|e| &e.blocks[..]))
+        .position(|blocks| own_text(blocks).any(|text| !found_ranges(text, words).is_empty()))
+}
+
+/// A result's preview: its own, or, when that lacks the words, the text of the message
+/// that has them (as Gmail shows), started near them (`from_found`).
+pub(super) fn found_preview(mail: &Mail, words: &[String]) -> String {
+    let lacks = found_ranges(&mail.snippet, words).is_empty();
+    let text = found_message(mail, words).filter(|_| lacks).and_then(|k| {
+        let blocks = if k == 0 {
+            &mail.body[..]
+        } else {
+            &mail.earlier[k - 1].blocks[..]
+        };
+        own_text(blocks)
+            .find(|text| !found_ranges(text, words).is_empty())
+            .map(|text| text.replace('\n', " "))
+    });
+    from_found(text.as_deref().unwrap_or(&mail.snippet), words)
 }
 
 /// `text` with the words found in it lit up, as Gmail lights them.
@@ -1107,7 +1145,31 @@ impl Nimbra {
         }
     }
 
-    pub(super) fn add_hits(&mut self, found: Vec<Hit>) {
+    pub(super) fn add_hits(&mut self, mut found: Vec<Hit>) {
+        // Of two copies of a result, the one with its messages (the kept mail's) is kept,
+        // for its preview (`found_preview`), whichever came first.
+        let shown = self.account_id.clone();
+        let key = |mail: &Mail| {
+            let account = mail.account.clone().unwrap_or_else(|| shown.clone());
+            (identity(mail).to_string(), account)
+        };
+        let mut listed: Vec<&mut Hit> = self.finder_hits.iter_mut().collect();
+        if let Some(held) = self.finder_held.as_mut() {
+            listed.extend(held.pending.iter_mut());
+        }
+        for hit in &mut found {
+            let this = key(&hit.mail);
+            for old in listed.iter_mut() {
+                if key(&old.mail) != this {
+                    continue;
+                }
+                if hit.mail.loaded && !old.mail.loaded {
+                    old.mail = hit.mail.clone();
+                } else if old.mail.loaded && !hit.mail.loaded {
+                    hit.mail = old.mail.clone();
+                }
+            }
+        }
         let Some(mut held) = self.finder_held.take() else {
             self.add_shown(found);
             return;
@@ -1701,7 +1763,11 @@ impl Nimbra {
                             // for a search word half typed).
                             .child(
                                 if self.finder_count.is_some() && self.finder_complete.is_none() {
-                                    see_all_label(&query, self.finder_count).into()
+                                    // A count short of the results shown is no count.
+                                    let count = self
+                                        .finder_count
+                                        .filter(|(n, _)| *n >= self.finder_hits.len());
+                                    see_all_label(&query, count).into()
                                 } else {
                                     t!("search-all-results", query = short(&query, 50))
                                 },
@@ -1950,7 +2016,7 @@ impl Nimbra {
                                             .child(lit(
                                                 t,
                                                 fit_at(
-                                                    &from_found(&hit.snippet, &found),
+                                                    &found_preview(&hit.mail, &found),
                                                     HIT_TEXT,
                                                     12.,
                                                     cx,
@@ -2555,6 +2621,36 @@ mod tests {
         assert_eq!(lit, ["Exp", "trip", "trip"]);
         assert!(found_ranges("Nothing here", &words).is_empty());
         assert!(found_ranges("anything", &[]).is_empty());
+    }
+
+    #[test]
+    fn a_conversation_is_found_in_a_messages_own_text_not_a_quote() {
+        use nimbra_core::rich::{Block, Kind};
+        let block = |text: &str, quote: u8| Block {
+            kind: Kind::Paragraph,
+            quote,
+            text: text.to_string(),
+            spans: Vec::new(),
+        };
+        let earlier = |text: &str| nimbra_core::listing::Earlier {
+            blocks: vec![block(text, 0)],
+            ..Default::default()
+        };
+        let mail = Mail::from(nimbra_core::listing::Row {
+            snippet: "Booked".into(),
+            body: vec![block("Booked", 0), block("the 300k budget", 1)].into(),
+            earlier: vec![
+                earlier("Fine"),
+                earlier("Budget is 300k now"),
+                earlier("Hi"),
+            ]
+            .into(),
+            ..Default::default()
+        });
+        let words = vec!["300k".to_string()];
+        assert_eq!(found_message(&mail, &words), Some(2));
+        assert_eq!(found_preview(&mail, &words), "Budget is 300k now");
+        assert_eq!(found_preview(&mail, &[]), "Booked");
     }
 
     #[test]

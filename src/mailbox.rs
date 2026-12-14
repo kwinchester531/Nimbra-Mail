@@ -2851,21 +2851,11 @@ impl Nimbra {
     /// A conversation opened from a search opens the message the search found, when it is
     /// not the latest (which is open anyway): the newest earlier one with the words in it.
     fn open_found(&mut self, row: usize) {
-        if self.mailbox.base() != View::Search || self.search_words.is_empty() {
+        if self.mailbox.base() != View::Search {
             return;
         }
-        let found = |text: &str| !super::finder::found_ranges(text, &self.search_words).is_empty();
-        let mail = &self.mails[row];
-        let said = |blocks: &[nimbra_core::rich::Block], snippet: &str| {
-            blocks.iter().any(|b| found(&b.text)) || found(snippet)
-        };
-        if said(&mail.body, &mail.latest_snippet) {
-            return;
-        }
-        if let Some(k) = mail
-            .earlier
-            .iter()
-            .position(|e| said(&e.blocks, &e.snippet))
+        if let Some(k) = super::finder::found_message(&self.mails[row], &self.search_words)
+            .and_then(|k| k.checked_sub(1))
         {
             self.mails[row].earlier[k].expanded = true;
         }

@@ -101,6 +101,7 @@ use attachment_flags::FilesAsked;
 
 #[path = "finder.rs"]
 mod finder;
+pub(crate) use finder::found_ranges as finder_ranges;
 use finder::*;
 
 #[path = "labels.rs"]
