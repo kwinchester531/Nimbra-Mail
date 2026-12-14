@@ -8185,6 +8185,8 @@ fn custom_preview(th: &Theme, (from, to): (u32, u32)) -> Div {
             div()
                 .flex_none()
                 .w(gpui::relative(0.28))
+                // GPUI clips to a rectangle: its own outer corners are rounded to fit.
+                .rounded_l(dp(INNER))
                 .bg(side.sidebar)
                 .border_r_1()
                 .border_color(side.border)
