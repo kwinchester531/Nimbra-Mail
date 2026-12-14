@@ -57,6 +57,8 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 @media (prefers-reduced-motion: reduce) { #more { transition: none; } }
 #quote { display: none; outline: none; caret-color: var(--accent); margin-top: 10px; color: var(--dim); font-size: 14px; line-height: 22px; overflow-wrap: break-word; }
 #quote.open { display: block; }
+#quote [data-nimbra-dim] { color: var(--dim) !important; }
+#quote a[data-nimbra-dim] { color: var(--accent) !important; }
 #linkbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
 #linkbar.open { display: flex; }
 #url { width: 280px; border: 0; outline: none; background: transparent; color: var(--text); font: 13px Geist, -apple-system, sans-serif; padding: 4px 6px; }
@@ -166,6 +168,35 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
     return out;
   }
 
+  // Quoted text whose colour barely shows on the page (black mail text on the dark theme,
+  // white on the light one) is drawn in the page's own: only on screen, never sent.
+  const DIM = 'data-nimbra-dim';
+  const parseRgb = (value) => (value.match(/[\d.]+/g) || []).map(Number);
+  const lum = ([r, g, b]) => [r, g, b].map((v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const backOf = (el) => {
+    for (let at = el; at; at = at.parentElement) {
+      const rgba = parseRgb(getComputedStyle(at).backgroundColor);
+      if (rgba.length === 3 || (rgba.length === 4 && rgba[3] > 0.5)) return rgba;
+    }
+    return parseRgb(getComputedStyle(document.body).backgroundColor);
+  };
+  function readable() {
+    quote.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
+    for (const el of quote.querySelectorAll('*')) {
+      const [one, two] = [lum(parseRgb(getComputedStyle(el).color)), lum(backOf(el))];
+      if ((Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05) < 3) el.setAttribute(DIM, '');
+    }
+  }
+  // The quote as sent, without what `readable` put in.
+  const quoteChanged = () => {
+    const copy = quote.cloneNode(true);
+    copy.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
+    post({ t: 'quote', s: session, html: copy.innerHTML, text: quote.innerText });
+  };
+
   const changed = () => post({ t: 'change', s: session, html: editor.innerHTML, text: editor.innerText });
   const state = () => post({
     t: 'state',
@@ -182,11 +213,14 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
     sig.contentEditable = 'true';
     sigbox.classList.remove('preview');
   }
-  // The field the cursor was last in: the signature, or else the message.
-  const target = () => (field === sig && sigbox.style.display !== 'none' ? sig : editor);
-  // Tells the app what changed in `target()`: the signature or the message.
+  // The field the cursor was last in: the signature, the quote, or else the message.
+  const target = () => (field === sig && sigbox.style.display !== 'none' ? sig
+    : field === quote && quote.classList.contains('open') ? quote : editor);
+  // Tells the app what changed in `target()`: the signature, the quote or the message.
   const edited = () => {
-    if (target() === sig) {
+    if (target() === quote) {
+      quoteChanged();
+    } else if (target() === sig) {
       chip.classList.add('edited');
       post({ t: 'sigedit', s: session, html: signatureHtml() });
     } else {
@@ -458,6 +492,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
       doc.body.innerHTML = quoted || '';
       doc.body.querySelectorAll('script, style, link, meta, title').forEach((el) => el.remove());
       quote.replaceChildren(...doc.body.childNodes);
+      readable();
       quote.classList.remove('open');
       more.style.display = quoted ? 'inline-block' : 'none';
       window.scrollTo(0, 0);
@@ -515,6 +550,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
       for (const [name, value] of Object.entries(vars)) {
         if (/^--[a-z]+$/.test(name)) document.documentElement.style.setProperty(name, String(value));
       }
+      readable();
     },
     // The clipboard's text, from the app, pasted without any formatting (⇧⌘V, ⌥⇧⌘V).
     insertPlain(text) {
@@ -562,15 +598,20 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
       if (is(event, command)) { event.preventDefault(); field = sig; window.nimbra.exec(command); return; }
     }
   });
-  // The quoted message, edited in place: parts of it, or all of it, can go.
+  // The quoted message, edited and formatted in place: parts of it, or all of it, can go.
   quote.addEventListener('focus', () => post({ t: 'focus', s: session }));
-  quote.addEventListener('keydown', appKey);
+  quote.addEventListener('keydown', (event) => {
+    if (appKey(event)) return;
+    for (const command of ['bold', 'italic', 'underline', 'link']) {
+      if (is(event, command)) { event.preventDefault(); field = quote; window.nimbra.exec(command); return; }
+    }
+  });
   quote.addEventListener('paste', pasteText);
-  quote.addEventListener('input', () => post({ t: 'quote', s: session, html: quote.innerHTML, text: quote.innerText }));
+  quote.addEventListener('input', () => { quoteChanged(); state(); });
   document.addEventListener('selectionchange', () => {
     const selection = window.getSelection();
     const at = selection.rangeCount && selection.anchorNode;
-    const into = at && (editor.contains(at) ? editor : sig.contains(at) ? sig : null);
+    const into = at && [editor, sig, quote].find((f) => f.contains(at));
     if (into) {
       field = into;
       saved = selection.getRangeAt(0).cloneRange();
