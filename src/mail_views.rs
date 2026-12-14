@@ -77,6 +77,8 @@ pub enum Event {
     Loaded(u64),
     /// How tall that view's email is, in points.
     Height(u64, f32),
+    /// Where in that view's email the first word a search found is, in points.
+    Found(u64, f32),
     /// A picture of that view's email, read, at the width and height it was taken at.
     Snapshot(u64, Option<Arc<RenderImage>>, f32, f32),
     /// The process drawing that view's page has gone: it is blank until made again.
@@ -220,6 +222,8 @@ pub struct Slot {
     has_history: Cell<bool>,
     /// Its page's process went too often (`RESTARTS`): it is not made again by itself.
     gave_up: Cell<bool>,
+    /// Where the first word a search found is in it, in points (`Event::Found`).
+    found: Cell<Option<f32>>,
     tell: UnboundedSender<Event>,
 }
 
@@ -251,6 +255,11 @@ impl Slot {
     }
 
     /// The email's height in points; 0 until it has been measured.
+    /// Where the first word a search found is in its email, in points.
+    pub fn found(&self) -> Option<f32> {
+        self.found.get()
+    }
+
     pub fn height(&self) -> f32 {
         self.height.get()
     }
@@ -391,17 +400,23 @@ impl Slot {
     fn measure_early(&self) {
         const SOME_TEXT: f32 = 40.;
         let (id, tell) = (self.id, self.tell.clone());
-        self.view.measure(move |height| {
+        self.view.measure(move |height, found| {
             if height >= SOME_TEXT {
                 let _ = tell.unbounded_send(Event::Height(id, height));
+                if let Some(found) = found {
+                    let _ = tell.unbounded_send(Event::Found(id, found));
+                }
             }
         });
     }
 
     fn measure(&self) {
         let (id, tell) = (self.id, self.tell.clone());
-        self.view.measure(move |height| {
+        self.view.measure(move |height, found| {
             let _ = tell.unbounded_send(Event::Height(id, height));
+            if let Some(found) = found {
+                let _ = tell.unbounded_send(Event::Found(id, found));
+            }
         });
     }
 }
@@ -643,6 +658,7 @@ impl MailViews {
                         page: Cell::new(None),
                         has_history: Cell::new(false),
                         gave_up: Cell::new(false),
+                        found: Cell::new(None),
                         tell,
                     });
                     // The open email's view, made at launch: last time's picture of it, as
@@ -859,6 +875,12 @@ impl MailViews {
                     self.peek.link = next;
                 }
                 changed
+            }
+            Event::Found(id, found) => {
+                let Some(slot) = self.slots.values().find(|s| s.id == id) else {
+                    return false;
+                };
+                slot.found.replace(Some(found)) != Some(found)
             }
             Event::Height(id, height) => {
                 let Some(slot) = self.slots.values().find(|s| s.id == id) else {
@@ -1149,6 +1171,7 @@ pub fn lit_html<'a>(html: &'a str, words: &[String]) -> std::borrow::Cow<'a, str
     // The same bytes, so its positions are the html's.
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len() + 256);
+    let mut marked = false;
     let mut at = 0;
     while let Some(lt) = html[at..]
         .find('<')
@@ -1159,7 +1182,11 @@ pub fn lit_html<'a>(html: &'a str, words: &[String]) -> std::borrow::Cow<'a, str
         let mut done = 0;
         for range in crate::app::finder_ranges(text, words) {
             out.push_str(&text[done..range.start]);
-            out.push_str("<mark style=\"background:#f5b84a80;color:inherit\">");
+            let first = if marked { "" } else { " id=\"nimbra-found\"" };
+            marked = true;
+            out.push_str(&format!(
+                "<mark{first} style=\"background:#f5b84a80;color:inherit\">"
+            ));
             out.push_str(&text[range.clone()]);
             out.push_str("</mark>");
             done = range.end;
@@ -1211,7 +1238,7 @@ mod tests {
         let html = "<title>Wed</title><style>.wed{}</style><p class=wed>Our <b>Wedding</b>, a bywedding</p>";
         assert_eq!(
             lit_html(html, &words),
-            "<title>Wed</title><style>.wed{}</style><p class=wed>Our <b><mark style=\"background:#f5b84a80;color:inherit\">Wed</mark>ding</b>, a bywedding</p>"
+            "<title>Wed</title><style>.wed{}</style><p class=wed>Our <b><mark id=\"nimbra-found\" style=\"background:#f5b84a80;color:inherit\">Wed</mark>ding</b>, a bywedding</p>"
         );
         assert_eq!(lit_html(html, &[]), html);
     }

@@ -1133,7 +1133,7 @@ impl Nimbra {
                                     .min_w(dp(0.))
                                     .whitespace_nowrap()
                                     .overflow_hidden()
-                                    .child(short(&sender, sender_max));
+                                    .child(lit(t, short(&sender, sender_max), found));
                                 let count = m.thread.clone().map(|n| mono(n, t.text3));
                                 if text.one_line {
                                     d.child(

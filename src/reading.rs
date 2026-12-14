@@ -1575,6 +1575,34 @@ impl Nimbra {
         cx.notify();
     }
 
+    /// Where the first word a search found is, `y` down its element: once a search has
+    /// opened its conversation (`found_scroll`), the reader brings it a third down the pane.
+    fn found_mark(&self, y: f32) -> Div {
+        let pending = self.found_scroll.clone();
+        let handle = self.reader_scroll.clone();
+        div()
+            .absolute()
+            .top(px(y))
+            .left_0()
+            .size_0()
+            .child(gpui::canvas(
+                move |bounds, window, _| {
+                    let view = handle.bounds();
+                    if !pending.get() || view.size.height <= px(0.) {
+                        return;
+                    }
+                    let offset = handle.offset();
+                    let want = view.origin.y + view.size.height / 3.;
+                    let max = handle.max_offset().y;
+                    let y = (offset.y - (bounds.origin.y - want)).clamp(-max, px(0.));
+                    handle.set_offset(gpui::point(offset.x, y));
+                    pending.set(false);
+                    window.refresh();
+                },
+                |_, _, _, _| {},
+            ))
+    }
+
     /// Space and Shift-Space: the conversation a page further or back.
     pub(super) fn page_message(&mut self, down: bool, cx: &mut Context<Self>) {
         if self.palette || self.pane == Pane::Sidebar || self.visible().is_empty() {
@@ -1793,11 +1821,11 @@ impl Nimbra {
             } else {
                 &[]
             };
-            let highlights = super::finder::found_ranges(&block.text, found)
-                .into_iter()
-                .fold(highlights, |lit, range| {
-                    super::selection::with_selection(lit, Some(range), t.amber.opacity(0.4))
-                });
+            let lit = super::finder::found_ranges(&block.text, found);
+            let mark = (!lit.is_empty() && self.found_scroll.get()).then(|| self.found_mark(0.));
+            let highlights = lit.into_iter().fold(highlights, |lit, range| {
+                super::selection::with_selection(lit, Some(range), t.amber.opacity(0.4))
+            });
             // The selection (see `selection.rs`), over the spans.
             let selected = self
                 .selection_in(&selectable.place)
@@ -1811,7 +1839,10 @@ impl Nimbra {
                 .iter()
                 .filter_map(|span| Some((span.range.clone(), span.link.clone()?)))
                 .collect();
-            let block = self.select_on_press(id, layout.clone(), selectable, cx);
+            let block = self
+                .select_on_press(id, layout.clone(), selectable, cx)
+                .relative()
+                .children(mark);
             if links.is_empty() {
                 return block.child(styled).into_any_element();
             }
@@ -4508,7 +4539,12 @@ impl Nimbra {
             Some(slot) => {
                 let has = slot.has_history();
                 // With history, the gap under the message is under its toggle instead.
+                let found = slot.found();
                 let own = frame(slot, (gaps.0, if has { 0. } else { gaps.1 }), true);
+                let own = match found {
+                    Some(y) => own.relative().child(self.found_mark(y)),
+                    None => own,
+                };
                 let old = conv
                     .emails
                     .filter(|_| shown)

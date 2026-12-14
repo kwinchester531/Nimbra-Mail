@@ -528,17 +528,19 @@ pub(super) fn found_message(mail: &Mail, words: &[String]) -> Option<usize> {
 /// A result's preview: its own, or, when that lacks the words, the text of the message
 /// that has them (as Gmail shows), started near them (`from_found`).
 pub(super) fn found_preview(mail: &Mail, words: &[String]) -> String {
-    let lacks = found_ranges(&mail.snippet, words).is_empty();
-    let text = found_message(mail, words).filter(|_| lacks).and_then(|k| {
-        let blocks = if k == 0 {
-            &mail.body[..]
-        } else {
-            &mail.earlier[k - 1].blocks[..]
-        };
-        own_text(blocks)
-            .find(|text| !found_ranges(text, words).is_empty())
-            .map(|text| text.replace('\n', " "))
-    });
+    let says = |text: &&str| !found_ranges(text, words).is_empty();
+    let messages =
+        || std::iter::once(&mail.body[..]).chain(mail.earlier.iter().map(|e| &e.blocks[..]));
+    let text = found_ranges(&mail.snippet, words)
+        .is_empty()
+        .then(|| {
+            // A message's own text first; a quote of one only when none says them.
+            found_message(mail, words)
+                .and_then(|k| own_text(messages().nth(k)?).find(says))
+                .or_else(|| messages().flatten().map(|b| b.text.as_str()).find(says))
+        })
+        .flatten()
+        .map(|text| text.replace('\n', " "));
     from_found(text.as_deref().unwrap_or(&mail.snippet), words)
 }
 
@@ -979,6 +981,7 @@ impl Nimbra {
             });
         } else {
             self.show_gathered(local);
+            self.fill_hits(cx);
         }
         cx.notify();
         if !searching {
@@ -1047,6 +1050,7 @@ impl Nimbra {
                         this.finder_coming.server = more;
                         this.finder_more |= beyond;
                         this.add_hits(mails.iter().map(Hit::from_mail).collect());
+                        this.fill_hits(cx);
                         for (account, ids, newest) in runs.iter().cloned() {
                             let account = account.unwrap_or_else(|| this.account_id.clone());
                             let label = Some(query.clone());
@@ -1143,6 +1147,79 @@ impl Nimbra {
                 mail.has_attachments = Some(*has);
             }
         }
+    }
+
+    /// Results shown whose subject and preview lack the search's words get their messages
+    /// (the kept mail's, else the server's), so their preview shows the one that has them
+    /// (`found_preview`). Each once.
+    pub(super) fn fill_hits(&mut self, cx: &mut Context<Self>) {
+        let words = read_query(&self.finder_query).map_or_else(Vec::new, |q| found_words(&q));
+        if words.is_empty() {
+            return;
+        }
+        let lacks = |text: &str| found_ranges(text, &words).is_empty();
+        let mut asked = Vec::new();
+        for hit in &self.finder_hits {
+            let mail = &hit.mail;
+            let Some(id) = mail.id.clone().filter(|_| !mail.loaded) else {
+                continue;
+            };
+            let account = self.account_of(mail).to_string();
+            if !lacks(&mail.subject)
+                || !lacks(&mail.snippet)
+                || !self.finder_filled.insert((id.clone(), account.clone()))
+            {
+                continue;
+            }
+            let db = self.db_of(&account);
+            let client = self.client_for(Some(&account));
+            asked.push((id, account, db, client));
+        }
+        if asked.is_empty() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_spawn(async move {
+                    asked
+                        .into_iter()
+                        .filter_map(|(id, account, db, client)| {
+                            let kept = db
+                                .and_then(|db| db.thread(&id).ok().flatten())
+                                .filter(|row| row.loaded);
+                            let row = match kept {
+                                Some(row) => row,
+                                None => {
+                                    let messages = nimbra_core::quota::background(|| {
+                                        client?.thread(&id).ok()
+                                    })?;
+                                    let mut row = nimbra_core::listing::Row::default();
+                                    row.fill(messages);
+                                    row
+                                }
+                            };
+                            Some((id, account, row))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                for (id, account, row) in got {
+                    let shown = this.account_id.clone();
+                    for hit in &mut this.finder_hits {
+                        let own = hit.mail.account.clone().unwrap_or_else(|| shown.clone());
+                        if hit.mail.id.as_deref() == Some(id.as_str()) && own == account {
+                            hit.mail.body = row.body.clone();
+                            // Not `loaded`: only what the preview needs.
+                            hit.mail.earlier = row.earlier.clone();
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(super) fn add_hits(&mut self, mut found: Vec<Hit>) {
@@ -1371,6 +1448,7 @@ impl Nimbra {
                 this.finder_coming.local = false;
                 let hits = this.hits_at(&index, &found);
                 this.add_hits(hits);
+                this.fill_hits(cx);
                 cx.notify();
             })
             .ok();
@@ -1580,6 +1658,7 @@ impl Nimbra {
         {
             self.open(index);
             self.open_selected(cx);
+            self.show_list(false, cx);
             return;
         }
         // Looked for in the first listing of the results only.
@@ -1903,7 +1982,7 @@ impl Nimbra {
                                                 } else {
                                                     FontWeight::MEDIUM
                                                 })
-                                                .child(short(&hit.sender, 30)),
+                                                .child(lit(t, short(&hit.sender, 30), &found)),
                                         )
                                         .when(hit.unread, |d| {
                                             d.child(div().size(dp(6.)).rounded_full().bg(t.mint))

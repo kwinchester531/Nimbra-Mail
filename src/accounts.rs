@@ -1318,6 +1318,7 @@ impl Nimbra {
                 // cleared, and the row that was open may not exist (an empty listing).
                 self.selected = 0;
                 self.open_selected(cx);
+                self.show_list(false, cx);
             } else if wanted.missed() {
                 // Not listed yet (the server lags behind a notification): the next ones.
                 self.open_when_listed = Some(wanted);

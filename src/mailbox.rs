@@ -793,7 +793,7 @@ impl Nimbra {
         if self.connection.is_none() {
             return;
         }
-        if self.prefetching || self.mailbox.base() == View::Search || self.status != Status::Ready {
+        if self.prefetching || self.status != Status::Ready {
             return;
         }
         // Each thread with its own account's connection (All inboxes mixes accounts).
@@ -2851,12 +2851,11 @@ impl Nimbra {
     /// A conversation opened from a search opens the message the search found, when it is
     /// not the latest (which is open anyway): the newest earlier one with the words in it.
     fn open_found(&mut self, row: usize) {
-        if self.mailbox.base() != View::Search {
-            return;
-        }
-        if let Some(k) = super::finder::found_message(&self.mails[row], &self.search_words)
-            .and_then(|k| k.checked_sub(1))
-        {
+        let found = (self.mailbox.base() == View::Search)
+            .then(|| super::finder::found_message(&self.mails[row], &self.search_words))
+            .flatten();
+        self.found_scroll.set(found.is_some());
+        if let Some(k) = found.and_then(|k| k.checked_sub(1)) {
             self.mails[row].earlier[k].expanded = true;
         }
     }

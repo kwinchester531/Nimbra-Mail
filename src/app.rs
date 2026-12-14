@@ -1090,6 +1090,8 @@ pub struct Nimbra {
     finder_held: Option<finder::Held>,
     /// What the panel's search is for: the text typed, trimmed.
     finder_query: String,
+    /// Results whose messages were asked for, for their previews (`fill_hits`).
+    finder_filled: HashSet<ThreadKey>,
     /// The search looks in Trash and Spam too (the panel's "Trash and Spam" switch): the
     /// accounts are asked with `in:anywhere` (`finder::sent_query`). Off again once the
     /// search is cleared.
@@ -1472,6 +1474,9 @@ pub struct Nimbra {
     shortcuts_window: Option<gpui::WindowHandle<ShortcutsSheet>>,
     /// What the conversation is scrolled to, for Space.
     reader_scroll: gpui::ScrollHandle,
+    /// A search opened the conversation: the reader scrolls to the first word it found, once
+    /// it is drawn (`reading::found_mark`).
+    found_scroll: std::rc::Rc<std::cell::Cell<bool>>,
     /// The message list: shown or hidden, its width, and an in-progress resize
     /// (mouse x at the start, width at the start).
     list_open: bool,
@@ -1699,6 +1704,7 @@ impl Nimbra {
             finder_coming: finder::Coming::default(),
             finder_held: None,
             finder_query: String::new(),
+            finder_filled: HashSet::new(),
             search_anywhere: false,
             finder_more: false,
             finder_count: None,
@@ -2083,6 +2089,7 @@ impl Nimbra {
             reveal_cursor: Default::default(),
             shortcuts_window: None,
             reader_scroll: gpui::ScrollHandle::new(),
+            found_scroll: Default::default(),
             reload_gen: 0,
             images: HashMap::new(),
             image_requests: HashSet::new(),
