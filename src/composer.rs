@@ -460,6 +460,14 @@ impl Composer {
         }
     }
 
+    /// The quote block as it is sent (`outgoing`), which the editor shows and edits.
+    pub(super) fn quote_block(&self) -> Option<String> {
+        self.quoted_html.clone().or_else(|| {
+            let html = crate::editor::message_html("", None, self.quoted.as_deref());
+            crate::editor::draft_parts(&html).map(|(_, quote)| quote)
+        })
+    }
+
     /// Anything typed or attached.
     pub(super) fn has_content(&self, cx: &App) -> bool {
         (self.rich && !self.text.trim().is_empty())
@@ -1006,7 +1014,7 @@ impl Nimbra {
             editor.load(
                 serial,
                 &html,
-                composer.quoted.as_deref().unwrap_or(""),
+                &composer.quote_block().unwrap_or_default(),
                 focus,
             );
             composer.show_signature = true;
@@ -1083,14 +1091,18 @@ impl Nimbra {
                     }
                 }
             }
-            EditorEvent::Quoted { session, text } => {
+            EditorEvent::Quoted {
+                session,
+                html,
+                text,
+            } => {
                 let on_screen = self.compose.as_ref().is_some_and(|c| c.serial == session);
                 let Some(composer) = self.composer_mut(session) else {
                     return;
                 };
-                // Sent as edited: rebuilt from the text, never the block it started as.
+                // Sent as edited, its HTML kept; all of it deleted sends none.
                 composer.quoted = edited_quote(&text);
-                composer.quoted_html = None;
+                composer.quoted_html = composer.quoted.as_ref().map(|_| quote_block(html));
                 if on_screen {
                     self.composer_changed(cx);
                 }
@@ -5740,12 +5752,21 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// A signature edited in the editor, as it is kept and sent: each picture the page shows
-/// from its downloaded copy (a `data:` address) is its web address again, as in `kept`, the
-/// signature it was edited from, and the whole is cleaned as any signature is.
-/// The quote as edited in the editor, which shows its lines without "> ": the lines under
-/// a reply's "… wrote:" get theirs back, so the text stays quoted and `message_html` puts
-/// them in its quote bar again. `None` once all of it is deleted.
+/// An edited quote's HTML, still marked as the quote block (`editor::draft_parts` finds it
+/// there when the draft is opened again), even once the editor took its outer block away.
+fn quote_block(html: String) -> String {
+    if ["class=\"gmail_quote", "class=\"nimbra-quote"]
+        .iter()
+        .any(|m| html.contains(m))
+    {
+        html
+    } else {
+        format!("<div class=\"nimbra-quote\">{html}</div>")
+    }
+}
+
+/// The quote's text as edited in the editor (its lines without "> "), for the plain part:
+/// the lines under a reply's "… wrote:" get theirs back. `None` once all of it is deleted.
 fn edited_quote(text: &str) -> Option<String> {
     let text = text.trim_end();
     if text.trim().is_empty() {
@@ -5767,6 +5788,9 @@ fn edited_quote(text: &str) -> Option<String> {
     Some(quoted)
 }
 
+/// A signature edited in the editor, as it is kept and sent: each picture the page shows
+/// from its downloaded copy (a `data:` address) is its web address again, as in `kept`, the
+/// signature it was edited from, and the whole is cleaned as any signature is.
 fn edited_signature(shown: &str, kept: &str) -> String {
     edited_signature_with(shown, kept, nimbra_core::signature_images::data_uri)
 }
@@ -5792,9 +5816,15 @@ mod tests {
         // A line taken out of a reply's quote, as the editor shows it (no "> ").
         let edited = edited_quote("On 1 Dec, Kristina wrote:\nLunch?\n\nRoom 4\n").unwrap();
         assert_eq!(edited, "On 1 Dec, Kristina wrote:\n> Lunch?\n>\n> Room 4");
-        let html = crate::editor::message_html("Yes.", None, Some(&edited));
-        assert!(html.contains("<blockquote") && html.contains("Lunch?<br><br>Room 4"));
-        assert!(!html.contains("&gt;"));
+        // Its HTML, whatever the editor left of it, is still found as the quote.
+        let sent =
+            crate::editor::message_html_quoting("Yes.", None, &quote_block("<b>Lunch?</b>".into()));
+        assert_eq!(
+            crate::editor::draft_parts(&sent)
+                .map(|(own, _)| own)
+                .as_deref(),
+            Some("Yes.")
+        );
         // A forward has no "wrote:" and stays as it is; all of it deleted leaves none.
         let forward = "---------- Forwarded message ---------\nFrom: Kristina";
         assert_eq!(edited_quote(forward).as_deref(), Some(forward));
