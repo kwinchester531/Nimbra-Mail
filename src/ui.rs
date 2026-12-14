@@ -541,13 +541,14 @@ pub fn primary_fill(level: f32) -> gpui::Background {
     gradient(90., mix(from), mix(to))
 }
 
-/// A progress bar's fill: the primary buttons' gradient, or in Mono, whose buttons are dark
-/// grey, the text colour, so the bar shows on a dark card as on a light one.
+/// A progress bar's fill: the primary buttons' gradient; in Custom, its accent alone; in
+/// Mono, whose buttons are dark grey, the text colour, so the bar shows on a dark card as
+/// on a light one.
 pub fn bar_fill(t: &Theme) -> gpui::Background {
-    if crate::theme::colors() == crate::theme::Colors::Mono {
-        t.text.into()
-    } else {
-        primary_fill(0.)
+    match crate::theme::colors() {
+        crate::theme::Colors::Mono => t.text.into(),
+        crate::theme::Colors::Custom => c(crate::theme::primary().0, 1.).into(),
+        _ => primary_fill(0.),
     }
 }
 
