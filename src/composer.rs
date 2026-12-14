@@ -826,8 +826,10 @@ impl Nimbra {
                     Some(address) => self.alias_from(&account, &address),
                     None => self.new_message_from(&account),
                 };
-                // The message being answered is quoted below, folded behind "•••".
+                // The message being answered is quoted below, folded behind "•••": as its
+                // HTML when it has some (`message_html_quoting`), else as text.
                 composer.quoted = answered.quoted;
+                composer.quoted_html = answered.quoted_html;
                 focus = composer.lines[0].read(cx).focus_handle(cx);
             }
         }
