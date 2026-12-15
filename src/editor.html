@@ -633,8 +633,15 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     fonts.forEach((b) => b.classList.toggle('on', family(b.dataset.font) === font));
     // The message's own font, none chosen: Sans Serif, as it is sent.
     if (fonts.length && !fonts.some((b) => b.classList.contains('on'))) fonts[0].classList.add('on');
-    const size = document.queryCommandValue('fontSize') || '3';
-    menu.querySelectorAll('[data-size]').forEach((b) => b.classList.toggle('on', b.dataset.size === size));
+    // The size at the cursor, against each choice's as drawn here (Normal: the message's
+    // own, whatever the engine calls it).
+    const base = getComputedStyle(target()).fontSize;
+    const at = window.getSelection().anchorNode;
+    const px = parseFloat(getComputedStyle(at && at.nodeType === 1 ? at : (at?.parentElement || target())).fontSize);
+    for (const b of menu.querySelectorAll('[data-size]')) {
+      if (b.dataset.size === '3') b.style.fontSize = base;
+      b.classList.toggle('on', Math.abs(parseFloat(getComputedStyle(b).fontSize) - px) < 0.5);
+    }
     menu.querySelectorAll('[data-align]').forEach((b) => b.classList.toggle('on', document.queryCommandState(b.dataset.align)));
     for (const grid of menu.querySelectorAll('.grid')) {
       const now = rgbHex(document.queryCommandValue(grid.dataset.command === 'foreColor' ? 'foreColor' : 'backColor'));
@@ -737,7 +744,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
         // Normal is no size of its own: the message's.
         if (size === '3') {
           for (const el of into.querySelectorAll('[style*="font-size"]')) {
-            if (el.style.fontSize !== 'medium') continue;
+            if (!['medium', '16px'].includes(el.style.fontSize)) continue;
             el.style.removeProperty('font-size');
             if (el.tagName === 'SPAN' && !el.getAttribute('style')) el.replaceWith(...el.childNodes);
           }
