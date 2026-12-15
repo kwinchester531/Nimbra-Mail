@@ -630,3 +630,5 @@ settings-sidebar = Боковая панель
 settings-sidebar-inbox-stays = С одним аккаунтом это путь во входящие, поэтому он остаётся.
 settings-sidebar-hidden-row = Показывать строку скрытых ящиков
 settings-sidebar-hidden-row-detail = Завершает раздел строкой «Скрыто: 4», чтобы на время их показать. Если выключено, включите их снова здесь.
+settings-attachment-reminder = Напоминание о вложении
+settings-attachment-reminder-detail = Перед отправкой спрашивает, если письмо упоминает вложение, но его нет.

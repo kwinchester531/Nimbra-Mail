@@ -611,3 +611,5 @@ settings-sidebar = Seitenleiste
 settings-sidebar-inbox-stays = Mit einem Konto ist das der Weg zu deinem Posteingang, deshalb bleibt er.
 settings-sidebar-hidden-row = Zeile für ausgeblendete Postfächer zeigen
 settings-sidebar-hidden-row-detail = Beendet einen Abschnitt mit „4 ausgeblendet“, um sie kurz zu zeigen. Ist das aus, blendest du sie hier wieder ein.
+settings-attachment-reminder = Anhang-Erinnerung
+settings-attachment-reminder-detail = Fragt vor dem Senden nach, wenn die Nachricht einen Anhang erwähnt, aber keinen hat.

@@ -611,3 +611,5 @@ settings-sidebar = Sidepanel
 settings-sidebar-inbox-stays = Med én konto er dette veien til innboksen din, så den blir.
 settings-sidebar-hidden-row = Vis en rad for skjulte postbokser
 settings-sidebar-hidden-row-detail = Avslutter en del med «4 skjult», så du kan vise dem en stund. Når det er av, slår du dem på igjen her.
+settings-attachment-reminder = Påminnelse om vedlegg
+settings-attachment-reminder-detail = Spør før sending når meldingen nevner et vedlegg, men ikke har noe.

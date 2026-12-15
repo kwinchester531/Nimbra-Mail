@@ -675,3 +675,5 @@ settings-sidebar = Postranní panel
 settings-sidebar-inbox-stays = S jedním účtem je to cesta k doručené poště, proto zůstává.
 settings-sidebar-hidden-row = Zobrazit řádek se skrytými schránkami
 settings-sidebar-hidden-row-detail = Na konci sekce ukáže „Skryté: 4“, abyste je mohli dočasně zobrazit. Když je to vypnuté, zapnete je znovu zde.
+settings-attachment-reminder = Připomínka přílohy
+settings-attachment-reminder-detail = Před odesláním se zeptá, když zpráva zmiňuje přílohu, ale žádnou nemá.

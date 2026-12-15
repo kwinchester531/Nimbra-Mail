@@ -611,3 +611,5 @@ settings-sidebar = Barre latérale
 settings-sidebar-inbox-stays = Avec un seul compte, c’est le chemin vers votre boîte de réception : elle reste.
 settings-sidebar-hidden-row = Afficher une ligne pour les boîtes masquées
 settings-sidebar-hidden-row-detail = Termine une section par « 4 masquées », pour les afficher un moment. Désactivé, réactivez-les ici.
+settings-attachment-reminder = Rappel de pièce jointe
+settings-attachment-reminder-detail = Avant l’envoi, demande confirmation si le message mentionne une pièce jointe sans en avoir.

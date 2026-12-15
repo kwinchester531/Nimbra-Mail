@@ -611,3 +611,5 @@ settings-sidebar = Barra lateral
 settings-sidebar-inbox-stays = Con una sola cuenta, es el camino a tu bandeja de entrada, así que se queda.
 settings-sidebar-hidden-row = Mostrar una fila para los buzones ocultos
 settings-sidebar-hidden-row-detail = Cierra una sección con «4 ocultos», para mostrarlos un momento. Desactivado, vuelve a activarlos aquí.
+settings-attachment-reminder = Recordatorio de adjuntos
+settings-attachment-reminder-detail = Antes de enviar, pregunta si el mensaje menciona un adjunto pero no tiene ninguno.

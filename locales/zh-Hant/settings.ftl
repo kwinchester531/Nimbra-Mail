@@ -608,3 +608,5 @@ settings-sidebar = 側邊欄
 settings-sidebar-inbox-stays = 只有一個帳號時，這是通往收件匣的路，所以會保留。
 settings-sidebar-hidden-row = 顯示已隱藏信箱的列
 settings-sidebar-hidden-row-detail = 在區段末尾顯示「4 個已隱藏」，以便暫時顯示它們。關閉後，可在這裡重新開啟。
+settings-attachment-reminder = 附件提醒
+settings-attachment-reminder-detail = 傳送前，如果郵件提到附件卻沒有附件，會先詢問。

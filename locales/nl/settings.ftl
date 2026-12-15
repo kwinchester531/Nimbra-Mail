@@ -611,3 +611,5 @@ settings-sidebar = Navigatiekolom
 settings-sidebar-inbox-stays = Met één account is dit de weg naar je inbox, dus die blijft.
 settings-sidebar-hidden-row = Rij tonen voor verborgen mailboxen
 settings-sidebar-hidden-row-detail = Sluit een sectie af met ‘4 verborgen’, om ze even te tonen. Staat dit uit, zet ze dan hier weer aan.
+settings-attachment-reminder = Bijlageherinnering
+settings-attachment-reminder-detail = Vraagt voor het verzenden of je een bijlage noemt maar er geen hebt.

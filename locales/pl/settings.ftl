@@ -634,3 +634,5 @@ settings-sidebar = Pasek boczny
 settings-sidebar-inbox-stays = Przy jednym koncie to droga do odebranych, więc zostaje.
 settings-sidebar-hidden-row = Pokazuj wiersz z ukrytymi skrzynkami
 settings-sidebar-hidden-row-detail = Kończy sekcję wierszem „Ukryte: 4”, by na chwilę je pokazać. Gdy jest wyłączone, włącz je ponownie tutaj.
+settings-attachment-reminder = Przypomnienie o załączniku
+settings-attachment-reminder-detail = Przed wysłaniem pyta, gdy wiadomość wspomina o załączniku, ale go nie ma.

@@ -611,3 +611,5 @@ settings-sidebar = Πλαϊνή στήλη
 settings-sidebar-inbox-stays = Με έναν λογαριασμό, αυτός είναι ο δρόμος προς τα εισερχόμενά σας, γι’ αυτό μένει.
 settings-sidebar-hidden-row = Εμφάνιση γραμμής για κρυμμένα γραμματοκιβώτια
 settings-sidebar-hidden-row-detail = Κλείνει μια ενότητα με «Κρυμμένα: 4», για να τα εμφανίσετε προσωρινά. Όταν είναι ανενεργό, τα ενεργοποιείτε ξανά εδώ.
+settings-attachment-reminder = Υπενθύμιση συνημμένου
+settings-attachment-reminder-detail = Πριν την αποστολή, ρωτά όταν το μήνυμα αναφέρει συνημμένο αλλά δεν έχει.

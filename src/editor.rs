@@ -27,10 +27,11 @@ pub enum EditorEvent {
         text: String,
         edited: bool,
     },
-    /// The formatting at the cursor: bold, italic, underline, bullets, numbers.
+    /// The formatting at the cursor: bold, italic, underline, bullets, numbers,
+    /// strikethrough; then whether there is something to undo, and to redo.
     Format {
         session: u64,
-        state: [bool; 5],
+        state: [bool; 8],
     },
     /// The loaded content has been drawn: the view can be shown without a blank frame.
     Painted,
@@ -82,6 +83,8 @@ pub enum EditorEvent {
     /// The pointer went onto one of the page's buttons (`true`) or off it: the app shows the
     /// pointing hand there, since on the Mac its window sets the cursor over the view too.
     Pointer(bool),
+    /// Go to link, in the pop-up under a link: an http, https or mailto address.
+    OpenLink(String),
 }
 
 /// The largest message the page may send back (HTML of what the user wrote).
@@ -108,6 +111,12 @@ enum Raw {
         u: bool,
         ul: bool,
         ol: bool,
+        #[serde(default)]
+        st: bool,
+        #[serde(default)]
+        un: bool,
+        #[serde(default)]
+        re: bool,
     },
     Painted,
     Focus,
@@ -135,6 +144,9 @@ enum Raw {
         html: String,
         text: String,
     },
+    Open {
+        url: String,
+    },
 }
 
 /// Turns a message from the page into an event; anything unexpected is dropped.
@@ -156,9 +168,19 @@ fn parse(body: &str) -> Option<EditorEvent> {
             text,
             edited: false,
         },
-        Raw::State { s, b, i, u, ul, ol } => EditorEvent::Format {
+        Raw::State {
+            s,
+            b,
+            i,
+            u,
+            ul,
+            ol,
+            st,
+            un,
+            re,
+        } => EditorEvent::Format {
             session: s,
-            state: [b, i, u, ul, ol],
+            state: [b, i, u, ul, ol, st, un, re],
         },
         Raw::Painted => EditorEvent::Painted,
         Raw::Focus => EditorEvent::Focused,
@@ -191,6 +213,13 @@ fn parse(body: &str) -> Option<EditorEvent> {
             html,
             text,
         },
+        Raw::Open { url } => {
+            let lower = url.to_ascii_lowercase();
+            let web = ["http://", "https://", "mailto:"]
+                .iter()
+                .any(|scheme| lower.starts_with(scheme));
+            (web && url.len() <= 8192).then_some(EditorEvent::OpenLink(url))?
+        }
     })
 }
 
@@ -264,6 +293,24 @@ fn page(nonce: &str) -> String {
             "__LINK_PLACEHOLDER__",
             t!("compose-editor-link-placeholder"),
         ),
+        ("__LINK_GO__", t!("compose-editor-link-go")),
+        ("__LINK_CHANGE__", t!("compose-editor-link-change")),
+        ("__LINK_REMOVE__", t!("compose-editor-link-remove")),
+        ("__FONT_SANS__", t!("compose-font-sans")),
+        ("__FONT_SERIF__", t!("compose-font-serif")),
+        ("__FONT_FIXED__", t!("compose-font-fixed")),
+        ("__FONT_WIDE__", t!("compose-font-wide")),
+        ("__FONT_NARROW__", t!("compose-font-narrow")),
+        ("__SIZE_SMALL__", t!("compose-size-small")),
+        ("__SIZE_NORMAL__", t!("compose-size-normal")),
+        ("__SIZE_LARGE__", t!("compose-size-large")),
+        ("__SIZE_HUGE__", t!("compose-size-huge")),
+        ("__COLOR_BACK__", t!("compose-color-background")),
+        ("__COLOR_TEXT__", t!("compose-color-text")),
+        ("__COLOR_DEFAULT__", t!("compose-color-default")),
+        ("__ALIGN_LEFT__", t!("compose-align-left")),
+        ("__ALIGN_CENTER__", t!("compose-align-center")),
+        ("__ALIGN_RIGHT__", t!("compose-align-right")),
     ];
     let page = include_str!("editor.html")
         .replace("__NONCE__", nonce)
@@ -698,6 +745,20 @@ mod tests {
 
     #[test]
     fn page_messages_are_checked() {
+        assert!(matches!(
+            parse(r#"{"t":"open","url":"https://example.com/a"}"#),
+            Some(EditorEvent::OpenLink(url)) if url == "https://example.com/a"
+        ));
+        assert!(parse(r#"{"t":"open","url":"javascript:alert(1)"}"#).is_none());
+        assert!(matches!(
+            parse(
+                r#"{"t":"state","s":1,"b":true,"i":false,"u":false,"ul":false,"ol":false,"st":true}"#
+            ),
+            Some(EditorEvent::Format {
+                state: [true, false, false, false, false, true, false, false],
+                ..
+            })
+        ));
         assert!(matches!(
             parse(r#"{"t":"ready"}"#),
             Some(EditorEvent::Ready)

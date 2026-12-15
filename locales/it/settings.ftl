@@ -618,3 +618,5 @@ settings-sidebar = Barra laterale
 settings-sidebar-inbox-stays = Con un solo account è la strada per la posta in arrivo, quindi resta.
 settings-sidebar-hidden-row = Mostra una riga per le caselle nascoste
 settings-sidebar-hidden-row-detail = Chiude una sezione con “4 nascoste”, per mostrarle per un momento. Se è disattivato, riattivale qui.
+settings-attachment-reminder = Promemoria allegati
+settings-attachment-reminder-detail = Prima dell’invio, chiede conferma se il messaggio cita un allegato ma non ne ha.

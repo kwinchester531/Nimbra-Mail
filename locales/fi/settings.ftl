@@ -611,3 +611,5 @@ settings-sidebar = Sivupalkki
 settings-sidebar-inbox-stays = Yhdellä tilillä tämä on tie saapuneisiin, joten se pysyy.
 settings-sidebar-hidden-row = Näytä rivi piilotetuille postilaatikoille
 settings-sidebar-hidden-row-detail = Päättää osion rivillä ”4 piilotettu”, jotta voit näyttää ne hetkeksi. Kun tämä on pois, ota ne takaisin käyttöön täällä.
+settings-attachment-reminder = Liitemuistutus
+settings-attachment-reminder-detail = Kysyy ennen lähettämistä, jos viesti mainitsee liitteen mutta siinä ei ole sitä.

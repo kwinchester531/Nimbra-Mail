@@ -620,3 +620,5 @@ settings-sidebar = Bara laterală
 settings-sidebar-inbox-stays = Cu un singur cont, acesta este drumul spre inbox, așa că rămâne.
 settings-sidebar-hidden-row = Afișează un rând pentru căsuțele ascunse
 settings-sidebar-hidden-row-detail = Încheie o secțiune cu „Ascunse: 4”, ca să le afișați pentru moment. Când este dezactivat, le reactivați de aici.
+settings-attachment-reminder = Memento pentru atașamente
+settings-attachment-reminder-detail = Înainte de trimitere, întreabă când mesajul pomenește un atașament, dar nu are.

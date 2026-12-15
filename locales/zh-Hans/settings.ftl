@@ -606,3 +606,5 @@ settings-sidebar = 边栏
 settings-sidebar-inbox-stays = 只有一个账户时，这是通往收件箱的路，所以会保留。
 settings-sidebar-hidden-row = 显示已隐藏邮箱的行
 settings-sidebar-hidden-row-detail = 在分区末尾显示“4 个已隐藏”，以便暂时显示它们。关闭后，可在这里重新打开。
+settings-attachment-reminder = 附件提醒
+settings-attachment-reminder-detail = 发送前，如果邮件提到附件却没有附件，会先询问。

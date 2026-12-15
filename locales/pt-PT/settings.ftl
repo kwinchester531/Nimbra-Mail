@@ -611,3 +611,5 @@ settings-sidebar = Barra lateral
 settings-sidebar-inbox-stays = Com uma só conta, este é o caminho para a sua caixa de entrada, por isso fica.
 settings-sidebar-hidden-row = Mostrar uma linha para as caixas ocultas
 settings-sidebar-hidden-row-detail = Termina uma secção com “4 ocultas”, para as mostrar por momentos. Desativado, volte a ativá-las aqui.
+settings-attachment-reminder = Lembrete de anexo
+settings-attachment-reminder-detail = Antes de enviar, pergunta quando a mensagem menciona um anexo mas não tem nenhum.

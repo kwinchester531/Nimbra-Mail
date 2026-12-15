@@ -614,3 +614,5 @@ settings-sidebar = Shiriti anësor
 settings-sidebar-inbox-stays = Me një llogari, kjo është rruga për te kutia hyrëse, ndaj mbetet.
 settings-sidebar-hidden-row = Shfaq një rresht për kutitë e fshehura
 settings-sidebar-hidden-row-detail = Mbyll një seksion me “4 të fshehura”, për t’i shfaqur për pak. Kur është çaktivizuar, aktivizoji përsëri këtu.
+settings-attachment-reminder = Kujtues për bashkëngjitje
+settings-attachment-reminder-detail = Para dërgimit, pyet kur mesazhi përmend një bashkëngjitje, por nuk ka asnjë.

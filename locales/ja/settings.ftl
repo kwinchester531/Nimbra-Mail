@@ -602,3 +602,5 @@ settings-sidebar = サイドバー
 settings-sidebar-inbox-stays = アカウントが1つの場合は受信ボックスへの入り口なので、表示されたままです。
 settings-sidebar-hidden-row = 非表示のメールボックスの行を表示
 settings-sidebar-hidden-row-detail = セクションの最後に「4件を非表示」を表示し、一時的に表示できます。オフにした場合は、ここで再び表示できます。
+settings-attachment-reminder = 添付ファイルのリマインダー
+settings-attachment-reminder-detail = 送信前に、本文で添付に触れているのに添付がない場合に確認します。

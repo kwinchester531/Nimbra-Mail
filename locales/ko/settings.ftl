@@ -602,3 +602,5 @@ settings-sidebar = 사이드바
 settings-sidebar-inbox-stays = 계정이 하나일 때는 받은 편지함으로 가는 길이라 그대로 남아 있습니다.
 settings-sidebar-hidden-row = 숨긴 메일함 행 표시
 settings-sidebar-hidden-row-detail = 섹션 끝에 “4개 숨겨짐”을 표시해 잠시 볼 수 있습니다. 끄면 여기에서 다시 켜세요.
+settings-attachment-reminder = 첨부 파일 알림
+settings-attachment-reminder-detail = 보내기 전에 메시지에서 첨부를 언급했는데 첨부 파일이 없으면 확인합니다.

@@ -611,3 +611,5 @@ settings-sidebar = Sidofält
 settings-sidebar-inbox-stays = Med ett konto är det här vägen till din inkorg, så den stannar.
 settings-sidebar-hidden-row = Visa en rad för dolda brevlådor
 settings-sidebar-hidden-row-detail = Avslutar ett avsnitt med ”4 dolda”, så att du kan visa dem en stund. När det är av slår du på dem igen här.
+settings-attachment-reminder = Påminnelse om bilaga
+settings-attachment-reminder-detail = Frågar innan du skickar om meddelandet nämner en bilaga men saknar en.

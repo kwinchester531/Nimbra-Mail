@@ -611,3 +611,5 @@ settings-sidebar = Oldalsáv
 settings-sidebar-inbox-stays = Egy fióknál ez az út a bejövő levelekhez, ezért marad.
 settings-sidebar-hidden-row = Sor a rejtett postafiókoknak
 settings-sidebar-hidden-row-detail = A szakasz végén „4 rejtett” sort mutat, hogy egy időre megjelenítsd őket. Kikapcsolva itt kapcsolhatod vissza őket.
+settings-attachment-reminder = Csatolmány-emlékeztető
+settings-attachment-reminder-detail = Küldés előtt rákérdez, ha az üzenet csatolmányt említ, de nincs benne.

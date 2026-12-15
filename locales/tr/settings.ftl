@@ -611,3 +611,5 @@ settings-sidebar = Kenar çubuğu
 settings-sidebar-inbox-stays = Tek hesapla bu, gelen kutunuza giden yol olduğu için yerinde kalır.
 settings-sidebar-hidden-row = Gizli posta kutuları için bir satır göster
 settings-sidebar-hidden-row-detail = Bir bölümü “4 gizli” satırıyla bitirir, böylece onları kısa süreliğine gösterebilirsiniz. Kapalıyken onları buradan yeniden açın.
+settings-attachment-reminder = Ek hatırlatıcısı
+settings-attachment-reminder-detail = Göndermeden önce, ileti bir ekten bahsedip ek içermediğinde sorar.

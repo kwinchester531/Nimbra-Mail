@@ -633,3 +633,5 @@ settings-sidebar = Бічна панель
 settings-sidebar-inbox-stays = З одним обліковим записом це шлях до вхідних, тому він лишається.
 settings-sidebar-hidden-row = Показувати рядок прихованих скриньок
 settings-sidebar-hidden-row-detail = Завершує розділ рядком «Приховано: 4», щоб тимчасово їх показати. Якщо вимкнено, увімкніть їх знову тут.
+settings-attachment-reminder = Нагадування про вкладення
+settings-attachment-reminder-detail = Перед надсиланням питає, якщо лист згадує вкладення, але його немає.
