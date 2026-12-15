@@ -631,3 +631,5 @@ settings-smime-not-for-mail = 此证书不能用于为邮件签名或加密。
 settings-smime-not-for-address = 此证书属于另一个地址，而非此账户的地址。
 settings-smime-expired = 此证书已过期。
 settings-smime-keychain = 无法将证书保存到{ -secrets }。
+settings-attachment-reminder = 附件提醒
+settings-attachment-reminder-detail = 发送前，如果邮件提到附件却没有附件，会先询问。

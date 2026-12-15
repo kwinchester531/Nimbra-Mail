@@ -1164,6 +1164,8 @@ pub(super) struct UndoToast {
     pub(super) can_undo: bool,
     /// What happened, in place of `label`, with the bar full (`show_sent`).
     pub(super) sent: Option<SharedString>,
+    /// A message of the composer's on its way: Send now skips the rest of its delay.
+    pub(super) send_now: bool,
 }
 
 impl Render for UndoToast {
@@ -1216,6 +1218,41 @@ impl Render for UndoToast {
                                     .overflow_hidden()
                                     .child(self.sent.clone().unwrap_or_else(|| self.label.clone())),
                             )
+                            .when(self.send_now, |d| {
+                                let can_undo = self.can_undo;
+                                let owner = self.owner.clone();
+                                d.child(
+                                    button(
+                                        &t,
+                                        ButtonKind::Ghost,
+                                        &t!("actions-menu-send-now"),
+                                        None,
+                                    )
+                                    .id("send-now")
+                                    // Close to Undo: the two go together.
+                                    .mr(dp(-10.))
+                                    .press_soft()
+                                    .when(!can_undo, |b| b.invisible())
+                                    .on_hover(move |hovered, _, _| {
+                                        crate::popup::pointing_cursor(*hovered && can_undo)
+                                    })
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            // After this click: sending changes this pill, whose
+                                            // window can't be changed while it handles it.
+                                            if can_undo {
+                                                let owner = owner.clone();
+                                                cx.defer(move |cx| {
+                                                    owner
+                                                        .update(cx, |owner, cx| owner.send_now(cx))
+                                                        .ok();
+                                                });
+                                            }
+                                        },
+                                    ),
+                                )
+                            })
                             // Kept in place but hidden once Undo can't stop it, so the words don't move.
                             .child({
                                 let can_undo = self.can_undo;
@@ -1250,7 +1287,8 @@ impl Render for UndoToast {
                             .h(dp(4.))
                             .rounded_full()
                             .bg(t.hover)
-                            .child(if self.sent.is_some() {
+                            // Full once it is on its way (its delay over, or Send now).
+                            .child(if self.sent.is_some() || !self.can_undo {
                                 fill.w_full().into_any_element()
                             } else {
                                 fill.with_animation(
@@ -2854,8 +2892,10 @@ impl Nimbra {
         let shown = countdown.map_or(Duration::from_secs(6), |c| c + Duration::from_secs(60));
         let label: SharedString = label.into();
         // Wide enough for the label, the Undo button and the padding; 300 at least.
-        let width = (text_width(&label, 13., crate::theme::SANS, cx) + 150.)
-            .clamp(300., 460.)
+        // A message's has Send now beside Undo.
+        let buttons = if countdown.is_some() { 250. } else { 150. };
+        let width = (text_width(&label, 13., crate::theme::SANS, cx) + buttons)
+            .clamp(300., 560.)
             .ceil();
         // Room for the bar under the label and the button.
         let size = (width, if countdown.is_some() { 62. } else { 44. });
@@ -2928,6 +2968,7 @@ impl Nimbra {
                         countdown,
                         can_undo: true,
                         sent: None,
+                        send_now: false,
                     }
                 })
             },

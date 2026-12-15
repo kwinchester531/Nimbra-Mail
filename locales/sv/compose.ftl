@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Kan inte kryptera för { $addresses }: det finns inget certifikat för adressen än. Ett signerat meddelande därifrån ger ett.
        *[other] Kan inte kryptera för { $addresses }: det finns inga certifikat för adresserna än. Ett signerat meddelande från var och en ger ett.
     }
+compose-format-undo = Ångra
+compose-format-redo = Gör om
+compose-format-font = Typsnitt
+compose-format-size = Storlek
+compose-format-strikethrough = Genomstruken
+compose-format-color = Textfärg
+compose-format-align = Justera
+compose-format-outdent = Minska indrag
+compose-format-indent = Öka indrag
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Fast bredd
+compose-font-wide = Bred
+compose-font-narrow = Smal
+compose-size-small = Liten
+compose-size-normal = Normal
+compose-size-large = Stor
+compose-size-huge = Enorm
+compose-color-background = Bakgrundsfärg
+compose-color-text = Textfärg
+compose-color-default = Standardfärg
+compose-align-left = Vänsterjustera
+compose-align-center = Centrera
+compose-align-right = Högerjustera
+compose-editor-link-go = Gå till länk:
+compose-editor-link-change = Ändra
+compose-editor-link-remove = Ta bort
+compose-forgot-attachment = Du skrev ”{ $word }”, men inget är bifogat. Ville du bifoga filer?
+compose-send-anyway = Skicka ändå
+compose-attachment-words = bifogad, bifogat, bifogade, bifogar, bilaga, bilagan, se bifogad

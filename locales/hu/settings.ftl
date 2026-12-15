@@ -644,3 +644,5 @@ settings-smime-keychain = A tanúsítványt nem sikerült menteni { $os ->
         [windows] a Windows Hitelesítőadat-kezelőben
        *[linux] a bejelentkezési kulcstartóban
     }.
+settings-attachment-reminder = Csatolmány-emlékeztető
+settings-attachment-reminder-detail = Küldés előtt rákérdez, ha az üzenet csatolmányt említ, de nincs benne.

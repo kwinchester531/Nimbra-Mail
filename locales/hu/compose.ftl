@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Nem lehet titkosítani ehhez: { $addresses }. Ehhez a címhez még nincs tanúsítvány. Egy innen érkező aláírt üzenet hoz egyet.
        *[other] Nem lehet titkosítani ezekhez: { $addresses }. Ezekhez a címekhez még nincs tanúsítvány. Minden címről egy aláírt üzenet hoz egyet.
     }
+compose-format-undo = Visszavonás
+compose-format-redo = Ismétlés
+compose-format-font = Betűtípus
+compose-format-size = Méret
+compose-format-strikethrough = Áthúzás
+compose-format-color = Szövegszín
+compose-format-align = Igazítás
+compose-format-outdent = Behúzás csökkentése
+compose-format-indent = Behúzás növelése
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Rögzített szélesség
+compose-font-wide = Széles
+compose-font-narrow = Keskeny
+compose-size-small = Kicsi
+compose-size-normal = Normál
+compose-size-large = Nagy
+compose-size-huge = Óriási
+compose-color-background = Háttérszín
+compose-color-text = Szövegszín
+compose-color-default = Alapértelmezett szín
+compose-align-left = Balra igazítás
+compose-align-center = Középre
+compose-align-right = Jobbra igazítás
+compose-editor-link-go = Ugrás a hivatkozásra:
+compose-editor-link-change = Módosítás
+compose-editor-link-remove = Eltávolítás
+compose-forgot-attachment = Azt írtad: „{ $word }”, de nincs csatolmány. Fájlokat akartál csatolni?
+compose-send-anyway = Küldés mégis
+compose-attachment-words = csatolva, csatolom, csatolt, csatolmány, csatolmányban, mellékelem, mellékelve

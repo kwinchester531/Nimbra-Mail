@@ -651,3 +651,5 @@ settings-smime-keychain = Impossibile salvare il certificato { $os ->
         [windows] in Gestione credenziali di Windows
        *[linux] nel portachiavi di accesso
     }.
+settings-attachment-reminder = Promemoria allegati
+settings-attachment-reminder-detail = Prima dell’invio, chiede conferma se il messaggio cita un allegato ma non ne ha.

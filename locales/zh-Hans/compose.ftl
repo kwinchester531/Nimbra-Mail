@@ -97,3 +97,33 @@ compose-smime-missing =
     { $count ->
        *[other] 无法为 { $addresses } 加密：还没有对应的证书。收到来自每个地址的签名邮件后，即可获得证书。
     }
+compose-format-undo = 撤销
+compose-format-redo = 重做
+compose-format-font = 字体
+compose-format-size = 字号
+compose-format-strikethrough = 删除线
+compose-format-color = 文字颜色
+compose-format-align = 对齐
+compose-format-outdent = 减少缩进
+compose-format-indent = 增加缩进
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = 等宽
+compose-font-wide = 加宽
+compose-font-narrow = 窄体
+compose-size-small = 小
+compose-size-normal = 正常
+compose-size-large = 大
+compose-size-huge = 特大
+compose-color-background = 背景颜色
+compose-color-text = 文字颜色
+compose-color-default = 默认颜色
+compose-align-left = 左对齐
+compose-align-center = 居中
+compose-align-right = 右对齐
+compose-editor-link-go = 前往链接：
+compose-editor-link-change = 更改
+compose-editor-link-remove = 移除
+compose-forgot-attachment = 你写了“{ $word }”，但没有附件。要添加文件吗？
+compose-send-anyway = 仍然发送
+compose-attachment-words = 附件, 附上, 见附件, 已附上

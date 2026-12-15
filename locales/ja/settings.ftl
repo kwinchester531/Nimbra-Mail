@@ -627,3 +627,5 @@ settings-smime-not-for-mail = この証明書はメールの署名や暗号化�
 settings-smime-not-for-address = この証明書はこのアカウントとは別のアドレスのものです。
 settings-smime-expired = この証明書は有効期限が切れています。
 settings-smime-keychain = 証明書を{ -secrets }に保存できませんでした。
+settings-attachment-reminder = 添付ファイルのリマインダー
+settings-attachment-reminder-detail = 送信前に、本文で添付に触れているのに添付がない場合に確認します。

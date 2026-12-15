@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Impossible de chiffrer pour { $addresses } : il n’existe pas encore de certificat pour cette adresse. Un message signé de sa part en apporte un.
        *[other] Impossible de chiffrer pour { $addresses } : il n’existe pas encore de certificats pour ces adresses. Un message signé de chacune en apporte un.
     }
+compose-format-undo = Annuler
+compose-format-redo = Rétablir
+compose-format-font = Police
+compose-format-size = Taille
+compose-format-strikethrough = Barré
+compose-format-color = Couleur du texte
+compose-format-align = Aligner
+compose-format-outdent = Diminuer le retrait
+compose-format-indent = Augmenter le retrait
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Largeur fixe
+compose-font-wide = Large
+compose-font-narrow = Étroite
+compose-size-small = Petite
+compose-size-normal = Normale
+compose-size-large = Grande
+compose-size-huge = Énorme
+compose-color-background = Couleur de fond
+compose-color-text = Couleur du texte
+compose-color-default = Couleur par défaut
+compose-align-left = Aligner à gauche
+compose-align-center = Centrer
+compose-align-right = Aligner à droite
+compose-editor-link-go = Accéder au lien :
+compose-editor-link-change = Modifier
+compose-editor-link-remove = Supprimer
+compose-forgot-attachment = Vous avez écrit « { $word } », mais rien n’est joint. Vouliez-vous joindre des fichiers ?
+compose-send-anyway = Envoyer quand même
+compose-attachment-words = pièce jointe, pièces jointes, ci-joint, ci-jointe, en pièce jointe, je joins

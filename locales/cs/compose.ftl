@@ -108,3 +108,33 @@ compose-smime-missing =
         [many] Pro { $addresses } nelze šifrovat: pro tyto adresy zatím nejsou žádné certifikáty. Přinese je podepsaná zpráva z každé z nich.
        *[other] Pro { $addresses } nelze šifrovat: pro tyto adresy zatím nejsou žádné certifikáty. Přinese je podepsaná zpráva z každé z nich.
     }
+compose-format-undo = Zpět
+compose-format-redo = Znovu
+compose-format-font = Písmo
+compose-format-size = Velikost
+compose-format-strikethrough = Přeškrtnutí
+compose-format-color = Barva textu
+compose-format-align = Zarovnání
+compose-format-outdent = Zmenšit odsazení
+compose-format-indent = Zvětšit odsazení
+compose-font-sans = Bezpatkové
+compose-font-serif = Patkové
+compose-font-fixed = Pevná šířka
+compose-font-wide = Široké
+compose-font-narrow = Úzké
+compose-size-small = Malé
+compose-size-normal = Normální
+compose-size-large = Velké
+compose-size-huge = Obrovské
+compose-color-background = Barva pozadí
+compose-color-text = Barva textu
+compose-color-default = Výchozí barva
+compose-align-left = Zarovnat vlevo
+compose-align-center = Na střed
+compose-align-right = Zarovnat vpravo
+compose-editor-link-go = Přejít na odkaz:
+compose-editor-link-change = Změnit
+compose-editor-link-remove = Odstranit
+compose-forgot-attachment = Napsali jste „{ $word }“, ale nic není přiloženo. Chtěli jste přiložit soubory?
+compose-send-anyway = Přesto odeslat
+compose-attachment-words = v příloze, přiložen*, přikládám, příloha, přílohu, přílohy, attached, attachment

@@ -712,3 +712,5 @@ settings-smime-keychain = Certifikát se nepodařilo uložit { $os ->
         [windows] ve Správci pověření Windows
        *[linux] v přihlašovací klíčence
     }.
+settings-attachment-reminder = Připomínka přílohy
+settings-attachment-reminder-detail = Před odesláním se zeptá, když zpráva zmiňuje přílohu, ale žádnou nemá.

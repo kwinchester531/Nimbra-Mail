@@ -97,3 +97,33 @@ compose-smime-missing =
     { $count ->
        *[other] { $addresses }에 대해 암호화할 수 없습니다. 아직 인증서가 없습니다. 각 주소에서 서명된 메시지를 받으면 인증서가 생깁니다.
     }
+compose-format-undo = 실행 취소
+compose-format-redo = 다시 실행
+compose-format-font = 글꼴
+compose-format-size = 크기
+compose-format-strikethrough = 취소선
+compose-format-color = 글자 색
+compose-format-align = 정렬
+compose-format-outdent = 내어쓰기
+compose-format-indent = 들여쓰기
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = 고정 폭
+compose-font-wide = 넓게
+compose-font-narrow = 좁게
+compose-size-small = 작게
+compose-size-normal = 보통
+compose-size-large = 크게
+compose-size-huge = 아주 크게
+compose-color-background = 배경색
+compose-color-text = 글자 색
+compose-color-default = 기본 색
+compose-align-left = 왼쪽 정렬
+compose-align-center = 가운데 정렬
+compose-align-right = 오른쪽 정렬
+compose-editor-link-go = 링크로 이동:
+compose-editor-link-change = 변경
+compose-editor-link-remove = 삭제
+compose-forgot-attachment = “{ $word }”라고 썼지만 첨부된 파일이 없습니다. 파일을 첨부하시겠어요?
+compose-send-anyway = 그래도 보내기
+compose-attachment-words = 첨부, 첨부파일, 첨부 파일, 첨부합니다, 첨부했습니다

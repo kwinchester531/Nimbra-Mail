@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] No se puede cifrar para { $addresses }: aún no hay un certificado para esta dirección. Un mensaje firmado desde ella trae uno.
        *[other] No se puede cifrar para { $addresses }: aún no hay certificados para estas direcciones. Un mensaje firmado desde cada una trae uno.
     }
+compose-format-undo = Deshacer
+compose-format-redo = Rehacer
+compose-format-font = Fuente
+compose-format-size = Tamaño
+compose-format-strikethrough = Tachado
+compose-format-color = Color del texto
+compose-format-align = Alinear
+compose-format-outdent = Reducir sangría
+compose-format-indent = Aumentar sangría
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Ancho fijo
+compose-font-wide = Ancha
+compose-font-narrow = Estrecha
+compose-size-small = Pequeño
+compose-size-normal = Normal
+compose-size-large = Grande
+compose-size-huge = Enorme
+compose-color-background = Color de fondo
+compose-color-text = Color del texto
+compose-color-default = Color predeterminado
+compose-align-left = Alinear a la izquierda
+compose-align-center = Centrar
+compose-align-right = Alinear a la derecha
+compose-editor-link-go = Ir al enlace:
+compose-editor-link-change = Cambiar
+compose-editor-link-remove = Quitar
+compose-forgot-attachment = Escribiste «{ $word }», pero no hay nada adjunto. ¿Querías adjuntar archivos?
+compose-send-anyway = Enviar de todos modos
+compose-attachment-words = adjunto, adjunta, adjuntos, adjuntas, archivo adjunto, te adjunto

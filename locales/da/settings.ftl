@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Certifikatet er ikke til at signere eller kryptere
 settings-smime-not-for-address = Certifikatet gælder en anden adresse end kontoens.
 settings-smime-expired = Certifikatet er udløbet.
 settings-smime-keychain = Certifikatet kunne ikke gemmes i { -secrets }.
+settings-attachment-reminder = Påmindelse om vedhæftning
+settings-attachment-reminder-detail = Spørger før afsendelse, når beskeden nævner en vedhæftning, men ikke har nogen.

@@ -99,3 +99,33 @@ compose-smime-missing =
         [few] Nu se poate cripta pentru { $addresses }: încă nu există certificate pentru aceste adrese. Un mesaj semnat de la fiecare aduce unul.
        *[other] Nu se poate cripta pentru { $addresses }: încă nu există certificate pentru aceste adrese. Un mesaj semnat de la fiecare aduce unul.
     }
+compose-format-undo = Anulează
+compose-format-redo = Refă
+compose-format-font = Font
+compose-format-size = Dimensiune
+compose-format-strikethrough = Tăiat
+compose-format-color = Culoarea textului
+compose-format-align = Aliniere
+compose-format-outdent = Micșorează indentarea
+compose-format-indent = Mărește indentarea
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Lățime fixă
+compose-font-wide = Lat
+compose-font-narrow = Îngust
+compose-size-small = Mic
+compose-size-normal = Normal
+compose-size-large = Mare
+compose-size-huge = Uriaș
+compose-color-background = Culoarea fundalului
+compose-color-text = Culoarea textului
+compose-color-default = Culoare implicită
+compose-align-left = Aliniază la stânga
+compose-align-center = Centrat
+compose-align-right = Aliniază la dreapta
+compose-editor-link-go = Mergi la link:
+compose-editor-link-change = Modifică
+compose-editor-link-remove = Elimină
+compose-forgot-attachment = Ai scris „{ $word }”, dar nu este nimic atașat. Voiai să atașezi fișiere?
+compose-send-anyway = Trimite oricum
+compose-attachment-words = atașat, atașată, atașez, atașament, atașamentul, în atașament

@@ -645,3 +645,5 @@ settings-smime-not-for-mail = Acest certificat nu este pentru semnarea sau cript
 settings-smime-not-for-address = Acest certificat este pentru altă adresă decât cea a acestui cont.
 settings-smime-expired = Acest certificat a expirat.
 settings-smime-keychain = Certificatul nu a putut fi salvat în { -secrets }.
+settings-attachment-reminder = Memento pentru atașamente
+settings-attachment-reminder-detail = Înainte de trimitere, întreabă când mesajul pomenește un atașament, dar nu are.

@@ -937,7 +937,6 @@ impl Nimbra {
     pub(super) fn original_on(&self) -> bool {
         self.original
             && matches!(self.status, Status::Demo | Status::Ready)
-            && self.mailbox.base() != View::Drafts
             && self.mails.get(self.selected).is_some_and(Mail::has_html)
     }
 
@@ -2449,7 +2448,8 @@ impl Nimbra {
             .unwrap_or(0)
             + 1;
         // Only switch panes when this thread really has HTML to show.
-        // Drafts always use the reader, so a click on the text can open the editor.
+        // Drafts show in their own formatting too; in the reader a click on the text opens
+        // the editor.
         let is_draft = self.mailbox.base() == View::Drafts && !self.is_demo();
         let scheduled = self.in_scheduled() && self.open_waiting().is_some();
         let original = self.original_on();

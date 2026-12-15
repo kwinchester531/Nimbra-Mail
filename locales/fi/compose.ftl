@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Salaus ei onnistu osoitteelle { $addresses }: sille ei ole vielä varmennetta. Allekirjoitettu viesti siitä osoitteesta tuo sellaisen.
        *[other] Salaus ei onnistu osoitteille { $addresses }: niille ei ole vielä varmenteita. Allekirjoitettu viesti kustakin osoitteesta tuo sellaisen.
     }
+compose-format-undo = Kumoa
+compose-format-redo = Tee uudelleen
+compose-format-font = Fontti
+compose-format-size = Koko
+compose-format-strikethrough = Yliviivaus
+compose-format-color = Tekstin väri
+compose-format-align = Tasaa
+compose-format-outdent = Vähennä sisennystä
+compose-format-indent = Lisää sisennystä
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Tasalevyinen
+compose-font-wide = Leveä
+compose-font-narrow = Kapea
+compose-size-small = Pieni
+compose-size-normal = Normaali
+compose-size-large = Suuri
+compose-size-huge = Valtava
+compose-color-background = Taustaväri
+compose-color-text = Tekstin väri
+compose-color-default = Oletusväri
+compose-align-left = Tasaa vasemmalle
+compose-align-center = Keskitä
+compose-align-right = Tasaa oikealle
+compose-editor-link-go = Siirry linkkiin:
+compose-editor-link-change = Muuta
+compose-editor-link-remove = Poista
+compose-forgot-attachment = Kirjoitit ”{ $word }”, mutta mitään ei ole liitetty. Oliko tarkoitus liittää tiedostoja?
+compose-send-anyway = Lähetä silti
+compose-attachment-words = liitteenä, liite, liitteet, liitteessä, liitin

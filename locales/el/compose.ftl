@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Δεν είναι δυνατή η κρυπτογράφηση για { $addresses }: δεν υπάρχει ακόμα πιστοποιητικό για αυτή τη διεύθυνση. Ένα υπογεγραμμένο μήνυμα από αυτή φέρνει ένα.
        *[other] Δεν είναι δυνατή η κρυπτογράφηση για { $addresses }: δεν υπάρχουν ακόμα πιστοποιητικά για αυτές τις διευθύνσεις. Ένα υπογεγραμμένο μήνυμα από την καθεμία φέρνει ένα.
     }
+compose-format-undo = Αναίρεση
+compose-format-redo = Επανάληψη
+compose-format-font = Γραμματοσειρά
+compose-format-size = Μέγεθος
+compose-format-strikethrough = Διακριτή διαγραφή
+compose-format-color = Χρώμα κειμένου
+compose-format-align = Στοίχιση
+compose-format-outdent = Μείωση εσοχής
+compose-format-indent = Αύξηση εσοχής
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Σταθερό πλάτος
+compose-font-wide = Φαρδιά
+compose-font-narrow = Στενή
+compose-size-small = Μικρό
+compose-size-normal = Κανονικό
+compose-size-large = Μεγάλο
+compose-size-huge = Τεράστιο
+compose-color-background = Χρώμα φόντου
+compose-color-text = Χρώμα κειμένου
+compose-color-default = Προεπιλεγμένο χρώμα
+compose-align-left = Στοίχιση αριστερά
+compose-align-center = Στο κέντρο
+compose-align-right = Στοίχιση δεξιά
+compose-editor-link-go = Μετάβαση στον σύνδεσμο:
+compose-editor-link-change = Αλλαγή
+compose-editor-link-remove = Αφαίρεση
+compose-forgot-attachment = Γράψατε «{ $word }», αλλά δεν υπάρχει συνημμένο. Θέλατε να επισυνάψετε αρχεία;
+compose-send-anyway = Αποστολή ούτως ή άλλως
+compose-attachment-words = συνημμένο, συνημμένα, επισυνάπτω, επισυνάπτεται, επισυνάπτονται

@@ -110,7 +110,7 @@ enum SigPick {
 }
 
 /// The signature editor's height: room for a long signature without the page scrolling.
-const SIG_EDITOR_HEIGHT: f32 = 190.;
+const SIG_EDITOR_HEIGHT: f32 = 240.;
 /// How far in the signature editor's native view sits from its frame's edge (points): past
 /// the frame's rounded corners, which the square view would otherwise cover.
 const SIG_EDITOR_INSET: f32 = 4.;
@@ -238,11 +238,13 @@ pub(super) struct SettingsWindow {
     sig_session: u64,
     /// Bold, italic, underline (then bullets, numbers) at the editor's cursor: its toolbar's
     /// buttons show which are on.
-    sig_format: [bool; 5],
+    sig_format: [bool; 8],
     sig_shown: bool,
     /// GPUI's keyboard focus while typing in the editor (its "Editor" key context), and
     /// whether it had it at the last frame.
     sig_editor_focus: FocusHandle,
+    /// The editor view's left edge (window points), for its toolbar's menus.
+    sig_editor_left: std::rc::Rc<std::cell::Cell<f32>>,
     sig_keys: bool,
     /// Escape in the editor: it gave up the keyboard, its stop keeping the focus, until the
     /// focus moves on (Tab) or a click goes back in.
@@ -523,10 +525,11 @@ impl SettingsWindow {
             sig_editor_dark: None,
             sig_loaded: None,
             sig_session: 0,
-            sig_format: [false; 5],
+            sig_format: [false; 8],
             sig_shown: false,
             // A stop in the Tab order: Tab into it puts the keys in the editor.
             sig_editor_focus: cx.focus_handle().tab_stop(true),
+            sig_editor_left: Default::default(),
             sig_keys: false,
             sig_parked: false,
             sig_focused: false,
@@ -4557,10 +4560,11 @@ impl SettingsWindow {
 
     fn composing(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (undo, quote, done) = (
+        let (undo, quote, done, remind) = (
             n.settings.undo_send,
             n.settings.quote_replies,
             n.settings.done_after_answer,
+            n.settings.attachment_reminder,
         );
         let undo_label = t!("settings-undo-send");
         let undo_options = [
@@ -4603,7 +4607,16 @@ impl SettingsWindow {
             cx,
             |n| n.settings.done_after_answer = !n.settings.done_after_answer,
         );
-        let mut rows = vec![undo_row, quote_row, done_row];
+        let remind_row = self.toggle(
+            t,
+            "attachment-reminder",
+            &t!("settings-attachment-reminder"),
+            &t!("settings-attachment-reminder-detail"),
+            remind,
+            cx,
+            |n| n.settings.attachment_reminder = !n.settings.attachment_reminder,
+        );
+        let mut rows = vec![undo_row, quote_row, done_row, remind_row];
         // With several accounts: the one All inboxes and links from other apps write from.
         let n = self.owner.read(cx);
         if n.settings.accounts.len() >= 2
@@ -6172,6 +6185,7 @@ impl SettingsWindow {
                 let editor = self.sig_editor.clone();
                 let drawn = self.sig_editor.clone();
                 let editor_focus = self.sig_editor_focus.clone();
+                let left = self.sig_editor_left.clone();
                 let field = div()
                     .id("sig-editor")
                     .key_context("Editor")
@@ -6189,6 +6203,7 @@ impl SettingsWindow {
                                     // native view never covers them; the frame's own
                                     // background, the page's colour, fills the band.
                                     let inset = SIG_EDITOR_INSET;
+                                    left.set(f32::from(bounds.origin.x) + inset);
                                     editor.set_bounds(
                                         f32::from(bounds.origin.x) + inset,
                                         f32::from(bounds.origin.y) + inset,
@@ -6316,18 +6331,57 @@ impl SettingsWindow {
                     cx.notify();
                 }))
         };
+        // A button whose menu the page drops under it (`composer`'s, the same menus).
+        let left = self.sig_editor_left.clone();
+        let menu_tool = |id: usize, name: &'static str, label: &'static str, menu: &'static str| {
+            let left = left.clone();
+            let hover = t.hover;
+            div()
+                .id(("sig-format", id))
+                .press(t)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(dp(1.))
+                .h(dp(28.))
+                .px(dp(5.))
+                .rounded(dp(7.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .child(icon(name, 15., t.text2))
+                .child(icon("down", 10., t.text3))
+                .tooltip(tip(t.dark, crate::i18n::lookup(label, None), ""))
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                    let x = f32::from(event.position().x) - left.get() - 12.;
+                    if let Some(editor) = &this.sig_editor {
+                        editor.exec(&format!("menu:{menu}:{}", x.max(0.).round()));
+                    }
+                    this.sig_parked = false;
+                    this.pending_focus = Some(this.sig_editor_focus.clone());
+                    cx.notify();
+                }))
+        };
         let gap = || div().w(dp(1.)).h(dp(16.)).mx(dp(4.)).bg(t.border);
+        // Nothing to undo (or redo) yet: shown, but faded.
+        let dim = |d: Stateful<Div>| d.opacity(0.35).cursor_default();
+        // The message's toolbar, but for what a signature has no use for (lists, quotes,
+        // indents).
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(dp(2.))
             .px(dp(8.))
             .py(dp(5.))
             .border_b_1()
             .border_color(t.border)
-            .child(tool(0, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
+            .child(menu_tool(0, "font", "compose-format-font", "font"))
+            .child(menu_tool(1, "text-size", "compose-format-size", "size"))
+            .child(gap())
+            .child(tool(2, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
             .child(tool(
-                1,
+                3,
                 "italic",
                 "compose-format-italic",
                 "⌘I",
@@ -6335,24 +6389,38 @@ impl SettingsWindow {
                 f[1],
             ))
             .child(tool(
-                2,
+                4,
                 "underline",
                 "compose-format-underline",
                 "⌘U",
                 "underline",
                 f[2],
             ))
+            .child(tool(
+                5,
+                "strikethrough",
+                "compose-format-strikethrough",
+                "⇧⌘X",
+                "strikeThrough",
+                f[5],
+            ))
+            .child(menu_tool(6, "text-color", "compose-format-color", "color"))
             .child(gap())
-            .child(tool(3, "link", "compose-format-link", "⌘K", "link", false))
+            .child(tool(7, "link", "compose-format-link", "⌘K", "link", false))
+            .child(gap())
+            .child(menu_tool(8, "align-left", "compose-format-align", "align"))
             .child(gap())
             .child(tool(
-                4,
+                9,
                 "clear-format",
                 "compose-format-clear",
                 "",
                 "removeFormat",
                 false,
             ))
+            .child(gap())
+            .child(tool(10, "undo", "compose-format-undo", "⌘Z", "undo", false).when(!f[6], dim))
+            .child(tool(11, "redo", "compose-format-redo", "⇧⌘Z", "redo", false).when(!f[7], dim))
     }
 
     /// The Preview is drawn in the editor's web view, as the message shows the signature:
@@ -6487,6 +6555,7 @@ impl SettingsWindow {
                 "--text": css(t.text),
                 "--dim": css(t.text3),
                 "--accent": css(t.violet),
+                "--link": css(t.link()),
                 "--line": css(t.border_strong),
                 "--shadow": css(t.shadow),
                 "--max": "none",

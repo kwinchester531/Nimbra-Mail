@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Certifikatet är inte till för att signera eller 
 settings-smime-not-for-address = Certifikatet gäller en annan adress än kontots.
 settings-smime-expired = Certifikatet har gått ut.
 settings-smime-keychain = Certifikatet kunde inte sparas i { -secrets }.
+settings-attachment-reminder = Påminnelse om bilaga
+settings-attachment-reminder-detail = Frågar innan du skickar om meddelandet nämner en bilaga men saknar en.

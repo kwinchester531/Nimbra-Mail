@@ -98,3 +98,33 @@ compose-smime-missing =
         [one] Kan ikke kryptere til { $addresses }: der er endnu intet certifikat for adressen. En signeret besked fra den giver et.
        *[other] Kan ikke kryptere til { $addresses }: der er endnu ingen certifikater for adresserne. En signeret besked fra hver af dem giver et.
     }
+compose-format-undo = Fortryd
+compose-format-redo = Gentag
+compose-format-font = Skrifttype
+compose-format-size = Størrelse
+compose-format-strikethrough = Gennemstreget
+compose-format-color = Tekstfarve
+compose-format-align = Juster
+compose-format-outdent = Formindsk indrykning
+compose-format-indent = Forøg indrykning
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Fast bredde
+compose-font-wide = Bred
+compose-font-narrow = Smal
+compose-size-small = Lille
+compose-size-normal = Normal
+compose-size-large = Stor
+compose-size-huge = Kæmpe
+compose-color-background = Baggrundsfarve
+compose-color-text = Tekstfarve
+compose-color-default = Standardfarve
+compose-align-left = Venstrejuster
+compose-align-center = Centrer
+compose-align-right = Højrejuster
+compose-editor-link-go = Gå til link:
+compose-editor-link-change = Skift
+compose-editor-link-remove = Fjern
+compose-forgot-attachment = Du skrev “{ $word }”, men intet er vedhæftet. Ville du vedhæfte filer?
+compose-send-anyway = Send alligevel
+compose-attachment-words = vedhæftet, vedhæftede, vedhæfter, vedhæftning, vedhæftningen, se vedhæftede

@@ -633,3 +633,5 @@ settings-smime-not-for-mail = 此憑證不能用於簽署或加密郵件。
 settings-smime-not-for-address = 此憑證屬於另一個地址，而非此帳號的地址。
 settings-smime-expired = 此憑證已過期。
 settings-smime-keychain = 無法將憑證儲存到{ -secrets }。
+settings-attachment-reminder = 附件提醒
+settings-attachment-reminder-detail = 傳送前，如果郵件提到附件卻沒有附件，會先詢問。

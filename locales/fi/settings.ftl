@@ -644,3 +644,5 @@ settings-smime-keychain = Varmennetta ei voitu tallentaa { $os ->
         [windows] Windowsin Tunnistetietojen hallinnassa
        *[linux] kirjautumisavainnipussa
     }.
+settings-attachment-reminder = Liitemuistutus
+settings-attachment-reminder-detail = Kysyy ennen lähettämistä, jos viesti mainitsee liitteen mutta siinä ei ole sitä.

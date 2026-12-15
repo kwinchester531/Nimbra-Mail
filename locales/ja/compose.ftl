@@ -100,3 +100,33 @@ compose-smime-missing =
     { $count ->
        *[other] { $addresses }宛てには暗号化できません。まだ証明書がありません。各アドレスから署名付きメッセージが届くと、証明書が手に入ります。
     }
+compose-format-undo = 元に戻す
+compose-format-redo = やり直す
+compose-format-font = フォント
+compose-format-size = サイズ
+compose-format-strikethrough = 取り消し線
+compose-format-color = 文字色
+compose-format-align = 配置
+compose-format-outdent = インデントを減らす
+compose-format-indent = インデントを増やす
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = 固定幅
+compose-font-wide = 幅広
+compose-font-narrow = 幅狭
+compose-size-small = 小
+compose-size-normal = 標準
+compose-size-large = 大
+compose-size-huge = 特大
+compose-color-background = 背景色
+compose-color-text = 文字色
+compose-color-default = 既定の色
+compose-align-left = 左揃え
+compose-align-center = 中央揃え
+compose-align-right = 右揃え
+compose-editor-link-go = リンクを開く:
+compose-editor-link-change = 変更
+compose-editor-link-remove = 削除
+compose-forgot-attachment = 「{ $word }」と書かれていますが、何も添付されていません。ファイルを添付しますか？
+compose-send-anyway = このまま送信
+compose-attachment-words = 添付, 添付ファイル, 添付しました, 添付します

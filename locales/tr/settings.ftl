@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Bu sertifika postaları imzalamak veya şifrelemek
 settings-smime-not-for-address = Bu sertifika bu hesabın değil, başka bir adresin.
 settings-smime-expired = Bu sertifikanın süresi doldu.
 settings-smime-keychain = Sertifika { -secrets } içine kaydedilemedi.
+settings-attachment-reminder = Ek hatırlatıcısı
+settings-attachment-reminder-detail = Göndermeden önce, ileti bir ekten bahsedip ek içermediğinde sorar.

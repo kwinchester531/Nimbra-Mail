@@ -639,3 +639,5 @@ settings-smime-not-for-mail = Kjo certifikatë nuk është për nënshkrimin ose
 settings-smime-not-for-address = Kjo certifikatë është për një adresë tjetër nga ajo e kësaj llogarie.
 settings-smime-expired = Kjo certifikatë ka skaduar.
 settings-smime-keychain = Certifikata nuk mund të ruhej te { -secrets }.
+settings-attachment-reminder = Kujtues për bashkëngjitje
+settings-attachment-reminder-detail = Para dërgimit, pyet kur mesazhi përmend një bashkëngjitje, por nuk ka asnjë.

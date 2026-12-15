@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Este certificado no sirve para firmar ni cifrar co
 settings-smime-not-for-address = Este certificado es para una dirección distinta a la de esta cuenta.
 settings-smime-expired = Este certificado ha caducado.
 settings-smime-keychain = No se pudo guardar el certificado en { -secrets }.
+settings-attachment-reminder = Recordatorio de adjuntos
+settings-attachment-reminder-detail = Antes de enviar, pregunta si el mensaje menciona un adjunto pero no tiene ninguno.

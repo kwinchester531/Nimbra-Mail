@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Dit certificaat is niet bedoeld voor het onderteke
 settings-smime-not-for-address = Dit certificaat is voor een ander adres dan dat van dit account.
 settings-smime-expired = Dit certificaat is verlopen.
 settings-smime-keychain = Het certificaat kon niet in { -secrets } worden bewaard.
+settings-attachment-reminder = Bijlageherinnering
+settings-attachment-reminder-detail = Vraagt voor het verzenden of je een bijlage noemt maar er geen hebt.

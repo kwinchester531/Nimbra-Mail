@@ -636,3 +636,5 @@ settings-smime-not-for-mail = Ce certificat ne sert pas à signer ni à chiffrer
 settings-smime-not-for-address = Ce certificat concerne une autre adresse que celle de ce compte.
 settings-smime-expired = Ce certificat a expiré.
 settings-smime-keychain = Le certificat n’a pas pu être enregistré dans { -secrets }.
+settings-attachment-reminder = Rappel de pièce jointe
+settings-attachment-reminder-detail = Avant l’envoi, demande confirmation si le message mentionne une pièce jointe sans en avoir.

@@ -663,3 +663,5 @@ settings-smime-keychain = Не удалось сохранить сертифи�
         [windows] в диспетчере учетных данных Windows
        *[linux] в связке ключей входа
     }.
+settings-attachment-reminder = Напоминание о вложении
+settings-attachment-reminder-detail = Перед отправкой спрашивает, если письмо упоминает вложение, но его нет.

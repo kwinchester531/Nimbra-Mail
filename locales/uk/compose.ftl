@@ -100,3 +100,33 @@ compose-smime-missing =
         [many] Не вдається зашифрувати для { $addresses }: для цих адрес ще немає сертифікатів. Їх принесе підписаний лист із кожної з них.
        *[other] Не вдається зашифрувати для { $addresses }: для цих адрес ще немає сертифікатів. Їх принесе підписаний лист із кожної з них.
     }
+compose-format-undo = Скасувати
+compose-format-redo = Повторити
+compose-format-font = Шрифт
+compose-format-size = Розмір
+compose-format-strikethrough = Закреслений
+compose-format-color = Колір тексту
+compose-format-align = Вирівнювання
+compose-format-outdent = Зменшити відступ
+compose-format-indent = Збільшити відступ
+compose-font-sans = Sans Serif
+compose-font-serif = Serif
+compose-font-fixed = Моноширинний
+compose-font-wide = Широкий
+compose-font-narrow = Вузький
+compose-size-small = Дрібний
+compose-size-normal = Звичайний
+compose-size-large = Великий
+compose-size-huge = Величезний
+compose-color-background = Колір фону
+compose-color-text = Колір тексту
+compose-color-default = Колір за замовчуванням
+compose-align-left = За лівим краєм
+compose-align-center = По центру
+compose-align-right = За правим краєм
+compose-editor-link-go = Перейти за посиланням:
+compose-editor-link-change = Змінити
+compose-editor-link-remove = Вилучити
+compose-forgot-attachment = Ви написали «{ $word }», але нічого не вкладено. Хотіли прикріпити файли?
+compose-send-anyway = Усе одно надіслати
+compose-attachment-words = у вкладенні, вкладення, прикріпив, прикріпила, прикріплюю, додаю файл
