@@ -1239,10 +1239,15 @@ impl Render for UndoToast {
                                     .on_click(
                                         move |_, _, cx| {
                                             cx.stop_propagation();
+                                            // After this click: sending changes this pill, whose
+                                            // window can't be changed while it handles it.
                                             if can_undo {
-                                                owner
-                                                    .update(cx, |owner, cx| owner.send_now(cx))
-                                                    .ok();
+                                                let owner = owner.clone();
+                                                cx.defer(move |cx| {
+                                                    owner
+                                                        .update(cx, |owner, cx| owner.send_now(cx))
+                                                        .ok();
+                                                });
                                             }
                                         },
                                     ),
