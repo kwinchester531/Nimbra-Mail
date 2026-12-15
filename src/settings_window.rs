@@ -235,7 +235,7 @@ pub(super) struct SettingsWindow {
     sig_session: u64,
     /// Bold, italic, underline (then bullets, numbers) at the editor's cursor: its toolbar's
     /// buttons show which are on.
-    sig_format: [bool; 6],
+    sig_format: [bool; 8],
     sig_shown: bool,
     /// GPUI's keyboard focus while typing in the editor (its "Editor" key context), and
     /// whether it had it at the last frame.
@@ -496,7 +496,7 @@ impl SettingsWindow {
             sig_editor_dark: None,
             sig_loaded: None,
             sig_session: 0,
-            sig_format: [false; 6],
+            sig_format: [false; 8],
             sig_shown: false,
             // A stop in the Tab order: Tab into it puts the keys in the editor.
             sig_editor_focus: cx.focus_handle().tab_stop(true),

@@ -1229,6 +1229,8 @@ impl Render for UndoToast {
                                         None,
                                     )
                                     .id("send-now")
+                                    // Close to Undo: the two go together.
+                                    .mr(dp(-10.))
                                     .press_soft()
                                     .when(!can_undo, |b| b.invisible())
                                     .on_hover(move |hovered, _, _| {
@@ -1280,7 +1282,8 @@ impl Render for UndoToast {
                             .h(dp(4.))
                             .rounded_full()
                             .bg(t.hover)
-                            .child(if self.sent.is_some() {
+                            // Full once it is on its way (its delay over, or Send now).
+                            .child(if self.sent.is_some() || !self.can_undo {
                                 fill.w_full().into_any_element()
                             } else {
                                 fill.with_animation(

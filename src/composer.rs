@@ -86,7 +86,7 @@ pub(super) struct Composer {
     /// Content still to be put into the editor.
     pub(super) load: Option<String>,
     /// Bold, italic, underline, bullets, numbers at the cursor.
-    pub(super) format: [bool; 6],
+    pub(super) format: [bool; 8],
     /// Send (`None`) or Send later (at that time) found an attachment mentioned and none
     /// attached: the word it found, shown in the reminder above the buttons.
     pub(super) forgot: Option<(String, Option<i64>)>,
@@ -728,7 +728,7 @@ impl Nimbra {
             signature: None,
             show_signature: true,
             load: None,
-            format: [false; 6],
+            format: [false; 8],
             forgot: None,
             attach_checked: false,
             focus_body: false,
@@ -4852,18 +4852,7 @@ impl Nimbra {
                         .hover(move |s| s.bg(hover))
                         .when(active, |d| d.bg(t.hover).border_1().border_color(t.border))
                         .child(icon(name, 15., if active { t.text } else { t.text2 }))
-                        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            // Hovered in a window without the keyboard too: its own hint.
-                            let desk = desk_key_of(window);
-                            this.on_desk(desk, cx, |this, cx| {
-                                if *hovered {
-                                    this.format_hint = Some((label, key));
-                                } else if this.format_hint.is_some_and(|(l, _)| l == label) {
-                                    this.format_hint = None;
-                                }
-                                cx.notify();
-                            });
-                        }))
+                        .tooltip(tip(t.dark, crate::i18n::lookup(label, None), key))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(editor) = &this.editor {
                                 editor.exec(command);
@@ -4894,17 +4883,7 @@ impl Nimbra {
                             .hover(move |s| s.bg(hover))
                             .child(icon(name, 15., t.text2))
                             .child(icon("down", 10., t.text3))
-                            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                                let desk = desk_key_of(window);
-                                this.on_desk(desk, cx, |this, cx| {
-                                    if *hovered {
-                                        this.format_hint = Some((label, ""));
-                                    } else if this.format_hint.is_some_and(|(l, _)| l == label) {
-                                        this.format_hint = None;
-                                    }
-                                    cx.notify();
-                                });
-                            }))
+                            .tooltip(tip(t.dark, crate::i18n::lookup(label, None), ""))
                             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                                 // Window points, as the page's are; a little left of the
                                 // pointer, about where the button starts.
@@ -4918,6 +4897,8 @@ impl Nimbra {
                     };
                 let f = composer.format;
                 let gap = || div().w(dp(1.)).h(dp(16.)).mx(dp(4.)).bg(t.border);
+                // Nothing to undo (or redo) yet: shown, but faded.
+                let dim = |d: Stateful<Div>| d.opacity(0.35).cursor_default();
                 d.child(
                     div()
                         .flex()
@@ -4933,9 +4914,6 @@ impl Nimbra {
                                 .gap(dp(2.))
                                 .px(dp(icons))
                                 .py(dp(5.))
-                                .child(tool(0, "undo", "compose-format-undo", "⌘Z", "undo", false))
-                                .child(tool(1, "redo", "compose-format-redo", "⇧⌘Z", "redo", false))
-                                .child(gap())
                                 .child(menu_tool(2, "font", "compose-format-font", "font"))
                                 .child(menu_tool(3, "text-size", "compose-format-size", "size"))
                                 .child(gap())
@@ -5018,20 +4996,15 @@ impl Nimbra {
                                     "removeFormat",
                                     false,
                                 ))
-                                .child(div().flex_1())
-                                .when_some(self.format_hint, |d, (label, key)| {
-                                    d.child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(dp(8.))
-                                            .text_size(dp(12.))
-                                            .text_color(t.text2)
-                                            // The hint keeps the message's key.
-                                            .child(crate::i18n::lookup(label, None))
-                                            .when(!key.is_empty(), |d| d.child(kbd(t, key))),
-                                    )
-                                }),
+                                .child(gap())
+                                .child(
+                                    tool(17, "undo", "compose-format-undo", "⌘Z", "undo", false)
+                                        .when(!f[6], dim),
+                                )
+                                .child(
+                                    tool(18, "redo", "compose-format-redo", "⇧⌘Z", "redo", false)
+                                        .when(!f[7], dim),
+                                ),
                         ),
                 )
                 // The editor is a web view: this element reserves its space and tells it

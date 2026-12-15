@@ -28,10 +28,10 @@ pub enum EditorEvent {
         edited: bool,
     },
     /// The formatting at the cursor: bold, italic, underline, bullets, numbers,
-    /// strikethrough.
+    /// strikethrough; then whether there is something to undo, and to redo.
     Format {
         session: u64,
-        state: [bool; 6],
+        state: [bool; 8],
     },
     /// The loaded content has been drawn: the view can be shown without a blank frame.
     Painted,
@@ -113,6 +113,10 @@ enum Raw {
         ol: bool,
         #[serde(default)]
         st: bool,
+        #[serde(default)]
+        un: bool,
+        #[serde(default)]
+        re: bool,
     },
     Painted,
     Focus,
@@ -172,9 +176,11 @@ fn parse(body: &str) -> Option<EditorEvent> {
             ul,
             ol,
             st,
+            un,
+            re,
         } => EditorEvent::Format {
             session: s,
-            state: [b, i, u, ul, ol, st],
+            state: [b, i, u, ul, ol, st, un, re],
         },
         Raw::Painted => EditorEvent::Painted,
         Raw::Focus => EditorEvent::Focused,
@@ -301,6 +307,7 @@ fn page(nonce: &str) -> String {
         ("__SIZE_HUGE__", t!("compose-size-huge")),
         ("__COLOR_BACK__", t!("compose-color-background")),
         ("__COLOR_TEXT__", t!("compose-color-text")),
+        ("__COLOR_DEFAULT__", t!("compose-color-default")),
         ("__ALIGN_LEFT__", t!("compose-align-left")),
         ("__ALIGN_CENTER__", t!("compose-align-center")),
         ("__ALIGN_RIGHT__", t!("compose-align-right")),
@@ -748,7 +755,7 @@ mod tests {
                 r#"{"t":"state","s":1,"b":true,"i":false,"u":false,"ul":false,"ol":false,"st":true}"#
             ),
             Some(EditorEvent::Format {
-                state: [true, false, false, false, false, true],
+                state: [true, false, false, false, false, true, false, false],
                 ..
             })
         ));
