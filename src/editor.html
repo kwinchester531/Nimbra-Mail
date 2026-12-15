@@ -14,7 +14,10 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor:empty::before { content: attr(data-placeholder); color: var(--dim); pointer-events: none; }
 #editor a, #quote a { color: var(--link, var(--accent)); }
 /* Highlighted text reads dark on its colour, as it does for whoever gets it. */
-#editor [style*="background-color"] { color: #202124; }
+#editor [style*="background-color"], #signature [style*="background-color"] { color: #202124; }
+/* What is being written in a colour the page all but hides (black on the dark theme):
+   drawn in the page's text colour, only on screen. */
+#editor [data-nimbra-dim], #signature [data-nimbra-dim] { color: var(--text) !important; }
 #editor blockquote:not([style]), #editor blockquote[style*="border-left"] { margin: 0 0 0 2px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 #editor ul, #editor ol { padding-left: 24px; margin: 4px 0; }
 #editor .sig { color: var(--dim); }
@@ -45,10 +48,9 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #signature { outline: none; overflow-wrap: break-word; color: var(--text); caret-color: var(--accent); }
 #sigchip .edited { display: none; }
 #sigchip.edited .edited { display: inline; opacity: .75; }
-/* In the page's colours, as the message and Settings' signature editor show it: its own
-   could be unreadable here. Links are the message's: the accent, underlined. */
-#signature, #signature * { color: var(--text) !important; background-color: transparent !important; border-color: var(--line) !important; }
-#signature a { color: var(--link, var(--accent)) !important; }
+/* In its own colours, as it is sent (one the page all but hides is drawn in the page's,
+   `readable`). Links without a colour of their own are the message's. */
+#signature a { color: var(--link, var(--accent)); }
 #signature table { border-collapse: collapse; }
 #signature img { display: none; }
 /* At the size its width and height give it, as it is sent; its own size without them. */
@@ -621,7 +623,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   const family = (name) => (name || '').replace(/["']/g, '').split(',')[0].trim().toLowerCase();
   function toggleMenu(name, x) {
     const id = MENUS[name];
-    if (!id || target() === sig) return;
+    if (!id) return;
     const reopen = menuClosed.name === name && Date.now() - menuClosed.at < 400;
     if (menuOpen === name || reopen) { closeMenus(); return; }
     closeMenus();
@@ -787,6 +789,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     sig.replaceChildren(...Array.from(doc.body.childNodes).map((node) => document.importNode(node, true)));
     const empty = !sig.textContent.trim() && !sig.querySelector('img');
     sigbox.style.display = empty ? 'none' : 'block';
+    readable(sig);
     chip.querySelector('.name').textContent = String(name || '');
     chip.classList.toggle('edited', !!edited);
     handle.classList.toggle('empty', empty);
@@ -817,6 +820,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   function signatureHtml() {
     const doc = document.implementation.createHTMLDocument('');
     doc.body.innerHTML = sig.innerHTML;
+    doc.body.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
     for (const placeholder of Array.from(doc.body.querySelectorAll('span.nimbra-image[data-src]'))) {
       const img = doc.createElement('img');
       img.setAttribute('src', placeholder.dataset.src);
