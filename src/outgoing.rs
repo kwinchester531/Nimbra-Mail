@@ -346,7 +346,7 @@ impl Nimbra {
         cx.spawn(async move |this, cx| {
             if delivered.await.is_ok() {
                 this.update(cx, |this, cx| {
-                    if serial.is_some() && this.show_sent(cx) {
+                    if serial.is_some_and(|serial| this.show_sent(serial, cx)) {
                         saying.set(true);
                     }
                 })
@@ -466,7 +466,7 @@ impl Nimbra {
                     // Its sending pill said it already, when the server took it.
                     Some(_) if said => {}
                     // Its sending pill says it, if it's still there.
-                    Some(_) if self.show_sent(cx) => {}
+                    Some(serial) if self.show_sent(serial, cx) => {}
                     Some(_) => self.notice = Some(t!("sending-sent")),
                     None => self.notice = Some(t!("sending-sent-waiting", subject = subject)),
                 }
@@ -488,7 +488,7 @@ impl Nimbra {
             Err(error) => error,
         };
         // Not sent: the sending pill makes way for what happened instead.
-        if self.undo_sending {
+        if self.undo_sending.is_some() {
             self.close_undo(cx);
         }
         let offline = error.is::<mail::Offline>();
@@ -1205,8 +1205,8 @@ impl Nimbra {
         if hold.is_zero() {
             self.finish_parked(serial, cx);
         } else {
-            self.offer_undo_for(t!("sending-sending"), Some(hold), cx);
-            self.update_sending_toast(|toast| toast.send_now = true, cx);
+            self.offer_undo_for(t!("sending-sending"), Some((serial, hold)), cx);
+            self.update_sending_toast(serial, |toast| toast.send_now = true, cx);
             self.finish_parked_later(serial, hold, cx);
         }
         cx.notify();
@@ -1465,7 +1465,7 @@ impl Nimbra {
         self.assistant_held = Some(serial);
         self.offer_undo_for(
             t!("app-assistant-sending", name = short(&send.client, 30)),
-            Some(hold),
+            Some((serial, hold)),
             cx,
         );
         cx.spawn(async move |this, cx| {
@@ -1475,7 +1475,7 @@ impl Nimbra {
                     return; // undone
                 }
                 this.assistant_held = None;
-                this.update_sending_toast(|toast| toast.can_undo = false, cx);
+                this.update_sending_toast(serial, |toast| toast.can_undo = false, cx);
                 this.send_job(job, cx);
             })
             .ok();
@@ -1499,16 +1499,14 @@ impl Nimbra {
         true
     }
 
-    /// Send now, on the pill of a message being sent: it goes without waiting out the
-    /// rest of Settings' Undo send delay.
+    /// Send now, on the pill of a message being sent: that message goes without waiting
+    /// out the rest of Settings' Undo send delay.
     pub(super) fn send_now(&mut self, cx: &mut Context<Self>) {
-        let Some(serial) = self
-            .parked
-            .iter()
-            .rev()
-            .find(|(kind, _)| matches!(kind, Parked::Sending))
-            .map(|(_, c)| c.serial)
-        else {
+        let Some(serial) = self.undo_sending.filter(|serial| {
+            self.parked
+                .iter()
+                .any(|(kind, c)| matches!(kind, Parked::Sending) && c.serial == *serial)
+        }) else {
             return;
         };
         self.parked_due.remove(&serial);

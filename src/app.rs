@@ -1301,8 +1301,9 @@ pub struct Nimbra {
     /// The "Undo" pill shown after a thread is removed, in a window of its own so it
     /// floats above the email's web view; `undo_gen` restarts its timer.
     undo_window: Option<menus::Floating<UndoToast>>,
-    /// The pill in `undo_window` is a message's being sent: it turns into "Sent".
-    undo_sending: bool,
+    /// The pill in `undo_window` is that message's being sent (its composer's serial):
+    /// it turns into "Sent" once that one is.
+    undo_sending: Option<u64>,
     undo_gen: usize,
     /// The main window's frame, kept from the last draw, to place pop-ups without a window.
     frame: Option<gpui::Bounds<gpui::Pixels>>,
@@ -2024,7 +2025,7 @@ impl Nimbra {
                 _ => None,
             },
             undo_window: None,
-            undo_sending: false,
+            undo_sending: None,
             undo_gen: 0,
             frame: None,
             window_frames: HashMap::new(),

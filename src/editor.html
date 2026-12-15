@@ -518,7 +518,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // Clear formatting takes everything off the selected text, as Gmail's does: what the
   // editor's own command leaves (colours, fonts, sizes, strikethrough) too, and the
   // alignment and indents of the lines it covers. Links and lists stay; the rest of the
-  // message is untouched.
+  // message is untouched. Only the editor's command is undone by Undo; the rest changes
+  // the page directly.
   const INLINE = new Set(['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL']);
   function clearFormat() {
     const selection = window.getSelection();
@@ -590,7 +591,9 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   window.addEventListener('scroll', () => { if (popLink) showPop(); });
 
   // The toolbar's menus. Their choices style the selection with inline CSS (spans), as
-  // mail clients read it, through the editing commands so Undo takes them back.
+  // mail clients read it, through the editing commands. What is tidied after them (a
+  // colour reset, the sizes of whole lines, colours kept readable) changes the page
+  // directly, so Undo does not take that part back.
   const MENUS = { font: 'fontmenu', size: 'sizemenu', color: 'colormenu', align: 'alignmenu' };
   const COLORS = ['000000', '444444', '666666', '999999', 'cccccc', 'eeeeee', 'f3f3f3', 'ffffff',
     'ff0000', 'ff9900', 'ffff00', '00ff00', '00ffff', '0000ff', '9900ff', 'ff00ff',

@@ -479,12 +479,9 @@ impl Composer {
         {
             return false;
         }
-        let written = if self.rich {
-            self.text.clone()
-        } else {
-            self.body(cx)
-        };
-        self.forgot = mentions_attachment(&written).map(|word| (word, at));
+        // Only what was typed: a signature or a quoted message that speaks of attachments
+        // (a disclaimer) must not ask on every send.
+        self.forgot = mentions_attachment(&self.typed(cx)).map(|word| (word, at));
         self.forgot.is_some()
     }
 
@@ -512,10 +509,9 @@ impl Composer {
         self.edits != self.saved_edits
     }
 
-    /// The whole message text: the edited lines, the signature after the usual "-- "
-    /// line, then the quoted earlier message.
-    pub(super) fn body(&self, cx: &App) -> String {
-        let mut body = if self.rich {
+    /// What was typed, without the signature or the quoted earlier message.
+    fn typed(&self, cx: &App) -> String {
+        if self.rich {
             self.text.trim_end().to_string()
         } else {
             self.lines
@@ -523,7 +519,13 @@ impl Composer {
                 .map(|line| line.read(cx).text())
                 .collect::<Vec<_>>()
                 .join("\n")
-        };
+        }
+    }
+
+    /// The whole message text: the edited lines, the signature after the usual "-- "
+    /// line, then the quoted earlier message.
+    pub(super) fn body(&self, cx: &App) -> String {
+        let mut body = self.typed(cx);
         if let Some(signature) = self.signature_html() {
             let text = crate::signature::to_text(signature);
             if !text.is_empty() {
@@ -3281,7 +3283,7 @@ impl Nimbra {
                     self.draft_used(&account, &id, cx);
                 }
                 // On its way: Undo can't stop it any more, and the pill waits for "Sent".
-                self.update_sending_toast(|toast| toast.can_undo = false, cx);
+                self.update_sending_toast(serial, |toast| toast.can_undo = false, cx);
                 self.dispatch(composer, cx);
             }
             Parked::Discarded => {
