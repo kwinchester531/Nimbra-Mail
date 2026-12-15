@@ -50,8 +50,8 @@ compose-size-large = Large
 compose-size-huge = Huge
 compose-color-background = Background color
 compose-color-text = Text color
-# Takes the chosen colour off: the message's own.
-compose-color-default = Default
+# The button that takes the chosen colour off (its tooltip): the message's own.
+compose-color-default = Default color
 compose-align-left = Align left
 compose-align-center = Center
 compose-align-right = Align right

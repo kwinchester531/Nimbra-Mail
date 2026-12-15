@@ -4835,7 +4835,7 @@ impl Nimbra {
                 let tool = |id: usize,
                             name: &'static str,
                             label: &'static str,
-                            key: &'static str,
+                            key: SharedString,
                             command: &'static str,
                             active: bool| {
                     let hover = t.hover;
@@ -4917,12 +4917,19 @@ impl Nimbra {
                                 .child(menu_tool(2, "font", "compose-format-font", "font"))
                                 .child(menu_tool(3, "text-size", "compose-format-size", "size"))
                                 .child(gap())
-                                .child(tool(4, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
+                                .child(tool(
+                                    4,
+                                    "bold",
+                                    "compose-format-bold",
+                                    crate::shortcuts::label("bold"),
+                                    "bold",
+                                    f[0],
+                                ))
                                 .child(tool(
                                     5,
                                     "italic",
                                     "compose-format-italic",
-                                    "⌘I",
+                                    crate::shortcuts::label("italic"),
                                     "italic",
                                     f[1],
                                 ))
@@ -4930,7 +4937,7 @@ impl Nimbra {
                                     6,
                                     "underline",
                                     "compose-format-underline",
-                                    "⌘U",
+                                    crate::shortcuts::label("underline"),
                                     "underline",
                                     f[2],
                                 ))
@@ -4938,20 +4945,27 @@ impl Nimbra {
                                     7,
                                     "strikethrough",
                                     "compose-format-strikethrough",
-                                    "⇧⌘X",
+                                    "⇧⌘X".into(),
                                     "strikeThrough",
                                     f[5],
                                 ))
                                 .child(menu_tool(8, "text-color", "compose-format-color", "color"))
                                 .child(gap())
-                                .child(tool(9, "link", "compose-format-link", "⌘K", "link", false))
+                                .child(tool(
+                                    9,
+                                    "link",
+                                    "compose-format-link",
+                                    crate::shortcuts::label("link"),
+                                    "link",
+                                    false,
+                                ))
                                 .child(gap())
                                 .child(menu_tool(10, "align-left", "compose-format-align", "align"))
                                 .child(tool(
                                     11,
                                     "bullets",
                                     "compose-format-bullets",
-                                    "⇧⌘8",
+                                    "⇧⌘8".into(),
                                     "insertUnorderedList",
                                     f[3],
                                 ))
@@ -4959,7 +4973,7 @@ impl Nimbra {
                                     12,
                                     "numbers",
                                     "compose-format-numbers",
-                                    "⇧⌘7",
+                                    "⇧⌘7".into(),
                                     "insertOrderedList",
                                     f[4],
                                 ))
@@ -4967,7 +4981,7 @@ impl Nimbra {
                                     13,
                                     "outdent",
                                     "compose-format-outdent",
-                                    "",
+                                    "".into(),
                                     "outdent",
                                     false,
                                 ))
@@ -4975,7 +4989,7 @@ impl Nimbra {
                                     14,
                                     "indent",
                                     "compose-format-indent",
-                                    "",
+                                    "".into(),
                                     "indent",
                                     false,
                                 ))
@@ -4983,7 +4997,7 @@ impl Nimbra {
                                     15,
                                     "quote",
                                     "compose-format-quote",
-                                    "",
+                                    "".into(),
                                     "blockquote",
                                     false,
                                 ))
@@ -4992,18 +5006,32 @@ impl Nimbra {
                                     16,
                                     "clear-format",
                                     "compose-format-clear",
-                                    "",
+                                    "".into(),
                                     "removeFormat",
                                     false,
                                 ))
                                 .child(gap())
                                 .child(
-                                    tool(17, "undo", "compose-format-undo", "⌘Z", "undo", false)
-                                        .when(!f[6], dim),
+                                    tool(
+                                        17,
+                                        "undo",
+                                        "compose-format-undo",
+                                        "⌘Z".into(),
+                                        "undo",
+                                        false,
+                                    )
+                                    .when(!f[6], dim),
                                 )
                                 .child(
-                                    tool(18, "redo", "compose-format-redo", "⇧⌘Z", "redo", false)
-                                        .when(!f[7], dim),
+                                    tool(
+                                        18,
+                                        "redo",
+                                        "compose-format-redo",
+                                        "⇧⌘Z".into(),
+                                        "redo",
+                                        false,
+                                    )
+                                    .when(!f[7], dim),
                                 ),
                         ),
                 )
