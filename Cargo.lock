@@ -4424,7 +4424,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.78"
-source = "git+https://github.com/nimbra-mail/core?tag=v0.1.78#c38970f1007dceac8d7e5bd0c7e5a773eeae2d55"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Fcomposer-upgrade#36b2fb9b3488f914d34be3f90096b6bc5e6bfd85"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
