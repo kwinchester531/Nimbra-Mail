@@ -5,6 +5,7 @@
 use super::*;
 
 use crate::outbox::{CaughtUp, Stuck, TRIES, catch_up, with_caught_up};
+use std::{cell::Cell, rc::Rc};
 
 /// Send, while From is changing and the files are still being read from the old account.
 fn moving_attachments() -> SharedString {
@@ -336,16 +337,40 @@ impl Nimbra {
     }
 
     fn send_job(&self, job: Arc<Job>, cx: &mut Context<Self>) {
+        // The server took it: its pill says Sent now, not once it is filed in Sent too
+        // (seconds later on an IMAP account).
+        let (taken, delivered) = futures::channel::oneshot::channel::<()>();
+        let said = Rc::new(Cell::new(false));
+        let saying = said.clone();
+        let serial = job.composer;
+        cx.spawn(async move |this, cx| {
+            if delivered.await.is_ok() {
+                this.update(cx, |this, cx| {
+                    if serial.is_some() && this.show_sent(cx) {
+                        saying.set(true);
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
         cx.spawn(async move |this, cx| {
             let sender = job.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { sender.send() })
+                .spawn(async move {
+                    let mut taken = Some(taken);
+                    sender.send_then(move || {
+                        if let Some(taken) = taken.take() {
+                            let _ = taken.send(());
+                        }
+                    })
+                })
                 .await;
             let Some(result) = result else {
                 return;
             };
-            this.update(cx, |this, cx| this.send_ended(job, result, cx))
+            this.update(cx, |this, cx| this.send_ended(job, result, said.get(), cx))
                 .ok();
         })
         .detach();
@@ -402,7 +427,13 @@ impl Nimbra {
 
     /// Gmail answered a send, or could not be reached. Its account may not be the one
     /// shown, and may not have been when it was sent.
-    fn send_ended(&mut self, job: Arc<Job>, result: anyhow::Result<()>, cx: &mut Context<Self>) {
+    fn send_ended(
+        &mut self,
+        job: Arc<Job>,
+        result: anyhow::Result<()>,
+        said: bool,
+        cx: &mut Context<Self>,
+    ) {
         let serial = job.composer;
         let shown = job.account == self.account_id;
         let subject = short(&job.subject(), 40);
@@ -432,6 +463,8 @@ impl Nimbra {
                 // A count asked for while it was on its way may still have its draft.
                 self.tally.touch(&job.account);
                 match serial {
+                    // Its sending pill said it already, when the server took it.
+                    Some(_) if said => {}
                     // Its sending pill says it, if it's still there.
                     Some(_) if self.show_sent(cx) => {}
                     Some(_) => self.notice = Some(t!("sending-sent")),

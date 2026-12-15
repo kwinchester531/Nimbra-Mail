@@ -3348,7 +3348,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4424,7 +4424,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.77"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Fattachment-reminder#be17891906a3afcba51338163f5f70babc256b4d"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Fattachment-reminder#2769e4d675e58865b6e87834738494bd6324b82b"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
