@@ -235,7 +235,7 @@ pub(super) struct SettingsWindow {
     sig_session: u64,
     /// Bold, italic, underline (then bullets, numbers) at the editor's cursor: its toolbar's
     /// buttons show which are on.
-    sig_format: [bool; 5],
+    sig_format: [bool; 6],
     sig_shown: bool,
     /// GPUI's keyboard focus while typing in the editor (its "Editor" key context), and
     /// whether it had it at the last frame.
@@ -496,7 +496,7 @@ impl SettingsWindow {
             sig_editor_dark: None,
             sig_loaded: None,
             sig_session: 0,
-            sig_format: [false; 5],
+            sig_format: [false; 6],
             sig_shown: false,
             // A stop in the Tab order: Tab into it puts the keys in the editor.
             sig_editor_focus: cx.focus_handle().tab_stop(true),
@@ -4520,10 +4520,11 @@ impl SettingsWindow {
 
     fn composing(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (undo, quote, done) = (
+        let (undo, quote, done, remind) = (
             n.settings.undo_send,
             n.settings.quote_replies,
             n.settings.done_after_answer,
+            n.settings.attachment_reminder,
         );
         let undo_label = t!("settings-undo-send");
         let undo_options = [
@@ -4566,7 +4567,16 @@ impl SettingsWindow {
             cx,
             |n| n.settings.done_after_answer = !n.settings.done_after_answer,
         );
-        let mut rows = vec![undo_row, quote_row, done_row];
+        let remind_row = self.toggle(
+            t,
+            "attachment-reminder",
+            &t!("settings-attachment-reminder"),
+            &t!("settings-attachment-reminder-detail"),
+            remind,
+            cx,
+            |n| n.settings.attachment_reminder = !n.settings.attachment_reminder,
+        );
+        let mut rows = vec![undo_row, quote_row, done_row, remind_row];
         // With several accounts: the one All inboxes and links from other apps write from.
         let n = self.owner.read(cx);
         if n.settings.accounts.len() >= 2
@@ -6449,6 +6459,7 @@ impl SettingsWindow {
                 "--text": css(t.text),
                 "--dim": css(t.text3),
                 "--accent": css(t.violet),
+                "--link": css(t.link()),
                 "--line": css(t.border_strong),
                 "--shadow": css(t.shadow),
                 "--max": "none",

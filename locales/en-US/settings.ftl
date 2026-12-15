@@ -265,6 +265,8 @@ settings-undo-send-off = Off
 settings-quote = Include the original in replies
 settings-done-after-answer = Mark done after replying or forwarding
 settings-done-after-answer-detail = Once it has been sent, the conversation leaves the inbox, as with Done.
+settings-attachment-reminder = Attachment reminder
+settings-attachment-reminder-detail = Before sending, asks when your message mentions an attachment but has none.
 settings-send-from = Send new messages from
 settings-send-from-detail = Used on All inboxes and for links from other apps. On a single account, its own address is used.
 

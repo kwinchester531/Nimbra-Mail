@@ -860,6 +860,7 @@ impl Nimbra {
     pub(super) fn schedule_send(&mut self, at: i64, cx: &mut Context<Self>) {
         let demo = self.connection.is_none();
         let nowhere_to_keep = self.store.is_none();
+        let remind = self.settings.attachment_reminder;
         let Some(composer) = &mut self.compose else {
             return;
         };
@@ -881,6 +882,10 @@ impl Nimbra {
         let outgoing = composer.outgoing(cx);
         if let Err(error) = outgoing.recipients() {
             composer.error = Some(error.to_string().into());
+            cx.notify();
+            return;
+        }
+        if composer.forgot_attachment(remind, Some(at), cx) {
             cx.notify();
             return;
         }
@@ -1087,6 +1092,7 @@ impl Nimbra {
         let client = self.client_for(from.as_deref());
         let account = from.unwrap_or_else(|| self.account_id.clone());
         let store = self.store.clone().filter(|_| account == self.account_id);
+        let remind = self.settings.attachment_reminder;
         let Some(composer) = &mut self.compose else {
             return;
         };
@@ -1105,6 +1111,10 @@ impl Nimbra {
                 crate::outbox::NotReady::Empty => t!("sending-empty"),
                 crate::outbox::NotReady::TooLarge => t!("sending-too-large"),
             });
+            cx.notify();
+            return;
+        }
+        if composer.forgot_attachment(remind, None, cx) {
             cx.notify();
             return;
         }
@@ -1153,6 +1163,7 @@ impl Nimbra {
             self.finish_parked(serial, cx);
         } else {
             self.offer_undo_for(t!("sending-sending"), Some(hold), cx);
+            self.update_sending_toast(|toast| toast.send_now = true, cx);
             self.finish_parked_later(serial, hold, cx);
         }
         cx.notify();
@@ -1464,6 +1475,22 @@ impl Nimbra {
         self.notice = Some(t!("app-assistant-unsent"));
         cx.notify();
         true
+    }
+
+    /// Send now, on the pill of a message being sent: it goes without waiting out the
+    /// rest of Settings' Undo send delay.
+    pub(super) fn send_now(&mut self, cx: &mut Context<Self>) {
+        let Some(serial) = self
+            .parked
+            .iter()
+            .rev()
+            .find(|(kind, _)| matches!(kind, Parked::Sending))
+            .map(|(_, c)| c.serial)
+        else {
+            return;
+        };
+        self.parked_due.remove(&serial);
+        self.finish_parked(serial, cx);
     }
 
     /// Something an assistant sent can still be undone.

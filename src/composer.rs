@@ -86,7 +86,12 @@ pub(super) struct Composer {
     /// Content still to be put into the editor.
     pub(super) load: Option<String>,
     /// Bold, italic, underline, bullets, numbers at the cursor.
-    pub(super) format: [bool; 5],
+    pub(super) format: [bool; 6],
+    /// Send (`None`) or Send later (at that time) found an attachment mentioned and none
+    /// attached: the word it found, shown in the reminder above the buttons.
+    pub(super) forgot: Option<(String, Option<i64>)>,
+    /// Send anyway was chosen in that reminder: the next send doesn't ask again.
+    pub(super) attach_checked: bool,
     /// Put the keyboard in the message body once the editor shows it.
     pub(super) focus_body: bool,
     pub(super) subject: Entity<TextInput>,
@@ -460,6 +465,26 @@ impl Composer {
         }
     }
 
+    /// Asks before it goes (Settings › Composing › Attachment reminder) when what was
+    /// written mentions an attachment and nothing is attached: true, with the word found
+    /// kept for the reminder (`forgot`). Send anyway lets the next try through.
+    pub(super) fn forgot_attachment(&mut self, on: bool, at: Option<i64>, cx: &App) -> bool {
+        if std::mem::take(&mut self.attach_checked)
+            || !on
+            || !self.files.is_empty()
+            || !self.kept.is_empty()
+        {
+            return false;
+        }
+        let written = if self.rich {
+            self.text.clone()
+        } else {
+            self.body(cx)
+        };
+        self.forgot = mentions_attachment(&written).map(|word| (word, at));
+        self.forgot.is_some()
+    }
+
     /// The quote block as it is sent (`outgoing`), which the editor shows and edits.
     pub(super) fn quote_block(&self) -> Option<String> {
         self.quoted_html.clone().or_else(|| {
@@ -703,7 +728,9 @@ impl Nimbra {
             signature: None,
             show_signature: true,
             load: None,
-            format: [false; 5],
+            format: [false; 6],
+            forgot: None,
+            attach_checked: false,
             focus_body: false,
             subject,
             lines: vec![line],
@@ -994,6 +1021,7 @@ impl Nimbra {
                 "--text": css(t.text),
                 "--dim": css(t.text3),
                 "--accent": css(t.violet),
+                "--link": css(t.link()),
                 "--line": css(t.border_strong),
                 "--shadow": css(t.shadow),
                 "--max": match column {
@@ -1112,6 +1140,7 @@ impl Nimbra {
                     self.composer_changed(cx);
                 }
             }
+            EditorEvent::OpenLink(url) => cx.open_url(&url),
             EditorEvent::Pointer(on) => {
                 if let Some(composer) = &mut self.compose
                     && composer.pointing != on
@@ -4843,6 +4872,50 @@ impl Nimbra {
                             cx.notify();
                         }))
                 };
+                // A button whose menu (font, size, colours, alignment) the page drops under
+                // it: the page is told where the button starts.
+                let menu_origin = self.editor_origin.clone();
+                let menu_tool =
+                    |id: usize, name: &'static str, label: &'static str, menu: &'static str| {
+                        let origin = menu_origin.clone();
+                        let hover = t.hover;
+                        div()
+                            .id(("format", id))
+                            .press(t)
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .gap(dp(1.))
+                            .h(dp(28.))
+                            .px(dp(5.))
+                            .rounded(dp(7.))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover))
+                            .child(icon(name, 15., t.text2))
+                            .child(icon("down", 10., t.text3))
+                            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                                let desk = desk_key_of(window);
+                                this.on_desk(desk, cx, |this, cx| {
+                                    if *hovered {
+                                        this.format_hint = Some((label, ""));
+                                    } else if this.format_hint.is_some_and(|(l, _)| l == label) {
+                                        this.format_hint = None;
+                                    }
+                                    cx.notify();
+                                });
+                            }))
+                            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                                // Window points, as the page's are; a little left of the
+                                // pointer, about where the button starts.
+                                let x = f32::from(event.position().x) - origin.get().0 - 12.;
+                                if let Some(editor) = &this.editor {
+                                    editor.exec(&format!("menu:{menu}:{}", x.max(0.).round()));
+                                }
+                                this.pending_focus = Some(this.editor_focus.clone());
+                                cx.notify();
+                            }))
+                    };
                 let f = composer.format;
                 let gap = || div().w(dp(1.)).h(dp(16.)).mx(dp(4.)).bg(t.border);
                 d.child(
@@ -4854,13 +4927,21 @@ impl Nimbra {
                         .child(
                             column(div())
                                 .flex()
+                                // A narrow composer takes them on two lines.
+                                .flex_wrap()
                                 .items_center()
                                 .gap(dp(2.))
                                 .px(dp(icons))
                                 .py(dp(5.))
-                                .child(tool(0, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
+                                .child(tool(0, "undo", "compose-format-undo", "⌘Z", "undo", false))
+                                .child(tool(1, "redo", "compose-format-redo", "⇧⌘Z", "redo", false))
+                                .child(gap())
+                                .child(menu_tool(2, "font", "compose-format-font", "font"))
+                                .child(menu_tool(3, "text-size", "compose-format-size", "size"))
+                                .child(gap())
+                                .child(tool(4, "bold", "compose-format-bold", "⌘B", "bold", f[0]))
                                 .child(tool(
-                                    1,
+                                    5,
                                     "italic",
                                     "compose-format-italic",
                                     "⌘I",
@@ -4868,18 +4949,28 @@ impl Nimbra {
                                     f[1],
                                 ))
                                 .child(tool(
-                                    2,
+                                    6,
                                     "underline",
                                     "compose-format-underline",
                                     "⌘U",
                                     "underline",
                                     f[2],
                                 ))
-                                .child(gap())
-                                .child(tool(3, "link", "compose-format-link", "⌘K", "link", false))
-                                .child(gap())
                                 .child(tool(
-                                    4,
+                                    7,
+                                    "strikethrough",
+                                    "compose-format-strikethrough",
+                                    "⇧⌘X",
+                                    "strikeThrough",
+                                    f[5],
+                                ))
+                                .child(menu_tool(8, "text-color", "compose-format-color", "color"))
+                                .child(gap())
+                                .child(tool(9, "link", "compose-format-link", "⌘K", "link", false))
+                                .child(gap())
+                                .child(menu_tool(10, "align-left", "compose-format-align", "align"))
+                                .child(tool(
+                                    11,
                                     "bullets",
                                     "compose-format-bullets",
                                     "⇧⌘8",
@@ -4887,7 +4978,7 @@ impl Nimbra {
                                     f[3],
                                 ))
                                 .child(tool(
-                                    5,
+                                    12,
                                     "numbers",
                                     "compose-format-numbers",
                                     "⇧⌘7",
@@ -4895,7 +4986,23 @@ impl Nimbra {
                                     f[4],
                                 ))
                                 .child(tool(
-                                    6,
+                                    13,
+                                    "outdent",
+                                    "compose-format-outdent",
+                                    "",
+                                    "outdent",
+                                    false,
+                                ))
+                                .child(tool(
+                                    14,
+                                    "indent",
+                                    "compose-format-indent",
+                                    "",
+                                    "indent",
+                                    false,
+                                ))
+                                .child(tool(
+                                    15,
                                     "quote",
                                     "compose-format-quote",
                                     "",
@@ -4904,7 +5011,7 @@ impl Nimbra {
                                 ))
                                 .child(gap())
                                 .child(tool(
-                                    7,
+                                    16,
                                     "clear-format",
                                     "compose-format-clear",
                                     "",
@@ -5270,6 +5377,59 @@ impl Nimbra {
                         ),
                 )
             })
+            // Send found an attachment mentioned and none attached: attach, or send anyway.
+            .when_some(
+                composer
+                    .forgot
+                    .clone()
+                    .filter(|_| composer.files.is_empty() && composer.kept.is_empty()),
+                |d, (word, at)| {
+                    let buttons = div()
+                        .flex()
+                        .gap(dp(8.))
+                        .pt(dp(10.))
+                        .child(
+                            button(t, ButtonKind::Secondary, &t!("compose-attach-files"), None)
+                                .id("forgot-attach")
+                                .press_soft()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if let Some(composer) = &mut this.compose {
+                                        composer.forgot = None;
+                                    }
+                                    this.pick_files(cx);
+                                })),
+                        )
+                        .child(
+                            button(t, ButtonKind::Primary, &t!("compose-send-anyway"), None)
+                                .id("forgot-send")
+                                .press_soft()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(composer) = &mut this.compose {
+                                        composer.forgot = None;
+                                        composer.attach_checked = true;
+                                    }
+                                    match at {
+                                        Some(at) => this.schedule_send(at, cx),
+                                        None => this.send_mail(cx),
+                                    }
+                                })),
+                        );
+                    d.child(
+                        div()
+                            .flex()
+                            .justify_center()
+                            .border_t_1()
+                            .border_color(t.border)
+                            .child(column(div()).px(dp(icons)).pt(dp(12.)).child(
+                                crate::ui::warning_callout(
+                                    t,
+                                    &t!("compose-forgot-attachment", word = word),
+                                    Some(buttons.into_any_element()),
+                                ),
+                            )),
+                    )
+                },
+            )
             // What went wrong, across the composer above its buttons.
             .when_some(composer.error.clone(), |d, error| {
                 d.child(
@@ -5836,9 +5996,69 @@ fn edited_signature_with(shown: &str, kept: &str, copy: impl Fn(&str) -> Option<
     crate::signature::clean(&html)
 }
 
+/// The first of the words that say a file comes with a message (the language's, then
+/// English) in what was written: whole words, any case, quoted lines ("> ") left out. A
+/// word ending in "*" is a stem (it matches "attach*" in "attaching").
+pub(super) fn mentions_attachment(written: &str) -> Option<String> {
+    let text: String = written
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('>'))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace('’', "'")
+        .to_lowercase();
+    let lists = [
+        crate::i18n::lookup("compose-attachment-words", None),
+        crate::i18n::lookup_in(crate::i18n::Language::English, "compose-attachment-words")
+            .unwrap_or_default(),
+    ];
+    lists
+        .iter()
+        .flat_map(|list| list.split(','))
+        .map(str::trim)
+        .filter(|word| !word.is_empty())
+        .find(|word| {
+            let lower = word.replace('’', "'").to_lowercase();
+            let (stem, open) = match lower.strip_suffix('*') {
+                Some(stem) => (stem.to_string(), true),
+                None => (lower, false),
+            };
+            text.match_indices(&stem).any(|(at, _)| {
+                let before = text[..at].chars().next_back();
+                let after = text[at + stem.len()..].chars().next();
+                let edge = |inner: Option<char>, outer: Option<char>| {
+                    // Scripts written without spaces between words have no edges to keep to.
+                    !inner.is_some_and(spaced) || !outer.is_some_and(char::is_alphanumeric)
+                };
+                edge(stem.chars().next(), before) && (open || edge(stem.chars().next_back(), after))
+            })
+        })
+        .map(|word| word.trim_end_matches('*').to_string())
+}
+
+/// A letter of a script that puts spaces between words (not Chinese, Japanese or Korean).
+fn spaced(c: char) -> bool {
+    c.is_alphanumeric()
+        && !matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_attachment_is_noticed_only_when_written_of() {
+        let found = |text: &str| mentions_attachment(text);
+        assert_eq!(found("See attached for the plan."), Some("attached".into()));
+        assert_eq!(found("I’ve ATTACHED the file"), Some("attached".into()));
+        assert_eq!(
+            found("The attachments are below"),
+            Some("attachments".into())
+        );
+        // Whole words only, and never in the quoted message.
+        assert_eq!(found("I'm attaching nothing, just detached."), None);
+        assert_eq!(found("Thanks!\n> I attached the report"), None);
+        assert_eq!(found("Lunch tomorrow?"), None);
+    }
 
     #[test]
     fn an_edited_quote_stays_quoted() {
