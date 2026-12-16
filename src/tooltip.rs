@@ -97,7 +97,15 @@ impl Tip {
             )
         };
         // The same paddings as `bubble`: around the label, then around the key.
-        let label = measure(self.label.clone(), crate::theme::SANS, 12.).ceil() + 1.;
+        // A line of its own for each of the label's lines.
+        let label = self
+            .label
+            .split('\n')
+            .map(|line| measure(line.to_string().into(), crate::theme::SANS, 12.))
+            .fold(0., f32::max)
+            .ceil()
+            + 1.;
+        let more = 16. * self.label.matches('\n').count() as f32;
         let (tail, height) = if self.key.is_empty() {
             (10., 28.)
         } else {
@@ -123,6 +131,7 @@ impl Tip {
         };
         let view = owner.viewport_size();
         let (view_w, view_h) = (from_screen(view.width), from_screen(view.height));
+        let height = height + more;
         let width = (10. + label + tail + 2.).min(view_w);
 
         // Below and right of the pointer, flipped where that leaves the window.
@@ -256,6 +265,17 @@ fn bubble(dark: bool, label: &SharedString, key: &SharedString) -> Div {
         .text_size(dp(12.))
         .line_height(dp(16.))
         .text_color(t.text)
-        .child(div().whitespace_nowrap().child(label.clone()))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .whitespace_nowrap()
+                // Lines after the first are its details.
+                .children(label.split('\n').enumerate().map(|(i, line)| {
+                    div()
+                        .when(i > 0, |d| d.text_color(t.text2))
+                        .child(line.to_string())
+                })),
+        )
         .when(!key.is_empty(), |d| d.child(kbd(&t, key)))
 }

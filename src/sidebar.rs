@@ -3,6 +3,7 @@
 
 use super::drag_threads::{self, DraggedThreads};
 use super::*;
+use crate::outbox;
 
 impl Nimbra {
     /// The sidebar's width now (dragged, kept in the settings).
@@ -782,6 +783,33 @@ impl Nimbra {
         }
     }
 
+    /// The Offline pill's tooltip: what the pill does not say, then a line for each kind of
+    /// change waiting (`waiting_lines`).
+    fn offline_tip(&self, words: bool) -> String {
+        let label = self.labels.clone();
+        let name = move |id: &str| {
+            label
+                .iter()
+                .find(|l| l.id == id)
+                .map_or_else(|| id.to_string(), |l| l.name.clone())
+        };
+        let lines = waiting_lines(
+            &self.outbox.changes,
+            self.waiting_mail().count(),
+            self.only_folders(&self.account_id),
+            name,
+        );
+        let first = if words {
+            t!("sidebar-offline-detail").to_string()
+        } else {
+            self.offline_label()
+        };
+        std::iter::once(first)
+            .chain(lines)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Without room for the words it is only the dot, and the tooltip says the rest.
     pub(super) fn offline_pill(&self, t: &Theme, words: bool) -> impl IntoElement {
         div()
@@ -798,15 +826,7 @@ impl Nimbra {
             .border_color(t.amber.opacity(0.4))
             .h(dp(22.))
             .when(!words, |d| d.w(dp(22.)).justify_center())
-            .tooltip(tip(
-                t.dark,
-                if words {
-                    t!("sidebar-offline-detail")
-                } else {
-                    self.offline_label().into()
-                },
-                "",
-            ))
+            .tooltip(tip(t.dark, self.offline_tip(words), ""))
             .child(div().size(dp(6.)).flex_none().rounded_full().bg(t.amber))
             .when(words, |d| d.child(meta(self.offline_label(), t.text2)))
     }
@@ -2702,5 +2722,134 @@ mod tests {
         assert_eq!(fit_by(name, 10., width), "Health +…");
         assert_eq!(fit_by(name, 20., width), "Health + Fitness/Gr…");
         assert_eq!(fit_by(name, 40., width), name);
+    }
+}
+
+/// The most lines the Offline pill's tooltip lists; past it, the last counts the rest.
+const WAITING_LINES: usize = 5;
+
+/// What waits to go out, a line for each kind of change, the latest first, mail to send
+/// before them: "2 moved to Work". `folders`: a label only moves (`only_folders`).
+fn waiting_lines(
+    changes: &[(String, outbox::Action)],
+    mail: usize,
+    folders: bool,
+    name: impl Fn(&str) -> String,
+) -> Vec<String> {
+    let mut kinds: Vec<(&outbox::Action, Vec<&str>)> = Vec::new();
+    for (id, action) in changes.iter().rev() {
+        match kinds.iter_mut().find(|(kind, _)| *kind == action) {
+            Some((_, ids)) if ids.contains(&id.as_str()) => {}
+            Some((_, ids)) => ids.push(id),
+            None => kinds.push((action, vec![id])),
+        }
+    }
+    let mut lines: Vec<(String, usize)> = (mail > 0)
+        .then(|| (t!("sidebar-waiting-mail", n = mail).to_string(), mail))
+        .into_iter()
+        .chain(
+            kinds
+                .into_iter()
+                .map(|(action, ids)| (waiting_line(action, ids.len(), folders, &name), ids.len())),
+        )
+        .collect();
+    if lines.len() > WAITING_LINES {
+        let more: usize = lines.drain(WAITING_LINES - 1..).map(|(_, n)| n).sum();
+        lines.push((t!("sidebar-waiting-more", n = more).to_string(), more));
+    }
+    lines.into_iter().map(|(line, _)| line).collect()
+}
+
+/// One kind of change waiting, done to `n` conversations.
+fn waiting_line(
+    action: &outbox::Action,
+    n: usize,
+    folders: bool,
+    name: &impl Fn(&str) -> String,
+) -> String {
+    use mail::Change::*;
+    match action {
+        outbox::Action::Change(change) => match change {
+            MarkRead => t!("sidebar-waiting-read", n = n),
+            MarkUnread => t!("sidebar-waiting-unread", n = n),
+            Star => t!("sidebar-waiting-starred", n = n),
+            Unstar => t!("sidebar-waiting-unstarred", n = n),
+            Archive => t!("actions-removed-many-done", n = n),
+            Unarchive | NotSpam => t!("actions-removed-many-inbox", n = n),
+            Trash => t!("actions-removed-many-trash", n = n),
+            Untrash => t!("actions-removed-many-restored", n = n),
+            Spam => t!("actions-removed-many-spam", n = n),
+        },
+        outbox::Action::Relabel { add, remove } => match add.first() {
+            Some(label) if label == "INBOX" => t!("actions-removed-many-inbox", n = n),
+            Some(label) if folders || !remove.is_empty() => {
+                t!("sidebar-waiting-moved", n = n, name = name(label))
+            }
+            Some(label) => t!("sidebar-waiting-labelled", n = n, name = name(label)),
+            None => t!(
+                "sidebar-waiting-unlabelled",
+                n = n,
+                name = remove.first().map_or_else(String::new, |l| name(l))
+            ),
+        },
+        outbox::Action::Delete => t!("sidebar-waiting-deleted", n = n),
+        outbox::Action::Empty(bin) => t!(
+            "sidebar-waiting-emptied",
+            name = match bin {
+                mail::Bin::Spam => t!("actions-bin-spam"),
+                mail::Bin::Trash => t!("actions-bin-trash"),
+            }
+            .to_string()
+        ),
+    }
+    .to_string()
+}
+
+#[cfg(test)]
+mod waiting_tests {
+    use super::*;
+
+    fn moved(to: &str) -> outbox::Action {
+        outbox::Action::Relabel {
+            add: vec![to.into()],
+            remove: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn waiting_changes_are_grouped_latest_first() {
+        let read = outbox::Action::Change(mail::Change::MarkRead);
+        let changes = vec![
+            ("a".into(), read.clone()),
+            ("b".into(), moved("L1")),
+            ("a".into(), read.clone()),
+            ("c".into(), moved("L1")),
+            ("d".into(), outbox::Action::Delete),
+        ];
+        let name = |id: &str| if id == "L1" { "Work".into() } else { id.into() };
+        assert_eq!(
+            waiting_lines(&changes, 1, true, name),
+            [
+                "1 message to send",
+                "1 deleted permanently",
+                "2 moved to “Work”",
+                "1 marked read",
+            ]
+        );
+        assert_eq!(
+            waiting_lines(&changes[1..2], 0, false, name),
+            ["1 labelled “Work”"]
+        );
+    }
+
+    #[test]
+    fn past_five_kinds_the_rest_are_counted() {
+        let changes: Vec<_> = (0..7)
+            .map(|i| (format!("t{i}"), moved(&format!("L{i}"))))
+            .collect();
+        let lines = waiting_lines(&changes, 0, true, |id: &str| id.to_string());
+        assert_eq!(lines.len(), WAITING_LINES);
+        assert_eq!(lines[0], "1 moved to “L6”");
+        assert_eq!(lines[4], "and 3 more");
     }
 }
