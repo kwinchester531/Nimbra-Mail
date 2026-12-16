@@ -795,8 +795,12 @@ impl Nimbra {
                 .is_none_or(|at| !at.stands(self.changes_seen()));
         let known_ids = listing::count_ids(self.labels.iter().map(|l| l.id.as_str()));
         let depth = self.listed().len().clamp(listing::PAGE, 500);
+        // Once shown from the kept mail, checked against the server too, not only the
+        // change feed: once a session, and at each reload.
+        let relist = !first && self.relisted.insert(view);
         let request = refresh::Refresh {
             view,
+            relist,
             label,
             messages: self.messages_in(view),
             depth,
@@ -871,6 +875,9 @@ impl Nimbra {
                         }
                         this.fill_ready = true;
                         this.tend_fills(cx);
+                        if !this.relisted.contains(&view) && this.mailbox == view {
+                            this.refresh_stored(cx);
+                        }
                         // Now that the page is shown.
                         if let Some(ids) = count_after {
                             this.count_shown(ids, cx);
