@@ -4,6 +4,7 @@
 use super::*;
 use futures::StreamExt as _;
 use nimbra_core::listing;
+use nimbra_core::outbox;
 
 /// A thread to open as soon as the list has it (`Nimbra::open_when_listed`): one a
 /// notification or a search result asked for.
@@ -3612,6 +3613,13 @@ impl Nimbra {
             }
             let ids: Vec<(String, bool)> =
                 batch.iter().map(|g| (g.id.clone(), g.removed)).collect();
+            // On disk before it goes out, and off it once settled: a change never heard
+            // back about (a crash, power lost) is made by the next run (`outbox::recover`).
+            let store = self.store_of(&account);
+            let made: Vec<_> = ids.iter().map(|(id, _)| (id.clone(), change)).collect();
+            let written = store
+                .as_ref()
+                .map(|store| outbox::setting_out(store, made.clone()));
             let steps: Vec<_> = batch
                 .into_iter()
                 .map(|g| self.steps.start(g.account, g.id, g.change))
@@ -3627,6 +3635,9 @@ impl Nimbra {
                 if let Some(after) = after {
                     after.await.ok();
                 }
+                if let Some(written) = written {
+                    written.await.ok();
+                }
                 let results = cx
                     .background_executor()
                     .spawn(async move {
@@ -3638,6 +3649,9 @@ impl Nimbra {
                 this.update(cx, |this, cx| {
                     for ((id, removed), result) in ids.into_iter().zip(results) {
                         this.step_ended(account.clone(), id, change, removed, result, cx);
+                    }
+                    if let Some(store) = &store {
+                        outbox::settled(store, made);
                     }
                 })
                 .ok();
@@ -4450,6 +4464,9 @@ impl StoreRead {
         let opened = crate::store::Store::open(&account);
         drop(reading);
         let store = Arc::new(opened?);
+        if outbox::recover(&store).is_err() {
+            eprintln!("nimbra: could not queue the changes left on their way");
+        }
         let saved: Option<Saved> = store.load("meta");
         // The mail kept on this Mac, where the mailbox lists from; else (no
         // database, or a mailbox it does not keep) its record.

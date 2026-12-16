@@ -542,6 +542,9 @@ impl Nimbra {
                 .background_executor()
                 .spawn(async move {
                     let store = Arc::new(crate::store::Store::open_quietly(&key)?);
+                    if nimbra_core::outbox::recover(&store).is_err() {
+                        eprintln!("nimbra: could not queue the changes left on their way");
+                    }
                     client.keep_rows_in(&store);
                     let waiting = store
                         .load::<Outbox>("outbox")
