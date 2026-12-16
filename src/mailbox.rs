@@ -1968,6 +1968,8 @@ impl Nimbra {
                         break;
                     };
                     client.watch_elsewhere(notify_filed);
+                    // Not shown: none of its mailboxes is open.
+                    client.watch_open(None);
                     let asked = from.clone();
                     let account = id.clone();
                     let connected = connected.clone();
