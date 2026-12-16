@@ -2,6 +2,7 @@
 //! sheet that creates, renames and deletes them.
 
 use super::*;
+use crate::outbox;
 
 /// What the label sheet does with the name typed in it.
 #[derive(Clone, PartialEq)]
@@ -843,25 +844,51 @@ impl Nimbra {
             return;
         };
         mail.labels.retain(|id| *id != label_id);
-        let (Some(client), Some(id)) = (client, mail.id.clone()) else {
-            cx.notify();
+        if let (Some(client), Some(id)) = (client, mail.id.clone()) {
+            let account = self.account_of(&self.mails[index]).to_string();
+            self.unlabel(client, account, id, label_id, cx);
+        }
+        cx.notify();
+    }
+
+    /// Takes a label off a thread on the server: written down first, and kept for the
+    /// connection when offline (`going_out`).
+    pub(super) fn unlabel(
+        &mut self,
+        client: Arc<mail::Client>,
+        account: String,
+        id: String,
+        label_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let taking = outbox::Action::Relabel {
+            add: Vec::new(),
+            remove: vec![label_id.clone()],
+        };
+        let Some(going) = self.going_out(&account, std::slice::from_ref(&id), taking, cx) else {
             return;
         };
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
+            let write_down = going.write_down();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let _working = working;
+                    write_down();
                     client.remove_label(&id, &label_id)
                 })
                 .await;
-            if let Err(error) = result {
-                this.update(cx, |this, cx| this.fail(error, cx)).ok();
-            }
+            this.update(cx, |this, cx| {
+                if !this.came_back(going, result.as_ref().err(), cx)
+                    && let Err(error) = result
+                {
+                    this.fail(error, cx);
+                }
+            })
+            .ok();
         })
         .detach();
-        cx.notify();
     }
 
     /// Opens the label sheet to edit a label: its own name in the field, the label it is
@@ -1680,13 +1707,13 @@ impl Nimbra {
     }
 
     /// Move to Inbox (from the menu or a drag). Out of a label or Blocked it takes the label
-    /// off as well (`leave_label`), which the offline queue cannot keep: offline, it says so
-    /// instead of moving.
+    /// off as well (`leave_label`). Out of Blocked it unblocks the sender too, which needs
+    /// the server: offline, it says so instead of moving.
     pub(super) fn move_to_inbox(&mut self, cx: &mut Context<Self>) {
         let leaving = self
             .targets()
             .iter()
-            .any(|&index| self.label_to_leave(index).is_some());
+            .any(|&index| self.blocked_to_leave(index).is_some());
         if leaving && self.offline {
             self.notice = Some(t!("labels-leaving-offline"));
             cx.notify();
@@ -1745,21 +1772,49 @@ impl Nimbra {
             .store_of(&account)
             .filter(|_| self.blocked_label(index).as_ref() == Some(&label));
         let known = mail.sender_address.clone();
+        // A plain label's move is written down first and kept for the connection when
+        // offline (`going_out`); one out of Blocked needs the server to unblock.
+        let mut going = None;
+        if store.is_none() {
+            let moving = outbox::Action::Relabel {
+                add: vec!["INBOX".into()],
+                remove: vec![label.clone()],
+            };
+            match self.going_out(&account, std::slice::from_ref(&id), moving, cx) {
+                Some(out) => going = Some(out),
+                None => {
+                    self.leaving.remove(&id);
+                    return;
+                }
+            }
+        }
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
+            let write_down = going.as_ref().map(super::mailbox::Going::write_down);
             let thread = id.clone();
             let leave = label.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let _working = working;
+                    if let Some(write_down) = write_down {
+                        write_down();
+                    }
                     leave_label_now(&*client, store.as_deref(), &thread, &leave, &known)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.tally.touch(&account);
                 this.leaving.remove(&id);
+                let kept =
+                    going.is_some_and(|going| this.came_back(going, result.as_ref().err(), cx));
                 let error = match result {
+                    Err(_) if kept => {
+                        if !this.left_label.contains_key(&id) {
+                            this.send_back(&account, id, label, cx);
+                        }
+                        return;
+                    }
                     Ok(unblocked) => {
                         match this.left_label.get_mut(&id) {
                             Some(left) => left.1 = unblocked,
@@ -1828,18 +1883,29 @@ impl Nimbra {
             return;
         };
         let account = account.to_string();
+        let back = outbox::Action::Relabel {
+            add: vec![label.clone()],
+            remove: vec!["INBOX".into()],
+        };
+        let Some(going) = self.going_out(&account, std::slice::from_ref(&id), back, cx) else {
+            return;
+        };
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
+            let write_down = going.write_down();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let _working = working;
+                    write_down();
                     client.relabel(&id, &[&label], &["INBOX"])
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.tally.touch(&account);
-                if let Err(error) = result {
+                if !this.came_back(going, result.as_ref().err(), cx)
+                    && let Err(error) = result
+                {
                     this.fail(error, cx);
                 }
             })
@@ -2036,26 +2102,37 @@ impl Nimbra {
             labelling.push((client, account, id));
             return over;
         }
+        let adding = adding(&label_id);
+        let Some(going) = self.going_out(&account, std::slice::from_ref(&id), adding, cx) else {
+            end.send(()).ok();
+            return over;
+        };
         let working = self.writes.begin();
         let turn = self.turns.wait();
         cx.spawn(async move |this, cx| {
             let turn = turn.await;
+            let write_down = going.write_down();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let _working = working;
+                    write_down();
                     client.add_label(&id, &label_id)
                 })
                 .await;
             drop(turn);
-            this.update(cx, |this, cx| match result {
-                Ok(()) => {
-                    if let Some(name) = labelled {
-                        this.notice = Some(t!("labels-labelled", name = short(&name, 30)));
-                        cx.notify();
+            this.update(cx, |this, cx| {
+                let kept = this.came_back(going, result.as_ref().err(), cx);
+                match result {
+                    Ok(()) => {
+                        if let Some(name) = labelled {
+                            this.notice = Some(t!("labels-labelled", name = short(&name, 30)));
+                            cx.notify();
+                        }
                     }
+                    Err(_) if kept => {}
+                    Err(error) => this.fail(error, cx),
                 }
-                Err(error) => this.fail(error, cx),
             })
             .ok();
             end.send(()).ok();
@@ -2167,16 +2244,19 @@ impl Nimbra {
         }
         let waits: Vec<_> = batches
             .into_iter()
-            .map(|(client, _, ids)| {
+            .filter_map(|(client, account, ids)| {
+                let going = self.going_out(&account, &ids, adding(&label_id), cx)?;
                 let working = self.writes.begin();
                 let turn = self.turns.wait();
                 let label_id = label_id.clone();
-                cx.spawn(async move |_, cx| {
+                Some(cx.spawn(async move |this, cx| {
                     let turn = turn.await;
+                    let write_down = going.write_down();
                     let failed = cx
                         .background_executor()
                         .spawn(async move {
                             let _working = working;
+                            write_down();
                             client
                                 .relabel_many(&ids, &[&label_id], &[])
                                 .into_iter()
@@ -2184,8 +2264,12 @@ impl Nimbra {
                         })
                         .await;
                     drop(turn);
-                    failed
-                })
+                    let result = failed.map_or(Ok(()), Err);
+                    let kept = this.update(cx, |this, cx| {
+                        this.came_back(going, result.as_ref().err(), cx)
+                    });
+                    result.err().filter(|_| !matches!(kept, Ok(true)))
+                }))
             })
             .collect();
         cx.spawn(async move |this, cx| {
@@ -2240,6 +2324,14 @@ impl Nimbra {
         let over = self.label_row(index, label_id, Some(name), cx);
         cx.notify();
         over
+    }
+}
+
+/// Putting this label on a thread, as it waits for the server (`Nimbra::going_out`).
+fn adding(label_id: &str) -> outbox::Action {
+    outbox::Action::Relabel {
+        add: vec![label_id.to_string()],
+        remove: Vec::new(),
     }
 }
 

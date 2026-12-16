@@ -4,7 +4,7 @@
 
 use super::*;
 
-use crate::outbox::{CaughtUp, Stuck, TRIES, catch_up, with_caught_up};
+use crate::outbox::{self, CaughtUp, Stuck, TRIES, catch_up, with_caught_up};
 use std::{cell::Cell, rc::Rc};
 
 /// Send, while From is changing and the files are still being read from the old account.
@@ -73,7 +73,7 @@ impl Nimbra {
     pub(super) fn queue_away(
         &mut self,
         account: &str,
-        changes: Vec<(String, mail::Change)>,
+        changes: Vec<(String, outbox::Action)>,
     ) -> bool {
         let Some(store) = self.other_stores.get(account) else {
             return false;

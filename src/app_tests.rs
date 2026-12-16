@@ -608,6 +608,30 @@ fn v_moves_the_thread_to_a_label_typed_in_the_palette() {
 }
 
 #[test]
+fn offline_a_move_to_a_label_waits_and_goes_in_order_once_the_server_answers_again() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    open_the_top(cx);
+    fake.offline
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    cx.simulate_keystrokes("v");
+    cx.simulate_input("Work");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t2", "t3"]);
+    assert!(asked_of(&fake, "t1").is_empty());
+    fake.offline
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    wait(cx, crate::outbox::RETRY_EVERY);
+    assert_eq!(
+        asked_of(&fake, "t1"),
+        ["relabel +[\"Label_9\"] -[]", "Archive"]
+    );
+    assert_eq!(fake.labels_of("t1"), ["Label_9"]);
+}
+
+#[test]
 fn h_snoozes_the_thread_until_the_time_picked() {
     let fake = inbox();
     let mut app = gpui::TestAppContext::single();

@@ -3479,7 +3479,7 @@ impl Nimbra {
         // It follows what waits for the connection, so it waits too.
         if account == self.account_id {
             if self.outbox.changes.iter().any(|(queued, _)| *queued == id) {
-                self.outbox.changes.push((id, change));
+                self.outbox.changes.push((id, change.into()));
                 self.save_outbox();
                 self.went_offline(cx);
                 return;
@@ -3513,7 +3513,7 @@ impl Nimbra {
                 store.update_soon("outbox", move |outbox: &mut Outbox| {
                     let waiting = outbox.changes.iter().any(|(queued, _)| *queued == id);
                     if waiting {
-                        outbox.changes.push((id, change));
+                        outbox.changes.push((id, change.into()));
                     }
                     waiting
                 })
@@ -3616,10 +3616,11 @@ impl Nimbra {
             // On disk before it goes out, and off it once settled: a change never heard
             // back about (a crash, power lost) is made by the next run (`outbox::recover`).
             let store = self.store_of(&account);
-            let made: Vec<_> = ids.iter().map(|(id, _)| (id.clone(), change)).collect();
-            let written = store
-                .as_ref()
-                .map(|store| outbox::setting_out(store, made.clone()));
+            let made: Vec<_> = ids
+                .iter()
+                .map(|(id, _)| (id.clone(), change.into()))
+                .collect();
+            let write_down = Going::writer(&store, &made);
             let steps: Vec<_> = batch
                 .into_iter()
                 .map(|g| self.steps.start(g.account, g.id, g.change))
@@ -3635,13 +3636,11 @@ impl Nimbra {
                 if let Some(after) = after {
                     after.await.ok();
                 }
-                if let Some(written) = written {
-                    written.await.ok();
-                }
                 let results = cx
                     .background_executor()
                     .spawn(async move {
                         let _working = working;
+                        write_down();
                         leaving::Step::run_all(&steps, &*client)
                     })
                     .await;
@@ -3658,6 +3657,91 @@ impl Nimbra {
             })
             .detach();
         }
+    }
+
+    /// Puts changes that could not go out in their account's offline queue, to be made once
+    /// the connection is back. Whether it has a queue to keep them in.
+    fn keep_for_later(
+        &mut self,
+        account: &str,
+        changes: Vec<(String, outbox::Action)>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if account == self.account_id {
+            self.outbox.changes.extend(changes);
+            self.save_outbox();
+            self.went_offline(cx);
+        } else if self.queue_away(account, changes) {
+            self.notice = Some(t!("app-mailbox-account-offline"));
+            cx.notify();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Before `action` goes to the server for threads `ids` of `account` outside
+    /// `start_steps` (a label, a move, a delete for good): written down first
+    /// (`outbox::setting_out`), so it is not lost if the app stops on its way. `None` when
+    /// something before it waits for the connection: it is put in line after that and is
+    /// not to be sent now.
+    pub(super) fn going_out(
+        &mut self,
+        account: &str,
+        ids: &[String],
+        action: outbox::Action,
+        cx: &mut Context<Self>,
+    ) -> Option<Going> {
+        let made: Vec<_> = ids.iter().map(|id| (id.clone(), action.clone())).collect();
+        let waits = if account == self.account_id {
+            let queued = |(id, _): &(String, outbox::Action)| ids.contains(id);
+            self.outbox.changes.iter().any(queued)
+        } else {
+            self.away_waiting.contains(account)
+        };
+        if waits && self.keep_for_later(account, made.clone(), cx) {
+            return None;
+        }
+        Some(Going {
+            account: account.to_string(),
+            store: self.store_of(account),
+            made,
+        })
+    }
+
+    /// `going_out`'s change came back from the server: off the record, and in line for the
+    /// connection if it could not go out. Whether it was kept for later.
+    pub(super) fn came_back(
+        &mut self,
+        going: Going,
+        error: Option<&anyhow::Error>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let offline = error.is_some_and(|error| error.is::<mail::Offline>());
+        let kept = offline && self.keep_for_later(&going.account, going.made.clone(), cx);
+        if let Some(store) = &going.store {
+            outbox::settled(store, going.made);
+        }
+        kept
+    }
+
+    /// `came_back` for each account's part of work that stops at the first account it fails
+    /// for (`delete_each`, `empty_each`): those before it went through, and it and those
+    /// after it are kept for the connection if it failed offline. Whether they were.
+    pub(super) fn all_came_back(
+        &mut self,
+        goings: Vec<Going>,
+        failed: Option<(&str, &anyhow::Error)>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mut reached = false;
+        let mut kept = failed.is_some();
+        for going in goings {
+            reached |= failed.is_some_and(|(account, _)| account == going.account);
+            let error = failed.filter(|_| reached).map(|(_, error)| error);
+            kept &= self.came_back(going, error, cx) || error.is_none();
+        }
+        kept
     }
 
     /// A change to a thread came back from the server: settled in order, kept for the
@@ -3683,22 +3767,14 @@ impl Nimbra {
         let waiting: Vec<_> = settled
             .into_iter()
             .filter(|(_, end)| *end == End::Offline)
-            .map(|(step, _)| (step.id.clone(), step.change))
+            .map(|(step, _)| (step.id.clone(), step.change.clone()))
             .collect();
         // An account with no store has nowhere to keep it: undone, and said.
-        let mut kept = shown || self.other_stores.contains_key(&account);
-        if !waiting.is_empty() {
-            if shown {
-                self.outbox.changes.extend(waiting);
-                self.save_outbox();
-                self.went_offline(cx);
-            } else if self.queue_away(&account, waiting) {
-                self.notice = Some(t!("app-mailbox-account-offline"));
-                cx.notify();
-            } else {
-                kept = false;
-            }
-        }
+        let kept = if waiting.is_empty() {
+            shown || self.other_stores.contains_key(&account)
+        } else {
+            self.keep_for_later(&account, waiting, cx)
+        };
         let Err(error) = result else {
             return;
         };
@@ -4446,6 +4522,36 @@ pub(super) struct StoreOpened {
     first_look: Option<crate::mail_views::FirstLook>,
     /// The counts last known (`tally::Kept`).
     tally: Option<crate::tally::Kept>,
+}
+
+/// A change on its way to the server outside `start_steps` (`Nimbra::going_out`), until
+/// it comes back (`Nimbra::came_back`).
+pub(super) struct Going {
+    account: String,
+    store: Option<Arc<crate::store::Store>>,
+    made: Vec<(String, outbox::Action)>,
+}
+
+impl Going {
+    /// What writes it down (`outbox::setting_out`), to call where it is sent, just before.
+    /// Blocking (disk).
+    pub(super) fn write_down(&self) -> impl FnOnce() + Send + 'static {
+        Going::writer(&self.store, &self.made)
+    }
+
+    fn writer(
+        store: &Option<Arc<crate::store::Store>>,
+        made: &[(String, outbox::Action)],
+    ) -> impl FnOnce() + Send + 'static {
+        let (store, made) = (store.clone(), made.to_vec());
+        move || {
+            if let Some(store) = store
+                && outbox::setting_out(&store, &made).is_err()
+            {
+                eprintln!("nimbra: could not write down a change on its way");
+            }
+        }
+    }
 }
 
 impl StoreRead {
