@@ -118,6 +118,10 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Delete “{ $name }”?
 app-delete-folder-body = It is a folder on this account's server: it is deleted with the mail in it.
 app-delete-label-body = The label is removed from Gmail. The mail it was on stays where it is.
+# A label of Proton Mail, through Proton Mail Bridge (not one of its folders).
+app-delete-proton-label-body = The label is removed from Proton Mail. The mail it was on stays where it is.
+# A folder of Proton Mail, through Proton Mail Bridge: its mail stays in Proton's All Mail.
+app-delete-proton-folder-body = The folder is removed from Proton Mail. The mail in it stays in All Mail.
 app-delete-folder = Delete folder
 app-delete-label = Delete label
 # { $n } is how many accounts have the label.

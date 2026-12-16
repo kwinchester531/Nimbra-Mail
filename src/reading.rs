@@ -2362,9 +2362,18 @@ impl Nimbra {
                     .relative()
                     .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
                     .press(t)
-                    .tooltip(tip(t.dark, t!("reading-add-label"), ""))
+                    .tooltip(tip(
+                        t.dark,
+                        t!("reading-add-label"),
+                        crate::shortcuts::label("label"),
+                    ))
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                        this.set_hint(*hovered, "reading-add-label", "", cx)
+                        this.set_hint(
+                            *hovered,
+                            "reading-add-label",
+                            crate::shortcuts::label("label"),
+                            cx,
+                        )
                     }))
                     .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -2522,13 +2531,13 @@ impl Nimbra {
                     .into_any_element(),
             );
             // The writing help's card takes the Brief's place while it shows.
-            if !self.ai_card_shows(m) && !m.brief.is_empty() {
+            if !self.ai_card_shows(m, None) && !m.brief.is_empty() {
                 under.push(self.brief(t, m).into_any_element());
             }
         }
         // The writing help's card, in either view: an email in its own formatting has it
         // over its first message as the reader has it under the subject.
-        if let Some(card) = self.ai_card_view(t, m, cx) {
+        if let Some(card) = self.ai_card_view(t, m, None, cx) {
             under.push(card);
         }
         // In its own formatting, with remote images held back: the button that loads them

@@ -400,7 +400,7 @@ impl Render for MessageWindow {
                 n.settings.load_images || self.images_loaded,
                 crate::webview::zoom_for(n.settings.reader_text),
                 n.folds_moving(),
-                n.has_folders(&self.account),
+                n.only_folders(&self.account),
             )
         };
         let t = Theme::of(dark);
@@ -608,7 +608,11 @@ impl Render for MessageWindow {
                         .relative()
                         .child(menus::anchor_for(&anchors, Menu::Labels))
                         .press(&t)
-                        .tooltip(tip(t.dark, t!("reading-add-label"), ""))
+                        .tooltip(tip(
+                            t.dark,
+                            t!("reading-add-label"),
+                            crate::shortcuts::label("label"),
+                        ))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.on_thread(window, cx, |n, window, cx| {
                                 n.toggle_menu(Menu::Labels, window, cx)
@@ -739,9 +743,12 @@ impl Render for MessageWindow {
                     .into_any_element(),
                 );
             }
-            let content = self
-                .owner
-                .update(cx, |n, cx| n.conversation(&t, &conversation, under, cx));
+            // The writing help's card asked for here, as the main window's reader has it.
+            let here = Some(window.window_handle());
+            let content = self.owner.update(cx, |n, cx| {
+                under.splice(0..0, n.ai_card_view(&t, &m, here, cx));
+                n.conversation(&t, &conversation, under, cx)
+            });
             div()
                 .id("message-window-scroll")
                 .flex_1()
@@ -828,12 +835,35 @@ impl Render for MessageWindow {
                     true
                 })
             }))
+            // ⌘J and the palette's writing help: its card shows here, for this thread.
+            .on_action(cx.listener(|this, _: &AiSummarize, window, cx| {
+                this.on_thread(window, cx, |n, window, cx| {
+                    n.ai_summarize(Some(window.window_handle()), cx)
+                })
+            }))
+            .on_action(cx.listener(|this, _: &AiTranslateMessage, window, cx| {
+                this.on_thread(window, cx, |n, window, cx| {
+                    n.ai_translate_message(Some(window.window_handle()), cx)
+                })
+            }))
+            .on_action(cx.listener(|this, _: &AiTranslateTo, window, cx| {
+                this.on_thread(window, cx, |n, window, cx| n.ai_translate_menu(window, cx))
+            }))
             // H, and Message › Snooze… in the menu bar, while this window is key.
             .on_action(cx.listener(|this, _: &OpenSnooze, window, cx| this.snooze(window, cx)))
             // V: the Move to menu, under its button.
             .on_action(cx.listener(|this, _: &MoveTo, window, cx| {
                 this.on_thread(window, cx, |n, window, cx| {
                     n.toggle_menu(Menu::MoveTo, window, cx)
+                })
+            }))
+            // L: the Label menu, under its button, where the mail has labels.
+            .on_action(cx.listener(|this, _: &AddLabel, window, cx| {
+                if this.owner.read(cx).only_folders(&this.account) {
+                    return;
+                }
+                this.on_thread(window, cx, |n, window, cx| {
+                    n.toggle_menu(Menu::Labels, window, cx)
                 })
             }))
             // Z, ⌘Z and Edit › Undo, as in the main window: a reply discarded here comes back
