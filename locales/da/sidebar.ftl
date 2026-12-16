@@ -11,8 +11,24 @@ sidebar-check-mail = Tjek for ny mail
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · { $n } venter
+sidebar-offline-waiting =
+    { $n ->
+        [one] Offline · { $n } ændring venter
+       *[other] Offline · { $n } ændringer venter
+    }
 sidebar-offline-detail = Ændringer gemmes og sendes, når forbindelsen er tilbage
+sidebar-waiting-mail = Beskeder der skal sendes
+sidebar-waiting-read = Markeret som læst
+sidebar-waiting-unread = Markeret som ulæst
+sidebar-waiting-starred = Stjernemarkeret
+sidebar-waiting-unstarred = Stjerne fjernet
+sidebar-waiting-moved = Flyttet til “{ $name }”
+sidebar-waiting-labelled = Etiket “{ $name }” tilføjet
+sidebar-waiting-unlabelled = “{ $name }” fjernet
+sidebar-waiting-deleted = Slettet permanent
+sidebar-waiting-emptied-trash = Papirkurv tømt
+sidebar-waiting-emptied-spam = Spam tømt
+sidebar-waiting-more = Andre ændringer
 
 ## Search field
 

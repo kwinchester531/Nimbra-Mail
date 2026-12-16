@@ -11,8 +11,27 @@ sidebar-check-mail = Check for mail
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · { $n } waiting
+sidebar-offline-waiting =
+    { $n ->
+        [one] Offline · { $n } change waiting
+       *[other] Offline · { $n } changes waiting
+    }
 sidebar-offline-detail = Changes are kept and sent when the connection is back
+# The Offline pill's tooltip lists what waits, a row for each kind of change with how
+# many beside it. { $name } is a label or folder.
+sidebar-waiting-mail = Messages to send
+sidebar-waiting-read = Marked read
+sidebar-waiting-unread = Marked unread
+sidebar-waiting-starred = Starred
+sidebar-waiting-unstarred = Unstarred
+sidebar-waiting-moved = Moved to “{ $name }”
+sidebar-waiting-labelled = Labelled “{ $name }”
+sidebar-waiting-unlabelled = Removed “{ $name }”
+sidebar-waiting-deleted = Deleted permanently
+sidebar-waiting-emptied-trash = Trash emptied
+sidebar-waiting-emptied-spam = Spam emptied
+# The last row, when there are more kinds than fit.
+sidebar-waiting-more = Other changes
 
 ## Search field
 

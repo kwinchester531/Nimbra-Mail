@@ -11,8 +11,20 @@ sidebar-check-mail = 收取郵件
 
 sidebar-offline = 離線
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = 離線 · { $n } 項等待中
+sidebar-offline-waiting = 離線 · { $n } 項變更等待中
 sidebar-offline-detail = 變更會先保存，連線恢復後再送出
+sidebar-waiting-mail = 待傳送的郵件
+sidebar-waiting-read = 已標為已讀
+sidebar-waiting-unread = 已標為未讀
+sidebar-waiting-starred = 已加星號
+sidebar-waiting-unstarred = 已移除星號
+sidebar-waiting-moved = 已移到「{ $name }」
+sidebar-waiting-labelled = 已新增標籤「{ $name }」
+sidebar-waiting-unlabelled = 已移除「{ $name }」
+sidebar-waiting-deleted = 已永久刪除
+sidebar-waiting-emptied-trash = 已清空垃圾桶
+sidebar-waiting-emptied-spam = 已清空垃圾郵件
+sidebar-waiting-more = 其他變更
 
 ## Search field
 
