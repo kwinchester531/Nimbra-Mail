@@ -464,7 +464,7 @@ impl Nimbra {
         match event {
             Event::Tray(crate::tray::Clicked::Open) => {}
             Event::Tray(crate::tray::Clicked::Check) => {
-                self.reset_watches();
+                self.reset_watches(cx);
                 crate::integration::end_pauses();
                 self.refresh(cx);
             }
@@ -752,13 +752,19 @@ impl Nimbra {
     }
 
     /// Drops idle push connections and wakes any in-flight `wait_for_change` on every
-    /// connected account so the next look checks the server afresh.
-    pub(super) fn reset_watches(&self) {
+    /// connected account so the next look checks the server afresh: the shown one's at
+    /// once, the others' a second or so apart, so they do not all connect in one instant.
+    pub(super) fn reset_watches(&self, cx: &mut Context<Self>) {
         if let Some(client) = &self.connection {
             client.reset_watch();
         }
-        for client in self.others.values() {
-            client.reset_watch();
+        for (turn, client) in self.others.values().cloned().enumerate() {
+            cx.spawn(async move |_, cx| {
+                let wait = nimbra_core::watching::stagger(turn + 1);
+                cx.background_executor().timer(wait).await;
+                client.reset_watch();
+            })
+            .detach();
         }
     }
 
@@ -773,7 +779,7 @@ impl Nimbra {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             if SETTLING.with(|n| n.get()) == turn {
-                this.update(cx, |this, _| this.reset_watches()).ok();
+                this.update(cx, |this, cx| this.reset_watches(cx)).ok();
                 crate::integration::end_pauses();
             }
         })

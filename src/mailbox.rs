@@ -1942,7 +1942,7 @@ impl Nimbra {
                 // Flush queued changes first, then check all secondary accounts concurrently
                 // with a per-account timeout so one slow server never blocks the rest.
                 let mut jobs = Vec::new();
-                for (id, client) in others {
+                for (turn, (id, client)) in others.into_iter().enumerate() {
                     if this
                         .update(cx, |this, _| this.cooling_left(&id).is_some())
                         .unwrap_or(false)
@@ -1976,6 +1976,11 @@ impl Nimbra {
                     let writes = writes.clone();
                     let executor = cx.background_executor().clone();
                     jobs.push(async move {
+                        // After the shown account's, and a second or so apart: not every
+                        // account connects in one instant (launch, waking, back online).
+                        executor
+                            .timer(nimbra_core::watching::stagger(turn + 1))
+                            .await;
                         let checked = within(&executor, move || {
                             let swept = from.is_none();
                             let (at, fresh, filed, changed) = match from {
