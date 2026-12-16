@@ -3263,7 +3263,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4316,7 +4316,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.86"
-source = "git+https://github.com/nimbra-mail/core?tag=v0.1.86#621d75829a23c470b7fe0b544b1344c6eb765ea0"
+source = "git+https://github.com/kwinchester531/core?branch=test%2Ffolder-sync#b34ed3c17a13cf970a1d68ab6ddcf25249261a53"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -6976,7 +6976,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
