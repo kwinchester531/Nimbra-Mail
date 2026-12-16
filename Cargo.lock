@@ -3263,7 +3263,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.57.0",
 ]
 
 [[package]]
@@ -3489,7 +3489,7 @@ dependencies = [
 [[package]]
 name = "imap-proto"
 version = "0.16.7"
-source = "git+https://github.com/nimbra-mail/core?rev=809b0aed75caa69307fcf4e9aacc54a4b73c510e#809b0aed75caa69307fcf4e9aacc54a4b73c510e"
+source = "git+https://github.com/nimbra-mail/core?rev=621d75829a23c470b7fe0b544b1344c6eb765ea0#621d75829a23c470b7fe0b544b1344c6eb765ea0"
 dependencies = [
  "nom 7.1.3",
 ]
@@ -4315,8 +4315,8 @@ dependencies = [
 
 [[package]]
 name = "nimbra-core"
-version = "0.1.85"
-source = "git+https://github.com/nimbra-mail/core?tag=v0.1.85#3db05195b26cb8d383393d40d4a1064d913cad12"
+version = "0.1.86"
+source = "git+https://github.com/nimbra-mail/core?tag=v0.1.86#621d75829a23c470b7fe0b544b1344c6eb765ea0"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -6976,7 +6976,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
