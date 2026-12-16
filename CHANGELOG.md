@@ -8,12 +8,14 @@
 
 ### Changed
 - **A clearer notice before mail goes to a model.** The one-time question before a conversation or a draft is sent to your provider now sits in its own panel, and its buttons stack across the card when it is too narrow for them.
+- **Faster checks on accounts with many folders.** Where the mail server can, Nimbra asks for every folder's numbers in one go instead of one folder at a time. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 - **Opened at login, Nimbra starts hidden on the Mac.** With Open at login on, Nimbra now starts with its window hidden and out of the way, checking for mail, instead of opening its window in front: click its Dock icon to bring the window back. Starting it with `--background` does the same.
 - **Typing in Translate to… on the Mac and Windows.** The language search opened from the ⋯ menu now takes what you type.
 - **Notices stay their size on a small Windows screen.** When Nimbra's window reached below the bottom of the screen, the Undo pill and other notices could grow to fill the whole window. They now keep their size and sit just above the taskbar.
 - **Writing help with OpenAI's newer models.** With your own OpenAI key, writing help and Try it failed with "The provider could not answer this time" on GPT-5 and o-series models, including the nano model Nimbra picks for you. They now answer, with room for the model to think before it writes. Thanks, [zwsn](https://github.com/zwsn).
+- **A folder that missed a change catches up.** A folder is now checked against the server once each session and again at every Reload, so mail the change feed missed appears. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.67] - 2026-12-16
 
