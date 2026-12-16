@@ -28,6 +28,11 @@ const MISSES: u8 = 2;
 /// How far the pointer may go before the tooltip gives up. GPUI hears nothing once the
 /// pointer is over the email, so would otherwise leave it showing.
 const REACH: (f32, f32) = (260., 60.);
+/// Each row under a tooltip's title, and the room for the rule above them.
+const ROW: f32 = 20.;
+const RULE: f32 = 11.;
+/// Between a row's name and its count.
+const ROW_GAP: f32 = 20.;
 
 pub struct Tip {
     dark: bool,
@@ -97,15 +102,23 @@ impl Tip {
             )
         };
         // The same paddings as `bubble`: around the label, then around the key.
-        // A line of its own for each of the label's lines.
-        let label = self
-            .label
-            .split('\n')
-            .map(|line| measure(line.to_string().into(), crate::theme::SANS, 12.))
-            .fold(0., f32::max)
-            .ceil()
-            + 1.;
-        let more = 16. * self.label.matches('\n').count() as f32;
+        // A title, then rows of a name and its count (`rows`).
+        let (title, rows) = rows(&self.label);
+        let mut label = measure(title.to_string().into(), crate::theme::SANS, 12.);
+        let (mut names, mut counts) = (0f32, 0f32);
+        for (name, count) in &rows {
+            names = names.max(measure(name.to_string().into(), crate::theme::SANS, 12.));
+            counts = counts.max(measure(count.to_string().into(), crate::theme::MONO, 11.));
+        }
+        if !rows.is_empty() {
+            label = label.max(names + ROW_GAP + counts);
+        }
+        let label = label.ceil() + 1.;
+        let more = if rows.is_empty() {
+            0.
+        } else {
+            RULE + ROW * rows.len() as f32
+        };
         let (tail, height) = if self.key.is_empty() {
             (10., 28.)
         } else {
@@ -265,17 +278,43 @@ fn bubble(dark: bool, label: &SharedString, key: &SharedString) -> Div {
         .text_size(dp(12.))
         .line_height(dp(16.))
         .text_color(t.text)
-        .child(
+        .child({
+            let (title, rows) = rows(label);
             div()
                 .flex()
                 .flex_col()
                 .whitespace_nowrap()
-                // Lines after the first are its details.
-                .children(label.split('\n').enumerate().map(|(i, line)| {
-                    div()
-                        .when(i > 0, |d| d.text_color(t.text2))
-                        .child(line.to_string())
-                })),
-        )
+                .child(title.to_string())
+                .when(!rows.is_empty(), |d| {
+                    d.child(div().my(dp((RULE - 1.) / 2.)).h(dp(1.)).bg(t.border))
+                        .children(rows.into_iter().map(|(name, count)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(dp(ROW_GAP))
+                                .h(dp(ROW))
+                                .child(div().text_color(t.text2).child(name.to_string()))
+                                .child(
+                                    div()
+                                        .font_family(crate::theme::MONO)
+                                        .text_size(dp(11.))
+                                        .text_color(t.text3)
+                                        .child(count.to_string()),
+                                )
+                        }))
+                })
+        })
         .when(!key.is_empty(), |d| d.child(kbd(&t, key)))
+}
+
+/// A label's first line, its title, and the rows under it: one per further line, a name
+/// and a count after a tab.
+fn rows(label: &str) -> (&str, Vec<(&str, &str)>) {
+    let mut lines = label.split('\n');
+    let title = lines.next().unwrap_or_default();
+    let rows = lines
+        .map(|line| line.split_once('\t').unwrap_or((line, "")))
+        .collect();
+    (title, rows)
 }

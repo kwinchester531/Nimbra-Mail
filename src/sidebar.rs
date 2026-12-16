@@ -2728,8 +2728,9 @@ mod tests {
 /// The most lines the Offline pill's tooltip lists; past it, the last counts the rest.
 const WAITING_LINES: usize = 5;
 
-/// What waits to go out, a line for each kind of change, the latest first, mail to send
-/// before them: "2 moved to Work". `folders`: a label only moves (`only_folders`).
+/// What waits to go out, a row for each kind of change, the latest first, mail to send
+/// before them: its name and how many, after a tab ("Moved to “Work”\t2"). `folders`: a
+/// label only moves (`only_folders`).
 fn waiting_lines(
     changes: &[(String, outbox::Action)],
     mail: usize,
@@ -2744,63 +2745,53 @@ fn waiting_lines(
             None => kinds.push((action, vec![id])),
         }
     }
-    let mut lines: Vec<(String, usize)> = (mail > 0)
-        .then(|| (t!("sidebar-waiting-mail", n = mail).to_string(), mail))
+    let mut rows: Vec<(String, usize)> = (mail > 0)
+        .then(|| (t!("sidebar-waiting-mail").to_string(), mail))
         .into_iter()
         .chain(
             kinds
                 .into_iter()
-                .map(|(action, ids)| (waiting_line(action, ids.len(), folders, &name), ids.len())),
+                .map(|(action, ids)| (waiting_line(action, folders, &name), ids.len())),
         )
         .collect();
-    if lines.len() > WAITING_LINES {
-        let more: usize = lines.drain(WAITING_LINES - 1..).map(|(_, n)| n).sum();
-        lines.push((t!("sidebar-waiting-more", n = more).to_string(), more));
+    if rows.len() > WAITING_LINES {
+        let more: usize = rows.drain(WAITING_LINES - 1..).map(|(_, n)| n).sum();
+        rows.push((t!("sidebar-waiting-more").to_string(), more));
     }
-    lines.into_iter().map(|(line, _)| line).collect()
+    rows.into_iter()
+        .map(|(row, n)| format!("{row}\t{n}"))
+        .collect()
 }
 
-/// One kind of change waiting, done to `n` conversations.
-fn waiting_line(
-    action: &outbox::Action,
-    n: usize,
-    folders: bool,
-    name: &impl Fn(&str) -> String,
-) -> String {
+/// One kind of change waiting.
+fn waiting_line(action: &outbox::Action, folders: bool, name: &impl Fn(&str) -> String) -> String {
     use mail::Change::*;
     match action {
         outbox::Action::Change(change) => match change {
-            MarkRead => t!("sidebar-waiting-read", n = n),
-            MarkUnread => t!("sidebar-waiting-unread", n = n),
-            Star => t!("sidebar-waiting-starred", n = n),
-            Unstar => t!("sidebar-waiting-unstarred", n = n),
-            Archive => t!("actions-removed-many-done", n = n),
-            Unarchive | NotSpam => t!("actions-removed-many-inbox", n = n),
-            Trash => t!("actions-removed-many-trash", n = n),
-            Untrash => t!("actions-removed-many-restored", n = n),
-            Spam => t!("actions-removed-many-spam", n = n),
+            MarkRead => t!("sidebar-waiting-read"),
+            MarkUnread => t!("sidebar-waiting-unread"),
+            Star => t!("sidebar-waiting-starred"),
+            Unstar => t!("sidebar-waiting-unstarred"),
+            Archive => t!("actions-removed-done"),
+            Unarchive | NotSpam => t!("actions-removed-inbox"),
+            Trash => t!("actions-removed-trash"),
+            Untrash => t!("actions-removed-restored"),
+            Spam => t!("actions-removed-spam"),
         },
         outbox::Action::Relabel { add, remove } => match add.first() {
-            Some(label) if label == "INBOX" => t!("actions-removed-many-inbox", n = n),
+            Some(label) if label == "INBOX" => t!("actions-removed-inbox"),
             Some(label) if folders || !remove.is_empty() => {
-                t!("sidebar-waiting-moved", n = n, name = name(label))
+                t!("sidebar-waiting-moved", name = name(label))
             }
-            Some(label) => t!("sidebar-waiting-labelled", n = n, name = name(label)),
+            Some(label) => t!("sidebar-waiting-labelled", name = name(label)),
             None => t!(
                 "sidebar-waiting-unlabelled",
-                n = n,
                 name = remove.first().map_or_else(String::new, |l| name(l))
             ),
         },
-        outbox::Action::Delete => t!("sidebar-waiting-deleted", n = n),
-        outbox::Action::Empty(bin) => t!(
-            "sidebar-waiting-emptied",
-            name = match bin {
-                mail::Bin::Spam => t!("actions-bin-spam"),
-                mail::Bin::Trash => t!("actions-bin-trash"),
-            }
-            .to_string()
-        ),
+        outbox::Action::Delete => t!("sidebar-waiting-deleted"),
+        outbox::Action::Empty(mail::Bin::Spam) => t!("sidebar-waiting-emptied-spam"),
+        outbox::Action::Empty(mail::Bin::Trash) => t!("sidebar-waiting-emptied-trash"),
     }
     .to_string()
 }
@@ -2830,15 +2821,15 @@ mod waiting_tests {
         assert_eq!(
             waiting_lines(&changes, 1, true, name),
             [
-                "1 message to send",
-                "1 deleted permanently",
-                "2 moved to “Work”",
-                "1 marked read",
+                "Messages to send\t1",
+                "Deleted permanently\t1",
+                "Moved to “Work”\t2",
+                "Marked read\t1",
             ]
         );
         assert_eq!(
             waiting_lines(&changes[1..2], 0, false, name),
-            ["1 labelled “Work”"]
+            ["Labelled “Work”\t1"]
         );
     }
 
@@ -2849,7 +2840,7 @@ mod waiting_tests {
             .collect();
         let lines = waiting_lines(&changes, 0, true, |id: &str| id.to_string());
         assert_eq!(lines.len(), WAITING_LINES);
-        assert_eq!(lines[0], "1 moved to “L6”");
-        assert_eq!(lines[4], "and 3 more");
+        assert_eq!(lines[0], "Moved to “L6”\t1");
+        assert_eq!(lines[4], "Other changes\t3");
     }
 }
