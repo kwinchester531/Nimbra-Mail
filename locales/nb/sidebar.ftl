@@ -11,8 +11,24 @@ sidebar-check-mail = Se etter e-post
 
 sidebar-offline = Frakoblet
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Frakoblet · { $n } venter
+sidebar-offline-waiting =
+    { $n ->
+        [one] Frakoblet · { $n } endring venter
+       *[other] Frakoblet · { $n } endringer venter
+    }
 sidebar-offline-detail = Endringer lagres og sendes når tilkoblingen er tilbake
+sidebar-waiting-mail = Meldinger som skal sendes
+sidebar-waiting-read = Merket som lest
+sidebar-waiting-unread = Merket som ulest
+sidebar-waiting-starred = Stjernemerket
+sidebar-waiting-unstarred = Stjerne fjernet
+sidebar-waiting-moved = Flyttet til «{ $name }»
+sidebar-waiting-labelled = Etikett «{ $name }» lagt til
+sidebar-waiting-unlabelled = «{ $name }» fjernet
+sidebar-waiting-deleted = Slettet permanent
+sidebar-waiting-emptied-trash = Papirkurven tømt
+sidebar-waiting-emptied-spam = Søppelpost tømt
+sidebar-waiting-more = Andre endringer
 
 ## Search field
 

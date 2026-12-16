@@ -11,8 +11,20 @@ sidebar-check-mail = Проверить почту
 
 sidebar-offline = Не в сети
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Не в сети · ожидают: { $n }
+sidebar-offline-waiting = Не в сети · ожидают изменения: { $n }
 sidebar-offline-detail = Изменения сохраняются и отправятся, когда связь вернётся
+sidebar-waiting-mail = Письма к отправке
+sidebar-waiting-read = Отмечено прочитанным
+sidebar-waiting-unread = Отмечено непрочитанным
+sidebar-waiting-starred = Помечено звёздочкой
+sidebar-waiting-unstarred = Звёздочка снята
+sidebar-waiting-moved = Перемещено в «{ $name }»
+sidebar-waiting-labelled = Добавлен ярлык «{ $name }»
+sidebar-waiting-unlabelled = «{ $name }» снят
+sidebar-waiting-deleted = Удалено навсегда
+sidebar-waiting-emptied-trash = Корзина очищена
+sidebar-waiting-emptied-spam = Спам очищен
+sidebar-waiting-more = Другие изменения
 
 ## Search field
 

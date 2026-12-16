@@ -11,8 +11,24 @@ sidebar-check-mail = Haal e-mail op
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · { $n } wachtend
+sidebar-offline-waiting =
+    { $n ->
+        [one] Offline · { $n } wijziging wachtend
+       *[other] Offline · { $n } wijzigingen wachtend
+    }
 sidebar-offline-detail = Wijzigingen worden bewaard en verstuurd zodra de verbinding terug is
+sidebar-waiting-mail = Berichten om te versturen
+sidebar-waiting-read = Gemarkeerd als gelezen
+sidebar-waiting-unread = Gemarkeerd als ongelezen
+sidebar-waiting-starred = Met ster
+sidebar-waiting-unstarred = Ster verwijderd
+sidebar-waiting-moved = Verplaatst naar ‘{ $name }’
+sidebar-waiting-labelled = Label ‘{ $name }’ toegevoegd
+sidebar-waiting-unlabelled = ‘{ $name }’ verwijderd
+sidebar-waiting-deleted = Definitief verwijderd
+sidebar-waiting-emptied-trash = Prullenbak geleegd
+sidebar-waiting-emptied-spam = Spam geleegd
+sidebar-waiting-more = Andere wijzigingen
 
 ## Search field
 

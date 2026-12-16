@@ -11,8 +11,24 @@ sidebar-check-mail = Verificar correio
 
 sidebar-offline = Sem ligação
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Sem ligação · { $n } em espera
+sidebar-offline-waiting =
+    { $n ->
+        [one] Sem ligação · { $n } alteração em espera
+       *[other] Sem ligação · { $n } alterações em espera
+    }
 sidebar-offline-detail = As alterações ficam guardadas e são enviadas quando a ligação voltar
+sidebar-waiting-mail = Mensagens a enviar
+sidebar-waiting-read = Marcado como lido
+sidebar-waiting-unread = Marcado como não lido
+sidebar-waiting-starred = Com estrela
+sidebar-waiting-unstarred = Estrela removida
+sidebar-waiting-moved = Movido para “{ $name }”
+sidebar-waiting-labelled = Etiqueta “{ $name }” adicionada
+sidebar-waiting-unlabelled = “{ $name }” removida
+sidebar-waiting-deleted = Eliminado definitivamente
+sidebar-waiting-emptied-trash = Lixo esvaziado
+sidebar-waiting-emptied-spam = Spam esvaziado
+sidebar-waiting-more = Outras alterações
 
 ## Search field
 

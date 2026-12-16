@@ -11,8 +11,20 @@ sidebar-check-mail = Levelek ellenőrzése
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · { $n } várakozik
+sidebar-offline-waiting = Offline · várakozó módosítások: { $n }
 sidebar-offline-detail = A módosítások megmaradnak, és a kapcsolat visszatérésekor mennek el
+sidebar-waiting-mail = Elküldendő üzenetek
+sidebar-waiting-read = Olvasottnak jelölve
+sidebar-waiting-unread = Olvasatlannak jelölve
+sidebar-waiting-starred = Csillagozva
+sidebar-waiting-unstarred = Csillag eltávolítva
+sidebar-waiting-moved = Áthelyezve ide: „{ $name }”
+sidebar-waiting-labelled = „{ $name }” címke hozzáadva
+sidebar-waiting-unlabelled = „{ $name }” eltávolítva
+sidebar-waiting-deleted = Véglegesen törölve
+sidebar-waiting-emptied-trash = Kuka kiürítve
+sidebar-waiting-emptied-spam = Spam kiürítve
+sidebar-waiting-more = Egyéb módosítások
 
 ## Search field
 
