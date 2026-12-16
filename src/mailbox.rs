@@ -670,6 +670,7 @@ impl Nimbra {
         self.checked.clear();
         self.counted = None;
         self.paged.clear();
+        self.relisted.clear();
         self.all_inboxes_whole = false;
         self.all_inboxes_reached = false;
         self.all_next.clear();
@@ -3970,6 +3971,7 @@ impl Nimbra {
         self.reload_gen += 1;
         if !self.is_demo() {
             self.counted = None;
+            self.relisted.clear();
             self.refresh_labels(true, cx);
             self.refresh(cx);
             // One that was running quietly is what was asked for now.

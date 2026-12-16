@@ -3263,7 +3263,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4316,7 +4316,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.84"
-source = "git+https://github.com/kwinchester531/core?branch=debug%2Fmoved-mail-old-uid#84b64cd26ba9f464cceaab7a07fa0314964e1507"
+source = "git+https://github.com/kwinchester531/core?branch=fix%2Fkept-mailbox-reload#27fe1cb255ea732a43d8d41471f814375a990c80"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -6976,7 +6976,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

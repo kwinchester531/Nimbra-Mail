@@ -1599,6 +1599,9 @@ pub struct Nimbra {
     sync_owed: bool,
     /// The mailboxes whose next page is known, or known not to exist.
     paged: HashSet<View>,
+    /// The kept mailboxes checked against the server since they were opened this session
+    /// or last reloaded (`mailstore::relist_kept`).
+    relisted: HashSet<View>,
     /// The search panel's results, kept scrolled to the highlighted one.
     finder_scroll: gpui::ScrollHandle,
     /// The search panel's row of accounts, scrolled sideways when they do not fit, a press
@@ -2185,6 +2188,7 @@ impl Nimbra {
             tally: crate::tally::Tally::default(),
             sync_owed: false,
             paged: HashSet::new(),
+            relisted: HashSet::new(),
             finder_scroll: gpui::ScrollHandle::new(),
             finder_scope_scroll: gpui::ScrollHandle::new(),
             pill_drag: None,
