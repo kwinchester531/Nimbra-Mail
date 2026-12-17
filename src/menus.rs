@@ -655,6 +655,10 @@ pub(super) struct MenuPopup {
     pub(super) active: Option<usize>,
     /// Labels and Move to, with labels: a search over them, as a tree.
     pub(super) picker: Option<Picker>,
+    /// Actions: the queue as it was last told (`Nimbra::queue_rows`). Kept here, not read
+    /// from the owner as it is drawn: a window of its own draws as it opens, while the
+    /// owner is still being changed.
+    pub(super) queue: Option<super::queue::Rows>,
     /// The keys, while it is open: ↑ and ↓ move, Return or Space picks, Esc closes. A
     /// pop-up never has the keyboard itself, so they are taken on their way to the window
     /// that has it, before its own keys (Esc would close the composer too).
@@ -1192,6 +1196,10 @@ pub(super) struct UndoToast {
     /// A bulk action's (`queue.rs`): it shows how far the action is, with Cancel while it
     /// runs, in place of `label`.
     pub(super) job: Option<u64>,
+    /// That action as it was last told (`queue::Toast`). Kept here, not read from the owner
+    /// as it is drawn: a window of its own draws as it opens, while the owner is still
+    /// being changed.
+    pub(super) queue: Option<super::queue::Toast>,
 }
 
 impl Render for UndoToast {
@@ -1205,11 +1213,7 @@ impl Render for UndoToast {
         let closer = self.owner.clone();
         let closable = self.countdown.is_none();
         // A bulk action's: how far it is, from the queue as it is now.
-        let queue = self.job.and_then(|id| {
-            let owner = self.owner.upgrade()?;
-            let job = owner.read(cx).jobs.get(id)?;
-            Some(super::queue::Toast::of(job))
-        });
+        let queue = self.queue.clone();
         let canceller = self.owner.clone();
         let shows_undo = self.job.is_none() || self.can_undo;
         div()
@@ -1384,11 +1388,10 @@ impl Render for UndoToast {
 impl MenuPopup {
     /// Actions, drawn from the app's queue as it is now (it is redrawn as the queue moves,
     /// `toggle_menu`). A window of its own follows the card's height.
-    fn draw_queue(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let Some(owner) = self.owner.upgrade() else {
+    fn draw_queue(&self, t: &Theme, window: &mut Window) -> Div {
+        let Some(rows) = self.queue.clone() else {
             return div();
         };
-        let rows = owner.read(cx).queue_rows();
         if !self.inline {
             let size = gpui::size(
                 to_screen(super::queue::QUEUE_WIDTH + 2. * MENU_MARGIN),
@@ -1655,7 +1658,7 @@ impl Render for MenuPopup {
             return self.draw_from(&t, cx).into_any_element();
         }
         if self.menu == Menu::Queue {
-            return self.draw_queue(&t, window, cx).into_any_element();
+            return self.draw_queue(&t, window).into_any_element();
         }
         let card = div()
             .flex()
@@ -2441,6 +2444,7 @@ impl Nimbra {
         let owner_entity = cx.entity();
         let dark = self.dark;
         let display_id = crate::popup::display_of(window, cx);
+        let queue_rows = (menu == Menu::Queue).then(|| self.queue_rows());
         // In the main window itself on Linux (`NOTICES_IN_WINDOW`): a pop-up window's round
         // corners showed the desktop's blur behind them, and a scaled screen put it apart
         // from what opened it.
@@ -2457,9 +2461,17 @@ impl Nimbra {
                         MenuPopup::dismiss,
                     );
                 }
-                // Actions shows the queue as it moves.
+                // Actions shows the queue as it moves: told after each change of the owner
+                // (never read from it as it is drawn, `queue`).
                 if menu == Menu::Queue {
-                    cx.observe(&owner_entity, |_, _, cx| cx.notify()).detach();
+                    cx.observe(&owner_entity, |this: &mut MenuPopup, owner, cx| {
+                        let rows = owner.read(cx).queue_rows();
+                        if this.queue.as_ref() != Some(&rows) {
+                            this.queue = Some(rows);
+                            cx.notify();
+                        }
+                    })
+                    .detach();
                 }
                 let picker = picking.map(|(tree, rest, free)| {
                     let t = Theme::of(dark);
@@ -2491,6 +2503,7 @@ impl Nimbra {
                 MenuPopup {
                     inline,
                     picker,
+                    queue: queue_rows,
                     owner,
                     menu,
                     items,
@@ -3224,6 +3237,9 @@ impl Nimbra {
         );
         let owner = cx.weak_entity();
         let dark = self.dark;
+        let toast = job
+            .and_then(|job| self.jobs.get(job))
+            .map(super::queue::Toast::of);
         // Keyboard focus stays in the main window, so ⌘Z still reaches it. Over a message
         // window it is a pop-up still: only the main window draws notices itself.
         let opened = open_notice(
@@ -3260,11 +3276,17 @@ impl Nimbra {
                         })
                         .detach();
                     }
-                    // Following the action as it moves.
-                    if job.is_some()
-                        && let Some(owner) = owner.upgrade()
-                    {
-                        cx.observe(&owner, |_, _, cx| cx.notify()).detach();
+                    // Following the action as it moves: told after each change of the owner
+                    // (never read from it as it is drawn, `queue`).
+                    if let (Some(id), Some(owner)) = (job, owner.upgrade()) {
+                        cx.observe(&owner, move |this: &mut UndoToast, owner, cx| {
+                            let queue = owner.read(cx).jobs.get(id).map(super::queue::Toast::of);
+                            if queue.is_some() && this.queue != queue {
+                                this.queue = queue;
+                                cx.notify();
+                            }
+                        })
+                        .detach();
                     }
                     UndoToast {
                         owner,
@@ -3275,6 +3297,7 @@ impl Nimbra {
                         sent: None,
                         send_now: false,
                         job,
+                        queue: toast,
                     }
                 })
             },

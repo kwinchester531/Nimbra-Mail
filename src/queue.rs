@@ -1457,6 +1457,7 @@ pub(super) fn ring(t: &Theme, progress: f32, size: f32) -> impl IntoElement {
 }
 
 /// The Undo pill of a bulk action (`UndoToast`): how far it is, and Cancel while it runs.
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Toast {
     lead: ToastLead,
     pub(super) text: String,
@@ -1464,6 +1465,7 @@ pub(super) struct Toast {
     pub(super) cancel: Option<u64>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 enum ToastLead {
     Ring(f32),
     Done,
