@@ -512,6 +512,19 @@ impl Theme {
         }
     }
 
+    /// With one-colour sidebar icons, every label in the plain icon colour, so menus that
+    /// list labels match the sidebar.
+    pub fn label_icons(self) -> Self {
+        if !self.side_plain {
+            return self;
+        }
+        Self {
+            tints: [self.text2; 5],
+            mono: true,
+            ..self
+        }
+    }
+
     /// The dark surface as `[r, g, b]`, for the page under a darkened email (`dark_mail.js`).
     pub fn dark_surface() -> [u8; 3] {
         let p = palette(colors(), true);
