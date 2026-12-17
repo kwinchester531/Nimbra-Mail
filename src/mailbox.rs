@@ -3597,7 +3597,7 @@ impl Nimbra {
             Some(outer) if after.is_none() => outer.extend(gathered),
             _ => {
                 // Two threads or more: an action of its own in the queue (`queue.rs`).
-                let job = self.begin_job(&gathered);
+                let job = self.begin_job(&gathered, cx);
                 self.start_steps(gathered, after, job, cx);
             }
         }
@@ -3628,7 +3628,6 @@ impl Nimbra {
                 .iter()
                 .map(|(id, _)| (id.clone(), change.into()))
                 .collect();
-            let write_down = Going::writer(&store, &made);
             let steps: Vec<_> = batch
                 .into_iter()
                 .map(|g| self.steps.start(g.account, g.id, g.change))
@@ -3644,29 +3643,65 @@ impl Nimbra {
                 if let Some(after) = after {
                     after.await.ok();
                 }
-                // Its action cancelled meanwhile: ended here, never sent, and put back.
+                // Its action, or a thread of it, cancelled meanwhile: ended here, never
+                // sent, and put back.
+                let all = vec![true; ids.len()];
                 let send = match job {
                     Some(job) => this
                         .update(cx, |this, cx| {
-                            let send = this.jobs.turn(job);
+                            let threads: Vec<(&str, &str)> = ids
+                                .iter()
+                                .map(|(id, _)| (account.as_str(), id.as_str()))
+                                .collect();
+                            let send = this.jobs.turn(job, &threads);
                             this.queue_changed();
                             cx.notify();
                             send
                         })
-                        .unwrap_or(true),
-                    None => true,
+                        .unwrap_or(all),
+                    None => all,
                 };
+                let going: Vec<_> = made
+                    .iter()
+                    .zip(&send)
+                    .filter(|(_, send)| **send)
+                    .map(|(made, _)| made.clone())
+                    .collect();
+                let write_down = Going::writer(&store, &going);
                 let results = cx
                     .background_executor()
                     .spawn(async move {
                         let _working = working;
-                        if !send {
-                            return leaving::Step::end_all(&steps, || {
-                                super::queue::Cancelled.into()
-                            });
+                        let (mut sent, mut ended) = (Vec::new(), Vec::new());
+                        for (index, step) in steps.into_iter().enumerate() {
+                            if send[index] {
+                                sent.push((index, step));
+                            } else {
+                                ended.push((index, step));
+                            }
                         }
-                        write_down();
-                        leaving::Step::run_all(&steps, &*client)
+                        let mut results: Vec<Option<anyhow::Result<()>>> =
+                            std::iter::repeat_with(|| None).take(send.len()).collect();
+                        let ended_steps: Vec<_> = ended.iter().map(|(_, s)| s.clone()).collect();
+                        let ended_results =
+                            leaving::Step::end_all(&ended_steps, || super::queue::Cancelled.into());
+                        for ((index, _), result) in ended.iter().zip(ended_results) {
+                            results[*index] = Some(result);
+                        }
+                        if !sent.is_empty() {
+                            write_down();
+                            let sent_steps: Vec<_> = sent.iter().map(|(_, s)| s.clone()).collect();
+                            let sent_results = leaving::Step::run_all(&sent_steps, &*client);
+                            for ((index, _), result) in sent.iter().zip(sent_results) {
+                                results[*index] = Some(result);
+                            }
+                        }
+                        results
+                            .into_iter()
+                            .map(|result| {
+                                result.unwrap_or_else(|| Err(anyhow::anyhow!("no answer")))
+                            })
+                            .collect::<Vec<_>>()
                     })
                     .await;
                 drop(turn);
@@ -3805,6 +3840,13 @@ impl Nimbra {
         } else {
             self.keep_for_later(&account, waiting, cx)
         };
+        // A move's label, before its action may go (`queue::Jobs::prune`).
+        let move_label = job
+            .and_then(|job| self.jobs.get(job))
+            .and_then(|job| match &job.kind {
+                super::queue::Kind::Move { label, .. } => Some(label.clone()),
+                super::queue::Kind::Change(_) => None,
+            });
         // Counted in its action; of an action's failures, only the first is said.
         let say = match job {
             Some(job) => self.job_step_ended(job, (&account, &id), &result, kept),
@@ -3834,6 +3876,14 @@ impl Nimbra {
         let cancelled = error.is::<super::queue::Cancelled>();
         if cancelled || job.is_some() {
             self.put_back(&account, &id, change, removed, cx);
+            // A move cancelled: its label, on first (the move waits for it), comes off.
+            if cancelled
+                && let Some(label) = move_label
+                && let Some(row) = self.row_of(&id, &account)
+            {
+                self.moved.remove(&id);
+                self.remove_label(row, label, cx);
+            }
         } else {
             // As before: a star or a read flag refused alone is left to the next check.
             if let Some(undo) = change.inverse() {

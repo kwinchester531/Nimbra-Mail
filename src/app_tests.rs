@@ -1148,10 +1148,15 @@ fn cancelling_an_action_before_its_turn_sends_nothing_and_puts_its_threads_back(
     });
     assert_eq!(rows(&nimbra, cx), ["t3"]);
     let job = last_job(&nimbra, cx);
+    assert!(nimbra.read_with(cx, |nimbra, _| nimbra.undo_window.is_some()));
     nimbra.update(cx, |nimbra, cx| {
         nimbra.queue_press(queue::Press::Cancel(job), cx)
     });
     cx.run_until_parked();
+    assert!(
+        nimbra.read_with(cx, |nimbra, _| nimbra.undo_window.is_none()),
+        "its Undo pill goes with it"
+    );
     assert_eq!(rows(&nimbra, cx), ["t1", "t2*", "t3"]);
     assert!(asked_of(&fake, "t1").is_empty() && asked_of(&fake, "t2").is_empty());
     assert_eq!(fake.labels_of("t1"), ["INBOX"]);
@@ -1165,6 +1170,90 @@ fn cancelling_an_action_before_its_turn_sends_nothing_and_puts_its_threads_back(
     cx.run_until_parked();
     assert_eq!(asked_of(&fake, "t1"), ["Archive"]);
     assert_eq!(rows(&nimbra, cx), ["t3"]);
+}
+
+#[test]
+fn a_thread_cancelled_alone_stays_and_the_rest_of_its_action_goes_with_the_undo_pill() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    open_the_top(cx);
+    pick(&nimbra, cx, &["t1", "t2", "t3"]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.remove_selected(mail::Change::Archive, cx)
+    });
+    let job = last_job(&nimbra, cx);
+    // The Undo pill this command offered follows the action.
+    let toast_job = nimbra.update(cx, |nimbra, cx| {
+        nimbra
+            .undo_window
+            .as_ref()
+            .and_then(|floating| floating.update(cx, |toast, _| toast.job))
+    });
+    assert_eq!(toast_job, Some(Some(job)));
+    // Its threads, opened from its row, with t2's ✕.
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.queue_press(queue::Press::Open(job), cx);
+        let detail = nimbra.queue_rows().detail.expect("its threads");
+        assert!(
+            detail
+                .items
+                .iter()
+                .all(|item| item.state == queue::ItemState::Waiting)
+        );
+        nimbra.queue_press(
+            queue::Press::CancelThread(job, (nimbra.account_id.clone(), "t2".into())),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t2*"], "only t2 is back");
+    assert!(asked_of(&fake, "t2").is_empty());
+    assert_eq!(asked_of(&fake, "t1"), ["Archive"]);
+    assert_eq!(asked_of(&fake, "t3"), ["Archive"]);
+    let states = nimbra.read_with(cx, |nimbra, _| {
+        let detail = nimbra.queue_rows().detail.expect("still open");
+        detail
+            .items
+            .into_iter()
+            .map(|item| (item.key.1, item.state))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        states,
+        [
+            ("t2".to_string(), queue::ItemState::Cancelled),
+            ("t1".to_string(), queue::ItemState::Sent),
+            ("t3".to_string(), queue::ItemState::Sent),
+        ]
+    );
+}
+
+#[test]
+fn a_cancelled_move_puts_its_threads_back_in_the_inbox_without_its_label() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    open_the_top(cx);
+    pick(&nimbra, cx, &["t1", "t2"]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.move_selected(labels::MoveTarget::Label("Label_9".into()), cx)
+    });
+    let job = last_job(&nimbra, cx);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.queue_press(queue::Press::Cancel(job), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t1", "t2*", "t3"]);
+    assert_eq!(fake.labels_of("t1"), ["INBOX"], "its label is off again");
+    assert_eq!(fake.labels_of("t2"), ["INBOX", "UNREAD"]);
+    let local = nimbra.read_with(cx, |nimbra, _| {
+        nimbra
+            .mails
+            .iter()
+            .any(|m| m.labels.iter().any(|l| l == "Label_9"))
+    });
+    assert!(!local, "nor on the rows");
 }
 
 #[test]
@@ -1196,6 +1285,36 @@ fn threads_the_server_refused_are_put_back_said_once_and_go_again_with_retry() {
     cx.run_until_parked();
     assert_eq!(rows(&nimbra, cx), Vec::<String>::new());
     assert_eq!(asked_of(&fake, "t1"), ["Trash"]);
+    assert!(fake.labels_of("t2").contains(&"TRASH".to_string()));
+    assert_eq!(queue_pill(&nimbra, cx), None);
+}
+
+#[test]
+fn retry_sends_again_threads_no_longer_in_the_list_shown() {
+    let fake = inbox();
+    *fake.refused_threads.lock().unwrap() = vec!["t1".into(), "t2".into()];
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    open_the_top(cx);
+    pick(&nimbra, cx, &["t1", "t2", "t3"]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.remove_selected(mail::Change::Trash, cx)
+    });
+    cx.run_until_parked();
+    fake.refused_threads.lock().unwrap().clear();
+    // Another list is shown by now: t1 isn't in it.
+    nimbra.update(cx, |nimbra, _| {
+        let row = nimbra.row_of("t1", &nimbra.account_id.clone()).unwrap();
+        nimbra.mails.remove(row);
+        nimbra.done.remove(row);
+    });
+    let job = last_job(&nimbra, cx);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.queue_press(queue::Press::Retry(job), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(asked_of(&fake, "t1"), ["Trash"], "sent by its id");
+    assert!(fake.labels_of("t1").contains(&"TRASH".to_string()));
     assert!(fake.labels_of("t2").contains(&"TRASH".to_string()));
     assert_eq!(queue_pill(&nimbra, cx), None);
 }

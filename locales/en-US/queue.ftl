@@ -38,3 +38,21 @@ queue-done-unread = { $n } marked unread
 queue-done-starred = { $n } starred
 queue-done-unstarred = { $n } unstarred
 queue-done-moved = { $n } moved to “{ $name }”
+# An action's threads, opened from its row in Actions.
+# The button back to the list of actions (a tooltip).
+queue-back = Back to Actions
+# The ✕ on a thread still waiting its turn (a tooltip).
+queue-thread-cancel = Cancel this thread
+# A thread cancelled before it went out: it is back where it was.
+queue-put-back = Put back
+# Where an action's threads are; { $n } is how many.
+queue-sum-moved = { $n } moved
+queue-sum-done = { $n } done
+queue-sum-waiting = { $n } waiting
+queue-sum-cancelled = { $n } cancelled
+# Under an action's threads: what Cancel and Undo do; { $n } is how many threads.
+queue-footer-cancel = Cancel stops what’s left.
+queue-footer-undo = Undo reverses all { $n }.
+# When a finished action ended, after its line ("580 marked done · 2 min ago").
+queue-ago-now = just now
+queue-ago-minutes = { $n } min ago

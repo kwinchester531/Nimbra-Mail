@@ -47,6 +47,38 @@ pub(super) enum Outcome {
 struct Thread {
     pending: u32,
     end: Option<Outcome>,
+    /// Out with the server now: its batch had its turn.
+    sending: bool,
+    /// Cancelled on its own (its ✕ in the action's threads) before its turn.
+    cancelled: bool,
+    /// Why the server said no to it.
+    reason: Option<String>,
+    /// Who it is from and its subject, as the action's threads list it.
+    from: String,
+    subject: String,
+}
+
+/// Where one thread of an action is, as its threads list it: those that need a look
+/// first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum ItemState {
+    /// The server said no, and why.
+    Failed(String),
+    Sending,
+    /// Not sent yet: its ✕ cancels it alone.
+    Waiting,
+    /// Stopped before it went out, and put back.
+    Cancelled,
+    Sent,
+}
+
+/// One thread of an action, as its threads list it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Item {
+    pub(super) key: (String, String),
+    pub(super) from: String,
+    pub(super) subject: String,
+    pub(super) state: ItemState,
 }
 
 /// Where an action is.
@@ -72,10 +104,10 @@ pub(super) struct Job {
     /// By account and thread id, in the order they were acted on.
     threads: Vec<((String, String), Thread)>,
     started: bool,
-    cancelled: bool,
+    pub(super) cancelled: bool,
     /// Why the server said no, the first time it did.
     reason: Option<String>,
-    ended: Option<std::time::Instant>,
+    pub(super) ended: Option<std::time::Instant>,
     /// How many Undo groups there were before it: Undo takes it back while it is the last.
     undo_at: usize,
 }
@@ -129,6 +161,69 @@ impl Job {
     pub(super) fn reason(&self) -> Option<&str> {
         self.reason.as_deref()
     }
+
+    /// Its threads, those that need a look first (could not move, on their way, waiting),
+    /// then those that are over.
+    pub(super) fn items(&self) -> Vec<Item> {
+        let mut items: Vec<Item> = self
+            .threads
+            .iter()
+            .map(|(key, t)| {
+                let state = if t.pending > 0 {
+                    if t.sending {
+                        ItemState::Sending
+                    } else if t.cancelled || self.cancelled {
+                        ItemState::Cancelled
+                    } else {
+                        ItemState::Waiting
+                    }
+                } else {
+                    match t.end {
+                        Some(Outcome::Failed) => {
+                            ItemState::Failed(t.reason.clone().unwrap_or_default())
+                        }
+                        Some(Outcome::Cancelled) => ItemState::Cancelled,
+                        _ => ItemState::Sent,
+                    }
+                };
+                Item {
+                    key: key.clone(),
+                    from: t.from.clone(),
+                    subject: t.subject.clone(),
+                    state,
+                }
+            })
+            .collect();
+        // Stable: in each state, in the order they were acted on.
+        items.sort_by_key(|item| item.state.rank());
+        items
+    }
+
+    /// Threads by where they are: through, waiting their turn, refused, cancelled.
+    fn counts(&self) -> (usize, usize, usize, usize) {
+        let (mut went, mut waiting, mut failed, mut cancelled) = (0, 0, 0, 0);
+        for item in self.items() {
+            match item.state {
+                ItemState::Sent => went += 1,
+                ItemState::Sending | ItemState::Waiting => waiting += 1,
+                ItemState::Failed(_) => failed += 1,
+                ItemState::Cancelled => cancelled += 1,
+            }
+        }
+        (went, waiting, failed, cancelled)
+    }
+}
+
+impl ItemState {
+    fn rank(&self) -> u8 {
+        match self {
+            ItemState::Failed(_) => 0,
+            ItemState::Sending => 1,
+            ItemState::Waiting => 2,
+            ItemState::Cancelled => 3,
+            ItemState::Sent => 4,
+        }
+    }
 }
 
 /// The actions made since the app started, as long as they are worth showing: those on
@@ -140,6 +235,11 @@ pub(super) struct Jobs {
     /// The name the next action takes, set by what makes it when its changes alone don't
     /// say (a move archives its threads): taken by `begin`.
     pub(super) naming: Option<Kind>,
+    /// The action whose threads Actions shows, in place of the list.
+    pub(super) open: Option<u64>,
+    /// An action just begun, for the Undo pill shown for the same command to follow
+    /// (`Nimbra::begin_job`); cleared once that command is over.
+    pub(super) fresh: Option<u64>,
 }
 
 /// The most finished actions kept, and for how long.
@@ -166,7 +266,7 @@ impl Jobs {
                     (account.to_string(), id.to_string()),
                     Thread {
                         pending: 1,
-                        end: None,
+                        ..Thread::default()
                     },
                 )),
             }
@@ -188,6 +288,11 @@ impl Jobs {
         Some(self.next)
     }
 
+    /// The oldest action listed.
+    pub(super) fn first(&self) -> Option<u64> {
+        self.list.first().map(|job| job.id)
+    }
+
     pub(super) fn get(&self, id: u64) -> Option<&Job> {
         self.list.iter().find(|job| job.id == id)
     }
@@ -196,14 +301,66 @@ impl Jobs {
         self.list.iter_mut().find(|job| job.id == id)
     }
 
-    /// A batch of it has its turn: whether to send it (false once it is cancelled).
-    pub(super) fn turn(&mut self, id: u64) -> bool {
-        match self.get_mut(id) {
-            Some(job) => {
-                job.started = true;
-                !job.cancelled
+    /// Who each of its threads is from and its subject (`describe` gives them by account
+    /// and thread id), for its threads' list.
+    pub(super) fn describe(
+        &mut self,
+        id: u64,
+        describe: impl Fn(&str, &str) -> Option<(String, String)>,
+    ) {
+        if let Some(job) = self.get_mut(id) {
+            for ((account, thread), t) in &mut job.threads {
+                if let Some((from, subject)) = describe(account, thread) {
+                    (t.from, t.subject) = (from, subject);
+                }
             }
-            None => true,
+        }
+    }
+
+    /// A batch of it has its turn: for each of `threads`, whether to send it (not once the
+    /// action, or that thread alone, is cancelled). Those sent are on their way now.
+    pub(super) fn turn(&mut self, id: u64, threads: &[(&str, &str)]) -> Vec<bool> {
+        let Some(job) = self.get_mut(id) else {
+            return vec![true; threads.len()];
+        };
+        job.started = true;
+        let cancelled = job.cancelled;
+        threads
+            .iter()
+            .map(|(account, thread)| {
+                let t = job
+                    .threads
+                    .iter_mut()
+                    .find(|((a, i), _)| a == account && i == thread)
+                    .map(|(_, t)| t);
+                match t {
+                    Some(t) => {
+                        let send = !cancelled && !t.cancelled;
+                        t.sending = send;
+                        send
+                    }
+                    None => !cancelled,
+                }
+            })
+            .collect()
+    }
+
+    /// The ✕ on a thread of an action that has not gone out: it is not sent when its turn
+    /// comes, and is put back then. Whether it was still waiting.
+    pub(super) fn cancel_thread(&mut self, id: u64, (account, thread): (&str, &str)) -> bool {
+        let Some(job) = self.get_mut(id) else {
+            return false;
+        };
+        match job
+            .threads
+            .iter_mut()
+            .find(|((a, i), _)| a == account && i == thread)
+        {
+            Some((_, t)) if t.pending > 0 && !t.sending && !t.cancelled => {
+                t.cancelled = true;
+                true
+            }
+            _ => false,
         }
     }
 
@@ -227,6 +384,10 @@ impl Jobs {
         {
             t.pending = t.pending.saturating_sub(1);
             t.end = t.end.max(Some(outcome));
+            t.sending &= t.pending > 0;
+            if outcome == Outcome::Failed && t.reason.is_none() {
+                t.reason = reason.clone();
+            }
         }
         if first_failure {
             job.reason = reason;
@@ -280,7 +441,10 @@ impl Jobs {
             Kind::Change(change) => removes(*change),
             Kind::Move { .. } => true,
         };
-        (removes && last.phase() == Phase::Finished && groups == last.undo_at + 1)
+        // While it runs too: Undo waits for its changes, then takes them back.
+        let phase = last.phase();
+        let over_or_going = matches!(phase, Phase::Finished | Phase::Running | Phase::Waiting);
+        (removes && over_or_going && !last.cancelled && groups == last.undo_at + 1)
             .then_some(last.id)
     }
 
@@ -321,16 +485,29 @@ impl Jobs {
             let id = jobs
                 .begin(kind, ids.iter().map(|id| ("", id.as_str())), 0)
                 .expect("a sample of many");
+            jobs.describe(id, |_, thread| {
+                let n: usize = thread.rsplit('-').next()?.parse().ok()?;
+                let (from, subject) = SAMPLE_THREADS[n % SAMPLE_THREADS.len()];
+                Some((from.to_string(), subject.to_string()))
+            });
             if started {
-                jobs.turn(id);
+                // The next few are on their way.
+                let next: Vec<(&str, &str)> = ids
+                    .iter()
+                    .skip(through + failed)
+                    .take(2)
+                    .map(|id| ("", id.as_str()))
+                    .collect();
+                jobs.turn(id, &next);
             }
+            let reasons = ["Already deleted", "Server timed out"];
             for (n, thread) in ids.iter().enumerate().take(through + failed) {
-                let outcome = if n < through {
-                    Outcome::Through
+                let (outcome, reason) = if n < through {
+                    (Outcome::Through, None)
                 } else {
-                    Outcome::Failed
+                    (Outcome::Failed, Some(reasons[n % 2].to_string()))
                 };
-                jobs.ended(id, ("", thread), outcome, None);
+                jobs.ended(id, ("", thread), outcome, reason);
             }
         };
         let receipts = Kind::Move {
@@ -347,6 +524,11 @@ impl Jobs {
             add(projects, 120, 117, 3, true);
             add(Kind::Change(mail::Change::Archive), 580, 580, 0, true);
         }
+        // One of the move's threads cancelled on its own.
+        if let Some(job) = jobs.list.first() {
+            let (id, (account, thread)) = (job.id, job.threads[598].0.clone());
+            jobs.cancel_thread(id, (&account, &thread));
+        }
         jobs
     }
 
@@ -362,19 +544,30 @@ impl Jobs {
             return false;
         };
         job.started = true;
-        let outcome = if job.cancelled {
-            Outcome::Cancelled
-        } else {
-            Outcome::Through
-        };
+        let cancelled = job.cancelled;
         for (_, thread) in job
             .threads
             .iter_mut()
             .filter(|(_, t)| t.pending > 0)
             .take(step)
         {
+            let outcome = if cancelled || thread.cancelled {
+                Outcome::Cancelled
+            } else {
+                Outcome::Through
+            };
             thread.pending = 0;
+            thread.sending = false;
             thread.end = thread.end.max(Some(outcome));
+        }
+        // The next few are on their way.
+        for (_, thread) in job
+            .threads
+            .iter_mut()
+            .filter(|(_, t)| t.pending > 0 && !t.cancelled)
+            .take(2)
+        {
+            thread.sending = !cancelled;
         }
         if job.threads.iter().all(|(_, t)| t.pending == 0) {
             job.ended = Some(std::time::Instant::now());
@@ -390,6 +583,22 @@ impl Jobs {
             .collect()
     }
 }
+
+/// NIMBRA_SCREEN=queue: who the sample threads are from, and their subjects.
+const SAMPLE_THREADS: [(&str, &str); 12] = [
+    ("Spotify", "Premium receipt for November"),
+    ("Uber", "Your Tuesday evening trip"),
+    ("Figma", "Invoice for December"),
+    ("Notion", "Your Plus plan receipt"),
+    ("Vercel", "Receipt #4471"),
+    ("Apple", "Your receipt from Apple"),
+    ("Airbnb", "Payment confirmed, Lisbon"),
+    ("Stripe", "Your receipt from Stripe #2210"),
+    ("GitHub", "Payment receipt for Copilot"),
+    ("Bolt", "Your ride on Friday"),
+    ("Wolt", "Order from Time Out Market"),
+    ("Linear", "Receipt for Linear Standard"),
+];
 
 /// Whether a change takes its threads out of the list (Undo puts them back).
 fn removes(change: mail::Change) -> bool {
@@ -584,6 +793,12 @@ pub(super) enum Press {
     /// Takes a kind of change out of the offline queue, and puts its threads back.
     CancelWaiting(outbox::Action),
     CancelAll,
+    /// Shows an action's threads in place of the list.
+    Open(u64),
+    /// Back from an action's threads to the list.
+    Back,
+    /// The ✕ on one thread of an action, still waiting its turn.
+    CancelThread(u64, (String, String)),
 }
 
 /// One row of Actions.
@@ -595,6 +810,25 @@ pub(super) struct Row {
     pub(super) count: String,
     pub(super) line: Line,
     pub(super) press: Option<Press>,
+    /// The action it is, whose threads it opens (offline rows have none).
+    pub(super) job: Option<u64>,
+}
+
+/// An action's threads, shown in Actions in place of the list (the row's chevron).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Detail {
+    pub(super) id: u64,
+    pub(super) title: String,
+    /// Cancel while it is on its way, Retry once some could not move.
+    pub(super) press: Option<Press>,
+    pub(super) progress: f32,
+    /// Where its threads are ("412 moved", "182 waiting", …); true for those refused.
+    pub(super) summary: Vec<(String, bool)>,
+    pub(super) count: String,
+    pub(super) items: Vec<Item>,
+    /// What Cancel and Undo do, under the threads.
+    pub(super) footer: String,
+    pub(super) undo: bool,
 }
 
 /// What Actions lists: what is on its way and what could not move, what waits offline,
@@ -605,6 +839,8 @@ pub(super) struct Rows {
     pub(super) done: Vec<Row>,
     /// Offline: the footer says these go out once it is back.
     pub(super) offline: bool,
+    /// An action's threads, shown in place of the rest.
+    pub(super) detail: Option<Detail>,
 }
 
 impl Rows {
@@ -645,6 +881,7 @@ impl Rows {
                 count: count(done, total),
                 line,
                 press: Some(Press::Cancel(job.id)),
+                job: Some(job.id),
             });
         }
         for job in jobs.failing() {
@@ -659,6 +896,7 @@ impl Rows {
                     None => failed_line(failed, moves(&job.kind)).to_string(),
                 }),
                 press: Some(Press::Retry(job.id)),
+                job: Some(job.id),
             });
         }
         if offline {
@@ -683,6 +921,7 @@ impl Rows {
                     count: count(0, ids.len()),
                     line: Line::Note(t!("queue-waiting-online").to_string()),
                     press: (!catching_up).then(|| Press::CancelWaiting(action.clone())),
+                    job: None,
                 });
             }
         }
@@ -694,11 +933,28 @@ impl Rows {
                 alert: false,
                 title: title(&job.kind),
                 count: job.went().to_string(),
-                line: Line::Note(finished_line(&job.kind, job.went())),
+                line: Line::Note(match job.ended {
+                    Some(at) => format!(
+                        "{} · {}",
+                        finished_line(&job.kind, job.went()),
+                        ago(at.elapsed())
+                    ),
+                    None => finished_line(&job.kind, job.went()),
+                }),
                 press: (undoable == Some(job.id)).then_some(Press::Undo),
+                job: Some(job.id),
             })
             .collect();
-        Rows { now, done, offline }
+        let detail = jobs
+            .open
+            .and_then(|id| jobs.get(id))
+            .map(|job| Detail::of(job, undoable == Some(job.id)));
+        Rows {
+            now,
+            done,
+            offline,
+            detail,
+        }
     }
 
     /// Whether anything can be cancelled (Cancel all).
@@ -712,8 +968,73 @@ impl Rows {
     }
 }
 
+impl Detail {
+    fn of(job: &Job, undo: bool) -> Detail {
+        let (went, waiting, failed, cancelled) = job.counts();
+        let mut summary = vec![(
+            if moves(&job.kind) {
+                t!("queue-sum-moved", n = went)
+            } else {
+                t!("queue-sum-done", n = went)
+            }
+            .to_string(),
+            false,
+        )];
+        if waiting > 0 {
+            summary.push((t!("queue-sum-waiting", n = waiting).to_string(), false));
+        }
+        if failed > 0 {
+            summary.push((failed_line(failed, moves(&job.kind)).to_string(), true));
+        }
+        if cancelled > 0 {
+            summary.push((t!("queue-sum-cancelled", n = cancelled).to_string(), false));
+        }
+        let (done, total) = (job.settled(), job.total());
+        let phase = job.phase();
+        let active = matches!(phase, Phase::Waiting | Phase::Running) && !job.cancelled;
+        let press = if active {
+            Some(Press::Cancel(job.id))
+        } else if phase == Phase::Failed {
+            Some(Press::Retry(job.id))
+        } else {
+            None
+        };
+        let mut footer = Vec::new();
+        if active {
+            footer.push(t!("queue-footer-cancel").to_string());
+        }
+        if undo {
+            footer.push(t!("queue-footer-undo", n = total).to_string());
+        }
+        Detail {
+            id: job.id,
+            title: title(&job.kind),
+            press,
+            progress: if total == 0 {
+                0.
+            } else {
+                done as f32 / total as f32
+            },
+            summary,
+            count: t!("queue-count", done = done, total = total).to_string(),
+            items: job.items(),
+            footer: footer.join(" "),
+            undo,
+        }
+    }
+}
+
+/// How long ago an action finished, for its row: Actions keeps them for minutes.
+fn ago(elapsed: std::time::Duration) -> String {
+    match elapsed.as_secs() / 60 {
+        0 => t!("queue-ago-now"),
+        n => t!("queue-ago-minutes", n = n),
+    }
+    .to_string()
+}
+
 /// What a finished action did, as the Undo pill says it.
-fn finished_line(kind: &Kind, n: usize) -> String {
+pub(super) fn finished_line(kind: &Kind, n: usize) -> String {
     use mail::Change::*;
     match kind {
         Kind::Change(change) => match change {
@@ -745,6 +1066,13 @@ const ROW_LINE_H: f32 = 56.;
 const FOOTER_H: f32 = 32.;
 /// The most Actions grows before it scrolls.
 const QUEUE_MAX_H: f32 = 440.;
+/// An action's threads: its header, its summary, a thread, its footer, and the most it
+/// grows before its threads scroll.
+const DETAIL_HEADER_H: f32 = 32.;
+const DETAIL_SUMMARY_H: f32 = 42.;
+const ITEM_H: f32 = 32.;
+const DETAIL_FOOTER_H: f32 = 34.;
+const DETAIL_MAX_H: f32 = 524.;
 
 fn row_height(row: &Row) -> f32 {
     match row.line {
@@ -756,6 +1084,21 @@ fn row_height(row: &Row) -> f32 {
 impl Rows {
     /// Actions' height for these rows.
     pub(super) fn height(&self) -> f32 {
+        if let Some(detail) = &self.detail {
+            let footer = if detail.footer.is_empty() && !detail.undo {
+                0.
+            } else {
+                DIVIDER_H + DETAIL_FOOTER_H
+            };
+            return (2.
+                + 2. * CARD_PAD
+                + DETAIL_HEADER_H
+                + DETAIL_SUMMARY_H
+                + DIVIDER_H
+                + ITEM_H * detail.items.len() as f32
+                + footer)
+                .min(DETAIL_MAX_H);
+        }
         let rows: f32 = self.now.iter().chain(&self.done).map(row_height).sum();
         let done_line = if self.done.is_empty() || self.now.is_empty() {
             0.
@@ -814,7 +1157,11 @@ impl Nimbra {
     /// An action on a selection is being made (`gather_after`): one for the queue when it
     /// is about two threads or more. Its name is what made it said (`naming`), or its
     /// first change's.
-    pub(super) fn begin_job(&mut self, gathered: &[mailbox::Gathered]) -> Option<u64> {
+    pub(super) fn begin_job(
+        &mut self,
+        gathered: &[mailbox::Gathered],
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
         let naming = self.jobs.naming.take();
         let first = gathered.first()?;
         let kind = naming.unwrap_or(Kind::Change(first.change));
@@ -823,11 +1170,25 @@ impl Nimbra {
             kind,
             gathered.iter().map(|g| (g.account.as_str(), g.id.as_str())),
             undo_at,
-        );
-        if job.is_some() {
-            self.queue_changed();
-        }
-        job
+        )?;
+        // Who each is from and its subject, while their rows are still at hand.
+        let described: Vec<((String, String), (String, String))> = gathered
+            .iter()
+            .filter_map(|g| {
+                let mail = &self.mails[self.row_of(&g.id, &g.account)?];
+                let about = (mail.sender.clone(), mail.subject.clone());
+                Some(((g.account.clone(), g.id.clone()), about))
+            })
+            .collect();
+        self.jobs.describe(job, |account, thread| {
+            described
+                .iter()
+                .find(|((a, t), _)| a == account && t == thread)
+                .map(|(_, about)| about.clone())
+        });
+        self.queue_changed();
+        self.toast_job(job, cx);
+        Some(job)
     }
 
     /// One of a job's changes came back (`step_ended`). Whether to say its error: only the
@@ -863,6 +1224,11 @@ impl Nimbra {
                 self.undo(cx);
             }
             Press::CancelWaiting(action) => self.cancel_waiting(&action, cx),
+            Press::Open(job) => self.jobs.open = Some(job),
+            Press::Back => self.jobs.open = None,
+            Press::CancelThread(job, (account, thread)) => {
+                self.jobs.cancel_thread(job, (&account, &thread));
+            }
             Press::CancelAll => {
                 let rows = self.queue_rows();
                 for row in rows.now {
@@ -877,6 +1243,17 @@ impl Nimbra {
                 }
             }
         }
+        // The Undo pill of an action cancelled goes with it.
+        let pill_job = self
+            .undo_window
+            .as_ref()
+            .and_then(|floating| floating.update(cx, |toast, _| toast.job))
+            .flatten();
+        if let Some(job) = pill_job
+            && self.jobs.get(job).is_none_or(|job| job.cancelled)
+        {
+            self.close_undo(cx);
+        }
         self.queue_changed();
         cx.notify();
     }
@@ -888,13 +1265,35 @@ impl Nimbra {
             return;
         };
         let kind = job.kind.clone();
-        let rows: Vec<usize> = job
-            .failed()
+        let failed = job.failed();
+        let rows: Vec<usize> = failed
             .iter()
             .filter_map(|(account, thread)| self.row_of(thread, account))
             .filter(|row| !self.done[*row])
             .collect();
+        // Those not in the list shown (another mailbox is open by now) go by their id; a
+        // move's have their label already (it went first), and only leave the inbox.
+        let away: Vec<(String, String)> = failed
+            .into_iter()
+            .filter(|(account, thread)| self.row_of(thread, account).is_none())
+            .collect();
         self.jobs.forget(id);
+        if !away.is_empty() {
+            let change = match &kind {
+                Kind::Change(change) => *change,
+                Kind::Move { .. } => mail::Change::Archive,
+            };
+            if matches!(kind, Kind::Move { .. }) {
+                self.jobs.naming = Some(kind.clone());
+            }
+            self.gather(cx, |this, cx| {
+                for (account, thread) in away {
+                    if let Some(client) = this.client_for(Some(&account)) {
+                        this.sync_thread(client, account, thread, change, false, cx);
+                    }
+                }
+            });
+        }
         if rows.is_empty() {
             return;
         }
@@ -1057,6 +1456,61 @@ pub(super) fn ring(t: &Theme, progress: f32, size: f32) -> impl IntoElement {
     .flex_none()
 }
 
+/// The Undo pill of a bulk action (`UndoToast`): how far it is, and Cancel while it runs.
+pub(super) struct Toast {
+    lead: ToastLead,
+    pub(super) text: String,
+    /// The action to cancel, while it runs.
+    pub(super) cancel: Option<u64>,
+}
+
+enum ToastLead {
+    Ring(f32),
+    Done,
+    Failed,
+}
+
+impl Toast {
+    pub(super) fn of(job: &Job) -> Toast {
+        let (done, total) = (job.settled(), job.total());
+        match job.phase() {
+            Phase::Waiting | Phase::Running | Phase::Kept if !job.cancelled => Toast {
+                lead: ToastLead::Ring(if total == 0 {
+                    0.
+                } else {
+                    done as f32 / total as f32
+                }),
+                text: t!(
+                    "queue-pill-one",
+                    title = title(&job.kind),
+                    done = done,
+                    total = total
+                )
+                .to_string(),
+                cancel: (job.phase() != Phase::Kept).then_some(job.id),
+            },
+            Phase::Failed => Toast {
+                lead: ToastLead::Failed,
+                text: failed_line(job.failed().len(), moves(&job.kind)).to_string(),
+                cancel: None,
+            },
+            _ => Toast {
+                lead: ToastLead::Done,
+                text: finished_line(&job.kind, job.went()),
+                cancel: None,
+            },
+        }
+    }
+
+    pub(super) fn lead(&self, t: &Theme) -> AnyElement {
+        match self.lead {
+            ToastLead::Ring(progress) => ring(t, progress, 14.).into_any_element(),
+            ToastLead::Done => icon("done", 16., t.mint).into_any_element(),
+            ToastLead::Failed => icon("alert", 16., t.rose).into_any_element(),
+        }
+    }
+}
+
 /// The list header's pill: amber offline, rose for what could not move, else the ring and
 /// how far the actions are. `words` false: only its icon, in a circle.
 pub(super) fn pill_view(t: &Theme, pill: &Pill, words: bool) -> Div {
@@ -1112,8 +1566,15 @@ pub(super) fn queue_card(
             .py(dp(4.))
             .text_size(dp(13.))
             .line_height(dp(18.))
-            .on_click(move |_, _, cx| press(what.clone(), cx))
+            .on_click(move |_, _, cx| {
+                // Not the row's click (which opens its threads) as well.
+                cx.stop_propagation();
+                press(what.clone(), cx)
+            })
     };
+    if let Some(detail) = &rows.detail {
+        return card(t).child(detail_view(t, detail, press.clone(), &button));
+    }
     let row_view = |t: &Theme, index: usize, row: &Row| {
         let (badge_bg, badge_icon) = if row.alert {
             (t.rose.opacity(0.12), t.rose)
@@ -1154,7 +1615,14 @@ pub(super) fn queue_card(
             };
             button(t, ("queue-row", index), label, what)
         });
+        // An action's row opens its threads (the chevron says so).
+        let opens = row.job.map(|job| {
+            let press = press.clone();
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| press(Press::Open(job), cx)
+        });
+        let hover = t.hover;
         div()
+            .id(("queue-job", index))
             .flex()
             .items_center()
             .gap(dp(12.))
@@ -1162,6 +1630,11 @@ pub(super) fn queue_card(
             .pr(dp(8.))
             .py(dp(10.))
             .rounded(dp(8.))
+            .when_some(opens, |d, opens| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .on_click(opens)
+            })
             .child(
                 div()
                     .flex()
@@ -1201,6 +1674,7 @@ pub(super) fn queue_card(
             // In the middle of the row, as its button is.
             .child(mono(row.count.clone(), t.text3).flex_none())
             .children(action)
+            .when(row.job.is_some(), |d| d.child(icon("next", 16., t.text3)))
     };
     let divider = |t: &Theme| div().p(dp(4.)).child(div().h(dp(1.)).w_full().bg(t.border));
     let now: Vec<AnyElement> = rows
@@ -1234,20 +1708,8 @@ pub(super) fn queue_card(
             .child(t!("queue-cancel-all"))
             .on_click(move |_, _, cx| press(Press::CancelAll, cx))
     });
-    div()
-        .flex()
-        .flex_col()
-        .w(dp(QUEUE_WIDTH))
+    card(t)
         .max_h(dp(QUEUE_MAX_H))
-        .p(dp(CARD_PAD))
-        .rounded(dp(12.))
-        .bg(t.raised)
-        .border_1()
-        .border_color(t.border_strong)
-        .shadow(popup_shadows(t))
-        .font_family(crate::theme::SANS)
-        .text_size(dp(13.))
-        .line_height(dp(18.))
         .child(
             div()
                 .flex()
@@ -1303,6 +1765,297 @@ pub(super) fn queue_card(
         })
 }
 
+/// Actions' card, around the list or an action's threads.
+fn card(t: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .w(dp(QUEUE_WIDTH))
+        .p(dp(CARD_PAD))
+        .rounded(dp(12.))
+        .bg(t.raised)
+        .border_1()
+        .border_color(t.border_strong)
+        .shadow(popup_shadows(t))
+        .font_family(crate::theme::SANS)
+        .text_size(dp(13.))
+        .line_height(dp(18.))
+}
+
+/// A thread being sent: a part of a circle.
+fn loader(t: &Theme, size: f32) -> impl IntoElement {
+    let fill = t.violet;
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let stroke = window.rem_size() * (1.75 / 16.);
+            let r = (bounds.size.width.min(bounds.size.height) - stroke * 2.) / 2.;
+            let center = bounds.center();
+            let mut path = gpui::PathBuilder::stroke(stroke);
+            let steps = 36;
+            for step in 0..=steps {
+                let turn = 0.05 + 0.7 * step as f32 / steps as f32;
+                let angle = turn * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+                let p = gpui::point(center.x + r * angle.cos(), center.y + r * angle.sin());
+                if step == 0 {
+                    path.move_to(p);
+                } else {
+                    path.line_to(p);
+                }
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, fill);
+            }
+        },
+    )
+    .size(dp(size))
+    .flex_none()
+}
+
+/// An action's threads (`Detail`): back to the list, its name and Cancel or Retry, how
+/// far it is, each thread with where it is, and what Cancel and Undo do.
+fn detail_view<B: IntoElement>(
+    t: &Theme,
+    detail: &Detail,
+    press: impl Fn(Press, &mut App) + Clone + 'static,
+    button: &impl Fn(&Theme, (&'static str, usize), SharedString, Press) -> B,
+) -> impl IntoElement {
+    let divider = |t: &Theme| div().p(dp(4.)).child(div().h(dp(1.)).w_full().bg(t.border));
+    let hover = t.hover;
+    let back = {
+        let press = press.clone();
+        let label = t!("queue-back");
+        div()
+            .id("queue-back")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(dp(26.))
+            .rounded(dp(8.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .tooltip(tip(t.dark, label, ""))
+            .child(icon("back", 16., t.text2))
+            .on_click(move |_, _, cx| press(Press::Back, cx))
+    };
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(dp(6.))
+        .h(dp(DETAIL_HEADER_H))
+        .p(dp(2.))
+        .child(back)
+        .child(
+            div()
+                .flex_1()
+                .min_w(dp(0.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(t.text)
+                .child(detail.title.clone()),
+        )
+        .children(detail.press.clone().map(|what| {
+            let label = match what {
+                Press::Retry(_) => t!("queue-retry"),
+                _ => t!("queue-cancel"),
+            };
+            button(t, ("queue-detail", 0), label, what)
+        }));
+    let mut counts = div()
+        .flex()
+        .items_center()
+        .gap(dp(4.))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_size(dp(12.))
+        .line_height(dp(16.));
+    let parts = detail.summary.len();
+    for (index, (part, alert)) in detail.summary.iter().enumerate() {
+        let text = if index + 1 < parts {
+            format!("{part} ·")
+        } else {
+            part.clone()
+        };
+        counts = counts.child(
+            div()
+                .flex_none()
+                .text_color(if *alert { t.rose } else { t.text2 })
+                .child(text),
+        );
+    }
+    let summary = div()
+        .flex()
+        .flex_col()
+        .gap(dp(8.))
+        .h(dp(DETAIL_SUMMARY_H))
+        .pt(dp(6.))
+        .pb(dp(8.))
+        .px(dp(10.))
+        .child(
+            div()
+                .h(dp(4.))
+                .w_full()
+                .rounded(dp(2.))
+                .bg(t.text.opacity(0.1))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .h_full()
+                        .rounded(dp(2.))
+                        .bg(t.violet)
+                        .w(gpui::relative(detail.progress.clamp(0., 1.))),
+                ),
+        )
+        .child(
+            counts
+                .child(div().flex_1())
+                .child(mono(detail.count.clone(), t.text3).flex_none()),
+        );
+    let items: Vec<AnyElement> = detail
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let over = matches!(item.state, ItemState::Sent | ItemState::Cancelled);
+            let (from_color, subject_color) = if over {
+                (t.text3, t.text3)
+            } else {
+                (t.text, t.text2)
+            };
+            let state: AnyElement = match &item.state {
+                ItemState::Waiting => div()
+                    .size(dp(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(dp(5.)).rounded_full().bg(t.text3))
+                    .into_any_element(),
+                ItemState::Sending => loader(t, 16.).into_any_element(),
+                ItemState::Sent => icon("done", 16., t.mint).into_any_element(),
+                ItemState::Failed(_) => icon("alert", 16., t.rose).into_any_element(),
+                ItemState::Cancelled => icon("undo", 16., t.text3).into_any_element(),
+            };
+            let note = match &item.state {
+                ItemState::Failed(reason) if !reason.is_empty() => Some((reason.clone(), t.rose)),
+                ItemState::Cancelled => Some((t!("queue-put-back").to_string(), t.faint)),
+                _ => None,
+            };
+            let waiting = item.state == ItemState::Waiting;
+            let cancel = waiting.then(|| {
+                let press = press.clone();
+                let what = Press::CancelThread(detail.id, item.key.clone());
+                div()
+                    .id(("queue-thread-cancel", index))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(dp(24.))
+                    .rounded(dp(8.))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .tooltip(tip(t.dark, t!("queue-thread-cancel"), ""))
+                    .child(icon("x", 16., t.text3))
+                    .on_click(move |_, _, cx| press(what.clone(), cx))
+            });
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(10.))
+                .h(dp(ITEM_H))
+                .pl(dp(10.))
+                .pr(dp(if waiting { 4. } else { 10. }))
+                .rounded(dp(6.))
+                .child(state)
+                .child(
+                    div()
+                        .flex_none()
+                        .w(dp(104.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(from_color)
+                        .child(item.from.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(subject_color)
+                        .child(item.subject.clone()),
+                )
+                .children(note.map(|(note, color)| {
+                    div()
+                        .flex_none()
+                        .max_w(dp(120.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(dp(12.))
+                        .line_height(dp(16.))
+                        .text_color(color)
+                        .child(note)
+                }))
+                .children(cancel)
+                .into_any_element()
+        })
+        .collect();
+    let footer = (!detail.footer.is_empty() || detail.undo).then(|| {
+        div()
+            .flex()
+            .items_center()
+            .gap(dp(10.))
+            .h(dp(DETAIL_FOOTER_H))
+            .pt(dp(4.))
+            .pb(dp(2.))
+            .pl(dp(10.))
+            .pr(dp(2.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(dp(0.))
+                    .text_size(dp(12.))
+                    .line_height(dp(16.))
+                    .text_color(t.text3)
+                    .child(detail.footer.clone()),
+            )
+            .when(detail.undo, |d| {
+                d.child(button(
+                    t,
+                    ("queue-detail", 1),
+                    t!("actions-menu-undo"),
+                    Press::Undo,
+                ))
+            })
+    });
+    div()
+        .flex()
+        .flex_col()
+        .max_h(dp(DETAIL_MAX_H - 2. - 2. * CARD_PAD))
+        .child(header)
+        .child(summary)
+        .child(divider(t))
+        .child(
+            div()
+                .id("queue-threads")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(dp(0.))
+                .overflow_y_scroll()
+                .children(items),
+        )
+        .when_some(footer, |d, footer| d.child(divider(t)).child(footer))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1337,7 +2090,7 @@ mod tests {
             )
         };
         assert_eq!(job(&jobs), (Phase::Waiting, 0));
-        assert!(jobs.turn(id));
+        assert_eq!(jobs.turn(id, &[("", "a")]), [true]);
         jobs.ended(id, ("", "a"), Outcome::Through, None);
         assert_eq!(job(&jobs), (Phase::Running, 1));
         jobs.ended(id, ("", "b"), Outcome::Through, None);
@@ -1353,7 +2106,11 @@ mod tests {
             .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
             .unwrap();
         assert!(jobs.cancel(id));
-        assert!(!jobs.turn(id), "its batches are not sent");
+        assert_eq!(
+            jobs.turn(id, &[("", "a"), ("", "b")]),
+            [false, false],
+            "its batches are not sent"
+        );
         jobs.ended(id, ("", "a"), Outcome::Cancelled, None);
         jobs.ended(id, ("", "b"), Outcome::Cancelled, None);
         assert!(jobs.get(id).is_none(), "nothing left to show");
@@ -1365,7 +2122,7 @@ mod tests {
         let id = jobs
             .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
             .unwrap();
-        assert!(jobs.turn(id));
+        assert_eq!(jobs.turn(id, &[("", "a")]), [true]);
         jobs.ended(id, ("", "a"), Outcome::Through, None);
         assert!(jobs.cancel(id));
         jobs.ended(id, ("", "b"), Outcome::Cancelled, None);
@@ -1383,7 +2140,7 @@ mod tests {
                 0,
             )
             .unwrap();
-        jobs.turn(id);
+        jobs.turn(id, &[]);
         assert!(jobs.ended(id, ("", "a"), Outcome::Failed, Some("no".into())));
         assert!(!jobs.ended(id, ("", "b"), Outcome::Failed, Some("no".into())));
         jobs.ended(id, ("", "c"), Outcome::Through, None);
@@ -1406,7 +2163,7 @@ mod tests {
             .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
             .unwrap();
         jobs.begin(Kind::Change(mail::Change::Star), threads(&["c", "d"]), 0);
-        jobs.turn(a);
+        jobs.turn(a, &[]);
         jobs.ended(a, ("", "a"), Outcome::Through, None);
         assert_eq!(
             Pill::of(&jobs, None),
@@ -1436,7 +2193,7 @@ mod tests {
                 1,
             )
             .unwrap();
-        jobs.turn(first);
+        jobs.turn(first, &[]);
         assert_eq!(jobs.before(second).map(|job| job.id), Some(first));
         assert_eq!(jobs.before(first).map(|job| job.id), None);
     }
@@ -1447,9 +2204,10 @@ mod tests {
         let id = jobs
             .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 4)
             .unwrap();
-        jobs.turn(id);
+        jobs.turn(id, &[]);
         jobs.ended(id, ("", "a"), Outcome::Through, None);
-        assert_eq!(jobs.undoable(5), None, "not while it runs");
+        // While it runs too, as ⌘Z: Undo waits for its changes, then takes them back.
+        assert_eq!(jobs.undoable(5), Some(id), "while it runs");
         jobs.ended(id, ("", "b"), Outcome::Through, None);
         assert_eq!(jobs.undoable(5), Some(id));
         assert_eq!(jobs.undoable(6), None, "another action came after");
@@ -1460,10 +2218,116 @@ mod tests {
                 5,
             )
             .unwrap();
-        jobs.turn(read);
+        jobs.turn(read, &[]);
         jobs.ended(read, ("", "c"), Outcome::Through, None);
         jobs.ended(read, ("", "d"), Outcome::Through, None);
         assert_eq!(jobs.undoable(5), None, "read is no Undo group");
+    }
+
+    #[test]
+    fn a_thread_cancelled_alone_is_not_sent_and_the_rest_are() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(
+                Kind::Change(mail::Change::Archive),
+                threads(&["a", "b", "c"]),
+                0,
+            )
+            .unwrap();
+        assert!(jobs.cancel_thread(id, ("", "b")));
+        assert!(!jobs.cancel_thread(id, ("", "b")), "once");
+        assert_eq!(
+            jobs.turn(id, &[("", "a"), ("", "b"), ("", "c")]),
+            [true, false, true]
+        );
+        // On their way now: too late for their ✕.
+        assert!(!jobs.cancel_thread(id, ("", "a")));
+        let states = |jobs: &Jobs| {
+            jobs.get(id)
+                .unwrap()
+                .items()
+                .into_iter()
+                .map(|item| (item.key.1, item.state))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            states(&jobs),
+            [
+                ("a".to_string(), ItemState::Sending),
+                ("c".to_string(), ItemState::Sending),
+                ("b".to_string(), ItemState::Cancelled),
+            ]
+        );
+        jobs.ended(id, ("", "a"), Outcome::Through, None);
+        jobs.ended(id, ("", "b"), Outcome::Cancelled, None);
+        jobs.ended(
+            id,
+            ("", "c"),
+            Outcome::Failed,
+            Some("Already deleted".into()),
+        );
+        assert_eq!(
+            states(&jobs),
+            [
+                ("c".to_string(), ItemState::Failed("Already deleted".into())),
+                ("b".to_string(), ItemState::Cancelled),
+                ("a".to_string(), ItemState::Sent),
+            ]
+        );
+        assert_eq!(jobs.get(id).unwrap().phase(), Phase::Failed);
+    }
+
+    #[test]
+    fn an_open_action_shows_its_threads_with_where_they_are() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(
+                Kind::Move {
+                    label: "r".into(),
+                    name: "Receipts".into(),
+                },
+                threads(&["a", "b", "c", "d"]),
+                0,
+            )
+            .unwrap();
+        jobs.describe(id, |_, thread| {
+            Some((format!("From {thread}"), format!("About {thread}")))
+        });
+        jobs.turn(id, &[("", "a"), ("", "b")]);
+        jobs.ended(id, ("", "a"), Outcome::Through, None);
+        jobs.ended(
+            id,
+            ("", "b"),
+            Outcome::Failed,
+            Some("Server timed out".into()),
+        );
+        let rows = |jobs: &Jobs| Rows::of(jobs, false, &[], false, |l| l.to_string(), false, 1);
+        assert_eq!(rows(&jobs).detail, None, "the list until a row is opened");
+        jobs.open = Some(id);
+        let detail = rows(&jobs).detail.unwrap();
+        assert_eq!(detail.press, Some(Press::Cancel(id)));
+        assert_eq!(detail.count, "2 of 4");
+        assert_eq!(
+            detail.summary,
+            [
+                ("1 moved".to_string(), false),
+                ("2 waiting".to_string(), false),
+                ("1 couldn’t move".to_string(), true),
+            ]
+        );
+        assert_eq!(detail.items[0].from, "From b");
+        assert_eq!(
+            detail.items[0].state,
+            ItemState::Failed("Server timed out".into())
+        );
+        assert!(detail.undo, "the last Undo group, while it runs");
+        assert_eq!(
+            detail.footer,
+            "Cancel stops what’s left. Undo reverses all 4."
+        );
+        // Its row opens it.
+        jobs.open = None;
+        assert_eq!(rows(&jobs).now[0].job, Some(id));
     }
 
     #[test]
@@ -1473,7 +2337,7 @@ mod tests {
             let id = jobs
                 .begin(Kind::Change(mail::Change::Star), threads(&["a", "b"]), n)
                 .unwrap();
-            jobs.turn(id);
+            jobs.turn(id, &[]);
             jobs.ended(id, ("", "a"), Outcome::Through, None);
             jobs.ended(id, ("", "b"), Outcome::Through, None);
         }

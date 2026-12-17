@@ -1644,6 +1644,8 @@ impl Nimbra {
                                 .press(t)
                                 .tooltip(tip(t.dark, label, ""))
                                 .on_click(cx.listener(|this, _, window, cx| {
+                                    // Opens on the list, not on an action left open.
+                                    this.jobs.open = None;
                                     this.toggle_menu(Menu::Queue, window, cx)
                                 }))
                                 .child(anchor_for(&self.menu_anchors, Menu::Queue)),

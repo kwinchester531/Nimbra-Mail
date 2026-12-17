@@ -1372,6 +1372,9 @@ pub struct Nimbra {
     /// it turns into "Sent" once that one is.
     undo_sending: Option<u64>,
     undo_gen: usize,
+    /// The pill in `undo_window` was offered by the command being handled and follows no
+    /// action yet: an action that command begins shows in it (`toast_job`).
+    undo_free: bool,
     /// The main window's frame, kept from the last draw, to place pop-ups without a window.
     frame: Option<gpui::Bounds<gpui::Pixels>>,
     /// Each message window's frame and display, kept as it is drawn and moved, for the
@@ -1425,6 +1428,8 @@ pub struct Nimbra {
     more_on_start: bool,
     /// NIMBRA_SCREEN=queue or queue-offline: Actions opens once the window is up.
     queue_on_start: bool,
+    /// NIMBRA_SCREEN=queue-toast: the move's Undo pill, not Actions (screenshots).
+    queue_toast_on_start: bool,
     /// The open toolbar menu, if any.
     menu: Option<Menu>,
     /// The menu a click outside just closed, and when. Lets a click on the menu's own
@@ -2102,7 +2107,8 @@ impl Nimbra {
             snooze_keys: None,
             shortcuts_on_start: screen == "shortcuts",
             more_on_start: screen == "more",
-            queue_on_start: screen.starts_with("queue"),
+            queue_on_start: screen.starts_with("queue") && screen != "queue-toast",
+            queue_toast_on_start: screen == "queue-toast",
             send_later_on_start: match screen.as_str() {
                 "send-later" => Some(false),
                 "send-later-date" => Some(true),
@@ -2116,6 +2122,7 @@ impl Nimbra {
             undo_window: None,
             undo_sending: None,
             undo_gen: 0,
+            undo_free: false,
             frame: None,
             window_frames: HashMap::new(),
             menu: None,
@@ -2306,11 +2313,15 @@ impl Nimbra {
         if screen == "offline" {
             this.offline = true;
         }
-        // NIMBRA_SCREEN=queue: the action queue as the design has it, Actions open; and
-        // queue-offline, offline with what waits (screenshots).
+        // NIMBRA_SCREEN=queue: the action queue as the design has it, Actions open;
+        // queue-offline, offline with what waits; queue-detail, on the move's threads
+        // (screenshots).
         if screen.starts_with("queue") {
             let offline = screen == "queue-offline";
             this.jobs = queue::Jobs::sample(offline);
+            if screen == "queue-detail" {
+                this.jobs.open = this.jobs.first();
+            }
             // The finished one is the last Undo group, so it offers Undo.
             this.history_groups.push(0);
             if offline {
@@ -4334,6 +4345,14 @@ impl Nimbra {
         if std::mem::take(&mut self.more_on_start) {
             cx.defer_in(window, |this, window, cx| {
                 this.toggle_menu(Menu::More, window, cx)
+            });
+        }
+        if std::mem::take(&mut self.queue_toast_on_start)
+            && let Some(job) = self.jobs.first()
+        {
+            cx.defer_in(window, move |this, _, cx| {
+                this.jobs.fresh = Some(job);
+                this.offer_undo(SharedString::default(), cx);
             });
         }
         if std::mem::take(&mut self.queue_on_start) {

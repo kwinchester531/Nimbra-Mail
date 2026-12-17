@@ -1189,6 +1189,9 @@ pub(super) struct UndoToast {
     pub(super) sent: Option<SharedString>,
     /// A message of the composer's on its way: Send now skips the rest of its delay.
     pub(super) send_now: bool,
+    /// A bulk action's (`queue.rs`): it shows how far the action is, with Cancel while it
+    /// runs, in place of `label`.
+    pub(super) job: Option<u64>,
 }
 
 impl Render for UndoToast {
@@ -1201,6 +1204,14 @@ impl Render for UndoToast {
         // it has gone by itself). Not a message's, whose bar counts down to its sending.
         let closer = self.owner.clone();
         let closable = self.countdown.is_none();
+        // A bulk action's: how far it is, from the queue as it is now.
+        let queue = self.job.and_then(|id| {
+            let owner = self.owner.upgrade()?;
+            let job = owner.read(cx).jobs.get(id)?;
+            Some(super::queue::Toast::of(job))
+        });
+        let canceller = self.owner.clone();
+        let shows_undo = self.job.is_none() || self.can_undo;
         div()
             .size_full()
             .p(dp(MENU_MARGIN))
@@ -1233,14 +1244,56 @@ impl Render for UndoToast {
                             .gap(dp(12.))
                             .pl(dp(16.))
                             .pr(dp(6.))
+                            .children(queue.as_ref().map(|toast| toast.lead(&t)))
                             .child(
                                 div()
                                     .flex_1()
                                     .min_w(dp(0.))
                                     .whitespace_nowrap()
                                     .overflow_hidden()
-                                    .child(self.sent.clone().unwrap_or_else(|| self.label.clone())),
+                                    .text_ellipsis()
+                                    .child(match &queue {
+                                        Some(toast) => SharedString::from(toast.text.clone()),
+                                        None => {
+                                            self.sent.clone().unwrap_or_else(|| self.label.clone())
+                                        }
+                                    }),
                             )
+                            // An action's: a rule, then Cancel while it runs.
+                            .when(
+                                queue
+                                    .as_ref()
+                                    .is_some_and(|toast| toast.cancel.is_some() || shows_undo),
+                                |d| {
+                                    d.child(
+                                        div().flex_none().w(dp(1.)).h(dp(16.)).bg(t.border_strong),
+                                    )
+                                },
+                            )
+                            .children(queue.as_ref().and_then(|toast| toast.cancel).map(|job| {
+                                button(&t, ButtonKind::Ghost, &t!("queue-cancel"), None)
+                                    .id("queue-toast-cancel")
+                                    .mr(dp(-10.))
+                                    .press_soft()
+                                    .text_color(t.text2)
+                                    .on_hover(|hovered, _, _| {
+                                        crate::popup::pointing_cursor(*hovered)
+                                    })
+                                    .on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        let canceller = canceller.clone();
+                                        cx.defer(move |cx| {
+                                            canceller
+                                                .update(cx, |owner, cx| {
+                                                    owner.queue_press(
+                                                        super::queue::Press::Cancel(job),
+                                                        cx,
+                                                    )
+                                                })
+                                                .ok();
+                                        });
+                                    })
+                            }))
                             .when(self.send_now, |d| {
                                 let can_undo = self.can_undo;
                                 let owner = self.owner.clone();
@@ -1277,29 +1330,31 @@ impl Render for UndoToast {
                                 )
                             })
                             // Kept in place but hidden once Undo can't stop it, so the words don't move.
-                            .child({
-                                let can_undo = self.can_undo;
-                                button(
-                                    &t,
-                                    ButtonKind::Ghost,
-                                    &t!("actions-menu-undo"),
-                                    Some(&t!("actions-menu-undo-key")),
-                                )
-                                .id("undo")
-                                .press_soft()
-                                .when(!can_undo, |b| b.invisible())
-                                .on_hover(move |hovered, _, _| {
-                                    crate::popup::pointing_cursor(*hovered && can_undo)
+                            .when(shows_undo, |d| {
+                                d.child({
+                                    let can_undo = self.can_undo;
+                                    button(
+                                        &t,
+                                        ButtonKind::Ghost,
+                                        &t!("actions-menu-undo"),
+                                        Some(&t!("actions-menu-undo-key")),
+                                    )
+                                    .id("undo")
+                                    .press_soft()
+                                    .when(!can_undo, |b| b.invisible())
+                                    .on_hover(move |hovered, _, _| {
+                                        crate::popup::pointing_cursor(*hovered && can_undo)
+                                    })
+                                    .on_click(cx.listener(
+                                        move |_, _, _, cx| {
+                                            // Not a click on the pill as well.
+                                            cx.stop_propagation();
+                                            if can_undo {
+                                                owner.update(cx, |owner, cx| owner.undo(cx)).ok();
+                                            }
+                                        },
+                                    ))
                                 })
-                                .on_click(cx.listener(
-                                    move |_, _, _, cx| {
-                                        // Not a click on the pill as well.
-                                        cx.stop_propagation();
-                                        if can_undo {
-                                            owner.update(cx, |owner, cx| owner.undo(cx)).ok();
-                                        }
-                                    },
-                                ))
                             }),
                     )
                     // The countdown's bar: a track, and the time gone by filling it.
@@ -3054,17 +3109,91 @@ impl Nimbra {
         sending: Option<(u64, Duration)>,
         cx: &mut Context<Self>,
     ) {
+        // A bulk action this command began: the pill follows it.
+        if sending.is_none()
+            && let Some(job) = self.jobs.fresh.take()
+        {
+            self.open_undo(label.into(), None, Some(job), true, cx);
+            return;
+        }
+        self.open_undo(label.into(), sending, None, true, cx);
+        // An action this command begins after it shows in it (`toast_job`).
+        if sending.is_none() {
+            self.undo_free = true;
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                this.update(cx, |this, _| this.undo_free = false).ok();
+            });
+        }
+    }
+
+    /// A bulk action began (`begin_job`): the Undo pill this command offered, before or
+    /// after, shows its progress, with Cancel. Without one (read, star), a pill of its own,
+    /// without Undo, once the command is over.
+    pub(super) fn toast_job(&mut self, job: u64, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.undo_free) {
+            self.open_undo(SharedString::default(), None, Some(job), true, cx);
+            return;
+        }
+        self.jobs.fresh = Some(job);
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            this.update(cx, |this, cx| {
+                if this.jobs.fresh == Some(job) {
+                    this.jobs.fresh = None;
+                    this.open_undo(SharedString::default(), None, Some(job), false, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
+    /// The Undo pill, for `offer_undo_for`, or for a bulk action (`job`).
+    fn open_undo(
+        &mut self,
+        label: SharedString,
+        sending: Option<(u64, Duration)>,
+        job: Option<u64>,
+        can_undo: bool,
+        cx: &mut Context<Self>,
+    ) {
         let countdown = sending.map(|(_, countdown)| countdown);
         // Something else to undo now: Z no longer schedules a cancelled message again.
         self.undo_unscheduled = None;
         // A message being sent stays until it is sent (`show_sent`); this is in case it
         // never says.
-        let shown = countdown.map_or(Duration::from_secs(6), |c| c + Duration::from_secs(60));
-        let label: SharedString = label.into();
+        // An action's stays while it runs, and a few seconds after (`keep_undo`).
+        let shown = match (countdown, job) {
+            (Some(c), _) => c + Duration::from_secs(60),
+            (None, Some(_)) => Duration::from_secs(15 * 60),
+            (None, None) => Duration::from_secs(6),
+        };
+        // An action's says the longest of what it will say: how far it is, and what it did.
+        let widest = match job.and_then(|job| self.jobs.get(job)) {
+            Some(job) => {
+                let title = super::queue::title(&job.kind);
+                let total = job.total();
+                let running = t!("queue-pill-one", title = title, done = total, total = total);
+                let done = super::queue::finished_line(&job.kind, total);
+                if running.len() > done.len() {
+                    running.to_string()
+                } else {
+                    done
+                }
+            }
+            None => label.to_string(),
+        };
         // Wide enough for the label, the Undo button and the padding; 300 at least.
-        // A message's has Send now beside Undo.
-        let buttons = if countdown.is_some() { 250. } else { 150. };
-        let width = (text_width(&label, 13., crate::theme::SANS, cx) + buttons)
+        // A message's has Send now beside Undo; an action's, Cancel and its icon.
+        let buttons = if job.is_some() {
+            // Its ring, a rule, Cancel, and Undo with its key.
+            320.
+        } else if countdown.is_some() {
+            250.
+        } else {
+            150.
+        };
+        let width = (text_width(&widest, 13., crate::theme::SANS, cx) + buttons)
             .clamp(300., 560.)
             .ceil();
         // Room for the bar under the label and the button.
@@ -3131,14 +3260,21 @@ impl Nimbra {
                         })
                         .detach();
                     }
+                    // Following the action as it moves.
+                    if job.is_some()
+                        && let Some(owner) = owner.upgrade()
+                    {
+                        cx.observe(&owner, |_, _, cx| cx.notify()).detach();
+                    }
                     UndoToast {
                         owner,
                         label,
                         dark,
                         countdown,
-                        can_undo: true,
+                        can_undo,
                         sent: None,
                         send_now: false,
+                        job,
                     }
                 })
             },
@@ -3151,14 +3287,33 @@ impl Nimbra {
         self.undo_sending = sending.map(|(serial, _)| serial);
         self.undo_gen += 1;
         let shown_gen = self.undo_gen;
+        // An action's goes a few seconds after it is over, not while it runs.
+        let shown = if job.is_some() {
+            Duration::from_secs(6)
+        } else {
+            shown
+        };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(shown).await;
-            this.update(cx, |this, cx| {
-                if this.undo_gen == shown_gen {
+            loop {
+                cx.background_executor().timer(shown).await;
+                let over = this.update(cx, |this, cx| {
+                    if this.undo_gen != shown_gen {
+                        return true;
+                    }
+                    let going = job.and_then(|job| this.jobs.get(job)).is_some_and(|job| {
+                        job.ended
+                            .is_none_or(|at| at.elapsed() < Duration::from_secs(6))
+                    });
+                    if going {
+                        return false;
+                    }
                     this.close_undo(cx);
+                    true
+                });
+                if !matches!(over, Ok(false)) {
+                    break;
                 }
-            })
-            .ok();
+            }
         })
         .detach();
     }
