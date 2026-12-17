@@ -13,18 +13,6 @@ sidebar-offline = Çevrimdışı
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = Çevrimdışı · { $n } değişiklik bekliyor
 sidebar-offline-detail = Değişiklikler tutulur ve bağlantı geri geldiğinde gönderilir
-sidebar-waiting-mail = Gönderilecek iletiler
-sidebar-waiting-read = Okundu olarak işaretlendi
-sidebar-waiting-unread = Okunmadı olarak işaretlendi
-sidebar-waiting-starred = Yıldızlandı
-sidebar-waiting-unstarred = Yıldız kaldırıldı
-sidebar-waiting-moved = “{ $name }” klasörüne taşındı
-sidebar-waiting-labelled = “{ $name }” etiketi eklendi
-sidebar-waiting-unlabelled = “{ $name }” kaldırıldı
-sidebar-waiting-deleted = Kalıcı olarak silindi
-sidebar-waiting-emptied-trash = Çöp kutusu boşaltıldı
-sidebar-waiting-emptied-spam = Spam boşaltıldı
-sidebar-waiting-more = Diğer değişiklikler
 
 ## Search field
 

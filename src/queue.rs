@@ -1,0 +1,1524 @@
+//! The action queue: what an action on a selection (Done, a move, read, star) is up to
+//! while the server catches up. The list changes at once; the server is told a batch at a
+//! time (`start_steps`). The list header's pill says how far it is, offline or what could
+//! not move, and opens Actions (`Menu::Queue`), where an action is cancelled, retried or
+//! undone. Offline, what waits to go out is listed there by kind (`waiting_lines`).
+
+use super::*;
+use crate::outbox;
+
+/// Why a change did not go out: its action was cancelled before its turn came. Its thread
+/// is put back as it was, and nothing is said.
+#[derive(Debug)]
+pub(super) struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("cancelled")
+    }
+}
+
+impl std::error::Error for Cancelled {}
+
+/// What an action does to its threads, which names it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Kind {
+    Change(mail::Change),
+    /// Into a label or folder (by id, and its name): put on, then out of the inbox.
+    Move {
+        label: String,
+        name: String,
+    },
+}
+
+/// How one of an action's changes to a thread ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Outcome {
+    Through,
+    /// Offline: in the offline queue, to go out once the connection is back.
+    Kept,
+    Cancelled,
+    Failed,
+}
+
+/// One thread of an action: its changes still on their way, and the worst end of those
+/// that came back.
+#[derive(Debug, Default)]
+struct Thread {
+    pending: u32,
+    end: Option<Outcome>,
+}
+
+/// Where an action is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Phase {
+    /// In line behind another: nothing of it has gone out yet.
+    Waiting,
+    Running,
+    /// Some of it waits in the offline queue (listed there, by kind).
+    Kept,
+    /// Some threads could not move: they are back where they were, until Retry.
+    Failed,
+    Finished,
+    /// Cancelled before any of it went out.
+    Cancelled,
+}
+
+/// An action on a selection, from the moment it is made until its threads have their
+/// answers.
+pub(super) struct Job {
+    pub(super) id: u64,
+    pub(super) kind: Kind,
+    /// By account and thread id, in the order they were acted on.
+    threads: Vec<((String, String), Thread)>,
+    started: bool,
+    cancelled: bool,
+    /// Why the server said no, the first time it did.
+    reason: Option<String>,
+    ended: Option<std::time::Instant>,
+    /// How many Undo groups there were before it: Undo takes it back while it is the last.
+    undo_at: usize,
+}
+
+impl Job {
+    pub(super) fn phase(&self) -> Phase {
+        let ends = || self.threads.iter().filter_map(|(_, t)| t.end);
+        if self.threads.iter().any(|(_, t)| t.pending > 0) {
+            return if self.started {
+                Phase::Running
+            } else {
+                Phase::Waiting
+            };
+        }
+        if ends().any(|end| end == Outcome::Failed) {
+            Phase::Failed
+        } else if ends().any(|end| end == Outcome::Kept) {
+            Phase::Kept
+        } else if ends().all(|end| end == Outcome::Cancelled) {
+            Phase::Cancelled
+        } else {
+            Phase::Finished
+        }
+    }
+
+    pub(super) fn total(&self) -> usize {
+        self.threads.len()
+    }
+
+    /// How many of its threads have their answer.
+    pub(super) fn settled(&self) -> usize {
+        self.threads.iter().filter(|(_, t)| t.pending == 0).count()
+    }
+
+    fn with(&self, outcome: Outcome) -> impl Iterator<Item = &(String, String)> {
+        self.threads
+            .iter()
+            .filter(move |(_, t)| t.pending == 0 && t.end == Some(outcome))
+            .map(|(key, _)| key)
+    }
+
+    pub(super) fn failed(&self) -> Vec<(String, String)> {
+        self.with(Outcome::Failed).cloned().collect()
+    }
+
+    /// The threads that went through (or are kept to), for a finished action's count.
+    pub(super) fn went(&self) -> usize {
+        self.with(Outcome::Through).count() + self.with(Outcome::Kept).count()
+    }
+
+    pub(super) fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+}
+
+/// The actions made since the app started, as long as they are worth showing: those on
+/// their way or that could not finish, and the last few that did.
+#[derive(Default)]
+pub(super) struct Jobs {
+    list: Vec<Job>,
+    next: u64,
+    /// The name the next action takes, set by what makes it when its changes alone don't
+    /// say (a move archives its threads): taken by `begin`.
+    pub(super) naming: Option<Kind>,
+}
+
+/// The most finished actions kept, and for how long.
+const FINISHED_KEPT: usize = 3;
+const FINISHED_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+impl Jobs {
+    /// An action on `threads` (account and id; one each per change): `None` for a single
+    /// thread, which needs no queue.
+    pub(super) fn begin<'a>(
+        &mut self,
+        kind: Kind,
+        threads: impl IntoIterator<Item = (&'a str, &'a str)>,
+        undo_at: usize,
+    ) -> Option<u64> {
+        let mut counted: Vec<((String, String), Thread)> = Vec::new();
+        for (account, id) in threads {
+            match counted
+                .iter_mut()
+                .find(|((a, i), _)| a == account && i == id)
+            {
+                Some((_, thread)) => thread.pending += 1,
+                None => counted.push((
+                    (account.to_string(), id.to_string()),
+                    Thread {
+                        pending: 1,
+                        end: None,
+                    },
+                )),
+            }
+        }
+        if counted.len() < 2 {
+            return None;
+        }
+        self.next += 1;
+        self.list.push(Job {
+            id: self.next,
+            kind,
+            threads: counted,
+            started: false,
+            cancelled: false,
+            reason: None,
+            ended: None,
+            undo_at,
+        });
+        Some(self.next)
+    }
+
+    pub(super) fn get(&self, id: u64) -> Option<&Job> {
+        self.list.iter().find(|job| job.id == id)
+    }
+
+    fn get_mut(&mut self, id: u64) -> Option<&mut Job> {
+        self.list.iter_mut().find(|job| job.id == id)
+    }
+
+    /// A batch of it has its turn: whether to send it (false once it is cancelled).
+    pub(super) fn turn(&mut self, id: u64) -> bool {
+        match self.get_mut(id) {
+            Some(job) => {
+                job.started = true;
+                !job.cancelled
+            }
+            None => true,
+        }
+    }
+
+    /// One of its changes to a thread came back. Whether it is the first of the action's
+    /// to fail, which is said (the rest are counted, not said).
+    pub(super) fn ended(
+        &mut self,
+        id: u64,
+        (account, thread): (&str, &str),
+        outcome: Outcome,
+        reason: Option<String>,
+    ) -> bool {
+        let Some(job) = self.get_mut(id) else {
+            return false;
+        };
+        let first_failure = outcome == Outcome::Failed && job.reason.is_none();
+        if let Some((_, t)) = job
+            .threads
+            .iter_mut()
+            .find(|((a, i), _)| a == account && i == thread)
+        {
+            t.pending = t.pending.saturating_sub(1);
+            t.end = t.end.max(Some(outcome));
+        }
+        if first_failure {
+            job.reason = reason;
+        }
+        if job.threads.iter().all(|(_, t)| t.pending == 0) {
+            job.ended = Some(std::time::Instant::now());
+        }
+        self.prune();
+        first_failure
+    }
+
+    /// Stops what of it has not gone out yet. Whether there was anything to stop.
+    pub(super) fn cancel(&mut self, id: u64) -> bool {
+        match self.get_mut(id) {
+            Some(job) if matches!(job.phase(), Phase::Waiting | Phase::Running) => {
+                job.cancelled = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn forget(&mut self, id: u64) {
+        self.list.retain(|job| job.id != id);
+    }
+
+    /// Those on their way or waiting their turn.
+    pub(super) fn active(&self) -> impl Iterator<Item = &Job> {
+        self.list
+            .iter()
+            .filter(|job| matches!(job.phase(), Phase::Waiting | Phase::Running))
+    }
+
+    /// Those with threads that could not move.
+    pub(super) fn failing(&self) -> impl Iterator<Item = &Job> {
+        self.list.iter().filter(|job| job.phase() == Phase::Failed)
+    }
+
+    /// The last that finished first.
+    pub(super) fn finished(&self) -> impl Iterator<Item = &Job> {
+        self.list
+            .iter()
+            .rev()
+            .filter(|job| job.phase() == Phase::Finished)
+    }
+
+    /// The latest action, if it is still the last Undo group: Undo takes it back.
+    pub(super) fn undoable(&self, groups: usize) -> Option<u64> {
+        let last = self.list.last()?;
+        let removes = match &last.kind {
+            Kind::Change(change) => removes(*change),
+            Kind::Move { .. } => true,
+        };
+        (removes && last.phase() == Phase::Finished && groups == last.undo_at + 1)
+            .then_some(last.id)
+    }
+
+    /// The one in line before `id`, which it starts after.
+    pub(super) fn before(&self, id: u64) -> Option<&Job> {
+        self.active().take_while(|job| job.id != id).last()
+    }
+
+    /// Finished ones go after a while, and past the last few; cancelled ones at once.
+    fn prune(&mut self) {
+        let mut kept = 0;
+        for index in (0..self.list.len()).rev() {
+            let job = &self.list[index];
+            let gone = match job.phase() {
+                Phase::Cancelled => true,
+                Phase::Finished => {
+                    kept += 1;
+                    kept > FINISHED_KEPT || job.ended.is_some_and(|at| at.elapsed() > FINISHED_FOR)
+                }
+                _ => false,
+            };
+            if gone {
+                self.list.remove(index);
+            }
+        }
+    }
+}
+
+impl Jobs {
+    /// NIMBRA_SCREEN=queue and queue-offline: the design's queue (screenshots). Offline,
+    /// only the move is on its way; the rest waits in the offline queue (`sample_waiting`).
+    pub(super) fn sample(offline: bool) -> Jobs {
+        let mut jobs = Jobs::default();
+        let mut add = |kind: Kind, total: usize, through: usize, failed: usize, started: bool| {
+            let ids: Vec<String> = (0..total)
+                .map(|n| format!("sample-{}-{n}", jobs.next))
+                .collect();
+            let id = jobs
+                .begin(kind, ids.iter().map(|id| ("", id.as_str())), 0)
+                .expect("a sample of many");
+            if started {
+                jobs.turn(id);
+            }
+            for (n, thread) in ids.iter().enumerate().take(through + failed) {
+                let outcome = if n < through {
+                    Outcome::Through
+                } else {
+                    Outcome::Failed
+                };
+                jobs.ended(id, ("", thread), outcome, None);
+            }
+        };
+        let receipts = Kind::Move {
+            label: "receipts".into(),
+            name: "Receipts".into(),
+        };
+        add(receipts, 600, 412, 0, true);
+        if !offline {
+            add(Kind::Change(mail::Change::MarkRead), 300, 0, 0, false);
+            let projects = Kind::Move {
+                label: "projects".into(),
+                name: "Projects".into(),
+            };
+            add(projects, 120, 117, 3, true);
+            add(Kind::Change(mail::Change::Archive), 580, 580, 0, true);
+        }
+        jobs
+    }
+
+    /// NIMBRA_SCREEN=queue: the first action in line moves on by `step` threads, as the
+    /// server would answer them (cancelled ones end cancelled). Whether any is still on
+    /// its way.
+    pub(super) fn sample_tick(&mut self, step: usize) -> bool {
+        let Some(job) = self
+            .list
+            .iter_mut()
+            .find(|job| matches!(job.phase(), Phase::Waiting | Phase::Running))
+        else {
+            return false;
+        };
+        job.started = true;
+        let outcome = if job.cancelled {
+            Outcome::Cancelled
+        } else {
+            Outcome::Through
+        };
+        for (_, thread) in job
+            .threads
+            .iter_mut()
+            .filter(|(_, t)| t.pending > 0)
+            .take(step)
+        {
+            thread.pending = 0;
+            thread.end = thread.end.max(Some(outcome));
+        }
+        if job.threads.iter().all(|(_, t)| t.pending == 0) {
+            job.ended = Some(std::time::Instant::now());
+        }
+        self.prune();
+        true
+    }
+
+    /// NIMBRA_SCREEN=queue-offline: what waits in the offline queue.
+    pub(super) fn sample_waiting() -> Vec<(String, outbox::Action)> {
+        (0..300)
+            .map(|n| (format!("waiting-{n}"), mail::Change::MarkRead.into()))
+            .collect()
+    }
+}
+
+/// Whether a change takes its threads out of the list (Undo puts them back).
+fn removes(change: mail::Change) -> bool {
+    use mail::Change::*;
+    matches!(
+        change,
+        Archive | Unarchive | Trash | Untrash | Spam | NotSpam
+    )
+}
+
+/// What the pill says.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Pill {
+    /// Actions on their way: the one's name (when there is one), how many there are, and
+    /// their threads answered of all.
+    Running {
+        title: Option<String>,
+        actions: usize,
+        done: usize,
+        total: usize,
+    },
+    /// Offline, with what the pill says (`offline_label`).
+    Offline(String),
+    /// Threads that could not move, until they are retried.
+    Failed { threads: usize, moves: bool },
+}
+
+impl Pill {
+    pub(super) fn of(jobs: &Jobs, offline: Option<String>) -> Option<Pill> {
+        if let Some(label) = offline {
+            return Some(Pill::Offline(label));
+        }
+        let active: Vec<&Job> = jobs.active().collect();
+        if !active.is_empty() {
+            return Some(Pill::Running {
+                title: (active.len() == 1).then(|| title(&active[0].kind)),
+                actions: active.len(),
+                done: active.iter().map(|job| job.settled()).sum(),
+                total: active.iter().map(|job| job.total()).sum(),
+            });
+        }
+        let failing: Vec<&Job> = jobs.failing().collect();
+        let threads: usize = failing.iter().map(|job| job.failed().len()).sum();
+        (threads > 0).then(|| Pill::Failed {
+            threads,
+            moves: failing.iter().all(|job| moves(&job.kind)),
+        })
+    }
+
+    pub(super) fn label(&self) -> String {
+        match self {
+            Pill::Running {
+                title: Some(title),
+                done,
+                total,
+                ..
+            } => t!(
+                "queue-pill-one",
+                title = title.clone(),
+                done = *done,
+                total = *total
+            ),
+            Pill::Running {
+                actions,
+                done,
+                total,
+                ..
+            } => t!(
+                "queue-pill-several",
+                n = *actions,
+                done = *done,
+                total = *total
+            ),
+            Pill::Offline(label) => label.clone().into(),
+            Pill::Failed { threads, moves } => failed_line(*threads, *moves),
+        }
+        .to_string()
+    }
+
+    /// How far it is, 0 to 1 (the ring).
+    pub(super) fn progress(&self) -> f32 {
+        match self {
+            Pill::Running { done, total, .. } if *total > 0 => *done as f32 / *total as f32,
+            _ => 0.,
+        }
+    }
+}
+
+/// Whether an action takes its threads somewhere ("couldn't move"), rather than changing
+/// them where they are ("couldn't be changed").
+fn moves(kind: &Kind) -> bool {
+    match kind {
+        Kind::Change(change) => removes(*change),
+        Kind::Move { .. } => true,
+    }
+}
+
+fn failed_line(threads: usize, moves: bool) -> SharedString {
+    if moves {
+        t!("queue-failed-move", n = threads)
+    } else {
+        t!("queue-failed-change", n = threads)
+    }
+}
+
+/// An action's name, as its menu item says it.
+pub(super) fn title(kind: &Kind) -> String {
+    use mail::Change::*;
+    match kind {
+        Kind::Change(change) => match change {
+            Archive => t!("actions-menu-mark-done"),
+            Unarchive | NotSpam | Untrash => t!("actions-menu-move-to-inbox"),
+            Trash => t!("actions-menu-move-to-trash"),
+            Spam => t!("actions-menu-report-spam"),
+            MarkRead => t!("actions-menu-mark-read"),
+            MarkUnread => t!("actions-menu-mark-unread"),
+            Star => t!("actions-menu-star"),
+            Unstar => t!("actions-menu-unstar"),
+        },
+        Kind::Move { name, .. } => t!("queue-move-to", name = name.clone()),
+    }
+    .to_string()
+}
+
+/// An action's icon, as the toolbar draws it.
+pub(super) fn kind_icon(kind: &Kind) -> &'static str {
+    use mail::Change::*;
+    match kind {
+        Kind::Change(change) => match change {
+            Archive => "done",
+            Unarchive | NotSpam | Untrash => "inbox",
+            Trash => "trash",
+            Spam => "ban",
+            MarkRead => "mail-open",
+            MarkUnread => "mail-dot",
+            Star => "star",
+            Unstar => "star-minus",
+        },
+        Kind::Move { .. } => "folder-input",
+    }
+}
+
+/// The name and icon of a kind of change waiting offline, as an action's.
+fn waiting_kind(
+    action: &outbox::Action,
+    folders: bool,
+    name: impl Fn(&str) -> String,
+) -> Option<(String, &'static str)> {
+    match action {
+        outbox::Action::Change(change) => {
+            let kind = Kind::Change(*change);
+            Some((title(&kind), kind_icon(&kind)))
+        }
+        outbox::Action::Relabel { add, remove } => Some(match add.first() {
+            Some(label) if label == "INBOX" => {
+                let kind = Kind::Change(mail::Change::Unarchive);
+                (title(&kind), kind_icon(&kind))
+            }
+            Some(label) if folders || !remove.is_empty() => (
+                t!("queue-move-to", name = name(label)).to_string(),
+                "folder-input",
+            ),
+            Some(label) => (t!("queue-label", name = name(label)).to_string(), "tag"),
+            None => (
+                t!(
+                    "queue-unlabel",
+                    name = remove.first().map_or_else(String::new, |l| name(l))
+                )
+                .to_string(),
+                "tag",
+            ),
+        }),
+        // Not put back from here: Delete forever and Empty wait as they are.
+        outbox::Action::Delete | outbox::Action::Empty(_) => None,
+    }
+}
+
+/// What a row's second line is.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Line {
+    Progress(f32),
+    Note(String),
+    Alert(String),
+}
+
+/// What a row's button does.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Press {
+    Cancel(u64),
+    Retry(u64),
+    Undo,
+    /// Takes a kind of change out of the offline queue, and puts its threads back.
+    CancelWaiting(outbox::Action),
+    CancelAll,
+}
+
+/// One row of Actions.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Row {
+    pub(super) icon: &'static str,
+    pub(super) alert: bool,
+    pub(super) title: String,
+    pub(super) count: String,
+    pub(super) line: Line,
+    pub(super) press: Option<Press>,
+}
+
+/// What Actions lists: what is on its way and what could not move, what waits offline,
+/// and, under a line, the last that finished.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Rows {
+    pub(super) now: Vec<Row>,
+    pub(super) done: Vec<Row>,
+    /// Offline: the footer says these go out once it is back.
+    pub(super) offline: bool,
+}
+
+impl Rows {
+    /// `waiting`: the shown account's offline queue, with the names of its labels and
+    /// whether they are folders; `catching_up`: it is being sent now (nothing is taken out
+    /// of it then); `groups`: how many Undo groups there are.
+    pub(super) fn of(
+        jobs: &Jobs,
+        offline: bool,
+        waiting: &[(String, outbox::Action)],
+        folders: bool,
+        name: impl Fn(&str) -> String,
+        catching_up: bool,
+        groups: usize,
+    ) -> Rows {
+        let count =
+            |done: usize, total: usize| t!("queue-count", done = done, total = total).to_string();
+        let mut now: Vec<Row> = Vec::new();
+        for job in jobs.active() {
+            let (done, total) = (job.settled(), job.total());
+            let line = match (job.phase(), jobs.before(job.id)) {
+                (Phase::Waiting, Some(before)) => {
+                    Line::Note(t!("queue-starts-after", name = title(&before.kind)).to_string())
+                }
+                (Phase::Waiting, None) if offline => {
+                    Line::Note(t!("queue-waiting-online").to_string())
+                }
+                _ => Line::Progress(if total == 0 {
+                    0.
+                } else {
+                    done as f32 / total as f32
+                }),
+            };
+            now.push(Row {
+                icon: kind_icon(&job.kind),
+                alert: false,
+                title: title(&job.kind),
+                count: count(done, total),
+                line,
+                press: Some(Press::Cancel(job.id)),
+            });
+        }
+        for job in jobs.failing() {
+            let failed = job.failed().len();
+            now.push(Row {
+                icon: "alert",
+                alert: true,
+                title: title(&job.kind),
+                count: count(job.went(), job.total()),
+                line: Line::Alert(match job.reason() {
+                    Some(reason) => format!("{} · {reason}", failed_line(failed, moves(&job.kind))),
+                    None => failed_line(failed, moves(&job.kind)).to_string(),
+                }),
+                press: Some(Press::Retry(job.id)),
+            });
+        }
+        if offline {
+            // A row for each kind of change waiting, the latest first, as the Offline
+            // pill's tooltip listed them.
+            let mut kinds: Vec<(&outbox::Action, Vec<&str>)> = Vec::new();
+            for (id, action) in waiting.iter().rev() {
+                match kinds.iter_mut().find(|(kind, _)| *kind == action) {
+                    Some((_, ids)) if ids.contains(&id.as_str()) => {}
+                    Some((_, ids)) => ids.push(id),
+                    None => kinds.push((action, vec![id])),
+                }
+            }
+            for (action, ids) in kinds {
+                let Some((title, icon)) = waiting_kind(action, folders, &name) else {
+                    continue;
+                };
+                now.push(Row {
+                    icon,
+                    alert: false,
+                    title,
+                    count: count(0, ids.len()),
+                    line: Line::Note(t!("queue-waiting-online").to_string()),
+                    press: (!catching_up).then(|| Press::CancelWaiting(action.clone())),
+                });
+            }
+        }
+        let undoable = jobs.undoable(groups);
+        let done = jobs
+            .finished()
+            .map(|job| Row {
+                icon: "done",
+                alert: false,
+                title: title(&job.kind),
+                count: job.went().to_string(),
+                line: Line::Note(finished_line(&job.kind, job.went())),
+                press: (undoable == Some(job.id)).then_some(Press::Undo),
+            })
+            .collect();
+        Rows { now, done, offline }
+    }
+
+    /// Whether anything can be cancelled (Cancel all).
+    pub(super) fn cancellable(&self) -> bool {
+        self.now.iter().any(|row| {
+            matches!(
+                row.press,
+                Some(Press::Cancel(_) | Press::CancelWaiting(_) | Press::Retry(_))
+            )
+        })
+    }
+}
+
+/// What a finished action did, as the Undo pill says it.
+fn finished_line(kind: &Kind, n: usize) -> String {
+    use mail::Change::*;
+    match kind {
+        Kind::Change(change) => match change {
+            Archive => t!("actions-removed-many-done", n = n),
+            Unarchive | NotSpam => t!("actions-removed-many-inbox", n = n),
+            Untrash => t!("actions-removed-many-restored", n = n),
+            Trash => t!("actions-removed-many-trash", n = n),
+            Spam => t!("actions-removed-many-spam", n = n),
+            MarkRead => t!("queue-done-read", n = n),
+            MarkUnread => t!("queue-done-unread", n = n),
+            Star => t!("queue-done-starred", n = n),
+            Unstar => t!("queue-done-unstarred", n = n),
+        },
+        Kind::Move { name, .. } => t!("queue-done-moved", n = n, name = name.clone()),
+    }
+    .to_string()
+}
+
+// Sizes from the design (Figma "Action queue").
+/// Actions' width, and its card's padding and border.
+pub(super) const QUEUE_WIDTH: f32 = 380.;
+const CARD_PAD: f32 = 6.;
+const HEADER_H: f32 = 36.;
+const DIVIDER_H: f32 = 9.;
+/// A row with a progress bar (18 + 6 + 4), and one with a second line of text (18 + 2 +
+/// 16), with the row's padding (10) above and below.
+const ROW_BAR_H: f32 = 48.;
+const ROW_LINE_H: f32 = 56.;
+const FOOTER_H: f32 = 32.;
+/// The most Actions grows before it scrolls.
+const QUEUE_MAX_H: f32 = 440.;
+
+fn row_height(row: &Row) -> f32 {
+    match row.line {
+        Line::Progress(_) => ROW_BAR_H,
+        _ => ROW_LINE_H,
+    }
+}
+
+impl Rows {
+    /// Actions' height for these rows.
+    pub(super) fn height(&self) -> f32 {
+        let rows: f32 = self.now.iter().chain(&self.done).map(row_height).sum();
+        let done_line = if self.done.is_empty() || self.now.is_empty() {
+            0.
+        } else {
+            DIVIDER_H
+        };
+        let footer = if self.offline {
+            DIVIDER_H + FOOTER_H
+        } else {
+            0.
+        };
+        let empty = if self.now.is_empty() && self.done.is_empty() {
+            ROW_BAR_H
+        } else {
+            0.
+        };
+        (2. + 2. * CARD_PAD + HEADER_H + DIVIDER_H + rows + done_line + footer + empty)
+            .min(QUEUE_MAX_H)
+    }
+}
+
+/// The pill's width for its words: icon, gap, padding and border around them.
+pub(super) fn pill_width(label: &str, cx: &App) -> f32 {
+    16. + 6. + 8. + 10. + 2. + text_width(label, 12., crate::theme::SANS, cx)
+}
+
+/// Without words, the pill is a circle this wide.
+pub(super) const PILL_ICON_W: f32 = 26.;
+
+impl Nimbra {
+    /// What the pill says, if it shows: offline, actions on their way, or threads that
+    /// could not move.
+    pub(super) fn queue_pill(&self) -> Option<Pill> {
+        Pill::of(&self.jobs, self.offline.then(|| self.offline_label()))
+    }
+
+    pub(super) fn queue_rows(&self) -> Rows {
+        let labels = self.labels.clone();
+        let name = move |id: &str| {
+            labels
+                .iter()
+                .find(|l| l.id == id)
+                .map_or_else(|| id.to_string(), |l| l.name.clone())
+        };
+        Rows::of(
+            &self.jobs,
+            self.offline,
+            &self.outbox.changes,
+            self.only_folders(&self.account_id),
+            name,
+            self.catching_up.contains(&self.account_id),
+            self.history_groups.len(),
+        )
+    }
+
+    /// An action on a selection is being made (`gather_after`): one for the queue when it
+    /// is about two threads or more. Its name is what made it said (`naming`), or its
+    /// first change's.
+    pub(super) fn begin_job(&mut self, gathered: &[mailbox::Gathered]) -> Option<u64> {
+        let naming = self.jobs.naming.take();
+        let first = gathered.first()?;
+        let kind = naming.unwrap_or(Kind::Change(first.change));
+        let undo_at = self.history_groups.len();
+        let job = self.jobs.begin(
+            kind,
+            gathered.iter().map(|g| (g.account.as_str(), g.id.as_str())),
+            undo_at,
+        );
+        if job.is_some() {
+            self.queue_changed();
+        }
+        job
+    }
+
+    /// One of a job's changes came back (`step_ended`). Whether to say its error: only the
+    /// first of the action's that failed is said.
+    pub(super) fn job_step_ended(
+        &mut self,
+        job: u64,
+        thread: (&str, &str),
+        result: &anyhow::Result<()>,
+        kept: bool,
+    ) -> bool {
+        let (outcome, reason) = match result {
+            Ok(()) => (Outcome::Through, None),
+            Err(error) if error.is::<Cancelled>() => (Outcome::Cancelled, None),
+            Err(error) if error.is::<mail::Offline>() && kept => (Outcome::Kept, None),
+            Err(error) if mail::is_gone(error) => (Outcome::Through, None),
+            Err(error) => (Outcome::Failed, Some(error_text(error))),
+        };
+        let say = self.jobs.ended(job, thread, outcome, reason);
+        self.queue_changed();
+        say
+    }
+
+    /// A row's button.
+    pub(super) fn queue_press(&mut self, press: Press, cx: &mut Context<Self>) {
+        match press {
+            Press::Cancel(job) => {
+                self.jobs.cancel(job);
+            }
+            Press::Retry(job) => self.retry_job(job, cx),
+            Press::Undo => {
+                self.close_menu_window(cx);
+                self.undo(cx);
+            }
+            Press::CancelWaiting(action) => self.cancel_waiting(&action, cx),
+            Press::CancelAll => {
+                let rows = self.queue_rows();
+                for row in rows.now {
+                    match row.press {
+                        Some(Press::Cancel(job)) => {
+                            self.jobs.cancel(job);
+                        }
+                        Some(Press::Retry(job)) => self.jobs.forget(job),
+                        Some(Press::CancelWaiting(action)) => self.cancel_waiting(&action, cx),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        self.queue_changed();
+        cx.notify();
+    }
+
+    /// Retry: the threads that could not move are picked again and the action is made on
+    /// them once more, as an action of its own.
+    fn retry_job(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(job) = self.jobs.get(id) else {
+            return;
+        };
+        let kind = job.kind.clone();
+        let rows: Vec<usize> = job
+            .failed()
+            .iter()
+            .filter_map(|(account, thread)| self.row_of(thread, account))
+            .filter(|row| !self.done[*row])
+            .collect();
+        self.jobs.forget(id);
+        if rows.is_empty() {
+            return;
+        }
+        // A removal or a move takes the picked threads out and clears what was picked;
+        // read and star leave the list as it was, and what was picked before.
+        let restore = !moves(&kind);
+        let (picked, selected) = (std::mem::take(&mut self.picked), self.selected);
+        self.picked = rows.iter().copied().collect();
+        self.selected = rows[0];
+        match kind {
+            Kind::Change(change) if removes(change) => self.remove_picked(change, cx),
+            Kind::Change(mail::Change::MarkRead | mail::Change::MarkUnread) => {
+                let unread = kind == Kind::Change(mail::Change::MarkUnread);
+                self.gather(cx, |this, cx| {
+                    for row in rows {
+                        this.set_unread(row, unread, cx);
+                    }
+                });
+            }
+            Kind::Change(change) => {
+                let starred = change == mail::Change::Star;
+                self.gather(cx, |this, cx| {
+                    for row in rows {
+                        this.mails[row].starred = starred;
+                        this.sync(row, change, false, cx);
+                    }
+                });
+            }
+            Kind::Move { label, .. } => {
+                self.move_selected(MoveTarget::Label(label), cx);
+            }
+        }
+        if restore {
+            self.picked = picked;
+            self.selected = selected;
+        }
+    }
+
+    /// Cancel on a kind of change waiting offline: it is taken out of the queue, and its
+    /// threads go back as they were.
+    fn cancel_waiting(&mut self, action: &outbox::Action, cx: &mut Context<Self>) {
+        if self.catching_up.contains(&self.account_id) {
+            return;
+        }
+        let account = self.account_id.clone();
+        let mut taken: Vec<String> = Vec::new();
+        self.outbox.changes.retain(|(id, waiting)| {
+            if waiting == action {
+                taken.push(id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        if taken.is_empty() {
+            return;
+        }
+        self.save_outbox();
+        taken.dedup();
+        for id in taken {
+            match action {
+                outbox::Action::Change(change) => {
+                    self.put_back(&account, &id, *change, removes(*change), cx);
+                }
+                outbox::Action::Relabel { add, remove } => {
+                    // Out of the inbox into a label: back in the inbox, the label off.
+                    if let Some(row) = self.row_of(&id, &account) {
+                        if remove.iter().any(|l| l == "INBOX") || self.moved.contains_key(&id) {
+                            self.done[row] = false;
+                        }
+                        self.mails[row].labels.retain(|l| !add.contains(l));
+                        for label in remove {
+                            if label != "INBOX" && !self.mails[row].labels.contains(label) {
+                                self.mails[row].labels.push(label.clone());
+                            }
+                        }
+                    }
+                    self.moved.remove(&id);
+                }
+                outbox::Action::Delete | outbox::Action::Empty(_) => {}
+            }
+        }
+        cx.notify();
+    }
+
+    /// A change that did not go out (cancelled, or refused) is undone here: the kept mail
+    /// as it was, and the thread back in the list wherever it is by now.
+    pub(super) fn put_back(
+        &mut self,
+        account: &str,
+        id: &str,
+        change: mail::Change,
+        removed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(undo) = change.inverse() {
+            self.relabel_kept(account, id, undo);
+        }
+        let Some(row) = self.row_of(id, account) else {
+            return;
+        };
+        if removed {
+            self.done[row] = false;
+            if let Some(position) = self.history.iter().rposition(|i| *i == row) {
+                self.forget_cleared(position, cx);
+            }
+        } else {
+            match change {
+                mail::Change::Star => self.mails[row].starred = false,
+                mail::Change::Unstar => self.mails[row].starred = true,
+                mail::Change::MarkRead => self.mails[row].unread = true,
+                mail::Change::MarkUnread => self.mails[row].unread = false,
+                _ => {}
+            }
+        }
+    }
+
+    /// The queue changed: Actions, if open, shows it (its size too).
+    pub(super) fn queue_changed(&mut self) {
+        self.queue_gen = self.queue_gen.wrapping_add(1);
+    }
+}
+
+/// The progress ring: a faint circle and, over it, the arc done so far.
+pub(super) fn ring(t: &Theme, progress: f32, size: f32) -> impl IntoElement {
+    let (track, fill) = (t.text.opacity(0.18), t.violet);
+    let progress = progress.clamp(0., 1.);
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let stroke = window.rem_size() * (1.75 / 16.);
+            let r = (bounds.size.width.min(bounds.size.height) - stroke) / 2.;
+            let center = bounds.center();
+            let arc = |from: f32, to: f32| {
+                let mut path = gpui::PathBuilder::stroke(stroke);
+                let steps = ((to - from) * 48.).ceil().max(1.) as usize;
+                for step in 0..=steps {
+                    let turn = from + (to - from) * step as f32 / steps as f32;
+                    let angle = turn * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+                    let p = gpui::point(center.x + r * angle.cos(), center.y + r * angle.sin());
+                    if step == 0 {
+                        path.move_to(p);
+                    } else {
+                        path.line_to(p);
+                    }
+                }
+                path.build().ok()
+            };
+            if let Some(path) = arc(0., 1.) {
+                window.paint_path(path, track);
+            }
+            if progress > 0.
+                && let Some(path) = arc(0., progress.max(0.04))
+            {
+                window.paint_path(path, fill);
+            }
+        },
+    )
+    .size(dp(size))
+    .flex_none()
+}
+
+/// The list header's pill: amber offline, rose for what could not move, else the ring and
+/// how far the actions are. `words` false: only its icon, in a circle.
+pub(super) fn pill_view(t: &Theme, pill: &Pill, words: bool) -> Div {
+    let (bg, border, color) = match pill {
+        Pill::Offline(_) => (t.amber.opacity(0.12), t.amber.opacity(0.3), t.amber),
+        Pill::Failed { .. } => (t.rose.opacity(0.12), t.rose.opacity(0.3), t.rose),
+        Pill::Running { .. } => (t.hover, t.border_strong, t.text2),
+    };
+    let lead: AnyElement = match pill {
+        Pill::Offline(_) => icon("wifi-off", 16., color).into_any_element(),
+        Pill::Failed { .. } => icon("alert", 16., color).into_any_element(),
+        Pill::Running { .. } => ring(t, pill.progress(), 14.).into_any_element(),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(dp(6.))
+        .h(dp(26.))
+        .rounded_full()
+        .bg(bg)
+        .border_1()
+        .border_color(border)
+        .cursor_pointer()
+        .when(words, |d| d.pl(dp(8.)).pr(dp(10.)))
+        .when(!words, |d| d.w(dp(PILL_ICON_W)).justify_center())
+        .child(lead)
+        .when(words, |d| {
+            d.child(
+                div()
+                    .text_size(dp(12.))
+                    .line_height(dp(16.))
+                    .whitespace_nowrap()
+                    .text_color(color)
+                    .child(pill.label()),
+            )
+        })
+}
+
+/// Actions: the card the pill opens (`Menu::Queue`), drawn from `rows`. `press` is called
+/// with a row's button.
+pub(super) fn queue_card(
+    t: &Theme,
+    rows: &Rows,
+    press: impl Fn(Press, &mut App) + Clone + 'static,
+) -> Div {
+    let button = |t: &Theme, id: (&'static str, usize), label: SharedString, what: Press| {
+        let press = press.clone();
+        crate::ui::button(t, ButtonKind::Secondary, &label, None)
+            .id(id)
+            .pl(dp(10.))
+            .pr(dp(10.))
+            .py(dp(4.))
+            .text_size(dp(13.))
+            .line_height(dp(18.))
+            .on_click(move |_, _, cx| press(what.clone(), cx))
+    };
+    let row_view = |t: &Theme, index: usize, row: &Row| {
+        let (badge_bg, badge_icon) = if row.alert {
+            (t.rose.opacity(0.12), t.rose)
+        } else {
+            (t.hover, t.text2)
+        };
+        let second: AnyElement = match &row.line {
+            Line::Progress(done) => div()
+                .h(dp(4.))
+                .w_full()
+                .rounded(dp(2.))
+                .bg(t.text.opacity(0.1))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .h_full()
+                        .rounded(dp(2.))
+                        .bg(t.violet)
+                        .w(gpui::relative(done.clamp(0., 1.))),
+                )
+                .into_any_element(),
+            Line::Note(text) | Line::Alert(text) => div()
+                .w_full()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_size(dp(12.))
+                .line_height(dp(16.))
+                .text_color(if row.alert { t.rose } else { t.text3 })
+                .child(text.clone())
+                .into_any_element(),
+        };
+        let action = row.press.clone().map(|what| {
+            let label = match what {
+                Press::Retry(_) => t!("queue-retry"),
+                Press::Undo => t!("actions-menu-undo"),
+                _ => t!("queue-cancel"),
+            };
+            button(t, ("queue-row", index), label, what)
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(dp(12.))
+            .pl(dp(10.))
+            .pr(dp(8.))
+            .py(dp(10.))
+            .rounded(dp(8.))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(dp(28.))
+                    .rounded(dp(8.))
+                    .bg(badge_bg)
+                    .border_1()
+                    .border_color(t.border)
+                    .child(icon(row.icon, 16., badge_icon)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(dp(0.))
+                    // Two lines of text sit close; the progress bar keeps its room.
+                    .gap(dp(if matches!(row.line, Line::Progress(_)) {
+                        6.
+                    } else {
+                        2.
+                    }))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(t.text)
+                            .child(row.title.clone()),
+                    )
+                    .child(second),
+            )
+            // In the middle of the row, as its button is.
+            .child(mono(row.count.clone(), t.text3).flex_none())
+            .children(action)
+    };
+    let divider = |t: &Theme| div().p(dp(4.)).child(div().h(dp(1.)).w_full().bg(t.border));
+    let now: Vec<AnyElement> = rows
+        .now
+        .iter()
+        .enumerate()
+        .map(|(i, row)| row_view(t, i, row).into_any_element())
+        .collect();
+    let done: Vec<AnyElement> = rows
+        .done
+        .iter()
+        .enumerate()
+        .map(|(i, row)| row_view(t, rows.now.len() + i, row).into_any_element())
+        .collect();
+    let has_now = !now.is_empty();
+    let has_done = !done.is_empty();
+    let cancel_all = rows.cancellable().then(|| {
+        let press = press.clone();
+        div()
+            .id("queue-cancel-all")
+            .px(dp(8.))
+            .py(dp(5.))
+            .rounded(dp(6.))
+            .cursor_pointer()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(t.text2)
+            .hover({
+                let (hover, bright) = (t.hover, t.text);
+                move |s| s.bg(hover).text_color(bright)
+            })
+            .child(t!("queue-cancel-all"))
+            .on_click(move |_, _, cx| press(Press::CancelAll, cx))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .w(dp(QUEUE_WIDTH))
+        .max_h(dp(QUEUE_MAX_H))
+        .p(dp(CARD_PAD))
+        .rounded(dp(12.))
+        .bg(t.raised)
+        .border_1()
+        .border_color(t.border_strong)
+        .shadow(popup_shadows(t))
+        .font_family(crate::theme::SANS)
+        .text_size(dp(13.))
+        .line_height(dp(18.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(dp(8.))
+                .h(dp(HEADER_H))
+                .pl(dp(10.))
+                .pr(dp(2.))
+                .child(
+                    div()
+                        .flex_1()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(t.text)
+                        .child(t!("queue-title")),
+                )
+                .children(cancel_all),
+        )
+        .child(divider(t))
+        .child(
+            div()
+                .id("queue-rows")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(dp(0.))
+                .overflow_y_scroll()
+                .children(now)
+                .when(has_now && has_done, |d| d.child(divider(t)))
+                .children(done)
+                .when(!has_now && !has_done, |d| {
+                    d.child(
+                        div()
+                            .h(dp(ROW_BAR_H))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(t.text3)
+                            .child(t!("queue-empty")),
+                    )
+                }),
+        )
+        .when(rows.offline, |d| {
+            d.child(divider(t)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(8.))
+                    .h(dp(FOOTER_H))
+                    .px(dp(10.))
+                    .child(icon("wifi-off", 16., t.amber))
+                    .child(meta(t!("queue-offline-footer"), t.text2)),
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn threads<'a>(ids: &'a [&'a str]) -> impl Iterator<Item = (&'a str, &'a str)> {
+        ids.iter().map(|id| ("", *id))
+    }
+
+    #[test]
+    fn a_single_thread_is_no_job() {
+        let mut jobs = Jobs::default();
+        let kind = Kind::Change(mail::Change::Archive);
+        assert_eq!(jobs.begin(kind.clone(), threads(&["a"]), 0), None);
+        // A thread with two changes (a move's label and archive) is still one.
+        assert_eq!(jobs.begin(kind, [("", "a"), ("", "a")], 0), None);
+    }
+
+    #[test]
+    fn a_job_runs_then_finishes_with_its_threads_counted_once() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(
+                Kind::Change(mail::Change::MarkRead),
+                threads(&["a", "b", "c"]),
+                0,
+            )
+            .unwrap();
+        let job = |jobs: &Jobs| {
+            (
+                jobs.get(id).unwrap().phase(),
+                jobs.get(id).unwrap().settled(),
+            )
+        };
+        assert_eq!(job(&jobs), (Phase::Waiting, 0));
+        assert!(jobs.turn(id));
+        jobs.ended(id, ("", "a"), Outcome::Through, None);
+        assert_eq!(job(&jobs), (Phase::Running, 1));
+        jobs.ended(id, ("", "b"), Outcome::Through, None);
+        jobs.ended(id, ("", "c"), Outcome::Through, None);
+        assert_eq!(job(&jobs), (Phase::Finished, 3));
+        assert_eq!(jobs.get(id).unwrap().went(), 3);
+    }
+
+    #[test]
+    fn cancelled_turns_send_nothing_and_a_cancelled_job_goes() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
+            .unwrap();
+        assert!(jobs.cancel(id));
+        assert!(!jobs.turn(id), "its batches are not sent");
+        jobs.ended(id, ("", "a"), Outcome::Cancelled, None);
+        jobs.ended(id, ("", "b"), Outcome::Cancelled, None);
+        assert!(jobs.get(id).is_none(), "nothing left to show");
+    }
+
+    #[test]
+    fn what_went_out_before_a_cancel_stays_and_the_job_finishes() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
+            .unwrap();
+        assert!(jobs.turn(id));
+        jobs.ended(id, ("", "a"), Outcome::Through, None);
+        assert!(jobs.cancel(id));
+        jobs.ended(id, ("", "b"), Outcome::Cancelled, None);
+        assert_eq!(jobs.get(id).unwrap().phase(), Phase::Finished);
+        assert_eq!(jobs.get(id).unwrap().went(), 1);
+    }
+
+    #[test]
+    fn only_the_first_failure_is_said_and_the_pill_counts_them() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(
+                Kind::Change(mail::Change::Trash),
+                threads(&["a", "b", "c"]),
+                0,
+            )
+            .unwrap();
+        jobs.turn(id);
+        assert!(jobs.ended(id, ("", "a"), Outcome::Failed, Some("no".into())));
+        assert!(!jobs.ended(id, ("", "b"), Outcome::Failed, Some("no".into())));
+        jobs.ended(id, ("", "c"), Outcome::Through, None);
+        assert_eq!(jobs.get(id).unwrap().phase(), Phase::Failed);
+        assert_eq!(
+            Pill::of(&jobs, None),
+            Some(Pill::Failed {
+                threads: 2,
+                moves: true
+            })
+        );
+        assert_eq!(jobs.get(id).unwrap().reason(), Some("no"));
+    }
+
+    #[test]
+    fn the_pill_shows_offline_first_then_progress() {
+        let mut jobs = Jobs::default();
+        assert_eq!(Pill::of(&jobs, None), None);
+        let a = jobs
+            .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
+            .unwrap();
+        jobs.begin(Kind::Change(mail::Change::Star), threads(&["c", "d"]), 0);
+        jobs.turn(a);
+        jobs.ended(a, ("", "a"), Outcome::Through, None);
+        assert_eq!(
+            Pill::of(&jobs, None),
+            Some(Pill::Running {
+                title: None,
+                actions: 2,
+                done: 1,
+                total: 4
+            })
+        );
+        assert!(matches!(
+            Pill::of(&jobs, Some("Offline".into())),
+            Some(Pill::Offline(_))
+        ));
+    }
+
+    #[test]
+    fn a_waiting_job_starts_after_the_one_before_it() {
+        let mut jobs = Jobs::default();
+        let first = jobs
+            .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 0)
+            .unwrap();
+        let second = jobs
+            .begin(
+                Kind::Change(mail::Change::MarkRead),
+                threads(&["c", "d"]),
+                1,
+            )
+            .unwrap();
+        jobs.turn(first);
+        assert_eq!(jobs.before(second).map(|job| job.id), Some(first));
+        assert_eq!(jobs.before(first).map(|job| job.id), None);
+    }
+
+    #[test]
+    fn undo_is_offered_for_the_last_removal_while_it_is_the_last_group() {
+        let mut jobs = Jobs::default();
+        let id = jobs
+            .begin(Kind::Change(mail::Change::Archive), threads(&["a", "b"]), 4)
+            .unwrap();
+        jobs.turn(id);
+        jobs.ended(id, ("", "a"), Outcome::Through, None);
+        assert_eq!(jobs.undoable(5), None, "not while it runs");
+        jobs.ended(id, ("", "b"), Outcome::Through, None);
+        assert_eq!(jobs.undoable(5), Some(id));
+        assert_eq!(jobs.undoable(6), None, "another action came after");
+        let read = jobs
+            .begin(
+                Kind::Change(mail::Change::MarkRead),
+                threads(&["c", "d"]),
+                5,
+            )
+            .unwrap();
+        jobs.turn(read);
+        jobs.ended(read, ("", "c"), Outcome::Through, None);
+        jobs.ended(read, ("", "d"), Outcome::Through, None);
+        assert_eq!(jobs.undoable(5), None, "read is no Undo group");
+    }
+
+    #[test]
+    fn only_the_last_few_finished_jobs_are_kept() {
+        let mut jobs = Jobs::default();
+        for n in 0..5 {
+            let id = jobs
+                .begin(Kind::Change(mail::Change::Star), threads(&["a", "b"]), n)
+                .unwrap();
+            jobs.turn(id);
+            jobs.ended(id, ("", "a"), Outcome::Through, None);
+            jobs.ended(id, ("", "b"), Outcome::Through, None);
+        }
+        assert_eq!(jobs.finished().count(), FINISHED_KEPT);
+    }
+
+    #[test]
+    fn offline_rows_list_each_kind_waiting_once_with_its_threads() {
+        let jobs = Jobs::default();
+        let read: outbox::Action = mail::Change::MarkRead.into();
+        let moved = outbox::Action::Relabel {
+            add: vec!["L1".into()],
+            remove: vec!["INBOX".into()],
+        };
+        let waiting = vec![
+            ("a".to_string(), read.clone()),
+            ("b".to_string(), read.clone()),
+            ("a".to_string(), read.clone()),
+            ("c".to_string(), moved.clone()),
+            ("d".to_string(), outbox::Action::Delete),
+        ];
+        let rows = Rows::of(
+            &jobs,
+            true,
+            &waiting,
+            false,
+            |_| "Receipts".into(),
+            false,
+            0,
+        );
+        let listed: Vec<(&str, Option<&Press>)> = rows
+            .now
+            .iter()
+            .map(|row| (row.count.as_str(), row.press.as_ref()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("0 of 1", Some(&Press::CancelWaiting(moved))),
+                ("0 of 2", Some(&Press::CancelWaiting(read))),
+            ],
+            "Delete forever is not listed: it can't be put back from here"
+        );
+        assert!(rows.offline);
+        let sending = Rows::of(&jobs, true, &waiting, false, |_| "R".into(), true, 0);
+        assert!(sending.now.iter().all(|row| row.press.is_none()));
+    }
+}

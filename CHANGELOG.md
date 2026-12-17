@@ -2,10 +2,14 @@
 
 ## [Unreleased]
 
+### New
+- **See what a bulk action is doing, and stop it.** Done, Move to, Trash, Spam, read and star on many conversations at once now show a pill beside All and Unread with how far the action is. Click it for Actions: cancel what has not gone out yet (the conversations go back where they were), retry the ones the server refused, or undo the last one. Offline, the pill turns amber and Actions lists what waits to go out, each kind with its own Cancel. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Changed
 - **The open folder shows changes made elsewhere right away.** On an IMAP server that can't report every folder's changes in one go, a folder other than the inbox was checked only every five minutes, even while you had it open, so a message read on your phone could stay unread for minutes. The folder you have open is now checked with every check for new mail, and as soon as you open it. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
+- **Nothing you do offline is lost.** Labels, moves, Delete permanently and Empty Trash made while offline now wait and go out once the connection is back, as Done and read already did, and a change still on its way when Nimbra quits, crashes or loses power goes out at the next launch. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Every conversation in a folder far down the list.** On an IMAP account with more than about 60 folders, a folder past them could list only some of its mail, such as conversations with your reply in Sent. It now lists all of it. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Changes made elsewhere always show.** Some IMAP servers leave a read, a star or a delete out of what they report as changed, so it never showed in Nimbra. Every ten minutes Nimbra now checks the newest messages of each folder against the server, so a missed change still shows. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Conversations off: the first download after updating shows its progress, and goes faster.** With Group messages into conversations turned off, Nimbra lists every message once in the background after the update. Settings said "Filling in" with a number that never moved and the sidebar sat at 100% the whole time. Settings now says how many messages are listed so far, and on IMAP accounts that step takes about a tenth of the passes it did. While it runs, the window is no longer redrawn every two seconds when nothing has changed.

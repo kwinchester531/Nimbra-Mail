@@ -101,6 +101,8 @@ pub(super) enum Menu {
     Email,
     /// Writing help: the composer's menu, the tones, or the languages (`ai_compose.rs`).
     Ai(super::ai_compose::AiPage),
+    /// Actions: the action queue, from the list header's pill (`queue.rs`).
+    Queue,
 }
 
 /// What an item of the signature menu does.
@@ -1325,6 +1327,33 @@ impl Render for UndoToast {
 }
 
 impl MenuPopup {
+    /// Actions, drawn from the app's queue as it is now (it is redrawn as the queue moves,
+    /// `toggle_menu`). A window of its own follows the card's height.
+    fn draw_queue(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let Some(owner) = self.owner.upgrade() else {
+            return div();
+        };
+        let rows = owner.read(cx).queue_rows();
+        if !self.inline {
+            let size = gpui::size(
+                to_screen(super::queue::QUEUE_WIDTH + 2. * MENU_MARGIN),
+                to_screen(rows.height() + 2. * MENU_MARGIN),
+            );
+            if window.bounds().size != size {
+                window.resize(size);
+            }
+        }
+        let weak = self.owner.clone();
+        let press = move |press: super::queue::Press, cx: &mut App| {
+            weak.update(cx, |this, cx| this.queue_press(press, cx)).ok();
+        };
+        div()
+            .size_full()
+            .p(dp(MENU_MARGIN))
+            .text_color(t.text)
+            .child(super::queue::queue_card(t, &rows, press))
+    }
+
     /// Closes the menu without choosing anything, and tells the owner so a click on the
     /// menu's own button closes it and does not reopen it straight away.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1569,6 +1598,9 @@ impl Render for MenuPopup {
         let t = Theme::of(self.dark);
         if !self.from.is_empty() {
             return self.draw_from(&t, cx).into_any_element();
+        }
+        if self.menu == Menu::Queue {
+            return self.draw_queue(&t, window, cx).into_any_element();
         }
         let card = div()
             .flex()
@@ -1929,6 +1961,8 @@ impl Nimbra {
             }
             // Drawn from `accounts` below, with their photos.
             Menu::From => Vec::new(),
+            // Drawn from the queue (`queue.rs`).
+            Menu::Queue => Vec::new(),
             Menu::Copy => vec![("copy", t!("actions-menu-copy"), t.text2)],
             Menu::Ai(page) => {
                 self.ai_menu_window = Some(window.window_handle());
@@ -2232,7 +2266,9 @@ impl Nimbra {
             };
         // Addresses can be longer than the usual menu: From grows to fit its longest one,
         // so it keeps the same space on its right as on its left.
-        let width = if menu == Menu::From {
+        let width = if menu == Menu::Queue {
+            super::queue::QUEUE_WIDTH
+        } else if menu == Menu::From {
             let longest = from_rows
                 .iter()
                 .map(|row| match row {
@@ -2277,6 +2313,8 @@ impl Nimbra {
             (1 + tree.len().min(PICK_ROWS) + items.len() - rest) as f32 * MENU_ROW
                 + lines * 9.
                 + 14.
+        } else if menu == Menu::Queue {
+            self.queue_rows().height()
         } else if menu == Menu::From {
             let dividers = (0..from_rows.len())
                 .filter(|&i| divider_before(&from_rows, i))
@@ -2296,6 +2334,11 @@ impl Nimbra {
             Menu::Labels | Menu::MoveTo => match anchored {
                 Some((left, bottom, _)) => (left, bottom + 4.),
                 None => (pane_left + 150., 50.),
+            },
+            // Under the list header's pill, from its left edge.
+            Menu::Queue => match anchored {
+                Some((left, bottom, _)) => (left, bottom + 6.),
+                None => (pane_left, 50.),
             },
             Menu::More => match anchored {
                 Some((_, bottom, right)) => (right - width, bottom + 4.),
@@ -2323,7 +2366,7 @@ impl Nimbra {
             ),
         };
         // A menu under its button stays inside the window, however narrow.
-        let left = if matches!(menu, Menu::Labels | Menu::MoveTo | Menu::More) {
+        let left = if matches!(menu, Menu::Labels | Menu::MoveTo | Menu::More | Menu::Queue) {
             left.min(from_screen(viewport.width) - width - 8.).max(8.)
         } else {
             left
@@ -2340,6 +2383,7 @@ impl Nimbra {
             ),
         );
         let owner = cx.weak_entity();
+        let owner_entity = cx.entity();
         let dark = self.dark;
         let display_id = crate::popup::display_of(window, cx);
         // In the main window itself on Linux (`NOTICES_IN_WINDOW`): a pop-up window's round
@@ -2357,6 +2401,10 @@ impl Nimbra {
                         MENU_MARGIN,
                         MenuPopup::dismiss,
                     );
+                }
+                // Actions shows the queue as it moves.
+                if menu == Menu::Queue {
+                    cx.observe(&owner_entity, |_, _, cx| cx.notify()).detach();
                 }
                 let picker = picking.map(|(tree, rest, free)| {
                     let t = Theme::of(dark);
@@ -2518,7 +2566,17 @@ impl Nimbra {
                     if shown != &view {
                         return false;
                     }
-                    let (x, y, w, h) = (*x, *y, *w, *h);
+                    let (x, y, w, mut h) = (*x, *y, *w, *h);
+                    // Actions grows and shrinks with the queue.
+                    if view.read(cx).menu == Menu::Queue {
+                        h = this.queue_rows().height();
+                        if let Some((_, bounds, _)) = &mut this.menu_inline
+                            && bounds.3 != h
+                        {
+                            bounds.3 = h;
+                            cx.notify();
+                        }
+                    }
                     if armed && pressed_outside(window, (x, y, w, h)) {
                         let menu = view.read(cx).menu;
                         this.menu_dismissed = Some((menu, std::time::Instant::now()));
@@ -2842,6 +2900,8 @@ impl Nimbra {
                     self.row_action(row, action, cx);
                 }
             }
+            // Actions has no items: its rows have buttons of their own.
+            (Menu::Queue, _) => {}
         }
     }
 
@@ -3441,7 +3501,8 @@ impl Nimbra {
             | Menu::Email
             | Menu::Ai(_)
             | Menu::Mailbox(_)
-            | Menu::Hidden(_) => {
+            | Menu::Hidden(_)
+            | Menu::Queue => {
                 return None;
             }
             Menu::Labels => panel

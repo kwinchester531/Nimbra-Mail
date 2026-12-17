@@ -1698,6 +1698,17 @@ impl Nimbra {
                     for thread in threads {
                         self.moved.insert(thread, label_id.clone());
                     }
+                    // In the queue as the move it is, not as Done.
+                    let name = self
+                        .labels_of(&account)
+                        .iter()
+                        .find(|l| l.id == label_id)
+                        .map(|l| l.name.clone())
+                        .unwrap_or_default();
+                    self.jobs.naming = Some(super::queue::Kind::Move {
+                        label: label_id.clone(),
+                        name,
+                    });
                     self.gather_after(Some(after), cx, |this, cx| {
                         this.remove_selected(mail::Change::Archive, cx)
                     });

@@ -17,18 +17,6 @@ sidebar-offline-waiting =
        *[other] Hors ligne · { $n } modifications en attente
     }
 sidebar-offline-detail = Les modifications sont conservées et envoyées au retour de la connexion
-sidebar-waiting-mail = Messages à envoyer
-sidebar-waiting-read = Marqué comme lu
-sidebar-waiting-unread = Marqué comme non lu
-sidebar-waiting-starred = Suivi
-sidebar-waiting-unstarred = Suivi retiré
-sidebar-waiting-moved = Déplacé vers « { $name } »
-sidebar-waiting-labelled = Libellé « { $name } » ajouté
-sidebar-waiting-unlabelled = « { $name } » retiré
-sidebar-waiting-deleted = Supprimé définitivement
-sidebar-waiting-emptied-trash = Corbeille vidée
-sidebar-waiting-emptied-spam = Spam vidé
-sidebar-waiting-more = Autres modifications
 
 ## Search field
 

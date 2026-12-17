@@ -13,18 +13,6 @@ sidebar-offline = オフライン
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = オフライン · { $n }件の変更が待機中
 sidebar-offline-detail = 変更は保存され、接続が戻ると送信されます
-sidebar-waiting-mail = 送信待ちのメッセージ
-sidebar-waiting-read = 既読にしました
-sidebar-waiting-unread = 未読にしました
-sidebar-waiting-starred = スターを付けました
-sidebar-waiting-unstarred = スターを外しました
-sidebar-waiting-moved = 「{ $name }」に移動
-sidebar-waiting-labelled = ラベル「{ $name }」を追加
-sidebar-waiting-unlabelled = 「{ $name }」を削除
-sidebar-waiting-deleted = 完全に削除
-sidebar-waiting-emptied-trash = ゴミ箱を空にしました
-sidebar-waiting-emptied-spam = 迷惑メールを空にしました
-sidebar-waiting-more = その他の変更
 
 ## Search field
 

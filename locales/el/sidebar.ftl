@@ -17,18 +17,6 @@ sidebar-offline-waiting =
        *[other] Εκτός σύνδεσης · { $n } αλλαγές σε αναμονή
     }
 sidebar-offline-detail = Οι αλλαγές φυλάσσονται και στέλνονται μόλις επανέλθει η σύνδεση
-sidebar-waiting-mail = Μηνύματα προς αποστολή
-sidebar-waiting-read = Σημειώθηκε ως αναγνωσμένο
-sidebar-waiting-unread = Σημειώθηκε ως μη αναγνωσμένο
-sidebar-waiting-starred = Με αστέρι
-sidebar-waiting-unstarred = Αφαιρέθηκε το αστέρι
-sidebar-waiting-moved = Μετακινήθηκε στο «{ $name }»
-sidebar-waiting-labelled = Προστέθηκε η ετικέτα «{ $name }»
-sidebar-waiting-unlabelled = Αφαιρέθηκε το «{ $name }»
-sidebar-waiting-deleted = Διαγράφηκε οριστικά
-sidebar-waiting-emptied-trash = Ο Κάδος αδειάστηκε
-sidebar-waiting-emptied-spam = Τα Ανεπιθύμητα αδειάστηκαν
-sidebar-waiting-more = Άλλες αλλαγές
 
 ## Search field
 

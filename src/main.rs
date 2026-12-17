@@ -130,6 +130,7 @@ macro_rules! icons {
 
 static ICONS: &[(&str, &[u8])] = icons![
     "inbox",
+    "wifi-off",
     "text-size",
     "star",
     "star-fill",

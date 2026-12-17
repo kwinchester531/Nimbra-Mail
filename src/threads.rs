@@ -370,7 +370,7 @@ impl Nimbra {
     }
 
     /// Takes every picked thread out of the list at once; one Undo brings them all back.
-    fn remove_picked(&mut self, change: mail::Change, cx: &mut Context<Self>) {
+    pub(super) fn remove_picked(&mut self, change: mail::Change, cx: &mut Context<Self>) {
         let targets = self.targets();
         if targets.is_empty() {
             return;

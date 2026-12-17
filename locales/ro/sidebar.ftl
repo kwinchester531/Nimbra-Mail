@@ -13,18 +13,6 @@ sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = Offline · modificări în așteptare: { $n }
 sidebar-offline-detail = Modificările sunt păstrate și trimise când revine conexiunea
-sidebar-waiting-mail = Mesaje de trimis
-sidebar-waiting-read = Marcat ca citit
-sidebar-waiting-unread = Marcat ca necitit
-sidebar-waiting-starred = Cu stea
-sidebar-waiting-unstarred = Stea eliminată
-sidebar-waiting-moved = Mutat în „{ $name }”
-sidebar-waiting-labelled = Etichetă „{ $name }” adăugată
-sidebar-waiting-unlabelled = „{ $name }” eliminată
-sidebar-waiting-deleted = Șters definitiv
-sidebar-waiting-emptied-trash = Coș golit
-sidebar-waiting-emptied-spam = Spam golit
-sidebar-waiting-more = Alte modificări
 
 ## Search field
 

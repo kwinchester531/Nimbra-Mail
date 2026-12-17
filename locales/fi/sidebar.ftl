@@ -13,18 +13,6 @@ sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = Offline · odottavia muutoksia: { $n }
 sidebar-offline-detail = Muutokset säilytetään ja lähetetään, kun yhteys palaa
-sidebar-waiting-mail = Lähetettävät viestit
-sidebar-waiting-read = Merkitty luetuksi
-sidebar-waiting-unread = Merkitty lukemattomaksi
-sidebar-waiting-starred = Tähdellä merkitty
-sidebar-waiting-unstarred = Tähti poistettu
-sidebar-waiting-moved = Siirretty kansioon ”{ $name }”
-sidebar-waiting-labelled = Tunniste ”{ $name }” lisätty
-sidebar-waiting-unlabelled = ”{ $name }” poistettu
-sidebar-waiting-deleted = Poistettu pysyvästi
-sidebar-waiting-emptied-trash = Roskakori tyhjennetty
-sidebar-waiting-emptied-spam = Roskaposti tyhjennetty
-sidebar-waiting-more = Muut muutokset
 
 ## Search field
 

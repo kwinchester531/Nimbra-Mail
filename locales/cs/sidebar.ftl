@@ -13,18 +13,6 @@ sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = Offline · čekající změny: { $n }
 sidebar-offline-detail = Změny se uchovají a odešlou, až bude připojení zpět
-sidebar-waiting-mail = Zprávy k odeslání
-sidebar-waiting-read = Označeno jako přečtené
-sidebar-waiting-unread = Označeno jako nepřečtené
-sidebar-waiting-starred = S hvězdičkou
-sidebar-waiting-unstarred = Hvězdička odebrána
-sidebar-waiting-moved = Přesunuto do „{ $name }“
-sidebar-waiting-labelled = Přidán štítek „{ $name }“
-sidebar-waiting-unlabelled = „{ $name }“ odebráno
-sidebar-waiting-deleted = Trvale smazáno
-sidebar-waiting-emptied-trash = Koš vysypán
-sidebar-waiting-emptied-spam = Spam vysypán
-sidebar-waiting-more = Další změny
 
 ## Search field
 

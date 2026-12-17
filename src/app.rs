@@ -114,6 +114,10 @@ use labels::*;
 mod threads;
 use threads::*;
 
+// The action queue: the list header's pill and Actions (`Menu::Queue`).
+#[path = "queue.rs"]
+mod queue;
+
 #[path = "sidebar.rs"]
 mod sidebar;
 use sidebar::*;
@@ -1028,6 +1032,10 @@ pub struct Nimbra {
     homeless: HashMap<String, Vec<(String, crate::outbox::Action)>>,
     /// Changes to threads, until they are settled.
     steps: Steps,
+    /// Actions on selections, for the list header's pill and Actions (`queue.rs`).
+    jobs: queue::Jobs,
+    /// Bumped whenever `jobs` changes, so Actions, if open, is drawn again.
+    queue_gen: u64,
     /// Requests about one thread each go out a few at a time (`turns.rs`).
     turns: crate::turns::Turns,
     /// While an action on a selection is made: the changes it would start one by one,
@@ -1415,6 +1423,8 @@ pub struct Nimbra {
     shortcuts_on_start: bool,
     /// NIMBRA_SCREEN=more: the reading pane's ⋯ menu opens once the window is up.
     more_on_start: bool,
+    /// NIMBRA_SCREEN=queue or queue-offline: Actions opens once the window is up.
+    queue_on_start: bool,
     /// The open toolbar menu, if any.
     menu: Option<Menu>,
     /// The menu a click outside just closed, and when. Lets a click on the menu's own
@@ -1883,6 +1893,8 @@ impl Nimbra {
             stranded: Vec::new(),
             homeless: HashMap::new(),
             steps: Steps::default(),
+            jobs: queue::Jobs::default(),
+            queue_gen: 0,
             turns: crate::turns::Turns::default(),
             gathering: None,
             labelling: None,
@@ -2090,6 +2102,7 @@ impl Nimbra {
             snooze_keys: None,
             shortcuts_on_start: screen == "shortcuts",
             more_on_start: screen == "more",
+            queue_on_start: screen.starts_with("queue"),
             send_later_on_start: match screen.as_str() {
                 "send-later" => Some(false),
                 "send-later-date" => Some(true),
@@ -2292,6 +2305,40 @@ impl Nimbra {
         }
         if screen == "offline" {
             this.offline = true;
+        }
+        // NIMBRA_SCREEN=queue: the action queue as the design has it, Actions open; and
+        // queue-offline, offline with what waits (screenshots).
+        if screen.starts_with("queue") {
+            let offline = screen == "queue-offline";
+            this.jobs = queue::Jobs::sample(offline);
+            // The finished one is the last Undo group, so it offers Undo.
+            this.history_groups.push(0);
+            if offline {
+                this.offline = true;
+                this.outbox.changes = queue::Jobs::sample_waiting();
+            } else {
+                // Moving on as a server's answers would, a few threads at a time.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(3))
+                        .await;
+                    loop {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(120))
+                            .await;
+                        let going = this.update(cx, |this, cx| {
+                            let going = this.jobs.sample_tick(6);
+                            this.queue_changed();
+                            cx.notify();
+                            going
+                        });
+                        if !matches!(going, Ok(true)) {
+                            break;
+                        }
+                    }
+                })
+                .detach();
+            }
         }
         // NIMBRA_SCREEN=window: the open thread in a window of its own (screenshots).
         if screen == "window" {
@@ -4289,6 +4336,11 @@ impl Nimbra {
                 this.toggle_menu(Menu::More, window, cx)
             });
         }
+        if std::mem::take(&mut self.queue_on_start) {
+            cx.defer_in(window, |this, window, cx| {
+                this.toggle_menu(Menu::Queue, window, cx)
+            });
+        }
         if std::mem::take(&mut self.shortcuts_on_start) {
             cx.defer_in(window, |this, _, cx| this.open_shortcuts(cx));
         }
@@ -5369,26 +5421,37 @@ mod header_tests {
 
     #[test]
     fn the_list_header_fits_at_every_width() {
-        let used = |fit: HeaderFit, switch: f32, offline: Option<f32>| {
-            let pill = offline.map_or(0., |w| HEADER_GAP + if fit.words { w } else { 22. });
-            switch + pill + HEADER_GAP + fit.compose.width()
+        let icons = 2. * FILTER_ICON_W + 2.;
+        let used = |fit: HeaderFit, switch: f32, pill: Option<f32>| {
+            let switch = if fit.labels { switch } else { icons };
+            switch + HeaderFit::pill(pill, fit.words) + HEADER_GAP + fit.compose.width()
         };
         for list in 300..=720 {
             let room = list as f32 - 1. - LIST_LEFT - LIST_RIGHT;
-            for digits in 1..=4 {
-                let switch = 124. + 7. * digits as f32;
-                for offline in [None, Some(67.), Some(140.)] {
-                    let fit = HeaderFit::new(room, switch, offline);
-                    assert!(
-                        used(fit, switch, offline) <= room,
-                        "{list} {digits} {offline:?}"
-                    );
+            // All and Unread, with up to four digits; and as wide as with Needs reply.
+            for switch in [131., 152., 290.] {
+                for pill in [None, Some(67.), Some(140.), Some(240.)] {
+                    let fit = HeaderFit::new(room, (switch, icons), pill);
+                    assert!(used(fit, switch, pill) <= room, "{list} {switch} {pill:?}");
                 }
             }
         }
+        let room = 452. - 1. - LIST_LEFT - LIST_RIGHT;
         // At the default width there is room for all of it.
-        let full = HeaderFit::new(452. - 1. - LIST_LEFT - LIST_RIGHT, 131., Some(126.));
-        assert_eq!((full.words, full.compose), (true, ComposeLook::Keyed));
+        let full = HeaderFit::new(room, (131., icons), None);
+        assert_eq!((full.labels, full.compose), (true, ComposeLook::Keyed));
+        // While the queue's pill shows, Compose folds to its icon and the pill has words.
+        let queued = HeaderFit::new(room, (131., icons), Some(190.));
+        assert_eq!(
+            (queued.labels, queued.words, queued.compose),
+            (true, true, ComposeLook::Icon)
+        );
+        // Too narrow for the filters' words beside the pill's: the filters give theirs up
+        // first; the pill its own only when even that is not enough.
+        let tight = HeaderFit::new(room, (290., icons), Some(190.));
+        assert_eq!((tight.labels, tight.words), (false, true));
+        let long = HeaderFit::new(room, (300., icons), Some(320.));
+        assert_eq!((long.labels, long.words), (true, false));
     }
 }
 

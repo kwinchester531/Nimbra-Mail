@@ -3566,6 +3566,7 @@ impl Nimbra {
                 removed,
             }],
             None,
+            None,
             cx,
         );
     }
@@ -3594,7 +3595,11 @@ impl Nimbra {
         match &mut self.gathering {
             // Inside another gathering: that one starts them.
             Some(outer) if after.is_none() => outer.extend(gathered),
-            _ => self.start_steps(gathered, after, cx),
+            _ => {
+                // Two threads or more: an action of its own in the queue (`queue.rs`).
+                let job = self.begin_job(&gathered);
+                self.start_steps(gathered, after, job, cx);
+            }
         }
     }
 
@@ -3604,6 +3609,7 @@ impl Nimbra {
         &mut self,
         gathered: Vec<Gathered>,
         after: Option<Over>,
+        job: Option<u64>,
         cx: &mut Context<Self>,
     ) {
         for batch in batches(gathered) {
@@ -3638,10 +3644,27 @@ impl Nimbra {
                 if let Some(after) = after {
                     after.await.ok();
                 }
+                // Its action cancelled meanwhile: ended here, never sent, and put back.
+                let send = match job {
+                    Some(job) => this
+                        .update(cx, |this, cx| {
+                            let send = this.jobs.turn(job);
+                            this.queue_changed();
+                            cx.notify();
+                            send
+                        })
+                        .unwrap_or(true),
+                    None => true,
+                };
                 let results = cx
                     .background_executor()
                     .spawn(async move {
                         let _working = working;
+                        if !send {
+                            return leaving::Step::end_all(&steps, || {
+                                super::queue::Cancelled.into()
+                            });
+                        }
                         write_down();
                         leaving::Step::run_all(&steps, &*client)
                     })
@@ -3649,10 +3672,13 @@ impl Nimbra {
                 drop(turn);
                 this.update(cx, |this, cx| {
                     for ((id, removed), result) in ids.into_iter().zip(results) {
-                        this.step_ended(account.clone(), id, change, removed, result, cx);
+                        this.step_ended(account.clone(), id, change, removed, result, job, cx);
                     }
                     if let Some(store) = &store {
                         outbox::settled(store, made);
+                    }
+                    if job.is_some() {
+                        cx.notify();
                     }
                 })
                 .ok();
@@ -3748,6 +3774,7 @@ impl Nimbra {
 
     /// A change to a thread came back from the server: settled in order, kept for the
     /// connection if it could not go out, or undone here if it was refused.
+    #[allow(clippy::too_many_arguments)]
     fn step_ended(
         &mut self,
         account: String,
@@ -3755,6 +3782,7 @@ impl Nimbra {
         change: mail::Change,
         removed: bool,
         result: anyhow::Result<()>,
+        job: Option<u64>,
         cx: &mut Context<Self>,
     ) {
         let settled = self.steps.settle(&account, &id);
@@ -3777,6 +3805,11 @@ impl Nimbra {
         } else {
             self.keep_for_later(&account, waiting, cx)
         };
+        // Counted in its action; of an action's failures, only the first is said.
+        let say = match job {
+            Some(job) => self.job_step_ended(job, (&account, &id), &result, kept),
+            None => true,
+        };
         let Err(error) = result else {
             return;
         };
@@ -3796,18 +3829,28 @@ impl Nimbra {
             self.persist(cx);
             return;
         }
-        // Refused: the kept mail goes back as it was.
-        if let Some(undo) = change.inverse() {
-            self.relabel_kept(&account, &id, undo);
-        }
-        // Put back wherever the thread is by now.
-        if removed && let Some(row) = self.row_of(&id, &account) {
-            self.done[row] = false;
-            if let Some(position) = self.history.iter().rposition(|i| *i == row) {
-                self.forget_cleared(position, cx);
+        // Refused, or cancelled before it went out: put back as it was, wherever the thread
+        // is by now. A cancel is not said.
+        let cancelled = error.is::<super::queue::Cancelled>();
+        if cancelled || job.is_some() {
+            self.put_back(&account, &id, change, removed, cx);
+        } else {
+            // As before: a star or a read flag refused alone is left to the next check.
+            if let Some(undo) = change.inverse() {
+                self.relabel_kept(&account, &id, undo);
+            }
+            if removed && let Some(row) = self.row_of(&id, &account) {
+                self.done[row] = false;
+                if let Some(position) = self.history.iter().rposition(|i| *i == row) {
+                    self.forget_cleared(position, cx);
+                }
             }
         }
-        self.fail(error, cx);
+        if cancelled {
+            cx.notify();
+        } else if say {
+            self.fail(error, cx);
+        }
     }
 
     /// "Load more" at the end of the list: the next page of the mailbox.
@@ -5221,9 +5264,9 @@ mod notification_tests {
 /// A change `start_step` was asked for while a selection was acted on (`gather`).
 pub(super) struct Gathered {
     client: Arc<mail::Client>,
-    account: String,
-    id: String,
-    change: mail::Change,
+    pub(super) account: String,
+    pub(super) id: String,
+    pub(super) change: mail::Change,
     removed: bool,
 }
 

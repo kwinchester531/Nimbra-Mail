@@ -17,18 +17,6 @@ sidebar-offline-waiting =
        *[other] Jashtë linje · { $n } ndryshime në pritje
     }
 sidebar-offline-detail = Ndryshimet ruhen dhe dërgohen kur të kthehet lidhja
-sidebar-waiting-mail = Mesazhe për t’u dërguar
-sidebar-waiting-read = Shënuar si i lexuar
-sidebar-waiting-unread = Shënuar si i palexuar
-sidebar-waiting-starred = Me yll
-sidebar-waiting-unstarred = Ylli u hoq
-sidebar-waiting-moved = Zhvendosur te “{ $name }”
-sidebar-waiting-labelled = Etiketa “{ $name }” u shtua
-sidebar-waiting-unlabelled = “{ $name }” u hoq
-sidebar-waiting-deleted = Fshirë përgjithmonë
-sidebar-waiting-emptied-trash = Koshi u zbraz
-sidebar-waiting-emptied-spam = Spami u zbraz
-sidebar-waiting-more = Ndryshime të tjera
 
 ## Search field
 

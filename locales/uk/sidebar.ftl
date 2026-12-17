@@ -13,18 +13,6 @@ sidebar-offline = Офлайн
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting = Офлайн · змін у черзі: { $n }
 sidebar-offline-detail = Зміни збережено, їх буде надіслано, коли з’єднання відновиться
-sidebar-waiting-mail = Листи до надсилання
-sidebar-waiting-read = Позначено прочитаним
-sidebar-waiting-unread = Позначено непрочитаним
-sidebar-waiting-starred = Позначено зірочкою
-sidebar-waiting-unstarred = Зірочку знято
-sidebar-waiting-moved = Переміщено в «{ $name }»
-sidebar-waiting-labelled = Додано мітку «{ $name }»
-sidebar-waiting-unlabelled = «{ $name }» знято
-sidebar-waiting-deleted = Видалено назавжди
-sidebar-waiting-emptied-trash = Кошик очищено
-sidebar-waiting-emptied-spam = Спам очищено
-sidebar-waiting-more = Інші зміни
 
 ## Search field
 
