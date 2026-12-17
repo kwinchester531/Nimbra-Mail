@@ -9,8 +9,10 @@
 # vouch, vouch @login, unvouch or denounce on an issue or pull request
 # (.github/workflows/vouch-manage.yml), which sorts the list alphabetically.
 chrisonline
+huwan
 kwinchester531
 luangjokaj
+nils-fl
 overvault-64
 phamleduy04
 pincetgore

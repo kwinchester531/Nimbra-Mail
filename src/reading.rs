@@ -1046,7 +1046,9 @@ impl Nimbra {
         }
         // The emails are above all the app draws, so they are clipped short of the floating
         // sidebar, a frame ahead while it moves (see `pane_lead`).
-        let ahead = if self.peek.moving() || self.sidebar_sliding() {
+        let ahead = if crate::webview::placed_a_frame_ahead()
+            && (self.peek.moving() || self.sidebar_sliding())
+        {
             self.frame_interval.get()
         } else {
             0.
@@ -1088,14 +1090,16 @@ impl Nimbra {
         self.mail_views.measure_waiting();
         // Pictures of the open emails, for while the conversation moves (`email_frame`).
         self.reader_scrolled.note(self.reader_scroll.offset());
-        let scrolling = self.reader_scrolled.moving();
-        if scrolling {
-            // Once it holds still, a frame gives the emails their views back. Only the
-            // reading pane's: the scroll moved nothing else.
+        if self.reader_scrolled.scrolling() {
+            // Once it holds still, a frame gives the emails their views back and takes
+            // the pictures put off meanwhile. Only the reading pane's: the scroll moved
+            // nothing else.
             self.reader_frame(window);
         }
-        self.mail_views
-            .take_snapshots(self.folds_moving() || scrolling, window.scale_factor());
+        self.mail_views.take_snapshots(
+            self.folds_moving() || self.reader_scrolled.scrolling(),
+            window.scale_factor(),
+        );
     }
 
     /// ⌘P, ⇧⌘P and the More menu: prints the open conversation, or the message being read,
@@ -5481,7 +5485,7 @@ impl Nimbra {
         fold.shown = shown;
         fold.done = t >= 1.;
         // How much it grows (or shrinks) by the next frame, for what is under it.
-        let next = if fold.done {
+        let next = if fold.done || !crate::webview::placed_a_frame_ahead() {
             0.
         } else {
             at(t + self.frame_interval.get() / FOLD_TIME) - shown
