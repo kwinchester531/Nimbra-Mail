@@ -30,6 +30,7 @@
 - **A thread moved to another folder leaves the old one.** On servers that keep each email in one folder, such as Proton Mail Bridge, Move to left the thread in its old folder, with that folder's chip, until the next refresh or until you were back online. It now leaves at once. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Undo in All inboxes puts back the right account's thread.** With the same conversation in two accounts, undoing an action on one could act on the other's copy. Each copy is now undone on its own. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Move to says where it moved.** Moving a thread to a label from the inbox showed "Labelled" and then "Marked done". It now shows one notice, Moved to and the label, as dragging does. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Moving a thread out of a folder takes it off the list at once.** On servers that keep each email in one folder, Move to from an open folder left the thread in that folder's list until the next refresh. It now goes at once, and Undo puts it back. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.72] - 2026-12-18
 
