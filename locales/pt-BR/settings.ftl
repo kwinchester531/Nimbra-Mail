@@ -336,6 +336,7 @@ settings-signatures-account = Cada conta tem suas assinaturas, além das compart
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Uma conta pode ter { $n } assinaturas.
 settings-signature-new = Nova assinatura
+settings-signature-sent-with = Enviado com o Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Padrão
 settings-signature-make-default = Tornar padrão

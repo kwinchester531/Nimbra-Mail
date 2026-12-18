@@ -331,6 +331,7 @@ settings-signatures-account = 계정마다 고유한 서명이 있으며, 모든
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 계정당 서명은 { $n }개까지 만들 수 있습니다.
 settings-signature-new = 새로운 서명
+settings-signature-sent-with = Nimbra에서 보냄
 # Beside the default signature, and its badge.
 settings-signature-default = 기본
 settings-signature-make-default = 기본으로 설정

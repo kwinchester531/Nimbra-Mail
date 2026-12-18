@@ -332,6 +332,7 @@ settings-signatures-account = Elk account heeft zijn eigen handtekeningen, plus 
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Een account kan { $n } handtekeningen hebben.
 settings-signature-new = Nieuwe handtekening
+settings-signature-sent-with = Verzonden met Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Standaard
 settings-signature-make-default = Maak standaard

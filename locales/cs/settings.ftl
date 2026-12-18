@@ -347,6 +347,7 @@ settings-signature-limit = { $n ->
        *[other] Účet může mít { $n } podpisů.
     }
 settings-signature-new = Nový podpis
+settings-signature-sent-with = Odesláno z aplikace Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Výchozí
 settings-signature-make-default = Nastavit jako výchozí

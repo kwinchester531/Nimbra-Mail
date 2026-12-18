@@ -332,6 +332,7 @@ settings-signatures-account = Jokaisella tilillä on omat allekirjoituksensa sek
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Tilillä voi olla { $n } allekirjoitusta.
 settings-signature-new = Uusi allekirjoitus
+settings-signature-sent-with = Lähetetty Nimbra-sovelluksella
 # Beside the default signature, and its badge.
 settings-signature-default = Oletus
 settings-signature-make-default = Aseta oletukseksi

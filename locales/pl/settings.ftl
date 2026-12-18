@@ -339,6 +339,7 @@ settings-signature-limit = { $n ->
        *[other] Konto może mieć { $n } podpisu.
     }
 settings-signature-new = Nowy podpis
+settings-signature-sent-with = Wysłano z Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Domyślny
 settings-signature-make-default = Ustaw jako domyślny

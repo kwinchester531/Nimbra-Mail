@@ -332,6 +332,7 @@ settings-signatures-account = Κάθε λογαριασμός έχει τις υ
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Ένας λογαριασμός μπορεί να έχει { $n } υπογραφές.
 settings-signature-new = Νέα υπογραφή
+settings-signature-sent-with = Στάλθηκε με το Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Προεπιλογή
 settings-signature-make-default = Ορισμός ως προεπιλογής

@@ -332,6 +332,7 @@ settings-signatures-account = Her hesabın kendi imzaları ve tümüyle paylaş�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Bir hesabın en fazla { $n } imzası olabilir.
 settings-signature-new = Yeni imza
+settings-signature-sent-with = Nimbra ile gönderildi
 # Beside the default signature, and its badge.
 settings-signature-default = Varsayılan
 settings-signature-make-default = Varsayılan yap
