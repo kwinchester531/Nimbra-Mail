@@ -1453,7 +1453,7 @@ impl Nimbra {
     /// Beside a reader that had opened nothing (`reader_idle`: threads picked in the list
     /// and acted on), it stays that way: the next thread is neither opened nor read, as
     /// nobody opened it.
-    fn after_removed(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn after_removed(&mut self, cx: &mut Context<Self>) {
         if self.no_split() {
             self.show_list(true, cx);
             self.load_selected(cx);
@@ -1485,11 +1485,17 @@ impl Nimbra {
         // Out of Blocked, its sender is unblocked too (`leave_label`): the pill says so.
         let unblocks = change == mail::Change::Unarchive && self.blocked_to_leave(index).is_some();
         let drafts = self.mailbox.base() == View::Drafts;
+        // Out of the inbox into a label (`move_selected`): said as the move it is.
+        let moving = match &self.jobs.naming {
+            Some(super::queue::Kind::Move { name, .. }) => Some(name.clone()),
+            _ => None,
+        };
         self.take_out_row(index, change);
         self.sync(index, change, true, cx);
         self.offer_undo(
             match change {
                 _ if unblocks => super::labels::moved_unblocked(),
+                _ if let Some(name) = &moving => super::labels::moved_pill(name, 1),
                 mail::Change::Trash if drafts => t!("actions-removed-discarded"),
                 mail::Change::Trash => t!("actions-removed-trash"),
                 mail::Change::Unarchive | mail::Change::NotSpam => t!("actions-removed-inbox"),
@@ -1505,8 +1511,13 @@ impl Nimbra {
     /// Takes one thread off the list, for Undo to bring back, as `change` will move it
     /// (sent apart). The next row is selected in its place; nothing is opened.
     pub(super) fn take_out_row(&mut self, index: usize, change: mail::Change) {
-        let visible = self.visible();
         self.recount(index, change);
+        self.lift_row(index, change);
+    }
+
+    /// `take_out_row` without its counts (the caller moves them).
+    pub(super) fn lift_row(&mut self, index: usize, change: mail::Change) {
+        let visible = self.visible();
         self.done[index] = true;
         self.history.push(index);
         self.history_groups.push(1);
@@ -1624,6 +1635,34 @@ impl Nimbra {
             .unwrap_or(mail::Change::Archive);
         // Undoing a snooze cancels it.
         self.forget_snoozes(&[index]);
+        // Moved out of the open folder into another (`move_selected`): back in one change.
+        if let Some(thread) = self.mails[index].id.clone()
+            && let Some(from) = self.left_folder.remove(&thread)
+            && let Some(to) = self.moved.remove(&thread)
+        {
+            let account = self.account_of(&self.mails[index]).to_string();
+            let mail = &mut self.mails[index];
+            mail.labels.retain(|l| *l != to);
+            if !mail.labels.contains(&from) {
+                mail.labels.push(from.clone());
+            }
+            if mail.unread {
+                self.shift_counts(&account, &[(to.clone(), -1, 0), (from.clone(), 1, 0)]);
+            }
+            if account == self.account_id {
+                let now = self.mails[index].clone();
+                let at = |label: &str| self.labels.iter().position(|l| l.id == label);
+                if let Some(position) = at(&to) {
+                    self.pending
+                        .remove(View::Label(position), &account, &thread);
+                }
+                if let Some(position) = at(&from) {
+                    self.pending.add(View::Label(position), &account, &now);
+                }
+            }
+            self.relabel_on_server(&account, thread, from, to, cx);
+            return;
+        }
         // The label it was moved to comes off first: going back to its mailbox (`sync`
         // below) shows it there at once as it is now, so without its label.
         if let Some(thread) = self.mails[index].id.clone()

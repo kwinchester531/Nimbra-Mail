@@ -836,6 +836,7 @@ impl Nimbra {
         self.palette = false;
         self.removed_by.clear();
         self.moved.clear();
+        self.left_folder.clear();
         crate::integration::end_pauses();
         self.details = None;
         self.open_when_listed = None;
