@@ -3423,6 +3423,9 @@ impl Nimbra {
                                         &header.security,
                                         index,
                                     ))
+                                    .when(header.from.address.is_empty(), |d| {
+                                        d.children(bin_chip(t, header, mail.listed_in))
+                                    })
                                     .when(!header.from.address.is_empty(), |d| {
                                         d.child(
                                             // Cut to fit with "…": GPUI's own truncation lays
@@ -3433,10 +3436,18 @@ impl Nimbra {
                                                 let rooms = self.address_room.clone();
                                                 let key = room_at.clone();
                                                 let room = rooms.borrow().get(&key).copied();
+                                                // In line after it, a deleted message's chip.
+                                                let chip = bin_chip(t, header, mail.listed_in);
+                                                let chip_w = bin_word(header, mail.listed_in)
+                                                    .map_or(0., |(_, word)| {
+                                                        8. + 27. + 7.5 * word.chars().count() as f32
+                                                    });
                                                 let shown = match room {
-                                                    Some(room) => {
-                                                        fit_meta(&header.from.address, room, cx)
-                                                    }
+                                                    Some(room) => fit_meta(
+                                                        &header.from.address,
+                                                        room - chip_w,
+                                                        cx,
+                                                    ),
                                                     None => header.from.address.clone(),
                                                 };
                                                 div()
@@ -3445,7 +3456,11 @@ impl Nimbra {
                                                     .min_w(dp(0.))
                                                     .overflow_hidden()
                                                     .whitespace_nowrap()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(dp(8.))
                                                     .child(meta(shown, t.text3))
+                                                    .children(chip)
                                                     .child(
                                                         gpui::canvas(
                                                             move |bounds, window, _| {
@@ -3630,14 +3645,6 @@ impl Nimbra {
                                 )
                             }),
                     )
-                    .children(bin_chip(t, header, mail.listed_in).map(|chip| {
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .h(dp(HEADER_LINE))
-                            .child(chip)
-                    }))
                     // Where its folded line has it, so nothing moves as the message opens.
                     .when(has_files(header) || (index == 0 && mail.rich), |d| {
                         d.child(
@@ -5736,13 +5743,21 @@ const FULL_VIEW_WIDEST: f32 = 980.;
 /// The space between details chips.
 const CHIP_GAP: f32 = 2.;
 
+/// `bin_chip`'s icon and word.
+fn bin_word(
+    header: &crate::data::Header,
+    listed_in: Option<mail::Bin>,
+) -> Option<(&'static str, SharedString)> {
+    Some(match header.bin.filter(|_| header.bin != listed_in)? {
+        mail::Bin::Trash => ("trash", t!("reading-message-deleted")),
+        mail::Bin::Spam => ("ban", t!("reading-message-in-spam")),
+    })
+}
+
 /// A message shown among the others although it is elsewhere (in Trash or Spam, where
 /// the conversation is listed outside them): a chip saying so, as its banner does.
 fn bin_chip(t: &Theme, header: &crate::data::Header, listed_in: Option<mail::Bin>) -> Option<Div> {
-    let (name, word) = match header.bin.filter(|_| header.bin != listed_in)? {
-        mail::Bin::Trash => ("trash", t!("reading-message-deleted")),
-        mail::Bin::Spam => ("ban", t!("reading-message-in-spam")),
-    };
+    let (name, word) = bin_word(header, listed_in)?;
     Some(
         div()
             .flex()
