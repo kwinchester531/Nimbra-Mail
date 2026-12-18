@@ -1294,6 +1294,43 @@ fn removing_another_account_keeps_the_one_shown() {
 }
 
 #[test]
+fn an_account_turned_off_leaves_the_window_and_comes_back_with_what_arrived_meanwhile() {
+    let (work, home) = (
+        server_with("me@work.example", "w1"),
+        server_with("me@home.example", "h1"),
+    );
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_after(&mut app, &[work, home.clone()], |ids| {
+        left_on_all_inboxes(&ids[1])
+    });
+    // Settings › Accounts › its switch, for the account shown: the other one takes its place.
+    let home_id = ids[1].clone();
+    nimbra.update(cx, |n, cx| n.turn_account_off(home_id.clone(), cx));
+    cx.run_until_parked();
+    assert_eq!(shown(&nimbra, cx), (ids[0].clone(), vec!["w1".to_string()]));
+    assert_eq!(
+        notice(&nimbra, cx),
+        Some(t!("accounts-turned-off", email = "me@home.example"))
+    );
+    assert_eq!(saved_accounts(), [ids[0].clone()]);
+    // The last account on stays on.
+    let work_id = ids[0].clone();
+    nimbra.update(cx, |n, cx| n.turn_account_off(work_id, cx));
+    assert_eq!(saved_accounts(), [ids[0].clone()]);
+    // On again, its mail is as its server has it now.
+    home.add(Fake::thread("h2", &["INBOX"], 2_000));
+    nimbra.update(cx, |n, cx| n.turn_account_on(home_id.clone(), cx));
+    cx.run_until_parked();
+    assert_eq!(saved_accounts(), ids);
+    nimbra.update(cx, |n, cx| n.go_to_row(SidebarRow::Account(home_id), cx));
+    cx.run_until_parked();
+    assert_eq!(
+        shown(&nimbra, cx),
+        (ids[1].clone(), vec!["h2".to_string(), "h1".to_string()])
+    );
+}
+
+#[test]
 fn an_account_whose_message_is_on_its_way_signs_out_once_it_is_sent() {
     let (work, home) = (
         server_with("me@work.example", "w1"),

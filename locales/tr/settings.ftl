@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Oturumu kapat
+settings-remove-account = Hesabı kaldır
+settings-remove-account-confirm = Kaldır
 # { $email } is the account's address.
-settings-sign-out-title = { $email } hesabının oturumu kapatılsın mı?
-settings-sign-out-detail = Nimbra bu hesabın oturumunu kapatır ve postalarını bu { -device } üzerinden siler. Sunucudaki postaları ve diğer hesaplarınız olduğu gibi kalır.
+settings-remove-account-title = { $email } kaldırılsın mı?
+settings-remove-account-detail = Nimbra bu hesabın oturumunu kapatır ve postalarını bu { -device } üzerinden siler. Sunucudaki postaları ve diğer hesaplarınız olduğu gibi kalır. Bir süre kullanmamak için onun yerine kapatın.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Hesabı devre dışı bırak
+settings-account-turn-on = Hesabı etkinleştir
+settings-account-last-on = Bir hesap etkin olmalı
 
 # Settings › General
 

@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Dil
+settings-remove-account = Hiqe llogarinë
+settings-remove-account-confirm = Hiqe
 # { $email } is the account's address.
-settings-sign-out-title = Të dilet nga { $email }?
-settings-sign-out-detail = Nimbra del nga llogaria dhe fshin postën e saj nga ky { -device }. Posta e saj në server dhe llogaritë e tjera tuajat mbeten siç janë.
+settings-remove-account-title = Të hiqet { $email }?
+settings-remove-account-detail = Nimbra del nga llogaria dhe fshin postën e saj nga ky { -device }. Posta e saj në server dhe llogaritë e tjera tuajat mbeten siç janë. Për të mos e përdorur për një kohë, fike më mirë.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Çaktivizo llogarinë
+settings-account-turn-on = Aktivizo llogarinë
+settings-account-last-on = Një llogari duhet të jetë e aktivizuar
 
 # Settings › General
 

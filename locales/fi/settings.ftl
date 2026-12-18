@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Kirjaudu ulos
+settings-remove-account = Poista tili
+settings-remove-account-confirm = Poista
 # { $email } is the account's address.
-settings-sign-out-title = Kirjaudutaanko ulos tililtä { $email }?
-settings-sign-out-detail = Nimbra kirjautuu ulos tililtä ja poistaa sen viestit, joita säilytetään tässä { -device }. Sen viestit palvelimella ja muut tilisi pysyvät ennallaan.
+settings-remove-account-title = Poistetaanko { $email }?
+settings-remove-account-detail = Nimbra kirjautuu ulos tililtä ja poistaa sen viestit, joita säilytetään tässä { -device }. Sen viestit palvelimella ja muut tilisi pysyvät ennallaan. Jos haluat vain pitää taukoa, poista tili käytöstä.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Poista tili käytöstä
+settings-account-turn-on = Ota tili käyttöön
+settings-account-last-on = Yhden tilin on oltava käytössä
 
 # Settings › General
 

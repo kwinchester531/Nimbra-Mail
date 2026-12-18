@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = 退出登录
+settings-remove-account = 移除账户
+settings-remove-account-confirm = 移除
 # { $email } is the account's address.
-settings-sign-out-title = 要退出 { $email } 吗？
-settings-sign-out-detail = Nimbra 会退出该账户，并从这台{ -device }上删除其邮件。服务器上的邮件以及你的其他账户将保持不变。
+settings-remove-account-title = 要移除 { $email } 吗？
+settings-remove-account-detail = Nimbra 会退出该账户，并从这台{ -device }上删除其邮件。服务器上的邮件以及你的其他账户将保持不变。如果只是暂时不用，请改为关闭它。
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = 停用账户
+settings-account-turn-on = 启用账户
+settings-account-last-on = 至少要有一个账户处于启用状态
 
 # Settings › General
 

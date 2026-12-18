@@ -32,6 +32,7 @@ accounts-cleared = Se borró el correo guardado en este { -device }. Se volverá
 accounts-still-sending = Todavía se está enviando un mensaje de esta cuenta. Vuelve a cerrar sesión en un momento.
 # { $email } is the account’s address.
 accounts-removed = Se eliminó { $email }. Su correo se eliminó de este { -device }.
+accounts-turned-off = { $email } está desactivada. Vuelve a activarla en Ajustes › Cuentas.
 accounts-signed-out-other = Se cerró la sesión de esa cuenta. Su correo se eliminó de este { -device }.
 accounts-signed-out = Sesión cerrada. Se eliminó el correo guardado en este { -device }.
 accounts-picture-not-opened = Nimbra no pudo abrir ese archivo. Elige otra imagen.

@@ -32,6 +32,7 @@ accounts-cleared = Die E-Mails auf diesem { -device } wurden gelöscht. Sie werd
 accounts-still-sending = Eine Nachricht von diesem Konto wird noch gesendet. Melde dich gleich noch einmal ab.
 # { $email } is the account’s address.
 accounts-removed = { $email } entfernt. Die E-Mails wurden von diesem { -device } gelöscht.
+accounts-turned-off = { $email } ist ausgeschaltet. Schalte es in Einstellungen › Konten wieder ein.
 accounts-signed-out-other = Von diesem Konto abgemeldet. Die E-Mails wurden von diesem { -device } gelöscht.
 accounts-signed-out = Abgemeldet. Die E-Mails auf diesem { -device } wurden gelöscht.
 accounts-picture-not-opened = Nimbra konnte diese Datei nicht öffnen. Wähle ein anderes Bild.

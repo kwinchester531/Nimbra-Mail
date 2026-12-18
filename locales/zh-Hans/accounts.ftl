@@ -32,6 +32,7 @@ accounts-cleared = 已清除这台{ -device }上保存的邮件。需要时会�
 accounts-still-sending = 此账户仍有一封邮件正在发送。请稍后再退出登录。
 # { $email } is the account’s address.
 accounts-removed = 已移除 { $email }。其邮件已从这台{ -device }上移除。
+accounts-turned-off = 已关闭 { $email }。可在“设置 › 账户”中重新开启。
 accounts-signed-out-other = 已退出该账户。其邮件已从这台{ -device }上移除。
 accounts-signed-out = 已退出登录。这台{ -device }上保存的邮件已移除。
 accounts-picture-not-opened = Nimbra 无法打开该文件。请选取其他图片。

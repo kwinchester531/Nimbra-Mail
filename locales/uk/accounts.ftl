@@ -32,6 +32,7 @@ accounts-cleared = Пошту, збережену на цьому { -device }, �
 accounts-still-sending = Лист із цього облікового запису ще надсилається. Спробуйте вийти ще раз за мить.
 # { $email } is the account’s address.
 accounts-removed = { $email } вилучено. Його пошту вилучено з цього { -device }.
+accounts-turned-off = { $email } вимкнено. Увімкнути знову можна в «Параметри › Облікові записи».
 accounts-signed-out-other = Ви вийшли з того облікового запису. Його пошту вилучено з цього { -device }.
 accounts-signed-out = Ви вийшли. Пошту, збережену на цьому { -device }, вилучено.
 accounts-picture-not-opened = Nimbra не вдалося відкрити цей файл. Виберіть інше зображення.

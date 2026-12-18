@@ -61,14 +61,19 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Odhlásit se
+settings-remove-account = Odebrat účet
+settings-remove-account-confirm = Odebrat
 # { $email } is the account's address.
-settings-sign-out-title = Odhlásit se z účtu { $email }?
-settings-sign-out-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $os ->
+settings-remove-account-title = Odebrat { $email }?
+settings-remove-account-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $os ->
         [macos] tohoto Macu
         [windows] tohoto PC
        *[linux] tohoto počítače
-    }. Jeho pošta na serveru a tvé ostatní účty zůstanou, jak jsou.
+    }. Jeho pošta na serveru a tvé ostatní účty zůstanou, jak jsou. Chceš-li ho na čas přestat používat, vypni ho.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Zakázat účet
+settings-account-turn-on = Povolit účet
+settings-account-last-on = Jeden účet musí být povolený
 
 # Settings › General
 

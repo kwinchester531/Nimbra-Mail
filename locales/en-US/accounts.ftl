@@ -32,6 +32,8 @@ accounts-cleared = Cleared the mail kept on this { -device }. It is downloaded a
 accounts-still-sending = A message from this account is still being sent. Sign out again in a moment.
 # { $email } is the account’s address.
 accounts-removed = Removed { $email }. Its mail was removed from this { -device }.
+# { $email } is the account’s address.
+accounts-turned-off = Disabled { $email }. Enable it again in Settings › Accounts.
 accounts-signed-out-other = Signed out of that account. Its mail was removed from this { -device }.
 accounts-signed-out = Signed out. The mail kept on this { -device } was removed.
 accounts-picture-not-opened = Nimbra could not open that file. Choose another picture.
