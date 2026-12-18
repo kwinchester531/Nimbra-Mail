@@ -2271,7 +2271,7 @@ impl Nimbra {
         }
     }
 
-    /// Done and Delete (as words unless `narrow`), then Snooze: the reading toolbar's first
+    /// Done, Delete and Snooze (as words unless `narrow`): the reading toolbar's first
     /// actions, for the open thread or the picked ones.
     pub(super) fn first_actions(
         &self,
@@ -2323,7 +2323,7 @@ impl Nimbra {
         .child({
             // Where the Snooze menu drops from, also when opened with H.
             let anchor = self.snooze_anchor.clone();
-            action_button(t, "clock", &t!("reading-snooze"), false)
+            action_button(t, "clock", &t!("reading-snooze"), !narrow)
                 .id("snooze")
                 .relative()
                 .press(t)
@@ -2485,8 +2485,8 @@ impl Nimbra {
         // The subject is broken into lines by hand (see `balance_title`), for the width the
         // reader gives it.
         let pane_w = self.frame.map_or(0., |f| from_screen(f.size.width)) - self.pane_left();
-        // Done and Delete have their words (a narrow pane keeps every action but drops
-        // them); replying is each message's own (its header's buttons, R, A and F). A narrow
+        // Done, Delete and Snooze have their words (a narrow pane keeps every action but
+        // drops them); replying is each message's own (its header's buttons, R, A and F). A narrow
         // pane also drops the previous and next arrows (the list, J and K do that too). Show
         // original is in More actions (and V).
         let narrow =
@@ -2585,7 +2585,7 @@ impl Nimbra {
                     .into_any_element(),
             );
             // The writing help's card takes the Brief's place while it shows.
-            if !self.ai_card_shows(m, None) && !m.brief.is_empty() {
+            if !self.ai_thread_card_shows(m, None) && !m.brief.is_empty() {
                 under.push(self.brief(t, m).into_any_element());
             }
         }
@@ -3665,6 +3665,14 @@ impl Nimbra {
                 header.security.encryption == crate::smime::Encryption::Locked,
                 |d| d.child(div().mt(dp(12.)).child(super::certificates::locked_note(t))),
             )
+            // Writing help asked from this message's own ⋯: at the top of the message.
+            .children(self.ai_message_card(
+                t,
+                mail,
+                index,
+                matches!(place, super::selection::Place::Window(_)),
+                cx,
+            ))
     }
 
     /// A details chip was hovered or left: its copy button opens or closes (`copy_button`).
@@ -6078,14 +6086,14 @@ fn fit_text(text: &str, size: f32, room: f32, cx: &App) -> String {
 /// out: its padding, the icons, the two lines and the 2pt gaps between them.
 fn worded_toolbar(draft: bool, cx: &App) -> f32 {
     let word = |label: &str| worded_action(label, cx);
-    // The list button, Done and Delete as words, Snooze, the five icons on the right, the
+    // The list button, Done, Delete and Snooze as words, the five icons on the right, the
     // arrows, the two lines and the space that pushes the right icons over (14 in all).
     let mut width = 2. * (LIST_RIGHT - 7.)
         + 30.
         + rule(7., 9.)
         + word(&t!("reading-done"))
         + word(&t!("reading-delete"))
-        + 30.
+        + word(&t!("reading-snooze"))
         + 5. * 30.
         + rule(7., 7.)
         + 2. * 30.
@@ -6104,7 +6112,7 @@ fn rule(before: f32, after: f32) -> f32 {
     1. + (LIST_RIGHT - before - 2. - GLYPH_INSET) + (LIST_RIGHT - after - 2. - GLYPH_INSET)
 }
 
-/// How wide the toolbar for several picked threads is with Done and Delete as words, and
+/// How wide the toolbar for several picked threads is with Done, Delete and Snooze as words, and
 /// `extra` (how many are picked, Select all) before the space that pushes the icons over:
 /// a pane narrower than this drops the words.
 pub(super) fn worded_bulk(extra: f32, cx: &App) -> f32 {
@@ -6113,7 +6121,7 @@ pub(super) fn worded_bulk(extra: f32, cx: &App) -> f32 {
         + rule(7., 9.)
         + worded_action(&t!("reading-done"), cx)
         + worded_action(&t!("reading-delete"), cx)
-        + 30.
+        + worded_action(&t!("reading-snooze"), cx)
         + extra
         + 5. * 30.
         + 12. * 2.
