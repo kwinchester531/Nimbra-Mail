@@ -12,8 +12,9 @@ pub(super) struct MessageWindow {
     account: String,
     /// The thread as last seen, for when it is no longer in the open mailbox.
     last: Mail,
-    /// Emails in their original formatting (web views) rather than drawn by the reader.
-    original: bool,
+    /// Emails in their original formatting (web views) rather than drawn by the reader
+    /// (the ⋯ menu's Original view / Reader view).
+    pub(super) original: bool,
     /// Remote images loaded here although Settings holds them back ("Load images").
     images_loaded: bool,
     /// The emails' web views (`mail_views.rs`).
@@ -374,11 +375,9 @@ impl Nimbra {
 
 /// How wide this window's toolbar is: the room left for the traffic lights and its
 /// padding, Done, Delete and Snooze (`worded`: with their words, `worded_action`, else
-/// icons), the five icons on the right, and (`view`, for a thread
-/// with its own formatting) the line and Reader view / Show original (`Some(true)`: the
-/// button with its words, else an eye), with the 2pt gaps between them. A narrower window
-/// drops the words, so nothing reaches its edge.
-fn toolbar_width(worded: bool, view: Option<bool>, cx: &App) -> f32 {
+/// icons), the five icons on the right, with the 2pt gaps between them. A narrower
+/// window drops the words, so nothing reaches its edge.
+fn toolbar_width(worded: bool, cx: &App) -> f32 {
     let action = |label: &str| {
         if worded {
             super::reading::worded_action(label, cx)
@@ -386,24 +385,12 @@ fn toolbar_width(worded: bool, view: Option<bool>, cx: &App) -> f32 {
             30.
         }
     };
-    let mut width = 84.
-        + 14.
+    84. + 14.
         + action(&t!("reading-done"))
         + action(&t!("reading-delete"))
         + action(&t!("reading-snooze"))
         + 5. * 30.
-        + 8. * 2.;
-    if let Some(worded_view) = view {
-        let view = if worded_view {
-            super::reading::button_width(&t!("reading-reader-view"), cx).max(
-                super::reading::button_width(&t!("reading-show-original"), cx),
-            )
-        } else {
-            30.
-        };
-        width += 1. + 2. * 6. + view + 2. * 2.;
-    }
-    width
+        + 8. * 2.
 }
 
 impl Render for MessageWindow {
@@ -531,10 +518,7 @@ impl Render for MessageWindow {
         let width = from_screen(window.viewport_size().width);
 
         // As the main window's toolbar (`reading.rs`): the actions as words, then icons.
-        let view = m.has_html().then_some(true);
-        let worded = width >= toolbar_width(true, view, cx);
-        // Narrower still, Reader view / Show original is an eye too.
-        let view_worded = worded || width >= toolbar_width(false, view, cx);
+        let worded = width >= toolbar_width(true, cx);
         // Where this window's menu buttons are, for their menus to open under them.
         let anchors = self.owner.read(cx).menu_anchors.clone();
         let action = |name: &'static str, word: SharedString, label: SharedString, id: usize| {
@@ -691,31 +675,7 @@ impl Render for MessageWindow {
                             n.toggle_menu(Menu::More, window, cx)
                         })
                     })),
-            )
-            .when(m.has_html(), |d| {
-                d.child(div().w(dp(1.)).h(dp(16.)).mx(dp(6.)).bg(t.border_strong))
-            })
-            .when(m.has_html(), |d| {
-                let label = if self.original {
-                    t!("reading-reader-view")
-                } else {
-                    t!("reading-show-original")
-                };
-                let view = if view_worded {
-                    button(&t, ButtonKind::Ghost, &label, None)
-                        .id("message-window-view")
-                        .press_soft()
-                } else {
-                    icon_button(&t, "eye")
-                        .id("message-window-view")
-                        .press(&t)
-                        .tooltip(tip(t.dark, label, ""))
-                };
-                d.child(view.on_click(cx.listener(|this, _, _, cx| {
-                    this.original = !this.original;
-                    cx.notify();
-                })))
-            });
+            );
 
         let body: AnyElement = if !m.loaded && m.body.is_empty() {
             self.owner

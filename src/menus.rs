@@ -25,6 +25,8 @@ pub(super) enum MoreAction {
 pub(super) enum MessageAction {
     /// To Trash, the rest of the conversation staying (`delete_message`).
     Delete,
+    /// A message deleted alone, back among the others (`restore_message`).
+    Restore,
     /// It and every later one unread, then back to the list (`mark_unread_from`).
     MarkUnreadFromHere,
     /// Its sender, by name (`toggle_block_from`); unblocks one whose thread is in Blocked.
@@ -1940,6 +1942,11 @@ impl Nimbra {
         }
         if matches!(menu, Menu::More | Menu::Message(_)) {
             self.more_from = Some(window.window_handle());
+            // A message window shows its own design or the reader on its own.
+            self.more_original = window
+                .root::<MessageWindow>()
+                .flatten()
+                .map(|host| host.read(cx).original);
         }
         self.menu_for = match menu {
             Menu::Row(index) => Some(self.meant_for(&self.row_menu_rows(index))),
@@ -2760,7 +2767,7 @@ impl Nimbra {
         // First, where there is an original to show (not a draft, not plain text): the
         // switch between the email's own design and the reader.
         if html && !draft {
-            let label = if self.original {
+            let label = if self.more_original.unwrap_or(self.original) {
                 t!("actions-menu-reader-view")
             } else {
                 t!("actions-menu-original")
@@ -2889,9 +2896,15 @@ impl Nimbra {
         }
         // Last. With others beside it, this one alone, out of a bin (there the conversation
         // goes, as the toolbar's Delete); a lone message is its conversation.
-        if !draft
-            && (mail.earlier.is_empty() || !matches!(self.mailbox.base(), View::Trash | View::Spam))
-        {
+        let in_bin = matches!(self.mailbox.base(), View::Trash | View::Spam);
+        if !draft && !in_bin && header.bin == Some(mail::Bin::Trash) {
+            // One deleted alone, shown with the others ("Show"): back among them.
+            items.push((
+                MessageAction::Restore,
+                "reload",
+                t!("actions-menu-restore-message"),
+            ));
+        } else if !draft && (mail.earlier.is_empty() || !in_bin) {
             items.push((
                 MessageAction::Delete,
                 "trash",
@@ -3025,7 +3038,18 @@ impl Nimbra {
                 }
             }
             (Menu::More, index) => match self.more_actions.get(index).copied() {
-                Some(MoreAction::ToggleOriginal) => self.toggle_original(cx),
+                Some(MoreAction::ToggleOriginal) => {
+                    match self.more_from.and_then(|h| h.downcast::<MessageWindow>()) {
+                        Some(host) => cx.defer(move |cx| {
+                            host.update(cx, |host, _, cx| {
+                                host.original = !host.original;
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
+                        None => self.toggle_original(cx),
+                    }
+                }
                 Some(MoreAction::ToggleImages) => self.flip_open_images(cx),
                 Some(MoreAction::Remind) => self.open_remind_menu(cx),
                 Some(MoreAction::Print) => {
@@ -3047,6 +3071,7 @@ impl Nimbra {
             },
             (Menu::Message(at), index) => match self.message_actions.get(index).copied() {
                 Some(MessageAction::Delete) => self.delete_message(at, cx),
+                Some(MessageAction::Restore) => self.restore_message(at, cx),
                 Some(MessageAction::MarkUnreadFromHere) => self.mark_unread_from(at, cx),
                 Some(MessageAction::Block) => {
                     let from = self.message_header_at(at).map(|h| h.from);
@@ -3333,6 +3358,8 @@ impl Nimbra {
         can_undo: bool,
         cx: &mut Context<Self>,
     ) {
+        // A new pill is for what it says: a message deleted before it is not undone.
+        self.undo_message = None;
         let countdown = sending.map(|(_, countdown)| countdown);
         // Something else to undo now: Z no longer schedules a cancelled message again.
         self.undo_unscheduled = None;

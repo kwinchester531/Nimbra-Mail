@@ -111,6 +111,7 @@ actions-menu-unblock-sender = Unblock sender
 actions-menu-block-name = Block { $name }
 actions-menu-unblock-name = Unblock { $name }
 actions-menu-delete-message = Delete this message
+actions-menu-restore-message = Restore this message
 actions-menu-mark-unread-from-here = Mark unread from here
 actions-menu-translate = Translate
 actions-menu-remind-if-no-reply = Remind me if no reply

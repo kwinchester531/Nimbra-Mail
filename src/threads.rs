@@ -1020,15 +1020,35 @@ impl Nimbra {
     /// conversation's account: `None` for a conversation listed by message already, or one
     /// with no id (sample data).
     fn message_change_id(&self, at: usize) -> Option<String> {
-        let mail = self.mails.get(self.selected)?;
+        let header = self.message_header_at(at)?;
+        self.message_row_of(self.mails.get(self.selected)?, &header)
+    }
+
+    /// `message_change_id` for a message by its header. Gmail and JMAP name a message by
+    /// its key; IMAP (and Microsoft, over IMAP) by its Message-ID's hash, as it names
+    /// threads, with a shared mailbox's key before it as its thread has (`b;T`).
+    fn message_row_of(&self, mail: &Mail, header: &crate::data::Header) -> Option<String> {
         let thread = mail.id.as_deref().filter(|id| !mail::is_message_row(id))?;
-        let key = self.message_header_at(at)?.key;
-        (!key.is_empty()).then(|| mail::message_row_id(thread, &key))
+        let message = if self.has_folders(self.account_of(mail)) {
+            let id = header.message_id.trim();
+            if id.is_empty() {
+                return None;
+            }
+            let hash = nimbra_core::imap_mail::thread_id_for(&[], None, id);
+            match thread.split_once(';') {
+                Some((shared, _)) => format!("{shared};{hash}"),
+                None => hash,
+            }
+        } else {
+            header.key.clone()
+        };
+        (!message.is_empty()).then(|| mail::message_row_id(thread, &message))
     }
 
     /// A message's own Delete: that message to Trash, the rest of the conversation staying
     /// open. It is set aside there at once ("1 deleted message"), as the server will have
-    /// it. A conversation of one message goes whole, as the toolbar's Delete.
+    /// it, with Undo (and Restore in its own ⋯ once shown). A conversation of one message
+    /// goes whole, as the toolbar's Delete.
     pub(super) fn delete_message(&mut self, at: usize, cx: &mut Context<Self>) {
         let index = self.selected;
         let Some(mail) = self.mails.get(index) else {
@@ -1037,17 +1057,72 @@ impl Nimbra {
         if mail.earlier.is_empty() || mail::is_message_row(mail.id.as_deref().unwrap_or("")) {
             return self.trash(cx);
         }
-        if let (Some(client), Some(id)) = (self.client_at(index), self.message_change_id(at)) {
-            let account = self.account_of(mail).to_string();
-            self.sync_thread(client, account, id, mail::Change::Trash, false, cx);
+        let Some(header) = self.message_header_at(at) else {
+            return;
+        };
+        let thread = self.thread_key(mail);
+        if self.bin_message(index, &header.key, mail::Change::Trash, cx) {
+            self.offer_undo(t!("actions-message-deleted"), cx);
+            self.undo_message = Some((thread, header.key));
         }
+    }
+
+    /// A deleted message's own Restore: back where it was, among the others.
+    pub(super) fn restore_message(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(header) = self.message_header_at(at) {
+            self.bin_message(self.selected, &header.key, mail::Change::Untrash, cx);
+            cx.notify();
+        }
+    }
+
+    /// Undo of a message's own Delete: the message back, in its conversation's row.
+    pub(super) fn undo_delete_message(
+        &mut self,
+        (thread, key): (ThreadKey, String),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(index) = self.row_of(&thread.0, &thread.1) {
+            self.bin_message(index, &key, mail::Change::Untrash, cx);
+        }
+        cx.notify();
+    }
+
+    /// Trash (or Untrash) for the message `key` of the conversation in that row alone: sent
+    /// by its message row's id, and the row laid out again with it set aside (or back among
+    /// the others). Whether it was found.
+    fn bin_message(
+        &mut self,
+        index: usize,
+        key: &str,
+        change: mail::Change,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(mail) = self.mails.get(index) else {
+            return false;
+        };
+        let header = std::iter::once(&mail.header)
+            .chain(mail.earlier.iter().map(|e| &e.header))
+            .chain(mail.aside.iter().map(|e| &e.header))
+            .find(|h| h.key == key)
+            .cloned();
+        let Some(header) = header else {
+            return false;
+        };
+        if let (Some(client), Some(id)) =
+            (self.client_at(index), self.message_row_of(mail, &header))
+        {
+            let account = self.account_of(mail).to_string();
+            self.sync_thread(client, account, id, change, false, cx);
+        }
+        let bin = (change == mail::Change::Trash).then_some(mail::Bin::Trash);
         let row = &mut self.mails[index].row;
-        match at {
-            0 => row.header.bin = Some(mail::Bin::Trash),
-            k => match row.earlier.get_mut(k - 1) {
-                Some(earlier) => earlier.header.bin = Some(mail::Bin::Trash),
-                None => return,
-            },
+        if row.header.key == key {
+            row.header.bin = bin;
+        }
+        for message in row.earlier.iter_mut().chain(row.aside.iter_mut()) {
+            if message.header.key == key {
+                message.header.bin = bin;
+            }
         }
         // Laid out again for where it is listed (`Row::show_aside` arranges it), those set
         // aside folded away.
@@ -1060,8 +1135,8 @@ impl Nimbra {
             row.showing_aside = true;
             row.show_aside(false);
         }
-        self.notice = Some(t!("actions-message-deleted"));
         cx.notify();
+        true
     }
 
     /// A message's own Mark unread from here: it and every later message unread, as Gmail
@@ -1702,6 +1777,11 @@ impl Nimbra {
         // A label dropped in another goes back where it was.
         if let Some(nested) = self.undo_nested.take() {
             self.undo_nest(nested, cx);
+            return;
+        }
+        // A message deleted alone: back in its conversation.
+        if let Some(message) = self.undo_message.take() {
+            self.undo_delete_message(message, cx);
             return;
         }
         // Threads snoozed where they stay listed: the snooze is cancelled.
