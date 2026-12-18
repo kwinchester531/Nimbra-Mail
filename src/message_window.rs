@@ -373,8 +373,8 @@ impl Nimbra {
 }
 
 /// How wide this window's toolbar is: the room left for the traffic lights and its
-/// padding, Done, Snooze and Reply (`worded`: with their words, `worded_action`, else
-/// icons), Reply all, Forward and the five icons on the right, and (`view`, for a thread
+/// padding, Done, Delete and Snooze (`worded`: with their words, `worded_action`, else
+/// icons), the five icons on the right, and (`view`, for a thread
 /// with its own formatting) the line and Reader view / Show original (`Some(true)`: the
 /// button with its words, else an eye), with the 2pt gaps between them. A narrower window
 /// drops the words, so nothing reaches its edge.
@@ -389,11 +389,10 @@ fn toolbar_width(worded: bool, view: Option<bool>, cx: &App) -> f32 {
     let mut width = 84.
         + 14.
         + action(&t!("reading-done"))
+        + action(&t!("reading-delete"))
         + action(&t!("reading-snooze"))
-        + action(&t!("reading-reply"))
-        + 2. * 30.
         + 5. * 30.
-        + 10. * 2.;
+        + 8. * 2.;
     if let Some(worded_view) = view {
         let view = if worded_view {
             super::reading::button_width(&t!("reading-reader-view"), cx).max(
@@ -538,19 +537,6 @@ impl Render for MessageWindow {
         let view_worded = worded || width >= toolbar_width(false, view, cx);
         // Where this window's menu buttons are, for their menus to open under them.
         let anchors = self.owner.read(cx).menu_anchors.clone();
-        let tool = |name: &'static str, label: SharedString, id: usize| {
-            let key = crate::shortcuts::label(match id {
-                0 => "reply",
-                1 => "reply-all",
-                2 => "forward-message",
-                3 => "mark-done",
-                _ => "trash",
-            });
-            icon_button(&t, name)
-                .id(("message-window-tool", id))
-                .press(&t)
-                .tooltip(tip(t.dark, label, key))
-        };
         let action = |name: &'static str, word: SharedString, label: SharedString, id: usize| {
             super::reading::action_button(&t, name, &word, worded)
                 .id(("message-window-action", id))
@@ -559,8 +545,7 @@ impl Render for MessageWindow {
                     t.dark,
                     label,
                     crate::shortcuts::label(match id {
-                        0 => "reply",
-                        2 => "forward-message",
+                        4 => "trash",
                         5 => "snooze",
                         _ => "mark-done",
                     }),
@@ -595,7 +580,20 @@ impl Render for MessageWindow {
                     }),
                 ),
             )
-            // Snooze beside Done, as in the main window; its menu drops from under it.
+            .child(
+                action(
+                    "trash",
+                    t!("reading-delete"),
+                    t!("reading-move-to-trash"),
+                    4,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.act(window, cx, mail::Change::Trash, |n, row, cx| {
+                        n.trash_thread(row, cx)
+                    })
+                })),
+            )
+            // Snooze after Delete, as in the main window; its menu drops from under it.
             .child({
                 let anchor = self.snooze_anchor.clone();
                 action("clock", t!("reading-snooze"), t!("reading-snooze"), 5)
@@ -615,21 +613,27 @@ impl Render for MessageWindow {
                     )
                     .on_click(cx.listener(|this, _, window, cx| this.snooze(window, cx)))
             })
-            // Reply with its word, Reply all and Forward as icons beside it, as in the main
-            // window.
-            .child(
-                action("reply", t!("reading-reply"), t!("reading-reply"), 0).on_click(
-                    cx.listener(|this, _, window, cx| this.reply(ComposeKind::Reply, window, cx)),
-                ),
-            )
-            .child(tool("reply-all", t!("reading-reply-all"), 1).on_click(
-                cx.listener(|this, _, window, cx| this.reply(ComposeKind::ReplyAll, window, cx)),
-            ))
-            .child(tool("forward", t!("reading-forward"), 2).on_click(
-                cx.listener(|this, _, window, cx| this.reply(ComposeKind::Forward, window, cx)),
-            ))
             .child(div().flex_1())
-            // Where it goes and what it is, as in the main window's toolbar.
+            // Where it goes and what it is, as in the main window's toolbar (replying is
+            // each message's own).
+            .child({
+                let (glyph, key) = if m.unread {
+                    ("mail-open", "actions-menu-mark-read")
+                } else {
+                    ("mail-dot", "actions-menu-mark-unread")
+                };
+                icon_button(&t, glyph)
+                    .id("message-window-read")
+                    .press(&t)
+                    .tooltip(tip(
+                        t.dark,
+                        crate::i18n::lookup(key, None),
+                        crate::shortcuts::label("mark-unread"),
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.on_thread(window, cx, |n, _, cx| n.toggle_unread(cx))
+                    }))
+            })
             .child(
                 icon_button(&t, if m.starred { "star-fill" } else { "star" })
                     .id("message-window-star")
@@ -674,15 +678,6 @@ impl Render for MessageWindow {
                             n.toggle_menu(Menu::MoveTo, window, cx)
                         })
                     })),
-            )
-            .child(
-                tool("trash", t!("reading-move-to-trash"), 4).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        this.act(window, cx, mail::Change::Trash, |n, row, cx| {
-                            n.trash_thread(row, cx)
-                        })
-                    },
-                )),
             )
             .child(
                 icon_button(&t, "more")

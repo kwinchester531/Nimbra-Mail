@@ -46,6 +46,21 @@ impl Thread {
         }
     }
 
+    /// The whole thread as one message (as `render` writes it, within `budget`), for an
+    /// action on one message to take all of it: translating the conversation.
+    pub fn whole(row: &Row, budget: usize) -> Self {
+        let thread = Self::from_row(row);
+        let (text, _) = thread.render(budget);
+        Self {
+            messages: vec![Message {
+                from: String::new(),
+                date_ms: thread.messages.last().map_or(0, |m| m.date_ms),
+                text,
+            }],
+            subject: thread.subject,
+        }
+    }
+
     /// The thread as text, newest messages kept within `budget` characters. Whether older
     /// ones were left out comes second.
     pub fn render(&self, budget: usize) -> (String, bool) {

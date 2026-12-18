@@ -214,6 +214,7 @@ async fn drafts_and_triage_follow_the_level_and_their_writer() {
         .collect();
     assert!(tools.contains(&"create_draft".to_string()));
     assert!(tools.contains(&"change_threads".to_string()));
+    assert!(tools.contains(&"change_messages".to_string()));
     assert!(!tools.contains(&"send_draft".to_string()), "{tools:?}");
 
     // A typo never becomes a recipient.
@@ -282,6 +283,30 @@ async fn drafts_and_triage_follow_the_level_and_their_writer() {
     );
     assert_eq!(archived["changed"], json!(["t1"]));
     assert!(!mail.labels_of("t1").contains(&"INBOX".to_string()));
+
+    // One message alone, by its row id; archiving is the thread's.
+    mail.add_message("t9", "m1", &["INBOX"], 1);
+    mail.add_message("t9", "m2", &["INBOX"], 2);
+    let starred = structured(
+        &call(
+            &writer,
+            "change_messages",
+            json!({"account": "me@example.com", "thread_id": "t9", "message_ids": ["m2"], "change": "star"}),
+        )
+        .await,
+    );
+    assert_eq!(starred["changed"], json!(["m2"]));
+    assert!(
+        mail.asked()
+            .contains(&(mail::message_row_id("t9", "m2"), "Star".to_string()))
+    );
+    let whole = call(
+        &writer,
+        "change_messages",
+        json!({"account": "me@example.com", "thread_id": "t9", "message_ids": ["m2"], "change": "archive"}),
+    )
+    .await;
+    assert_eq!(whole.is_error, Some(true));
 
     // Files: one it writes goes on the draft; one from mail must be in the thread; never
     // a path, and never a kind that runs.

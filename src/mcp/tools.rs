@@ -130,7 +130,7 @@ impl Tools {
 /// The level a tool needs.
 fn level_of(tool: &str) -> Level {
     match tool {
-        "change_threads" => Level::Triage,
+        "change_threads" | "change_messages" => Level::Triage,
         "create_draft" | "update_draft" | "delete_draft" => Level::Drafts,
         "send_draft" => Level::Send,
         _ => Level::Read,
