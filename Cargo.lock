@@ -3263,7 +3263,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4316,7 +4316,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.94"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Finvite-flags#d3ce29f315d4f1b43108438ae2bd6c09557588ea"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Finvite-flags#1a863317033d486f377c4478c4bffbb2afc157fe"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
