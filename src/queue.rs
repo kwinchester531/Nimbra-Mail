@@ -1766,12 +1766,6 @@ pub(super) fn queue_card(
     if let Some(detail) = &rows.detail {
         return card(t).child(detail_view(t, detail, press.clone(), &button));
     }
-    // Rows without a chevron keep its room when others have one, so the buttons line up.
-    let chevrons = rows
-        .now
-        .iter()
-        .chain(&rows.done)
-        .any(|row| row.job.is_some());
     let row_view = |t: &Theme, index: usize, row: &Row| {
         let (badge_bg, badge_icon) = if row.alert {
             (t.rose.opacity(0.12), t.rose)
@@ -1825,6 +1819,7 @@ pub(super) fn queue_card(
         let hover = t.hover;
         div()
             .id(("queue-job", index))
+            .group("queue-row")
             .flex()
             .items_center()
             .gap(dp(12.))
@@ -1864,23 +1859,35 @@ pub(super) fn queue_card(
                     }))
                     .child(
                         div()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(t.text)
-                            .child(row.title.clone()),
+                            .flex()
+                            .items_center()
+                            .gap(dp(2.))
+                            .child(
+                                div()
+                                    .min_w(dp(0.))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(t.text)
+                                    .child(row.title.clone()),
+                            )
+                            // The row opens its threads: a chevron after the title, on hover.
+                            .when(row.job.is_some(), |d| {
+                                d.child(
+                                    div()
+                                        .flex_none()
+                                        .invisible()
+                                        .group_hover("queue-row", |s| s.visible())
+                                        .child(icon("next", 14., t.text3)),
+                                )
+                            }),
                     )
                     .children(second),
             )
             // In the middle of the row, as its button is.
             .child(mono(row.count.clone(), t.text3).flex_none())
             .children(action)
-            .map(|d| match row.job {
-                Some(_) => d.child(icon("next", 16., t.text3)),
-                None if chevrons => d.child(div().flex_none().w(dp(16.))),
-                None => d,
-            })
     };
     let divider = |t: &Theme| div().p(dp(4.)).child(div().h(dp(1.)).w_full().bg(t.border));
     let now: Vec<AnyElement> = rows
