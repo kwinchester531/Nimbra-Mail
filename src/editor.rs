@@ -105,10 +105,6 @@ pub enum EditorEvent {
     /// A wheel turn the page had no room to scroll (pixels, down positive): for what holds
     /// the editor to scroll instead.
     Overscroll(f32),
-    /// Something dragged from the message itself (a picture to a new place) is under way
-    /// (`true`) or over: the web view moves it, so the app leaves that drop to the page.
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    Dragging(bool),
 }
 
 /// The largest message the page may send back (HTML of what the user wrote).
@@ -163,9 +159,6 @@ enum Raw {
     },
     Wheel {
         dy: f64,
-    },
-    Drag {
-        on: bool,
     },
     Sigedit {
         s: u64,
@@ -226,7 +219,6 @@ fn parse(body: &str) -> Option<EditorEvent> {
             EditorEvent::Overscroll(dy as f32)
         }
         Raw::Wheel { .. } => return None,
-        Raw::Drag { on } => EditorEvent::Dragging(on),
         Raw::Focus => EditorEvent::Focused,
         Raw::Key { k } => match k.as_str() {
             "up" => EditorEvent::Up,
@@ -414,9 +406,6 @@ mod platform {
         pub fn new(window: &gpui::Window, events: UnboundedSender<EditorEvent>) -> Option<Self> {
             let nonce = nonce()?;
             let drops = events.clone();
-            // A drag from the page itself, which the page tells (`EditorEvent::Dragging`).
-            let inside = std::rc::Rc::new(std::cell::Cell::new(false));
-            let dragging = inside.clone();
             // WebView2 starts the page as a data: URL, not about:blank: that first one only.
             #[cfg(target_os = "windows")]
             let first = std::sync::atomic::AtomicBool::new(true);
@@ -438,17 +427,12 @@ mod platform {
                 // strip a resize uncovers, for a frame) the composer's card shows through,
                 // which is the page's colour, instead of a light flash.
                 .with_transparent(true)
-                .with_ipc_handler(move |request| match parse(request.body()) {
-                    Some(EditorEvent::Dragging(on)) => inside.set(on),
-                    Some(event) => {
+                .with_ipc_handler(move |request| {
+                    if let Some(event) = parse(request.body()) {
                         let _ = events.unbounded_send(event);
                     }
-                    None => {}
                 })
                 .with_drag_drop_handler(move |event| match event {
-                    // Moved within the message: the web view's own (WebKit hands it the
-                    // picture as a file too).
-                    _ if dragging.get() => false,
                     // Files go to the app instead of being opened by the page.
                     DragDropEvent::Drop { paths, position } if !paths.is_empty() => {
                         let at = (position.0 as f32, position.1 as f32);

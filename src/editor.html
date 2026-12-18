@@ -84,6 +84,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 /* A picture in the message, picked: a frame with a handle at each corner to size it by
    dragging, and under it its sizes, alt text and Remove (Gmail's). */
 #imgbar button.on { color: var(--text); font-weight: 700; cursor: default; text-decoration: none; }
+#dropcaret { position: fixed; display: none; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+#dropcaret.open { display: block; }
 #imgframe { position: fixed; display: none; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
 #imgframe.open { display: block; }
 #imgframe i { position: absolute; width: 8px; height: 8px; border: 1px solid var(--bg); border-radius: 2px; background: var(--accent); pointer-events: auto; touch-action: none; }
@@ -130,6 +132,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   <div id="quote" contenteditable="true" spellcheck="true" autocorrect="off" writingsuggestions="false"></div>
 </div>
 <div id="linkpop"><span>__LINK_GO__</span><a id="linkurl" href="#"></a><span class="sep">|</span><button id="linkchange">__LINK_CHANGE__</button><span class="sep">|</span><button id="linkremove">__LINK_REMOVE__</button></div>
+<div id="dropcaret"></div>
 <div id="imgframe"><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>
 <div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imgalt" data-add="__IMAGE_ALT__" data-edit="__IMAGE_ALT_EDIT__">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
 <div id="fontmenu" class="menu">
@@ -650,6 +653,14 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const link = at && !bar.classList.contains('open')
       ? (at.nodeType === 1 ? at : at.parentElement).closest('a[href]') : null;
     popLink = link && [editor, quote, sig].some((f) => f.contains(link) && f.isContentEditable) ? link : null;
+    // A cursor at a link's very start is not in it, as for text, where WebKit puts that
+    // cursor outside the link: before a linked picture too.
+    if (popLink && selection.isCollapsed) {
+      const before = document.createRange();
+      before.selectNodeContents(popLink);
+      before.setEnd(selection.anchorNode, selection.anchorOffset);
+      if (!before.toString() && !before.cloneContents().querySelector('img')) popLink = null;
+    }
     if (!popLink) { pop.classList.remove('open'); return; }
     const href = popLink.getAttribute('href');
     popUrl.textContent = middle(href.replace(/^mailto:/i, ''));
@@ -757,11 +768,90 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     selection.removeAllRanges();
     selection.addRange(range);
   }
-  editor.addEventListener('click', (event) => {
-    if (event.target.tagName !== 'IMG') return;
+  // A picture with its link when the link holds nothing else: what moves or goes with it.
+  const wholeOf = (img) => {
+    const link = img.parentElement.closest('a');
+    return link && editor.contains(link) && link.textContent.trim() === '' && link.querySelectorAll('img').length === 1 ? link : img;
+  };
+  // Pressed, a picture is picked; dragged, it moves, with a caret where it will go. The
+  // page moves it itself: a web view's own drag hands it to the app as a file.
+  const dropCaret = document.getElementById('dropcaret');
+  let press = null;
+  editor.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || event.target.tagName !== 'IMG') return;
+    event.preventDefault();
+    field = editor;
+    editor.focus();
     picked = event.target;
     selectPicked();
     pick(event.target);
+    press = { img: event.target, x: event.clientX, y: event.clientY, moving: false, to: null };
+  });
+  // Where a picture let go of at (`x`, `y`) goes: a place in the message, not in itself.
+  function dropPlace(x, y) {
+    const at = document.caretRangeFromPoint(x, y);
+    return at && editor.contains(at.startContainer) && !wholeOf(press.img).contains(at.startContainer) ? at : null;
+  }
+  document.addEventListener('mousemove', (event) => {
+    if (!press || (!press.moving && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4)) return;
+    if (!press.moving) { press.moving = true; pick(null); }
+    press.to = dropPlace(event.clientX, event.clientY);
+    if (!press.to) { dropCaret.classList.remove('open'); return; }
+    let rect = press.to.getClientRects()[0] || press.to.getBoundingClientRect();
+    if (!rect.height) {
+      const at = press.to.startContainer;
+      const el = at.nodeType === 1 ? at.childNodes[press.to.startOffset] || at : at.parentElement;
+      const box = el.getBoundingClientRect();
+      rect = { left: press.to.startOffset && at.nodeType === 1 && !at.childNodes[press.to.startOffset] ? box.right : box.left, top: box.top, height: box.height };
+    }
+    Object.assign(dropCaret.style, { left: rect.left + 'px', top: rect.top + 'px', height: Math.max(rect.height, 16) + 'px' });
+    dropCaret.classList.add('open');
+  });
+  document.addEventListener('mouseup', () => {
+    if (!press) return;
+    const { img, moving, to } = press;
+    press = null;
+    dropCaret.classList.remove('open');
+    if (!moving || !img.isConnected) return;
+    let moved = img;
+    if (to) {
+      // Put in at its new place, then taken from the old: two steps Undo takes back.
+      const whole = wholeOf(img);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(to);
+      document.execCommand('insertHTML', false, whole.outerHTML);
+      const range = document.createRange();
+      range.selectNode(whole);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('delete');
+      const id = img.getAttribute('data-nimbra-img');
+      moved = Array.from(editor.querySelectorAll('img')).find((el) => (id ? el.getAttribute('data-nimbra-img') === id : el.src === img.src)) || null;
+      changed();
+      state();
+    }
+    if (moved) { picked = moved; selectPicked(); pick(moved); }
+  });
+  // The arrows leave a picked picture, the cursor just before or after it; Up and Down and
+  // the like let it go where they take the cursor.
+  editor.addEventListener('keydown', (event) => {
+    if (!picked) return;
+    const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+    if (plain && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const whole = wholeOf(picked);
+      const range = document.createRange();
+      if (event.key === 'ArrowLeft') range.setStartBefore(whole); else range.setStartAfter(whole);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      pick(null);
+    } else if (/^(Arrow|Home|End|Page)/.test(event.key)) {
+      pick(null);
+    }
   });
   // Anything else clicked, typed or deleted lets it go.
   document.addEventListener('mousedown', (event) => {
@@ -789,8 +879,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     } else if (button.id === 'imgremove') {
       // Its link goes with it when the link holds nothing else. Through the editing
       // commands, so Undo brings it back.
-      const link = picked.parentElement.closest('a');
-      const whole = link && link.textContent.trim() === '' && link.querySelectorAll('img').length === 1 ? link : picked;
+      const whole = wholeOf(picked);
       editor.focus();
       const range = document.createRange();
       range.selectNode(whole);
@@ -1492,10 +1581,14 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     pasteContent(html, text);
   });
   // Dropped text or markup from elsewhere goes through the same filter as a paste; what is
-  // dragged within the message (a picture to a new place) moves as the editor moves it.
+  // dragged within the message moves as the editor moves it.
   let dragging = false;
-  editor.addEventListener('dragstart', () => { dragging = true; pick(null); post({ t: 'drag', on: true }); });
-  editor.addEventListener('dragend', () => { dragging = false; post({ t: 'drag', on: false }); });
+  editor.addEventListener('dragstart', (event) => {
+    // A picture moves by the page's own drag (above).
+    if (event.target.tagName === 'IMG') { event.preventDefault(); return; }
+    dragging = true;
+  });
+  editor.addEventListener('dragend', () => { dragging = false; });
   editor.addEventListener('drop', (event) => {
     const html = !dragging && event.dataTransfer && event.dataTransfer.getData('text/html');
     if (html) {
