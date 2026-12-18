@@ -1095,9 +1095,10 @@ pub(super) const QUEUE_WIDTH: f32 = 380.;
 const CARD_PAD: f32 = 6.;
 const HEADER_H: f32 = 36.;
 const DIVIDER_H: f32 = 9.;
-/// A row of only its title (18), one with a progress bar (18 + 6 + 4), and one with a second
-/// line of text (18 + 2 + 16), with the row's padding (10) above and below.
-const ROW_TITLE_H: f32 = 38.;
+/// A row of only its title (as tall as its 28 icon), one with a progress bar (18 + 6 + 4),
+/// and one with a second line of text (18 + 2 + 16), with the row's padding (10) above and
+/// below.
+const ROW_TITLE_H: f32 = 48.;
 const ROW_BAR_H: f32 = 48.;
 const ROW_LINE_H: f32 = 56.;
 /// The most Actions grows before it scrolls.
