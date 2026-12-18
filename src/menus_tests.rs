@@ -123,14 +123,20 @@ fn a_messages_own_menu_marks_it_unread_and_goes_back_to_the_list() {
 }
 
 #[test]
-fn a_lone_messages_menu_has_no_delete_of_its_own() {
+fn a_lone_messages_delete_trashes_its_conversation() {
+    let work = server_with("me@work.example", "w1");
     let mut app = gpui::TestAppContext::single();
-    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&work));
     toolbar(&nimbra, cx, Menu::Message(0));
-    let actions = nimbra.read_with(cx, |n, _| n.message_actions.clone());
-    assert!(!actions.contains(&MessageAction::Delete));
-    assert!(actions.contains(&MessageAction::TextSize));
-    assert!(actions.contains(&MessageAction::Print));
+    // Last in the menu, after Block.
+    let last = nimbra.read_with(cx, |n, _| n.message_actions.last().copied());
+    assert!(last == Some(MessageAction::Delete));
+    choose(&nimbra, cx, Menu::Message(0), |n| {
+        n.message_actions
+            .iter()
+            .position(|a| *a == MessageAction::Delete)
+    });
+    assert_eq!(asked_of(&work, "w1"), ["Trash"]);
 }
 
 #[test]

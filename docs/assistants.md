@@ -81,6 +81,7 @@ Accounts are named by their email address.
 | `list_attachments` | Read   | Names, types and sizes of a thread's files.                     |
 | `get_attachment`   | Read   | Small text and pictures inline; larger files saved (up to 50 MB). |
 | `change_threads`   | Triage | Archive, unarchive, trash, untrash, star, unstar, read, unread. |
+| `change_messages`  | Triage | Trash, untrash, star, unstar, read or unread single messages of a thread. |
 | `create_draft`     | Drafts | A new message, reply, reply-all or forward, as the composer makes it, with files ([Files](#files)). |
 | `update_draft`     | Drafts | Changes a draft it wrote, and adds or takes off its files.      |
 | `delete_draft`     | Drafts | Deletes a draft it wrote.                                       |

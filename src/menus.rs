@@ -15,8 +15,9 @@ pub(super) enum MoreAction {
     Print,
     OpenInGmail,
     Spam,
-    /// Writing help's summary of the conversation (`ai_ui`).
+    /// Writing help's summary and translation of the whole conversation (`ai_ui`).
     AiSummarize,
+    AiTranslate,
 }
 
 /// What a message's own ⋯ menu (in its header, beside Reply) can do, to that message.
@@ -2744,7 +2745,10 @@ impl Nimbra {
         let demo = self.is_demo();
         // Several picked: what is done to all of them at once (`toggle_unread`'s way).
         if self.picked.len() >= 2 {
-            let mut items = vec![remind_item()];
+            let mut items = Vec::new();
+            if self.targets().iter().all(|i| self.sent_last(*i)) {
+                items.push(remind_item());
+            }
             if !demo && self.mailbox.base() != View::Spam {
                 items.push((MoreAction::Spam, "ban", t!("actions-menu-report-spam")));
             }
@@ -2782,9 +2786,15 @@ impl Nimbra {
             && self.mails.get(self.selected).is_some_and(|m| m.loaded)
         {
             items.push((MoreAction::AiSummarize, "sparkles", t!("ai-menu-summarize")));
+            items.push((
+                MoreAction::AiTranslate,
+                "languages",
+                t!("actions-menu-translate"),
+            ));
         }
-        // Snooze is on the toolbar; its other way, the reminder, is here (not a draft's).
-        if !draft {
+        // Snooze is on the toolbar; the reminder is here, for a conversation waiting on an
+        // answer to your own message (not a draft's).
+        if !draft && self.sent_last(self.selected) {
             items.push(remind_item());
         }
         // The whole conversation; each message prints alone from its own ⋯.
@@ -2827,18 +2837,18 @@ impl Nimbra {
         };
         let draft = self.mailbox.base() == View::Drafts && !demo;
         let mut items = Vec::new();
-        // What answers or keeps it first, then how it reads, then what removes it last,
+        // What keeps or passes it on first, then how it reads, then what removes it last,
         // away from the harmless ones.
         if !draft {
-            items.push((
-                MessageAction::ForwardAsAttachment,
-                "forward",
-                t!("actions-menu-forward-attachment"),
-            ));
             items.push((
                 MessageAction::MarkUnreadFromHere,
                 "mail-dot",
                 t!("actions-menu-mark-unread-from-here"),
+            ));
+            items.push((
+                MessageAction::ForwardAsAttachment,
+                "forward",
+                t!("actions-menu-forward-attachment"),
             ));
         }
         if !draft && crate::ai::settings::load().ready() && mail.loaded {
@@ -2859,18 +2869,6 @@ impl Nimbra {
             t!("reading-text-size"),
         ));
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
-        // One of several shown, out of a bin: a lone message goes with its conversation
-        // (the toolbar's Delete).
-        if !draft
-            && !mail.earlier.is_empty()
-            && !matches!(self.mailbox.base(), View::Trash | View::Spam)
-        {
-            items.push((
-                MessageAction::Delete,
-                "trash",
-                t!("actions-menu-delete-message"),
-            ));
-        }
         // Someone else's: no blocking yourself.
         let address = header.from.address.trim().to_lowercase();
         if !demo && mail::is_address(&address) && !self.shown_owns(&address) {
@@ -2889,7 +2887,30 @@ impl Nimbra {
             };
             items.push((MessageAction::Block, "user-round-x", label));
         }
+        // Last. With others beside it, this one alone, out of a bin (there the conversation
+        // goes, as the toolbar's Delete); a lone message is its conversation.
+        if !draft
+            && (mail.earlier.is_empty() || !matches!(self.mailbox.base(), View::Trash | View::Spam))
+        {
+            items.push((
+                MessageAction::Delete,
+                "trash",
+                t!("actions-menu-delete-message"),
+            ));
+        }
         items
+    }
+
+    /// Whether the latest message of the thread in that row is your own: a reply to it is
+    /// what a reminder waits for.
+    pub(super) fn sent_last(&self, row: usize) -> bool {
+        self.mails.get(row).is_some_and(|mail| {
+            let from = mail.header.from.address.trim();
+            let account = self.account_of(mail);
+            !from.is_empty()
+                && (from.eq_ignore_ascii_case(account)
+                    || self.account_ref(account).is_some_and(|a| a.owns(from)))
+        })
     }
 
     /// Runs `act` in the window the ⋯ menu was opened from (the main one or a message
@@ -3015,6 +3036,12 @@ impl Nimbra {
                 Some(MoreAction::AiSummarize) => {
                     self.ai_message = None;
                     self.ai_summarize(self.more_from, cx)
+                }
+                Some(MoreAction::AiTranslate) => {
+                    self.ai_message = None;
+                    self.in_menu_host(cx, |this, window, cx| {
+                        this.ai_translate_menu_under(Some(Menu::More), window, cx)
+                    })
                 }
                 None => {}
             },

@@ -79,7 +79,8 @@ impl Nimbra {
         from: Option<gpui::AnyWindowHandle>,
         cx: &mut Context<Self>,
     ) {
-        self.ai_message = None;
+        // The newest message (at the top of it): a whole conversation is its ⋯'s.
+        self.ai_message = Some(0);
         let last = ai_settings::load().last_language;
         let language = if last.trim().is_empty() {
             crate::i18n::language().label().to_string()
@@ -108,6 +109,7 @@ impl Nimbra {
     /// The list of languages to translate the newest message into, at the reader's top
     /// right (the palette's Translate message to…).
     pub(super) fn ai_translate_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ai_message = Some(0);
         self.ai_translate_menu_under(None, window, cx)
     }
 
@@ -234,9 +236,11 @@ impl Nimbra {
             k => mail.earlier.get(k - 1).map(|e| e.header.key.clone()),
         });
         let job = Job {
-            thread: Some(match &key {
-                Some(key) => Thread::of_message(mail, key),
-                None => Thread::from_row(mail),
+            thread: Some(match (&key, &kind) {
+                (Some(key), _) => Thread::of_message(mail, key),
+                // The conversation's translation: all of it, not only the newest message.
+                (None, CardKind::Translation(_)) => Thread::whole(mail, settings.budget()),
+                (None, CardKind::Summary) => Thread::from_row(mail),
             }),
             me,
             ..Default::default()
