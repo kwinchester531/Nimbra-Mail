@@ -5,6 +5,7 @@ use super::selection::BLOCK_IDS;
 use super::*;
 use crate::data::Header;
 use crate::print;
+use crate::ui::ATTACHED_GAP;
 
 /// Remote images kept in memory across conversations: past this many they go as the next
 /// conversation is opened (`Nimbra::images_on_open`).
@@ -78,7 +79,7 @@ pub(super) enum Fetch {
 }
 
 /// Whether an attachment is a calendar invitation or event (`.ics`, `text/calendar`).
-pub(crate) fn is_calendar(name: &str, mime: &str) -> bool {
+pub(super) fn is_calendar(name: &str, mime: &str) -> bool {
     file_look(name, mime).0 == "calendar"
 }
 
@@ -2273,11 +2274,11 @@ impl Nimbra {
                         let scale = row_text.size / 13.;
                         let taken = 8. * scale * name.chars().count() as f32
                             + 7.5 * when.chars().count() as f32
-                            + [files.invite, files.files]
-                                .iter()
-                                .filter(|&&on| on)
-                                .map(|_| MESSAGE_CLIP + 12.)
-                                .sum::<f32>();
+                            + if files.any() {
+                                files.glyphs() * (MESSAGE_CLIP + ATTACHED_GAP) - ATTACHED_GAP + 12.
+                            } else {
+                                0.
+                            };
                         ((column - 160. - taken) / (7. * scale)).clamp(8., 110.) as usize
                     })),
             )
@@ -5800,7 +5801,7 @@ const ORIGINAL_GAP: f32 = 12.;
 /// Under a thread's latest message, open in the stack of folded ones.
 const LATEST_PAD: f32 = 14.;
 
-/// The paperclip beside a message's time.
+/// The paperclip (and calendar) beside a message's time.
 const MESSAGE_CLIP: f32 = 12.;
 
 /// What is attached to a message: the files its attachment cards show, the list's rule (an
@@ -5826,7 +5827,7 @@ fn message_clip(color: Hsla, what: Attached) -> impl IntoElement {
         .flex()
         .flex_none()
         .items_center()
-        .gap(dp(4.))
+        .gap(dp(ATTACHED_GAP))
         .when(what.invite, |d| {
             d.child(icon("calendar", MESSAGE_CLIP, color))
         })

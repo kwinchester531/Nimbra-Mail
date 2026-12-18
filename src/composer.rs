@@ -2355,7 +2355,7 @@ impl Nimbra {
             .iter()
             .map(|f| (&f.name, &f.mime))
             .chain(out.kept.iter().map(|a| (&a.name, &a.mime)))
-            .map(|(name, mime)| super::reading::is_calendar(name, mime))
+            .map(|(name, mime)| mail::is_invite_file(name, mime))
             .collect();
         let summary = mail::Summary {
             id: id.clone(),
@@ -2373,7 +2373,7 @@ impl Nimbra {
             message_labels: vec![vec!["DRAFT".into()]],
             senders: Vec::new(),
             // Whether it carries an invitation and other files, as Drafts will say once
-            // Gmail has the draft.
+            // Gmail has the draft (by the engine's rule, so the row does not change then).
             has_attachments: Some(calendars.contains(&false)),
             has_invite: Some(calendars.contains(&true)),
             people: Vec::new(),

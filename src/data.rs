@@ -330,7 +330,7 @@ pub fn inbox() -> Vec<Mail> {
         let (files, invite) = std::iter::once(&m.header)
             .chain(m.earlier.iter().map(|e| &e.header))
             .flat_map(|h| &h.attachments)
-            .map(|a| crate::app::reading::is_calendar(&a.name, &a.mime))
+            .map(|a| nimbra_core::mail::is_invite_file(&a.name, &a.mime))
             .fold((false, false), |(files, invite), calendar| {
                 (files || !calendar, invite || calendar)
             });

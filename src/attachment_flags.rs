@@ -1,9 +1,9 @@
 //! Paperclips and invitations' calendars on Gmail rows. Whether a thread has files attached
 //! or an invitation is not in Gmail's rows: it is asked apart from them
 //! (`mailstore::attachment_flags`, a `has:attachment` list of the same mailbox, then a
-//! `filename:ics` one), in the background once they are shown, so a list never waits for it and
-//! the paperclips appear a moment after the rows. The answers are kept with the rows in the
-//! account's store. IMAP rows say it as they are listed: nothing to ask.
+//! `filename:ics` one), in the background once they are shown, so a list never waits for it
+//! and the marks appear a moment after the rows. The answers are kept with the rows in the
+//! account's store. IMAP and JMAP rows say it as they are listed: nothing to ask.
 
 use super::*;
 use nimbra_core::mail::Attached as Found;
@@ -172,10 +172,12 @@ impl Nimbra {
     }
 }
 
-/// Sets on a row what was found of it that it does not know.
+/// Sets on a row what was found of it, as the store keeps it: what was found replaces what
+/// the row said (a row kept before invitations were told apart counted one as a file), and
+/// what was not found leaves it.
 pub(super) fn take_found(row: &mut nimbra_core::listing::Row, found: &Found) {
-    row.has_attachments = row.has_attachments.or(found.files);
-    row.has_invite = row.has_invite.or(found.invite);
+    row.has_attachments = found.files.or(row.has_attachments);
+    row.has_invite = found.invite.or(row.has_invite);
 }
 
 #[cfg(test)]
@@ -202,5 +204,37 @@ mod tests {
             .map(|(id, at, _)| (id.clone(), *at, false))
             .collect();
         assert!(next_run(&known, |_, _| false).is_none());
+    }
+
+    #[test]
+    fn what_was_found_replaces_what_a_row_said_and_the_rest_stays() {
+        let mut row = nimbra_core::listing::Row {
+            // Kept before invitations were told apart: the invitation counted as a file.
+            has_attachments: Some(true),
+            ..Default::default()
+        };
+        take_found(
+            &mut row,
+            &Found {
+                files: Some(false),
+                invite: Some(true),
+            },
+        );
+        assert_eq!(
+            (row.has_attachments, row.has_invite),
+            (Some(false), Some(true))
+        );
+        // Not found (the invitations' list failed): what the row says stays.
+        take_found(
+            &mut row,
+            &Found {
+                files: Some(false),
+                invite: None,
+            },
+        );
+        assert_eq!(
+            (row.has_attachments, row.has_invite),
+            (Some(false), Some(true))
+        );
     }
 }

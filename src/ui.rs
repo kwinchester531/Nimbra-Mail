@@ -429,16 +429,22 @@ impl Attached {
         self.invite || self.files
     }
 
+    /// How many glyphs it shows: a calendar, a paperclip, or both.
+    pub fn glyphs(self) -> f32 {
+        f32::from(u8::from(self.invite) + u8::from(self.files))
+    }
+
     /// How wide `attachment_pill` is, in points: its padding, glyphs and border, to make
     /// room for it before the subject is cut.
     pub fn width(self) -> f32 {
-        let glyphs = f32::from(u8::from(self.invite) + u8::from(self.files));
+        let glyphs = self.glyphs();
         6. + 12. * glyphs + ATTACHED_GAP * (glyphs - 1.).max(0.) + 6. + 2.
     }
 }
 
-/// The space between the calendar and the paperclip in `attachment_pill`.
-const ATTACHED_GAP: f32 = 4.;
+/// The space between the calendar and the paperclip in `attachment_pill`, and beside a
+/// message's time.
+pub const ATTACHED_GAP: f32 = 4.;
 
 /// A thread's invitation and attached files, right after its subject: `pill`'s height,
 /// radius and border with a calendar, then a paperclip, as `what` has them, and no colour
