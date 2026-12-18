@@ -1789,8 +1789,7 @@ impl Nimbra {
         let demo = sample
             || (config.is_none()
                 && !settings
-                    .accounts
-                    .iter()
+                    .on_accounts()
                     .any(|a| a.kind() != AccountKind::Gmail));
         let mails = if demo { inbox() } else { Vec::new() };
         // Sample data never asks the network or the real store for pictures.
@@ -2697,6 +2696,7 @@ impl Nimbra {
         let active = this.settings.active.clone();
         if mail::is_account_id(&active)
             && (active.is_empty() || this.settings.accounts.iter().any(|a| a.id == active))
+            && !this.settings.is_off(&active)
         {
             this.account_id = active;
         }
@@ -2706,8 +2706,7 @@ impl Nimbra {
             && !this.not_gmail(&this.account_id)
             && let Some(id) = this
                 .settings
-                .accounts
-                .iter()
+                .on_accounts()
                 .find(|a| a.kind() != AccountKind::Gmail)
                 .map(|a| a.id.clone())
         {

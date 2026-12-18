@@ -176,8 +176,7 @@ impl Nimbra {
         }
         let due: Vec<(String, Arc<mail::Client>, AliasSource)> = self
             .settings
-            .accounts
-            .iter()
+            .on_accounts()
             // Gmail's own API and JMAP's identities: IMAP and Microsoft list none.
             .filter_map(|a| match a.kind() {
                 AccountKind::Gmail => Some((a, AliasSource::Gmail)),
@@ -1448,7 +1447,7 @@ impl Nimbra {
             every_accounts_face(t),
             t!("labels-all-accounts"),
         )];
-        for (n, account) in self.settings.accounts.iter().enumerate() {
+        for (n, account) in self.settings.on_accounts().enumerate() {
             pills.push(pill(
                 n + 1,
                 LabelAccounts::One(account.id.clone()),
@@ -1483,8 +1482,7 @@ impl Nimbra {
     ) {
         let asked: Vec<(String, String, Arc<mail::Client>)> = self
             .settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|a| nimbra_core::listing::label_named(self.labels_of(&a.id), &name).is_none())
             .filter_map(|a| Some((a.id.clone(), a.email.clone(), self.client_for(Some(&a.id))?)))
             .collect();
@@ -1593,12 +1591,9 @@ impl Nimbra {
                 .find(|l| &l.name == name)
                 .map(|l| l.ids.iter().map(|(account, _)| account.clone()).collect())
                 .unwrap_or_default(),
-            (_, Some(LabelAccounts::Every)) => self
-                .settings
-                .accounts
-                .iter()
-                .map(|a| a.id.clone())
-                .collect(),
+            (_, Some(LabelAccounts::Every)) => {
+                self.settings.on_accounts().map(|a| a.id.clone()).collect()
+            }
             (_, Some(LabelAccounts::One(account))) => vec![account.clone()],
             (LabelSheet::New { apply: true }, None) => self.targets_account().into_iter().collect(),
             _ => vec![self.account_id.clone()],

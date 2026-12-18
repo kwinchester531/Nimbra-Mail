@@ -453,7 +453,7 @@ impl Nimbra {
     /// in the keychain). Accounts already connected are left as they are.
     pub(super) fn connect_others(&mut self, cx: &mut Context<Self>) {
         let config = self.config.clone();
-        let missing = to_connect(&self.settings.accounts, &self.account_id, |id| {
+        let missing = to_connect(self.settings.on_accounts(), &self.account_id, |id| {
             self.others.contains_key(id)
         });
         if missing.is_empty() {
@@ -490,6 +490,7 @@ impl Nimbra {
                         if id != this.account_id
                             && !this.others.contains_key(&id)
                             && this.not_gmail(&id)
+                            && !this.settings.is_off(&id)
                         {
                             this.others.insert(id.clone(), connection);
                             this.open_other_store(id, cx);
@@ -521,7 +522,7 @@ impl Nimbra {
                 .await;
             this.update(cx, |this, cx| {
                 for (id, token) in found {
-                    if id != this.account_id && this.settings.accounts.iter().any(|a| a.id == id) {
+                    if id != this.account_id && this.settings.on_accounts().any(|a| a.id == id) {
                         let email = this.email_of(&id).unwrap_or_default();
                         let client = gmail::Client::new(config.clone(), token, id.clone())
                             .with_address(&email);
@@ -885,20 +886,14 @@ impl Nimbra {
     /// in to an account that is already listed keeps the existing entry.
     pub(super) fn remember_account(&mut self, email: &str, cx: &mut Context<Self>) {
         let id = self.account_id.clone();
-        // Signed in again to one turned off: that one comes back on instead.
-        if let Some(off) = self
-            .settings
-            .off_accounts
-            .iter()
-            .find(|a| a.email.eq_ignore_ascii_case(email))
-            .map(|a| a.id.clone())
-        {
-            nimbra_core::accounts::turn_on(&mut self.settings, &off);
-        }
         if let Some(other) =
             nimbra_core::accounts::duplicate_of(&self.settings, email, &id).map(|a| a.id.clone())
         {
-            // The same Google account twice: drop the new sign-in, show the existing one.
+            // The same Google account twice: drop the new sign-in, show the existing one,
+            // turned on again if it was off.
+            if nimbra_core::accounts::turn_on(&mut self.settings, &other) {
+                self.save_settings(cx);
+            }
             let duplicate = id.clone();
             std::thread::spawn(move || nimbra_core::accounts::forget_secrets_and_mail(&duplicate));
             self.notice = Some(t!("accounts-already-there"));
@@ -1488,7 +1483,7 @@ impl Nimbra {
 
     /// Settings › Accounts › Make default.
     pub(super) fn set_default_account(&mut self, id: String, cx: &mut Context<Self>) {
-        if !self.settings.accounts.iter().any(|a| a.id == id) {
+        if !self.settings.on_accounts().any(|a| a.id == id) {
             return;
         }
         self.settings.default_account = Some(id.clone());
@@ -1501,14 +1496,25 @@ impl Nimbra {
     /// (the servers are untouched), the senders' pictures and what came from Apple
     /// Contacts, and loads the open mailbox again.
     pub(super) fn clear_local_mail(&mut self, cx: &mut Context<Self>) {
-        let accounts: Vec<String> = self
+        let (on, off): (Vec<String>, Vec<String>) = self
             .settings
             .accounts
             .iter()
             .map(|a| a.id.clone())
-            .collect();
-        for account in &accounts {
+            .partition(|id| !self.settings.is_off(id));
+        for account in &on {
             self.clear_kept_of(account);
+        }
+        // Those turned off have no store open: each is opened for it, off the main thread
+        // (its key is read from the keychain).
+        if !off.is_empty() {
+            std::thread::spawn(move || {
+                for account in off {
+                    if let Ok(store) = crate::store::Store::open_quietly(&account) {
+                        clear_store(&Arc::new(store));
+                    }
+                }
+            });
         }
         self.clear_pictures(cx);
         // What Nimbra kept from Apple Contacts goes too, and the switch goes off.
@@ -1536,13 +1542,7 @@ impl Nimbra {
     /// `accounts::clear_kept_mail` does).
     fn clear_kept_of(&mut self, account: &str) {
         if let Some(store) = self.store_of(account) {
-            let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
-            store.clear_soon();
-            if let Some(chosen) = chosen {
-                store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
-            }
-            // Its database whether or not it is open: through its writer, or its files.
-            nimbra_core::mailstore::clear(&store);
+            clear_store(&store);
         }
         if let Some(client) = self.client_for(Some(account)) {
             client.forget_rows();
@@ -1574,7 +1574,6 @@ impl Nimbra {
             .settings
             .accounts
             .iter()
-            .chain(&self.settings.off_accounts)
             .find(|a| a.id == account)
             .map(|a| a.email.clone())
         else {
@@ -1597,9 +1596,9 @@ impl Nimbra {
         self.save_settings(cx);
         // Every account's mailboxes kept so far still have its mail.
         self.cache.retain(|view, _| !view.is_every());
-        // The one open: listed again, or, with one account left, its inbox.
+        // The one open: listed again, or, with one account left on, its inbox.
         if self.mailbox.is_every() {
-            if self.settings.accounts.len() < 2 {
+            if self.settings.on_accounts().count() < 2 {
                 self.select_mailbox(View::Inbox, cx);
             } else {
                 self.refresh(cx);
@@ -1611,28 +1610,46 @@ impl Nimbra {
 
     /// Settings › Accounts › an account's switch, off: it is no longer checked and leaves
     /// the main window. Its sign-in, kept mail and settings stay for when it is on again.
+    /// The last account on stays on.
     pub(super) fn turn_account_off(&mut self, account: String, cx: &mut Context<Self>) {
-        // As removing it: a message on its way finishes first.
+        let Some(next) = self
+            .settings
+            .on_accounts()
+            .find(|a| a.id != account)
+            .map(|a| a.id.clone())
+        else {
+            return;
+        };
+        let Some(email) = self
+            .email_of(&account)
+            .filter(|_| !self.settings.is_off(&account))
+        else {
+            return;
+        };
+        // A message on its way finishes first.
         if still_sending(&self.sends, &self.queue, &account) {
-            self.notice = Some(t!("accounts-still-sending"));
+            self.notice = Some(t!("accounts-still-sending-off"));
             cx.notify();
             return;
         }
-        let Some(email) = self.email_of(&account) else {
-            return;
-        };
+        // The one shown is left first, as for any other, so what it has still to do goes
+        // to its store and waits there until it is on again.
+        if account == self.account_id {
+            self.switch_account(next, cx);
+            if account == self.account_id {
+                return;
+            }
+        }
         if !nimbra_core::accounts::turn_off(&mut self.settings, &account) {
             return;
         }
-        if account == self.account_id {
-            // No longer listed, so the switch leaves its connection behind.
-            self.switch_account(self.settings.active.clone(), cx);
-        }
         self.detach_account(&account);
         self.save_settings(cx);
+        // Every account's mailboxes kept so far still have its mail.
         self.cache.retain(|view, _| !view.is_every());
+        // The one open: listed again, or, with one account left on, its inbox.
         if self.mailbox.is_every() {
-            if self.settings.accounts.len() < 2 {
+            if self.settings.on_accounts().count() < 2 {
                 self.select_mailbox(View::Inbox, cx);
             } else {
                 self.refresh(cx);
@@ -1699,6 +1716,14 @@ impl Nimbra {
         });
         self.settings.accounts.retain(|a| a.id != account);
         self.settings.muted_accounts.remove(&account);
+        self.settings.off_accounts.remove(&account);
+        // The last account on gone, the first one turned off comes on (and is shown below),
+        // rather than Nimbra signing out with accounts still here.
+        let none_on = self.settings.on_accounts().next().is_none();
+        if none_on && let Some(first) = self.settings.accounts.first().map(|a| a.id.clone()) {
+            nimbra_core::accounts::turn_on(&mut self.settings, &first);
+            self.save_settings(cx);
+        }
         self.forget_db(&account);
         self.others.remove(&account);
         self.notify_feeds.remove(&account);
@@ -1714,7 +1739,8 @@ impl Nimbra {
         self.tally.forget(&account);
         self.inboxes_saved_empty.remove(&account);
         // Another account is signed in: show that one.
-        if let Some(next) = self.settings.accounts.first().map(|a| a.id.clone()) {
+        let next = self.settings.on_accounts().next().map(|a| a.id.clone());
+        if let Some(next) = next {
             self.switch_account(next, cx);
             // Said until the user moves on: the other account's list arriving keeps it.
             self.tell(t!("accounts-signed-out-other"));
@@ -1926,6 +1952,18 @@ fn check_shared_mailbox(
     super::app_tests::shared_mailbox_answer(address)
 }
 
+/// Empties an account's record store and mail database (`clear_kept_of`, and Clear all for
+/// the accounts turned off), keeping the picture the user chose.
+fn clear_store(store: &Arc<crate::store::Store>) {
+    let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
+    store.clear_soon();
+    if let Some(chosen) = chosen {
+        store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
+    }
+    // Its database whether or not it is open: through its writer, or its files.
+    nimbra_core::mailstore::clear(store);
+}
+
 /// Whether a message from `account` is on its way to its server: being sent, not waiting in
 /// the queue for the connection. Signing out or removing it waits for that; what only waits
 /// would hold it up for as long as the connection is gone.
@@ -1935,16 +1973,16 @@ fn still_sending(sends: &[Arc<Job>], queue: &[Arc<Job>], account: &str) -> bool 
         .any(|job| job.account == account && !queue.iter().any(|waiting| Arc::ptr_eq(waiting, job)))
 }
 
-/// The signed-in accounts to connect besides the one `shown` (`connect_others`): not
-/// connected yet, and with an id that can name an account (keychain entries and stores
-/// are named by it).
-fn to_connect(
-    accounts: &[AccountRef],
+/// The signed-in accounts to connect besides the one `shown` (`connect_others`, of those
+/// on): not connected yet, and with an id that can name an account (keychain entries and
+/// stores are named by it).
+fn to_connect<'a>(
+    accounts: impl IntoIterator<Item = &'a AccountRef>,
     shown: &str,
     connected: impl Fn(&str) -> bool,
 ) -> Vec<String> {
     accounts
-        .iter()
+        .into_iter()
         .map(|a| a.id.clone())
         .filter(|id| id != shown && !connected(id))
         .filter(|id| mail::is_account_id(id))
@@ -2090,6 +2128,13 @@ mod tests {
         let connected = |id: &str| id == "b2";
         assert_eq!(to_connect(&listed, "a1", connected), ["", "c3"]);
         assert!(to_connect(&accounts(&["a1"]), "a1", |_| false).is_empty());
+        // One turned off is left alone until it is on again.
+        let mut settings = crate::settings::Settings {
+            accounts: listed,
+            ..Default::default()
+        };
+        assert!(nimbra_core::accounts::turn_off(&mut settings, "c3"));
+        assert_eq!(to_connect(settings.on_accounts(), "a1", connected), [""]);
     }
 
     #[test]

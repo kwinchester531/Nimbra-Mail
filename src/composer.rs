@@ -4062,7 +4062,8 @@ impl Nimbra {
     /// other addresses (aliases). A reply too: it goes from its thread's account unless
     /// changed (see `Composer::reply_home`).
     fn can_change_from(&self) -> bool {
-        !self.is_demo() && self.compose.is_some() && several_addresses(&self.settings.accounts)
+        let on: Vec<crate::settings::AccountRef> = self.settings.on_accounts().cloned().collect();
+        !self.is_demo() && self.compose.is_some() && several_addresses(&on)
     }
 
     /// The account `id` as Settings keep it.
@@ -4333,7 +4334,7 @@ impl Nimbra {
     /// Who a new message is from: the account on screen, or in a view of every account
     /// (All inboxes and the like) the default account.
     fn new_message_account(&self) -> Option<String> {
-        if self.is_demo() || self.settings.accounts.len() < 2 {
+        if self.is_demo() || self.settings.on_accounts().count() < 2 {
             return None;
         }
         let id = if matches!(self.mailbox, View::Every(_)) {

@@ -57,15 +57,16 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-remove-account = Αφαίρεση λογαριασμού
-settings-remove-account-confirm = Αφαίρεση
+settings-sign-out = Αποσύνδεση
 # { $email } is the account's address.
-settings-remove-account-title = Αφαίρεση του { $email };
-settings-remove-account-detail = Το Nimbra αποσυνδέεται από αυτόν και διαγράφει τα μηνύματά του από αυτόν τον { -device }. Τα μηνύματά του στον διακομιστή και οι άλλοι λογαριασμοί σας μένουν όπως είναι. Για να μην τον χρησιμοποιείτε για λίγο, απενεργοποιήστε τον.
-# The switch beside each account in Settings › Accounts.
+settings-sign-out-title = Αποσύνδεση από το { $email };
+settings-sign-out-detail = Το Nimbra αποσυνδέεται από αυτόν και διαγράφει τα μηνύματά του από αυτόν τον { -device }. Τα μηνύματά του στον διακομιστή και οι άλλοι λογαριασμοί σας μένουν όπως είναι.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Απενεργοποίηση λογαριασμού
 settings-account-turn-on = Ενεργοποίηση λογαριασμού
-settings-account-last-on = Ένας λογαριασμός πρέπει να είναι ενεργοποιημένος
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Τουλάχιστον ένας λογαριασμός μένει ενεργοποιημένος
 
 # Settings › General
 

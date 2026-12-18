@@ -704,7 +704,7 @@ pub(super) fn matching(
 impl Nimbra {
     /// Whether there is more than one account to search.
     pub(super) fn several_accounts(&self) -> bool {
-        !self.is_demo() && self.settings.accounts.len() >= 2
+        !self.is_demo() && self.settings.on_accounts().count() >= 2
     }
 
     /// The accounts a search started here looks in: the search's own, every account's
@@ -750,8 +750,7 @@ impl Nimbra {
         let scopes: Vec<Scope> = std::iter::once(Scope::All)
             .chain(
                 self.settings
-                    .accounts
-                    .iter()
+                    .on_accounts()
                     .map(|account| Scope::Account(account.id.clone())),
             )
             .collect();
@@ -888,11 +887,7 @@ impl Nimbra {
         let scope = self.scope();
         let folders = !self.is_demo()
             && match &scope {
-                Scope::All => self
-                    .settings
-                    .accounts
-                    .iter()
-                    .all(|a| self.has_folders(&a.id)),
+                Scope::All => self.settings.on_accounts().all(|a| self.has_folders(&a.id)),
                 Scope::Account(id) => self.has_folders(id),
             };
         let label_icon = if folders { "folder" } else { "tag" };
@@ -2355,7 +2350,7 @@ impl Nimbra {
             };
             let all = every_accounts_face(t);
             let mut chips = vec![chip(0, Scope::All, all, t!("search-all-accounts"))];
-            for (i, account) in self.settings.accounts.iter().enumerate() {
+            for (i, account) in self.settings.on_accounts().enumerate() {
                 chips.push(chip(
                     i + 1,
                     Scope::Account(account.id.clone()),

@@ -161,6 +161,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "pop-out",
     "dock",
     "trash",
+    "sign-out",
     "settings",
     "search",
     "reply",

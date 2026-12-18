@@ -153,7 +153,7 @@ impl Nimbra {
             left: self.done.iter().filter(|done| !**done).count(),
             saved_empty: self.inbox_saved_empty,
             saved_empty_elsewhere: self.inboxes_saved_empty.values().filter(|e| **e).count(),
-            accounts: self.settings.accounts.len(),
+            accounts: self.settings.on_accounts().count(),
             stores: usize::from(self.store.is_some()) + self.other_stores.len(),
         }
     }
@@ -941,7 +941,9 @@ impl Nimbra {
     /// that account, or else one of the palette's that no account chose (`stripe_hex`).
     /// Only with account colours on (Settings › Appearance).
     fn account_stripe(&self, mail: &Mail) -> Option<Hsla> {
-        if !self.look.account_colors || !self.mailbox.is_every() || self.settings.accounts.len() < 2
+        if !self.look.account_colors
+            || !self.mailbox.is_every()
+            || self.settings.on_accounts().count() < 2
         {
             return None;
         }

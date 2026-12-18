@@ -61,19 +61,20 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-remove-account = Odebrat účet
-settings-remove-account-confirm = Odebrat
+settings-sign-out = Odhlásit se
 # { $email } is the account's address.
-settings-remove-account-title = Odebrat { $email }?
-settings-remove-account-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $os ->
+settings-sign-out-title = Odhlásit se z účtu { $email }?
+settings-sign-out-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $os ->
         [macos] tohoto Macu
         [windows] tohoto PC
        *[linux] tohoto počítače
-    }. Jeho pošta na serveru a tvé ostatní účty zůstanou, jak jsou. Chceš-li ho na čas přestat používat, vypni ho.
-# The switch beside each account in Settings › Accounts.
-settings-account-turn-off = Zakázat účet
-settings-account-turn-on = Povolit účet
-settings-account-last-on = Jeden účet musí být povolený
+    }. Jeho pošta na serveru a tvé ostatní účty zůstanou, jak jsou.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Vypnout účet
+settings-account-turn-on = Zapnout účet
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Aspoň jeden účet zůstane zapnutý
 
 # Settings › General
 

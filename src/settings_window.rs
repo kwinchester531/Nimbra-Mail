@@ -1266,7 +1266,7 @@ impl SettingsWindow {
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
             .hover(|s| s.opacity(0.9))
-            .child(t!("settings-remove-account-confirm"))
+            .child(t!("settings-sign-out"))
             .on_click(cx.listener(|this, _, _, cx| this.confirm_remove(cx)));
         Some(
             div()
@@ -1321,12 +1321,12 @@ impl SettingsWindow {
                                 .text_size(dp(15.))
                                 .line_height(dp(20.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(t!("settings-remove-account-title", email = email)),
+                                .child(t!("settings-sign-out-title", email = email)),
                         )
                         .child(
                             div()
                                 .text_color(t.text2)
-                                .child(t!("settings-remove-account-detail")),
+                                .child(t!("settings-sign-out-detail")),
                         )
                         .child(
                             crate::ui::dialog_buttons(
@@ -2870,8 +2870,9 @@ impl SettingsWindow {
         let usage = self.usage(cx);
         let n = self.owner.read(cx);
         let accounts = n.settings.accounts.clone();
-        // Those turned off come after, without a grip: they have no place among the others.
+        // Turned off, an account keeps its place here, with its switch off.
         let off = n.settings.off_accounts.clone();
+        let on_count = n.settings.on_accounts().count();
         let active = n.account_id.clone();
         let connected = n.connection.is_some();
         // Google's sign-in needs its setup; any other address does not.
@@ -2898,12 +2899,11 @@ impl SettingsWindow {
         let microsoft = matches!(active_provider, Some(Provider::Microsoft));
         let mut rows: Vec<AnyElement> = accounts
             .iter()
-            .map(|account| (account, true))
-            .chain(off.iter().map(|account| (account, false)))
             .enumerate()
-            .map(|(i, (account, on))| {
+            .map(|(i, account)| {
                 // The account whose mail the window has: its avatar is drawn as the user's own.
                 let current = account.id == active;
+                let on = !off.contains(&account.id);
                 let remove = (account.id.clone(), account.email.clone());
                 let choose_for = account.id.clone();
                 let unchoose_for = account.id.clone();
@@ -2954,7 +2954,8 @@ impl SettingsWindow {
                     .unwrap_or_default();
                 let provider_line = format!("{provider}{kept_here}");
                 // The row as it shows, for its card while it is dragged (`glide::lifted`):
-                // its photo and badge, address, provider, any note, Remove and the grip.
+                // its photo and badge, address, provider, any note, its switch, Sign out and
+                // the grip.
                 let look: crate::glide::Look = {
                     let dark = t.dark;
                     let photo = photos.get(&account.id).cloned();
@@ -3029,14 +3030,14 @@ impl SettingsWindow {
                                     .flex_none()
                                     .items_center()
                                     .gap(dp(4.))
-                                    .child(switch(&t, true).mr(dp(4.)))
+                                    .child(switch(&t, on).mr(dp(4.)))
                                     .child(
                                         div()
                                             .flex()
                                             .items_center()
                                             .justify_center()
                                             .size(dp(30.))
-                                            .child(icon("trash", 15., t.text3)),
+                                            .child(icon("sign-out", 15., t.text3)),
                                     )
                                     .child(div().p(dp(6.)).child(icon("grip", 16., t.text3))),
                             )
@@ -3240,51 +3241,52 @@ impl SettingsWindow {
                 let hover = t.hover;
                 let edit_for = account.id.clone();
                 let flip_for = account.id.clone();
+                // The last account on stays on: its switch is dimmed and says so.
+                let last_on = on && on_count < 2;
                 let ends = div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(dp(4.))
                     // On or off: off, it is not checked and the main window leaves it out.
-                    // The last account on stays on: its switch is dimmed and says so.
-                    .when(!several && on, |d| {
-                        d.child(
-                            switch(t, true)
-                                .id(("account-on", i))
-                                .mr(dp(4.))
-                                .opacity(0.5)
-                                .cursor_default()
-                                .tooltip(tip(t.dark, t!("settings-account-last-on"), "")),
-                        )
-                    })
-                    .when(several || !on, |d| {
+                    .when(several, |d| {
                         d.child(
                             switch(t, on)
                                 .id(("account-on", i))
-                                .stop(self.stops.get(("account-on", i), cx).round(10.5), t)
                                 .mr(dp(4.))
-                                .tooltip(tip(
-                                    t.dark,
-                                    if on {
-                                        t!("settings-account-turn-off")
-                                    } else {
-                                        t!("settings-account-turn-on")
-                                    },
-                                    "",
-                                ))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let id = flip_for.clone();
-                                    this.owner.update(cx, |n, cx| {
-                                        if on {
-                                            n.turn_account_off(id, cx)
-                                        } else {
-                                            n.turn_account_on(id, cx)
-                                        }
-                                    });
-                                })),
+                                .when(last_on, |d| {
+                                    d.opacity(0.5).cursor_default().tooltip(tip(
+                                        t.dark,
+                                        t!("settings-account-last-on"),
+                                        "",
+                                    ))
+                                })
+                                .when(!last_on, |d| {
+                                    d.stop(self.stops.get(("account-on", i), cx).round(10.5), t)
+                                        .tooltip(tip(
+                                            t.dark,
+                                            if on {
+                                                t!("settings-account-turn-off")
+                                            } else {
+                                                t!("settings-account-turn-on")
+                                            },
+                                            "",
+                                        ))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let id = flip_for.clone();
+                                            this.owner.update(cx, |n, cx| {
+                                                if on {
+                                                    n.turn_account_off(id, cx)
+                                                } else {
+                                                    n.turn_account_on(id, cx)
+                                                }
+                                            });
+                                        }))
+                                }),
                         )
                     })
-                    // Its page: name, colour, and signing in again.
+                    // Its page: name, colour, and signing in again. Turned off, it has none
+                    // (signing in would connect it): room is kept, so the buttons line up.
                     .when(on, |d| {
                         d.child(
                             div()
@@ -3305,10 +3307,8 @@ impl SettingsWindow {
                                 })),
                         )
                     })
-                    // Turned off, it has no page or place to be dragged to: room is kept
-                    // for them, so its buttons line up with the others'.
-                    .when(!on, |d| d.child(div().size(dp(30.))))
-                    // Removing it asks first, in a dialog.
+                    .when(!on, |d| d.child(div().flex_none().size(dp(30.))))
+                    // Sign out asks first, in a dialog.
                     .child(
                         div()
                             .id(("remove-account", i))
@@ -3320,9 +3320,9 @@ impl SettingsWindow {
                             .rounded(dp(8.))
                             .cursor_pointer()
                             .hover(move |s| s.bg(rose.opacity(0.12)))
-                            .tooltip(tip(t.dark, t!("settings-remove-account"), ""))
+                            .tooltip(tip(t.dark, t!("settings-sign-out"), ""))
                             .group(SharedString::from(format!("remove-account-{i}")))
-                            .child(icon("trash", 15., t.text3).group_hover(
+                            .child(icon("sign-out", 15., t.text3).group_hover(
                                 SharedString::from(format!("remove-account-{i}")),
                                 move |s| s.text_color(rose),
                             ))
@@ -3333,9 +3333,8 @@ impl SettingsWindow {
                                 this.ask_remove(id, email, cx);
                             })),
                     )
-                    .when(several && !on, |d| d.child(div().w(dp(28.))))
                     // A handle that says the row can be dragged to another place.
-                    .when(several && on, |d| {
+                    .when(several, |d| {
                         d.child(
                             div()
                                 .id(("account-grip", i))
@@ -3372,7 +3371,7 @@ impl SettingsWindow {
                     .child(photo)
                     .child(text)
                     .child(ends);
-                if !several || !on {
+                if !several {
                     return content.into_any_element();
                 }
                 // Dragged onto another row, it takes that row's place; the rows it passes make
@@ -3499,7 +3498,7 @@ impl SettingsWindow {
     fn appearance(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
         let conversations = n.settings.conversations;
-        let several_accounts = n.settings.accounts.len() > 1;
+        let several_accounts = n.settings.on_accounts().count() > 1;
         let (theme, colors, size, zoom, newest_first, subject_own_line, look) = (
             n.settings.theme,
             n.settings.theme_colors,
@@ -4926,7 +4925,7 @@ impl SettingsWindow {
         let mut rows = vec![undo_row, quote_row, done_row, remind_row];
         // With several accounts: the one All inboxes and links from other apps write from.
         let n = self.owner.read(cx);
-        if n.settings.accounts.len() >= 2
+        if n.settings.on_accounts().count() >= 2
             && let Some(id) = n.settings.default_account().map(str::to_string)
         {
             let email = n.settings.default_email().unwrap_or_default().to_string();
@@ -7302,6 +7301,8 @@ impl SettingsWindow {
         let accounts: Vec<super::menus::AccountChoice> = n
             .signature_accounts()
             .into_iter()
+            // New messages are never from an account turned off.
+            .filter(|(id, _)| pick != AccountPick::SendFrom || !n.settings.is_off(id))
             .map(|(id, email)| super::menus::AccountChoice {
                 photo: n.photos.get(&id).cloned(),
                 on: id == selected,

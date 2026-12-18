@@ -57,15 +57,16 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-remove-account = Account verwijderen
-settings-remove-account-confirm = Verwijder
+settings-sign-out = Log uit
 # { $email } is the account's address.
-settings-remove-account-title = { $email } verwijderen?
-settings-remove-account-detail = Nimbra logt uit en verwijdert de e-mail van dit account van deze { -device }. De e-mail op de server en je andere accounts blijven zoals ze zijn. Wil je het even niet gebruiken, zet het dan uit.
-# The switch beside each account in Settings › Accounts.
-settings-account-turn-off = Account uitschakelen
-settings-account-turn-on = Account inschakelen
-settings-account-last-on = Eén account moet ingeschakeld zijn
+settings-sign-out-title = Uitloggen bij { $email }?
+settings-sign-out-detail = Nimbra logt uit en verwijdert de e-mail van dit account van deze { -device }. De e-mail op de server en je andere accounts blijven zoals ze zijn.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Account uitzetten
+settings-account-turn-on = Account aanzetten
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Er blijft minstens één account aan
 
 # Settings › General
 

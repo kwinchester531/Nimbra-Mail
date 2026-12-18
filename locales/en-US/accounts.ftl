@@ -33,7 +33,8 @@ accounts-still-sending = A message from this account is still being sent. Sign o
 # { $email } is the account’s address.
 accounts-removed = Removed { $email }. Its mail was removed from this { -device }.
 # { $email } is the account’s address.
-accounts-turned-off = Disabled { $email }. Enable it again in Settings › Accounts.
+accounts-turned-off = Turned off { $email }. Turn it on again in Settings › Accounts.
+accounts-still-sending-off = A message from this account is still being sent. Turn it off again in a moment.
 accounts-signed-out-other = Signed out of that account. Its mail was removed from this { -device }.
 accounts-signed-out = Signed out. The mail kept on this { -device } was removed.
 accounts-picture-not-opened = Nimbra could not open that file. Choose another picture.

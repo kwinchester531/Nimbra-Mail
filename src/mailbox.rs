@@ -134,12 +134,7 @@ impl Nimbra {
         {
             return;
         }
-        let accounts: Vec<String> = self
-            .settings
-            .accounts
-            .iter()
-            .map(|a| a.id.clone())
-            .collect();
+        let accounts: Vec<String> = self.settings.on_accounts().map(|a| a.id.clone()).collect();
         let inbox_record = record(View::Inbox, self.messages_in(View::Inbox));
         for account in accounts {
             let left = |(mail, done): &(&Mail, &bool)| !**done && self.account_of(mail) == account;
@@ -434,8 +429,7 @@ impl Nimbra {
                 .collect();
         }
         self.settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
             .filter_map(|account| {
                 let store = if account.id == self.account_id {
@@ -2298,8 +2292,7 @@ impl Nimbra {
     pub(super) fn refresh_every_labels(&mut self) {
         self.account_labels = self
             .settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| account.id != self.account_id)
             .map(|account| {
                 let labels = self
@@ -2325,8 +2318,7 @@ impl Nimbra {
         };
         self.every_labels = listing::labels_by_name(
             self.settings
-                .accounts
-                .iter()
+                .on_accounts()
                 .map(|account| (account.id.as_str(), self.labels_of(&account.id))),
         );
         if let Some(name) = open {
@@ -2349,8 +2341,7 @@ impl Nimbra {
         view: View,
     ) -> Vec<(String, Arc<mail::Client>, Option<String>)> {
         self.settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
             // A search of one account (not the one shown) asks only it.
             .filter(|account| {
@@ -2415,12 +2406,12 @@ impl Nimbra {
             self.status = Status::Loading;
             let inbox_record = record(View::Inbox, self.messages_in(View::Inbox));
             // As when Nimbra opens: what was saved picks what to draw until Gmail answers.
-            self.all_inboxes_saved_empty =
-                inbox
-                    && !self.inbox_has_mail()
-                    && self.settings.accounts.iter().all(|account| {
-                        crate::store::Store::saved_empty(&account.id, &inbox_record)
-                    });
+            self.all_inboxes_saved_empty = inbox
+                && !self.inbox_has_mail()
+                && self
+                    .settings
+                    .on_accounts()
+                    .all(|account| crate::store::Store::saved_empty(&account.id, &inbox_record));
         }
         let check = self.checks.start(view, &self.query);
         let stops: Vec<_> = accounts
@@ -2655,7 +2646,7 @@ impl Nimbra {
                 .collect();
             self.account_unread.extend(fresh);
             self.all_inboxes_reached =
-                listing.failed == 0 && listing.asked >= self.settings.accounts.len();
+                listing.failed == 0 && listing.asked >= self.settings.on_accounts().count();
         }
         // A late account's next page goes with the others'.
         let mut all_pages = if listing.listed {

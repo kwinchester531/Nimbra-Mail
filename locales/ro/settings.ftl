@@ -57,15 +57,16 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-remove-account = Elimină contul
-settings-remove-account-confirm = Elimină
+settings-sign-out = Deconectează
 # { $email } is the account's address.
-settings-remove-account-title = Eliminați { $email }?
-settings-remove-account-detail = Nimbra se deconectează de la cont și îi șterge mesajele de pe acest { -device }. Mesajele de pe server și celelalte conturi rămân neschimbate. Pentru a nu-l folosi o vreme, dezactivați-l.
-# The switch beside each account in Settings › Accounts.
-settings-account-turn-off = Dezactivează contul
-settings-account-turn-on = Activează contul
-settings-account-last-on = Un cont trebuie să fie activat
+settings-sign-out-title = Vă deconectați de la { $email }?
+settings-sign-out-detail = Nimbra se deconectează de la cont și îi șterge mesajele de pe acest { -device }. Mesajele de pe server și celelalte conturi rămân neschimbate.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Dezactivați contul
+settings-account-turn-on = Activați contul
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Cel puțin un cont rămâne activat
 
 # Settings › General
 

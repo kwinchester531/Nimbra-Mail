@@ -367,8 +367,7 @@ pub fn linked(
     use nimbra_core::accounts::Kind;
     let shared = Arc::new(settings.clone());
     settings
-        .accounts
-        .iter()
+        .on_accounts()
         .filter_map(|account| {
             let kind = match account.kind() {
                 Kind::Gmail => "gmail",
