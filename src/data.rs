@@ -325,16 +325,14 @@ pub fn inbox() -> Vec<Mail> {
         if m.header.from.address == address {
             m.header.authenticity = authenticity;
         }
-        // Whether its messages carry files and an invitation, as a listed row says. The rich
-        // sample's latest message shows two, drawn by the reading pane (`sample_files`).
+        // Whether its messages carry an invitation and other files, as a listed row says. The
+        // rich sample's latest message shows two, drawn by the reading pane (`sample_files`).
         let (files, invite) = std::iter::once(&m.header)
             .chain(m.earlier.iter().map(|e| &e.header))
             .flat_map(|h| &h.attachments)
-            .fold((false, false), |(_, invite), a| {
-                (
-                    true,
-                    invite || crate::app::reading::is_calendar(&a.name, &a.mime),
-                )
+            .map(|a| crate::app::reading::is_calendar(&a.name, &a.mime))
+            .fold((false, false), |(files, invite), calendar| {
+                (files || !calendar, invite || calendar)
             });
         m.has_attachments = Some(m.rich || files);
         m.has_invite = Some(invite);
