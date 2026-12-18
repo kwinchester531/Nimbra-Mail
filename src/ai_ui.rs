@@ -43,6 +43,8 @@ pub(super) struct AiCard {
     /// The newest message's time: a new message makes the card stale.
     newest: i64,
     kind: CardKind,
+    /// The one message it is about (its place in the reader), or `None` for the thread.
+    message: Option<usize>,
     text: String,
     state: CardState,
     /// Done, but stopped at the limit (Settings › AI) before the answer was finished.
@@ -77,6 +79,7 @@ impl Nimbra {
         from: Option<gpui::AnyWindowHandle>,
         cx: &mut Context<Self>,
     ) {
+        self.ai_message = None;
         let last = ai_settings::load().last_language;
         let language = if last.trim().is_empty() {
             crate::i18n::language().label().to_string()
@@ -164,8 +167,12 @@ impl Nimbra {
         if !mail.loaded {
             return;
         }
-        let same =
-            self.ai_card_shows(mail, host) && self.ai_card.as_ref().is_some_and(|c| c.kind == kind);
+        let message = self.ai_message;
+        let same = self.ai_card_shows(mail, host)
+            && self
+                .ai_card
+                .as_ref()
+                .is_some_and(|c| c.kind == kind && c.message == message);
         if same
             && !matches!(
                 self.ai_card.as_ref().map(|c| &c.state),
@@ -173,6 +180,7 @@ impl Nimbra {
             )
         {
             self.ai_card = None;
+            self.ai_message = None;
             cx.notify();
             return;
         }
@@ -214,8 +222,17 @@ impl Nimbra {
             .find(|a| a.id == account)
             .map(|a| a.name.clone())
             .unwrap_or_default();
+        // One message's own ⋯ asks about that message alone.
+        let message = self.ai_message.take();
+        let key = message.and_then(|at| match at {
+            0 => Some(mail.header.key.clone()),
+            k => mail.earlier.get(k - 1).map(|e| e.header.key.clone()),
+        });
         let job = Job {
-            thread: Some(Thread::from_row(mail)),
+            thread: Some(match &key {
+                Some(key) => Thread::of_message(mail, key),
+                None => Thread::from_row(mail),
+            }),
             me,
             ..Default::default()
         };
@@ -224,6 +241,7 @@ impl Nimbra {
             thread,
             newest,
             kind,
+            message: key.is_some().then_some(message).flatten(),
             text: String::new(),
             state,
             cut: false,
