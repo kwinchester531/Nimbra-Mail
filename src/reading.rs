@@ -2212,9 +2212,11 @@ impl Nimbra {
         files: bool,
         when: &str,
         turn: f32,
+        chip: Option<Div>,
     ) -> Div {
         // As the list's rows: the mail text size is for the emails' own text.
         let row_text = super::list::RowText::of(crate::settings::TextSize::Default);
+        let chip_shown = chip.is_some();
         div()
             .flex()
             .items_center()
@@ -2233,6 +2235,7 @@ impl Nimbra {
                     .text_color(t.text2)
                     .child(name.to_string()),
             )
+            .children(chip.map(|chip| chip.ml(dp(-4.))))
             .child(
                 div()
                     .flex_1()
@@ -2247,7 +2250,8 @@ impl Nimbra {
                         let scale = row_text.size / 13.;
                         let taken = 8. * scale * name.chars().count() as f32
                             + 7.5 * when.chars().count() as f32
-                            + if files { MESSAGE_CLIP + 12. } else { 0. };
+                            + if files { MESSAGE_CLIP + 12. } else { 0. }
+                            + if chip_shown { 80. } else { 0. };
                         ((column - 160. - taken) / (7. * scale)).clamp(8., 110.) as usize
                     })),
             )
@@ -2841,10 +2845,15 @@ impl Nimbra {
         let target = self.thread_key(m);
         let hidden = hidden(m, self.revealed.contains(&target));
 
-        let earlier =
-            |face: AnyElement, name: &str, snippet: &str, files: bool, when: &str, turn: f32| {
-                self.folded_line(t, column, face, name, snippet, files, when, turn)
-            };
+        let earlier = |face: AnyElement,
+                       name: &str,
+                       snippet: &str,
+                       files: bool,
+                       when: &str,
+                       turn: f32,
+                       chip: Option<Div>| {
+            self.folded_line(t, column, face, name, snippet, files, when, turn, chip)
+        };
 
         let attachment = |name: &str, info: &str, from: u32, to: u32| {
             card(t)
@@ -2978,6 +2987,7 @@ impl Nimbra {
                                         has_files(&e.header),
                                         &when,
                                         turn,
+                                        bin_chip(t, &e.header, m.listed_in),
                                     )
                                     .px(dp(across));
                                     if !e.expanded {
@@ -3620,6 +3630,14 @@ impl Nimbra {
                                 )
                             }),
                     )
+                    .children(bin_chip(t, header, mail.listed_in).map(|chip| {
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .h(dp(HEADER_LINE))
+                            .child(chip)
+                    }))
                     // Where its folded line has it, so nothing moves as the message opens.
                     .when(has_files(header) || (index == 0 && mail.rich), |d| {
                         d.child(
@@ -5717,6 +5735,28 @@ const FULL_VIEW_WIDEST: f32 = 980.;
 
 /// The space between details chips.
 const CHIP_GAP: f32 = 2.;
+
+/// A message shown among the others although it is elsewhere (in Trash or Spam, where
+/// the conversation is listed outside them): a chip saying so, as its banner does.
+fn bin_chip(t: &Theme, header: &crate::data::Header, listed_in: Option<mail::Bin>) -> Option<Div> {
+    let (name, word) = match header.bin.filter(|_| header.bin != listed_in)? {
+        mail::Bin::Trash => ("trash", t!("reading-message-deleted")),
+        mail::Bin::Spam => ("ban", t!("reading-message-in-spam")),
+    };
+    Some(
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(dp(4.))
+            .px(dp(6.))
+            .h(dp(18.))
+            .rounded(dp(5.))
+            .bg(t.text3.opacity(0.14))
+            .child(icon(name, 11., t.text3))
+            .child(mono(word, t.text3)),
+    )
+}
 
 /// How many details chips go on each line, given their widths (without a copy button) and
 /// the line's room: each line keeps room for one copy button to open (`COPY_ROOM`), and

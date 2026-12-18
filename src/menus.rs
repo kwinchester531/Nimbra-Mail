@@ -1942,11 +1942,11 @@ impl Nimbra {
         }
         if matches!(menu, Menu::More | Menu::Message(_)) {
             self.more_from = Some(window.window_handle());
-            // A message window shows its own design or the reader on its own.
-            self.more_original = window
-                .root::<MessageWindow>()
-                .flatten()
-                .map(|host| host.read(cx).original);
+            // A message window shows its own design or the reader on its own: it says
+            // which (`MessageWindow::on_thread`), from inside its own update.
+            if window.root::<MessageWindow>().flatten().is_none() {
+                self.more_original = None;
+            }
         }
         self.menu_for = match menu {
             Menu::Row(index) => Some(self.meant_for(&self.row_menu_rows(index))),

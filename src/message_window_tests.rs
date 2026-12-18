@@ -108,6 +108,24 @@ fn the_windows_star_button_stars_the_thread_and_the_window_stays() {
 }
 
 #[test]
+fn the_windows_more_button_opens_its_menu_saying_what_the_window_shows() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let window = open_in_window(&nimbra, cx);
+    // What a click on its ⋯ does, from inside the window's own update.
+    window
+        .update(cx, |w, window, cx| {
+            w.original = true;
+            w.on_thread(window, cx, |n, window, cx| {
+                n.toggle_menu(menus::Menu::More, window, cx)
+            })
+        })
+        .expect("the window is open");
+    cx.run_until_parked();
+    assert_eq!(nimbra.read_with(cx, |n, _| n.more_original), Some(true));
+}
+
+#[test]
 fn s_in_the_window_stars_the_thread_and_the_window_stays() {
     let work = server_with("me@work.example", "w1");
     let mut app = gpui::TestAppContext::single();

@@ -1097,7 +1097,7 @@ impl Nimbra {
         change: mail::Change,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(mail) = self.mails.get(index) else {
+        let Some(mail) = self.mails.get(index).filter(|_| !key.is_empty()) else {
             return false;
         };
         let header = std::iter::once(&mail.header)
@@ -1116,6 +1116,15 @@ impl Nimbra {
         }
         let bin = (change == mail::Change::Trash).then_some(mail::Bin::Trash);
         let row = &mut self.mails[index].row;
+        // Its labels and the count as the server will list them (oldest first, as
+        // `Row::messages`), so that listing keeps what is shown (`listing::merge`).
+        let at = row.messages().iter().position(|m| m.header.key == key);
+        if let Some(labels) = at.and_then(|at| row.message_labels.get_mut(at)) {
+            labels.retain(|l| l != "TRASH");
+            if bin.is_some() {
+                labels.push("TRASH".into());
+            }
+        }
         if row.header.key == key {
             row.header.bin = bin;
         }
@@ -1125,15 +1134,19 @@ impl Nimbra {
             }
         }
         // Laid out again for where it is listed (`Row::show_aside` arranges it), those set
-        // aside folded away.
-        if row.showing_aside {
-            row.show_aside(false);
-        } else if !row.aside.is_empty() {
-            row.show_aside(true);
-            row.show_aside(false);
-        } else {
-            row.showing_aside = true;
-            row.show_aside(false);
+        // aside still shown if they were, so the rest of the conversation stays as it is.
+        let showing = row.showing_aside;
+        row.showing_aside = true;
+        row.show_aside(false);
+        row.show_aside(showing);
+        if row.message_count > 0 {
+            let messages = row.messages();
+            let listed = messages.iter().filter(|m| m.header.bin == row.listed_in);
+            let shown = match listed.count() {
+                0 => messages.len(),
+                shown => shown,
+            };
+            row.thread = (shown > 1).then(|| shown.to_string());
         }
         cx.notify();
         true
