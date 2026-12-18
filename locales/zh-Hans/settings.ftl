@@ -61,6 +61,12 @@ settings-sign-out = 退出登录
 # { $email } is the account's address.
 settings-sign-out-title = 要退出 { $email } 吗？
 settings-sign-out-detail = Nimbra 会退出该账户，并从这台{ -device }上删除其邮件。服务器上的邮件以及你的其他账户将保持不变。
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = 停用账户
+settings-account-turn-on = 启用账户
+# The switch's tip when the account is the only one on.
+settings-account-last-on = 至少有一个账户保持启用
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = 线条
 settings-separation-stripes = 条纹
 settings-subject-own-line = 主题单独一行
 settings-subject-own-line-detail = 在邮件列表中，邮件开头显示在主题下方。
+settings-two-line-preview = 预览显示两行
+settings-two-line-preview-detail = 在主题下方，邮件开头以一行的高度显示两行。
+settings-unread-stand-out = 突出显示未读邮件
+settings-unread-stand-out-detail = 未读邮件以粗体显示，已读邮件更淡。
+settings-account-colors = 账户颜色
+settings-account-colors-detail = 在多个账户的列表中（如所有收件箱），每封邮件左侧的细条显示其账户的颜色。
 settings-row-buttons = 会话上的按钮，最多四个
 settings-row-button-done = 标记为已完成
 settings-row-button-snooze = 稍后提醒
@@ -325,6 +337,7 @@ settings-signatures-account = 每个账户都有自己的签名，以及所有�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 每个账户最多可有 { $n } 个签名。
 settings-signature-new = 新建签名
+settings-signature-sent-with = 通过 Nimbra 发送
 # Beside the default signature, and its badge.
 settings-signature-default = 默认
 settings-signature-make-default = 设为默认

@@ -20,7 +20,16 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor [data-nimbra-dim], #signature [data-nimbra-dim] { color: var(--text) !important; }
 #editor blockquote:not([style]), #editor blockquote[style*="border-left"] { margin: 0 0 0 2px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 #editor ul, #editor ol { padding-left: 24px; margin: 4px 0; }
-#editor img { max-width: 100%; height: auto; border-radius: 4px; vertical-align: middle; }
+#editor img { max-width: 100%; height: auto; border-radius: 4px; }
+/* A width of its own (a size picked under it) holds, past the message's edge too. */
+#editor img[width] { max-width: none; }
+/* Picked alone, it shows its frame instead of the selection's tint; in a wider selection
+   it is tinted like the text. */
+#editor.picking img::selection { background: transparent; }
+#editor.picking, #editor.shortcaret { caret-color: transparent; }
+#textcaret { position: fixed; display: none; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; animation: blink 1.06s step-end infinite; }
+#textcaret.open { display: block; }
+@keyframes blink { 50% { opacity: 0; } }
 #editor .sig { color: var(--dim); }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #source { display: none; outline: none; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -67,15 +76,27 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #quote.open { display: block; }
 [data-nimbra-dim] { color: var(--dim) !important; }
 a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
-#linkbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
-#linkbar.open { display: flex; }
+#linkbar, #altbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
+#linkbar.open, #altbar.open { display: flex; }
 /* Under a link the cursor is in: where it goes, and Change or Remove (Gmail's). */
-#linkpop { position: fixed; display: none; align-items: center; gap: 8px; max-width: calc(100vw - 16px); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px var(--shadow); font: 13px/18px Geist, -apple-system, sans-serif; color: var(--dim); white-space: nowrap; }
-#linkpop.open { display: flex; }
-#linkpop a, #linkpop button { border: 0; padding: 0; background: none; font: inherit; color: var(--link, var(--accent)); cursor: pointer; text-decoration: none; }
+#linkpop, #imgbar { position: fixed; display: none; align-items: center; gap: 8px; max-width: calc(100vw - 16px); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px var(--shadow); font: 13px/18px Geist, -apple-system, sans-serif; color: var(--dim); white-space: nowrap; }
+#linkpop.open, #imgbar.open { display: flex; }
+#linkpop a, #linkpop button, #imgbar button { border: 0; padding: 0; background: none; font: inherit; color: var(--link, var(--accent)); cursor: pointer; text-decoration: none; }
 #linkpop a { overflow: hidden; text-overflow: ellipsis; }
-#linkpop a:hover, #linkpop button:hover { text-decoration: underline; }
-#linkpop .sep { color: var(--line); }
+#linkpop a:hover, #linkpop button:hover, #imgbar button:hover { text-decoration: underline; }
+#linkpop .sep, #imgbar .sep { color: var(--line); }
+/* A picture in the message, picked: a frame with a handle at each corner to size it by
+   dragging, and under it its sizes, alt text and Remove (Gmail's). */
+#imgbar button.on { color: var(--text); font-weight: 700; cursor: default; text-decoration: none; }
+#dropcaret { position: fixed; display: none; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+#dropcaret.open { display: block; }
+#imgframe { position: fixed; display: none; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
+#imgframe.open { display: block; }
+#imgframe i { position: absolute; width: 8px; height: 8px; border: 1px solid var(--bg); border-radius: 2px; background: var(--accent); pointer-events: auto; touch-action: none; }
+#imgframe .nw { left: -5px; top: -5px; cursor: nwse-resize; }
+#imgframe .ne { right: -5px; top: -5px; cursor: nesw-resize; }
+#imgframe .sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+#imgframe .se { right: -5px; bottom: -5px; cursor: nwse-resize; }
 /* The toolbar's menus (font, size, colours, alignment), dropped just under it. */
 .menu { position: fixed; top: 4px; display: none; max-height: calc(100vh - 8px); overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); color: var(--text); font: 15px/1.4 Geist, -apple-system, sans-serif; z-index: 2; }
 .menu.open { display: block; }
@@ -102,7 +123,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 #colormenu .grid button:nth-child(-n+16) { margin-bottom: 5px; }
 #colormenu .grid button:hover { outline: 2px solid var(--text); outline-offset: 0; }
 #colormenu .grid button.on { outline: 2px solid var(--link, var(--accent)); }
-#url { width: 280px; border: 0; outline: none; background: transparent; color: var(--text); font: 13px Geist, -apple-system, sans-serif; padding: 4px 6px; }
+#url, #alt { width: 280px; border: 0; outline: none; background: transparent; color: var(--text); font: 13px Geist, -apple-system, sans-serif; padding: 4px 6px; }
 </style>
 </head>
 <body>
@@ -115,6 +136,10 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   <div id="quote" contenteditable="true" spellcheck="true" autocorrect="off" writingsuggestions="false"></div>
 </div>
 <div id="linkpop"><span>__LINK_GO__</span><a id="linkurl" href="#"></a><span class="sep">|</span><button id="linkchange">__LINK_CHANGE__</button><span class="sep">|</span><button id="linkremove">__LINK_REMOVE__</button></div>
+<div id="dropcaret"></div>
+<div id="textcaret"></div>
+<div id="imgframe"><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>
+<div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imgalt" data-add="__IMAGE_ALT__" data-edit="__IMAGE_ALT_EDIT__">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
 <div id="fontmenu" class="menu">
   <button data-font="Arial, Helvetica, sans-serif" style="font-family: Arial, Helvetica, sans-serif">__FONT_SANS__</button>
   <button data-font="'Times New Roman', Times, serif" style="font-family: 'Times New Roman', Times, serif">__FONT_SERIF__</button>
@@ -138,6 +163,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   <button data-align="justifyRight" title="__ALIGN_RIGHT__"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 5H3M21 12H9M21 19H7"/></svg></button>
 </div>
 <div id="linkbar"><input id="url" placeholder="__LINK_PLACEHOLDER__" autocomplete="off" spellcheck="false"></div>
+<div id="altbar"><input id="alt" placeholder="__IMAGE_ALT_PLACEHOLDER__" autocomplete="off"></div>
 <script nonce="__NONCE__">
 (() => {
   const editor = document.getElementById('editor');
@@ -525,6 +551,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // The link the bar was opened on, to change or take off as a whole.
   let editing = null;
   function openLink() {
+    linking = picked;
     restore();
     const selection = window.getSelection();
     const anchor = selection.anchorNode && (selection.anchorNode.nodeType === 1
@@ -579,6 +606,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       restore();
     }
     editing = null;
+    if (linking && linking.isConnected) pick(linking);
+    linking = null;
   }
 
   const COMMANDS = new Set(['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList',
@@ -629,12 +658,21 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const link = at && !bar.classList.contains('open')
       ? (at.nodeType === 1 ? at : at.parentElement).closest('a[href]') : null;
     popLink = link && [editor, quote, sig].some((f) => f.contains(link) && f.isContentEditable) ? link : null;
+    // A cursor at a link's very start is not in it, as for text, where WebKit puts that
+    // cursor outside the link: before a linked picture too.
+    if (popLink && selection.isCollapsed) {
+      const before = document.createRange();
+      before.selectNodeContents(popLink);
+      before.setEnd(selection.anchorNode, selection.anchorOffset);
+      if (!before.toString() && !before.cloneContents().querySelector('img')) popLink = null;
+    }
     if (!popLink) { pop.classList.remove('open'); return; }
     const href = popLink.getAttribute('href');
     popUrl.textContent = middle(href.replace(/^mailto:/i, ''));
     popUrl.title = href;
     pop.classList.add('open');
-    const rect = popLink.getBoundingClientRect();
+    // A linked picture's sits under the picture's own bar.
+    const rect = (picked && popLink.contains(picked) && imgbar.classList.contains('open') ? imgbar : popLink).getBoundingClientRect();
     const below = rect.bottom + 6 + pop.offsetHeight > window.innerHeight;
     pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
     pop.style.top = (below ? rect.top - 6 - pop.offsetHeight : rect.bottom + 6) + 'px';
@@ -658,6 +696,307 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     edited();
   });
   window.addEventListener('scroll', () => { if (popLink) showPop(); });
+
+  // A picture in the message, picked by a click on it or just put in: a frame with a handle
+  // at each corner to size it by dragging, and under it Gmail's sizes, alt text and Remove
+  // (a link goes on it as on text, with the toolbar's button or ⌘K). Its size is sent as its
+  // width and height, as mail clients read them.
+  const frame = document.getElementById('imgframe');
+  const imgbar = document.getElementById('imgbar');
+  const altbar = document.getElementById('altbar');
+  const alt = document.getElementById('alt');
+  let picked = null;
+  // The picture a link is being put on, picked again once it is.
+  let linking = null;
+  // The file each picture came from (its alt text to begin with), by id.
+  const names = new Map();
+  const FILE_NAME = /\.(png|jpe?g|gif|webp|tiff?|heic)$/i;
+  // Its alt text is the writer's own: not the file's name it came in with.
+  function altEdited(img) {
+    const text = img.getAttribute('alt') || '';
+    const name = names.get(img.getAttribute('data-nimbra-img'));
+    return name !== undefined ? text !== name : text !== '' && !FILE_NAME.test(text);
+  }
+  // The widest a picture goes in at: the width most mail is laid out to, so it reads
+  // whole on a phone and on a computer alike.
+  const BEST_FIT = 600;
+  // Its width at each size: Original is its own, Best fit no wider than that or the
+  // message, Small a third of Best fit.
+  function widths(img) {
+    const own = img.naturalWidth || img.width;
+    const fit = Math.min(own, BEST_FIT, editor.clientWidth);
+    return { original: own, fit, small: Math.min(own, Math.max(64, Math.round(fit / 3))) };
+  }
+  function sizeTo(img, width) {
+    const w = Math.max(16, Math.round(width));
+    img.setAttribute('width', w);
+    if (img.naturalWidth) img.setAttribute('height', Math.round(w * img.naturalHeight / img.naturalWidth));
+    else img.removeAttribute('height');
+  }
+  function pick(img) {
+    picked = img && editor.contains(img) ? img : null;
+    // No caret beside it while it is picked: a line its height would stand by it.
+    editor.classList.toggle('picking', !!picked);
+    showCaret();
+    if (!picked) {
+      frame.classList.remove('open');
+      imgbar.classList.remove('open');
+      altbar.classList.remove('open');
+      return;
+    }
+    // Not drawn yet (just put in): framed once it is, at its size.
+    if (!picked.complete) { picked.addEventListener('load', () => { if (picked === img) place(); }, { once: true }); return; }
+    place();
+  }
+  function place() {
+    if (!picked || !picked.isConnected) return pick(null);
+    const rect = picked.getBoundingClientRect();
+    Object.assign(frame.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+    frame.classList.add('open');
+    const sizes = widths(picked);
+    const now = Math.round(rect.width);
+    for (const button of imgbar.querySelectorAll('[data-size]')) {
+      button.classList.toggle('on', Math.abs(sizes[button.dataset.size] - now) <= 1);
+    }
+    const altButton = document.getElementById('imgalt');
+    altButton.textContent = altEdited(picked) ? altButton.dataset.edit : altButton.dataset.add;
+    imgbar.classList.add('open');
+    const below = rect.bottom + 6 + imgbar.offsetHeight <= window.innerHeight;
+    imgbar.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - imgbar.offsetWidth - 8)) + 'px';
+    imgbar.style.top = (below ? rect.bottom + 6 : Math.max(8, rect.top - 6 - imgbar.offsetHeight)) + 'px';
+    if (popLink) showPop();
+  }
+  // The picture as the selection: what a link, Remove or typing act on.
+  function selectPicked() {
+    const range = document.createRange();
+    range.selectNode(picked);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  // A picture with its link when the link holds nothing else: what moves or goes with it.
+  const wholeOf = (img) => {
+    const link = img.parentElement.closest('a');
+    return link && editor.contains(link) && link.textContent.trim() === '' && link.querySelectorAll('img').length === 1 ? link : img;
+  };
+  // Pressed, a picture is picked; dragged, it moves, with a caret where it will go. The
+  // page moves it itself: a web view's own drag hands it to the app as a file.
+  const dropCaret = document.getElementById('dropcaret');
+  let press = null;
+  editor.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || event.target.tagName !== 'IMG') return;
+    event.preventDefault();
+    field = editor;
+    editor.focus();
+    picked = event.target;
+    selectPicked();
+    pick(event.target);
+    press = { img: event.target, x: event.clientX, y: event.clientY, moving: false, to: null };
+  });
+  // Where a cursor at `range` stands, one line of text tall: WebKit draws it as tall as its
+  // line, which a picture in it makes as tall as the picture. Text stands at the line's
+  // foot (pictures sit on its baseline), so the cursor does too; `tall`: a picture makes
+  // WebKit's taller.
+  const measure = document.createElement('canvas').getContext('2d');
+  function caretBox(range) {
+    const at = range.startContainer;
+    const style = getComputedStyle(at.nodeType === 1 ? at : at.parentElement);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6 || 24;
+    let rect = at.nodeType === 3 ? range.getClientRects()[0] : null;
+    if (!rect || !rect.height) {
+      const next = at.nodeType === 1 ? at.childNodes[range.startOffset] : null;
+      const prev = at.nodeType === 1 ? at.childNodes[range.startOffset - 1] : null;
+      const el = (next && next.nodeType === 1 && next.nodeName !== 'BR' ? next : null)
+        || (prev && prev.nodeType === 1 ? prev : null) || (at.nodeType === 1 ? at : at.parentElement);
+      const box = el.getBoundingClientRect();
+      const left = el === prev ? box.right : box.left;
+      if (el.tagName === 'IMG') {
+        // A picture stands on the baseline: the cursor spans the text's box about it, as
+        // it does between letters.
+        measure.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const metrics = measure.measureText('Hg');
+        const size = parseFloat(style.fontSize) || 15;
+        const up = metrics.fontBoundingBoxAscent || size;
+        const down = metrics.fontBoundingBoxDescent || size * 0.25;
+        rect = { left, bottom: box.bottom + down, height: up + down };
+      } else {
+        rect = { left, bottom: box.bottom, height: box.height };
+      }
+    }
+    const height = Math.min(rect.height, line);
+    const top = rect.bottom - height;
+    // A picture taller than a line beside it.
+    const tall = Array.from(editor.querySelectorAll('img')).some((img) => {
+      const box = img.getBoundingClientRect();
+      return box.height > line + 2 && box.top < top + height && box.bottom > top;
+    });
+    return { left: rect.left, top, height, tall };
+  }
+  // On a line a picture makes tall, the page draws the cursor itself, at that height.
+  const textCaret = document.getElementById('textcaret');
+  function showCaret() {
+    const selection = window.getSelection();
+    const range = selection.rangeCount && selection.isCollapsed && !picked && !(press && press.moving)
+      && document.hasFocus() && document.activeElement === editor ? selection.getRangeAt(0) : null;
+    const box = range && editor.contains(range.startContainer) ? caretBox(range) : null;
+    const tall = !!box && box.tall;
+    editor.classList.toggle('shortcaret', tall);
+    textCaret.classList.toggle('open', tall);
+    if (!tall) return;
+    Object.assign(textCaret.style, { left: box.left + 'px', top: box.top + 'px', height: box.height + 'px', animation: 'none' });
+    void textCaret.offsetWidth;
+    textCaret.style.animation = '';
+  }
+  for (const [on, name] of [[window, 'scroll'], [window, 'resize'], [window, 'focus'], [window, 'blur'], [editor, 'focus'], [editor, 'blur']]) {
+    on.addEventListener(name, () => requestAnimationFrame(showCaret));
+  }
+  // Where a picture let go of at (`x`, `y`) goes: a place in the message, not in itself.
+  function dropPlace(x, y) {
+    const at = document.caretRangeFromPoint(x, y);
+    return at && editor.contains(at.startContainer) && !wholeOf(press.img).contains(at.startContainer) ? at : null;
+  }
+  document.addEventListener('mousemove', (event) => {
+    if (!press || (!press.moving && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4)) return;
+    if (!press.moving) { press.moving = true; pick(null); point('grab'); }
+    press.to = dropPlace(event.clientX, event.clientY);
+    if (!press.to) { dropCaret.classList.remove('open'); return; }
+    const box = caretBox(press.to);
+    Object.assign(dropCaret.style, { left: box.left + 'px', top: box.top + 'px', height: box.height + 'px' });
+    dropCaret.classList.add('open');
+  });
+  document.addEventListener('mouseup', () => {
+    if (!press) return;
+    const { img, moving, to } = press;
+    press = null;
+    dropCaret.classList.remove('open');
+    if (moving) point('');
+    if (!moving || !img.isConnected) return;
+    let moved = img;
+    if (to) {
+      // Put in at its new place, then taken from the old: two steps Undo takes back.
+      const whole = wholeOf(img);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(to);
+      document.execCommand('insertHTML', false, whole.outerHTML);
+      const range = document.createRange();
+      range.selectNode(whole);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('delete');
+      const id = img.getAttribute('data-nimbra-img');
+      moved = Array.from(editor.querySelectorAll('img')).find((el) => (id ? el.getAttribute('data-nimbra-img') === id : el.src === img.src)) || null;
+      changed();
+      state();
+    }
+    if (moved) { picked = moved; selectPicked(); pick(moved); }
+  });
+  // The arrows leave a picked picture, the cursor just before or after it; Up and Down and
+  // the like let it go where they take the cursor.
+  editor.addEventListener('keydown', (event) => {
+    if (!picked) return;
+    const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+    if (plain && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const whole = wholeOf(picked);
+      const range = document.createRange();
+      if (event.key === 'ArrowLeft') range.setStartBefore(whole); else range.setStartAfter(whole);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      pick(null);
+    } else if (/^(Arrow|Home|End|Page)/.test(event.key)) {
+      pick(null);
+    }
+  });
+  // Anything else clicked, typed or deleted lets it go.
+  document.addEventListener('mousedown', (event) => {
+    if (picked && event.target !== picked && !event.target.closest('#imgframe, #imgbar, #altbar, #linkbar, #linkpop')) pick(null);
+  });
+  editor.addEventListener('input', () => { if (picked) pick(null); });
+  window.addEventListener('scroll', () => { if (picked) place(); });
+  window.addEventListener('resize', () => { if (picked) place(); });
+  imgbar.addEventListener('mousedown', (event) => event.preventDefault());
+  imgbar.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !picked) return;
+    if (button.dataset.size) {
+      sizeTo(picked, widths(picked)[button.dataset.size]);
+      changed();
+      place();
+    } else if (button.id === 'imgalt') {
+      alt.value = picked.getAttribute('alt') || '';
+      altbar.style.left = imgbar.style.left;
+      altbar.style.top = imgbar.style.top;
+      imgbar.classList.remove('open');
+      altbar.classList.add('open');
+      alt.focus();
+      alt.select();
+    } else if (button.id === 'imgremove') {
+      // Its link goes with it when the link holds nothing else. Through the editing
+      // commands, so Undo brings it back.
+      const whole = wholeOf(picked);
+      editor.focus();
+      const range = document.createRange();
+      range.selectNode(whole);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('delete');
+      pick(null);
+      changed();
+      state();
+    }
+  });
+  function closeAlt(apply) {
+    altbar.classList.remove('open');
+    if (!picked) return;
+    if (apply) {
+      const text = alt.value.trim();
+      if (text) picked.setAttribute('alt', text);
+      else picked.removeAttribute('alt');
+      changed();
+    }
+    editor.focus();
+    selectPicked();
+    place();
+  }
+  alt.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); closeAlt(true); }
+    else if (event.key === 'Escape') { event.preventDefault(); closeAlt(false); }
+  });
+  alt.addEventListener('blur', () => { if (altbar.classList.contains('open')) closeAlt(true); });
+  // Dragging a corner: the picture keeps its shape, from 16 points to the message's width
+  // (or its own, when wider), and is sent at the size it is let go at.
+  frame.addEventListener('pointerdown', (event) => {
+    if (event.target.tagName !== 'I' || !picked) return;
+    event.preventDefault();
+    const handle = event.target;
+    handle.setPointerCapture(event.pointerId);
+    const left = handle.classList.contains('nw') || handle.classList.contains('sw');
+    const up = handle.classList.contains('nw') || handle.classList.contains('ne');
+    const rect = picked.getBoundingClientRect();
+    const ratio = rect.width / Math.max(rect.height, 1);
+    const most = Math.max(editor.clientWidth, picked.naturalWidth || 0);
+    const [x0, y0] = [event.clientX, event.clientY];
+    const move = (e) => {
+      const dx = (e.clientX - x0) * (left ? -1 : 1);
+      const dy = (e.clientY - y0) * (up ? -1 : 1) * ratio;
+      sizeTo(picked, Math.min(most, rect.width + (Math.abs(dx) > Math.abs(dy) ? dx : dy)));
+      place();
+    };
+    const done = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', done);
+      handle.removeEventListener('pointercancel', done);
+      changed();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', done);
+    handle.addEventListener('pointercancel', done);
+  });
 
   // The toolbar's menus. Their choices style the selection with inline CSS (spans), as
   // mail clients read it, through the editing commands. What is tidied after them (a
@@ -964,14 +1303,35 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       restore();
       pasteContent(paste.html, paste.text);
     },
-    insertImage(id, src) {
+    // A picture pasted or dropped: at the cursor, or where it was dropped (`x`, `y` in the
+    // view) when that is in the message. Put in at its best fit and picked, so it can be
+    // sized at once.
+    insertImage(id, src, x, y, name) {
       if (!allowImages || typeof id !== 'string' || typeof src !== 'string' || !DATA_IMG.test(src)) return;
       images.set(id, src);
-      restore();
+      const at = typeof x === 'number' && typeof y === 'number' && document.caretRangeFromPoint(x, y);
+      if (at && editor.contains(at.startContainer)) {
+        field = editor;
+        editor.focus();
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(at);
+      } else {
+        restore();
+      }
       const img = document.createElement('img');
       img.setAttribute('src', src);
       img.setAttribute('data-nimbra-img', id);
+      if (typeof name === 'string' && name) {
+        img.setAttribute('alt', name);
+        names.set(id, name);
+      }
       document.execCommand('insertHTML', false, img.outerHTML);
+      const put = Array.from(editor.querySelectorAll('img[data-nimbra-img]')).find((el) => el.getAttribute('data-nimbra-img') === id);
+      if (put) {
+        const fit = () => { sizeTo(put, widths(put).fit); changed(); pick(put); };
+        if (put.complete) fit(); else put.addEventListener('load', fit, { once: true });
+      }
       changed();
       state();
       keepCaret();
@@ -1207,6 +1567,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   }
   document.addEventListener('selectionchange', () => {
     showPop();
+    showCaret();
     const selection = window.getSelection();
     const at = selection.rangeCount && selection.anchorNode;
     const into = at && [editor, sig, quote].find((f) => f.contains(at));
@@ -1219,14 +1580,20 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     aiTimer = setTimeout(reportSelection, 150);
   });
   more.addEventListener('click', () => quote.classList.toggle('open'));
-  // Over a button the app shows the pointing hand: on the Mac the app's window sets the
-  // cursor over this view too, so the page's own `cursor: pointer` would not stay.
-  let pointing = false;
-  const point = (on) => {
-    if (on !== pointing) { pointing = on; post({ t: 'pointer', on }); }
+  // Over a button the app shows the pointing hand, over a picture's corner the resize
+  // arrows, and while a picture is moved the closed hand: on the Mac the app's window sets the cursor over this view too, so the page's
+  // own `cursor` would not stay.
+  let pointing = '';
+  const point = (kind) => {
+    if (kind !== pointing) { pointing = kind; post({ t: 'pointer', on: kind === 'hand', r: kind === 'hand' ? '' : kind }); }
   };
-  document.addEventListener('pointerover', (event) => point(!!event.target.closest('button')));
-  document.documentElement.addEventListener('pointerleave', () => point(false));
+  document.addEventListener('pointerover', (event) => {
+    // A picture being moved keeps the closed hand wherever it goes.
+    if (press && press.moving) return;
+    const corner = event.target.closest('#imgframe i');
+    point(corner ? (corner.matches('.nw, .se') ? 'nwse' : 'nesw') : event.target.closest('button') ? 'hand' : '');
+  });
+  document.documentElement.addEventListener('pointerleave', () => point(''));
 
   editor.addEventListener('input', keepCaret);
   // Pastes the clipboard's HTML (cleaned) or, without it, its text.
@@ -1274,9 +1641,17 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     pending = null;
     pasteContent(html, text);
   });
-  // Dropped text or markup goes through the same filter as a paste.
+  // Dropped text or markup from elsewhere goes through the same filter as a paste; what is
+  // dragged within the message moves as the editor moves it.
+  let dragging = false;
+  editor.addEventListener('dragstart', (event) => {
+    // A picture moves by the page's own drag (above).
+    if (event.target.tagName === 'IMG') { event.preventDefault(); return; }
+    dragging = true;
+  });
+  editor.addEventListener('dragend', () => { dragging = false; });
   editor.addEventListener('drop', (event) => {
-    const html = event.dataTransfer && event.dataTransfer.getData('text/html');
+    const html = !dragging && event.dataTransfer && event.dataTransfer.getData('text/html');
     if (html) {
       event.preventDefault();
       const box = document.createElement('div');
@@ -1368,8 +1743,9 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       const by = SCROLL[event.key];
       if (Math.abs(by) === Infinity) page.scrollTo({ top: by > 0 ? page.scrollHeight : 0 });
       else page.scrollBy({ top: by * window.innerHeight });
-    } else if (event.key === 'Escape' && (menuOpen || popLink)) {
+    } else if (event.key === 'Escape' && (menuOpen || popLink || picked)) {
       event.preventDefault();
+      pick(null);
       closeMenus();
       pop.classList.remove('open');
       popLink = null;
@@ -1388,7 +1764,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     else if (event.key === 'Enter') { event.preventDefault(); closeLink(true); }
     else if (event.key === 'Escape') { event.preventDefault(); closeLink(false); }
   });
-  url.addEventListener('blur', () => { if (bar.classList.contains('open')) bar.classList.remove('open'); showPop(); });
+  url.addEventListener('blur', () => { if (bar.classList.contains('open')) { bar.classList.remove('open'); linking = null; } showPop(); });
 
   post({ t: 'ready' });
 })();

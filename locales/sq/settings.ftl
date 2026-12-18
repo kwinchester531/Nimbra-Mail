@@ -61,6 +61,12 @@ settings-sign-out = Dil
 # { $email } is the account's address.
 settings-sign-out-title = Të dilet nga { $email }?
 settings-sign-out-detail = Nimbra del nga llogaria dhe fshin postën e saj nga ky { -device }. Posta e saj në server dhe llogaritë e tjera tuajat mbeten siç janë.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Çaktivizo llogarinë
+settings-account-turn-on = Aktivizo llogarinë
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Të paktën një llogari mbetet e aktivizuar
 
 # Settings › General
 
@@ -192,6 +198,12 @@ settings-separation-lines = Vija
 settings-separation-stripes = Shirita
 settings-subject-own-line = Subjekti në rresht më vete
 settings-subject-own-line-detail = Në listën e mesazheve, fillimi i mesazhit shkon nën subjekt.
+settings-two-line-preview = Parapamje në dy rreshta
+settings-two-line-preview-detail = Nën subjekt, fillimi i mesazhit zë dy rreshta, në lartësinë e një rreshti.
+settings-unread-stand-out = Bëji të dallohen mesazhet e palexuara
+settings-unread-stand-out-detail = Mesazhet e palexuara me shkronja të trasha, të lexuarat më të qeta.
+settings-account-colors = Ngjyrat e llogarive
+settings-account-colors-detail = Në një listë me disa llogari, si Të gjitha kutitë hyrëse, një shirit i hollë në të majtë të çdo mesazhi tregon ngjyrën e llogarisë së tij.
 settings-row-buttons = Butonat te një bisedë, deri në katër
 settings-row-button-done = Shëno si të kryer
 settings-row-button-snooze = Shtyje
@@ -329,6 +341,7 @@ settings-signatures-account = Çdo llogari ka nënshkrimet e veta, dhe ato të p
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Një llogari mund të ketë { $n } nënshkrime.
 settings-signature-new = Nënshkrim i ri
+settings-signature-sent-with = Dërguar me Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = I parazgjedhur
 settings-signature-make-default = Bëje të parazgjedhur

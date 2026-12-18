@@ -61,6 +61,12 @@ settings-sign-out = Se déconnecter
 # { $email } is the account's address.
 settings-sign-out-title = Se déconnecter de { $email } ?
 settings-sign-out-detail = Nimbra se déconnecte de ce compte et supprime ses messages de votre { -device }. Ses messages sur le serveur, et vos autres comptes, restent tels quels.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Désactiver le compte
+settings-account-turn-on = Activer le compte
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Au moins un compte reste activé
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Lignes
 settings-separation-stripes = Bandes
 settings-subject-own-line = Objet sur sa propre ligne
 settings-subject-own-line-detail = Dans la liste des messages, le début de l’e-mail s’affiche sous l’objet.
+settings-two-line-preview = Aperçu sur deux lignes
+settings-two-line-preview-detail = Sous l’objet, le début de l’e-mail tient sur deux lignes, dans la hauteur d’une seule.
+settings-unread-stand-out = Faire ressortir les e-mails non lus
+settings-unread-stand-out-detail = E-mails non lus en gras, e-mails lus plus discrets.
+settings-account-colors = Couleurs des comptes
+settings-account-colors-detail = Dans une liste de plusieurs comptes, comme Toutes les boîtes de réception, une fine barre à gauche de chaque e-mail montre la couleur de son compte.
 settings-row-buttons = Boutons sur une conversation, jusqu’à quatre
 settings-row-button-done = Marquer comme traité
 settings-row-button-snooze = Reporter
@@ -326,6 +338,7 @@ settings-signatures-account = Chaque compte a ses signatures, et celles partagé
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Un compte peut avoir { $n } signatures.
 settings-signature-new = Nouvelle signature
+settings-signature-sent-with = Envoyé avec Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Par défaut
 settings-signature-make-default = Définir par défaut

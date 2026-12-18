@@ -61,6 +61,12 @@ settings-sign-out = Abmelden
 # { $email } is the account's address.
 settings-sign-out-title = Von { $email } abmelden?
 settings-sign-out-detail = Nimbra meldet sich ab und löscht die E-Mails des Kontos von diesem { -device }. Die E-Mails auf dem Server und deine anderen Konten bleiben, wie sie sind.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Konto ausschalten
+settings-account-turn-on = Konto einschalten
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Mindestens ein Konto bleibt eingeschaltet
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Linien
 settings-separation-stripes = Streifen
 settings-subject-own-line = Betreff in eigener Zeile
 settings-subject-own-line-detail = In der Nachrichtenliste steht der Anfang der E-Mail unter dem Betreff.
+settings-two-line-preview = Vorschau in zwei Zeilen
+settings-two-line-preview-detail = Unter dem Betreff nimmt der Anfang der E-Mail zwei Zeilen ein, in der Höhe von einer.
+settings-unread-stand-out = Ungelesene E-Mails hervorheben
+settings-unread-stand-out-detail = Ungelesene E-Mails fett, gelesene zurückhaltender.
+settings-account-colors = Kontofarben
+settings-account-colors-detail = In einer Liste mehrerer Konten, etwa Alle Posteingänge, zeigt ein schmaler Balken links die Farbe des Kontos jeder E-Mail.
 settings-row-buttons = Schaltflächen an einer Konversation, bis zu vier
 settings-row-button-done = Als erledigt markieren
 settings-row-button-snooze = Zurückstellen
@@ -326,6 +338,7 @@ settings-signatures-account = Jedes Konto hat seine Signaturen und alle, die mit
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Ein Konto kann { $n } Signaturen haben.
 settings-signature-new = Neue Signatur
+settings-signature-sent-with = Gesendet mit Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Standard
 settings-signature-make-default = Als Standard

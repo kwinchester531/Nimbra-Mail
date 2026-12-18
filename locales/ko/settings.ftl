@@ -61,6 +61,12 @@ settings-sign-out = 로그아웃
 # { $email } is the account's address.
 settings-sign-out-title = { $email }에서 로그아웃하겠습니까?
 settings-sign-out-detail = Nimbra가 이 계정에서 로그아웃하고 이 { -device }에서 해당 메일을 삭제합니다. 서버에 있는 메일과 다른 계정은 그대로 유지됩니다.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = 계정 끄기
+settings-account-turn-on = 계정 켜기
+# The switch's tip when the account is the only one on.
+settings-account-last-on = 하나 이상의 계정은 켜진 상태로 유지됩니다
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = 선
 settings-separation-stripes = 줄무늬
 settings-subject-own-line = 제목을 별도의 줄에 표시
 settings-subject-own-line-detail = 메시지 목록에서 이메일의 앞부분이 제목 아래에 표시됩니다.
+settings-two-line-preview = 미리보기를 두 줄로 표시
+settings-two-line-preview-detail = 제목 아래에 이메일의 앞부분을 한 줄 높이에 두 줄로 표시합니다.
+settings-unread-stand-out = 읽지 않은 메일 강조
+settings-unread-stand-out-detail = 읽지 않은 메일은 굵게, 읽은 메일은 차분하게 표시합니다.
+settings-account-colors = 계정 색상
+settings-account-colors-detail = 모든 받은 편지함처럼 여러 계정의 목록에서 각 이메일 왼쪽에 가는 막대로 계정 색상을 표시합니다.
 settings-row-buttons = 대화의 버튼, 최대 4개
 settings-row-button-done = 완료로 표시
 settings-row-button-snooze = 다시 알림
@@ -325,6 +337,7 @@ settings-signatures-account = 계정마다 고유한 서명이 있으며, 모든
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 계정당 서명은 { $n }개까지 만들 수 있습니다.
 settings-signature-new = 새로운 서명
+settings-signature-sent-with = Nimbra에서 보냄
 # Beside the default signature, and its badge.
 settings-signature-default = 기본
 settings-signature-make-default = 기본으로 설정

@@ -61,6 +61,12 @@ settings-sign-out = Esci
 # { $email } is the account's address.
 settings-sign-out-title = Uscire da { $email }?
 settings-sign-out-detail = Nimbra esce dall’account ed elimina la sua posta da questo { -device }. La posta sul server e gli altri account restano come sono.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Disattiva account
+settings-account-turn-on = Attiva account
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Almeno un account resta attivo
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Linee
 settings-separation-stripes = Strisce
 settings-subject-own-line = Oggetto su una riga a sé
 settings-subject-own-line-detail = Nell’elenco dei messaggi, l’inizio dell’email va sotto l’oggetto.
+settings-two-line-preview = Anteprima su due righe
+settings-two-line-preview-detail = Sotto l’oggetto, l’inizio dell’email occupa due righe, nell’altezza di una.
+settings-unread-stand-out = Metti in risalto la posta non letta
+settings-unread-stand-out-detail = Posta non letta in grassetto, quella letta più discreta.
+settings-account-colors = Colori degli account
+settings-account-colors-detail = In un elenco di più account, come Tutta la posta in arrivo, una sottile barra a sinistra di ogni email mostra il colore del suo account.
 settings-row-buttons = Pulsanti su una conversazione, fino a quattro
 settings-row-button-done = Segna come fatto
 settings-row-button-snooze = Posticipa
@@ -330,6 +342,7 @@ settings-signatures-account = Ogni account ha le sue firme, più quelle condivis
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Un account può avere { $n } firme.
 settings-signature-new = Nuova firma
+settings-signature-sent-with = Inviato con Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Predefinita
 settings-signature-make-default = Imposta come predefinita

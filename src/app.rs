@@ -24,9 +24,8 @@ use crate::settings::AliasSource;
 use crate::theme::{Theme, Tone, c, fade, gradient};
 use crate::toast::{self, Toast};
 use crate::ui::{
-    ATTACHMENT_PILL_WIDTH, ButtonKind, OwnPress, Press, attachment_pill, avatar, button, dp,
-    from_screen, icon, icon_button, icon_button_nudged, kbd, meta, mono, overline, pill, shadow,
-    tip, to_screen, zoom,
+    Attached, ButtonKind, OwnPress, Press, attachment_pill, avatar, button, dp, from_screen, icon,
+    icon_button, icon_button_nudged, kbd, meta, mono, overline, pill, shadow, tip, to_screen, zoom,
 };
 use crate::webview::HtmlView;
 use nimbra_core::accounts::Kind as AccountKind;
@@ -1324,13 +1323,17 @@ pub struct Nimbra {
     body_failed: HashSet<ThreadKey>,
     loading_more: bool,
     /// Threads moved out of the inbox to a label, so Undo can take the label off again.
-    moved: HashMap<String, String>,
+    /// By thread and account: two accounts can know one message by the same thread id.
+    moved: HashMap<ThreadKey, String>,
     /// Threads moved out of a label to the inbox, with that label and the sender it
     /// unblocked (once known), so Undo puts the label back and blocks them again.
-    left_label: HashMap<String, (String, Option<String>)>,
+    left_label: HashMap<ThreadKey, (String, Option<String>)>,
+    /// Threads moved out of the open folder into another, on a server that keeps each
+    /// message in one (`move_selected`), with that folder, so Undo moves them back there.
+    left_folder: HashMap<ThreadKey, String>,
     /// Those of them whose move is still on its way: undone meanwhile, they go back once
     /// it is done (`leave_label`).
-    leaving: HashSet<String>,
+    leaving: HashSet<ThreadKey>,
     /// A question waiting for a yes (delete forever, delete a label).
     confirm: Option<Ask>,
     /// The writing help's card for the open conversation (`ai_ui`).
@@ -1571,7 +1574,7 @@ pub struct Nimbra {
     /// was opened meanwhile.
     unread_return: Option<(ThreadKey, Option<ThreadKey>)>,
     /// What took each cleared thread out of the list, so undo can reverse it.
-    removed_by: HashMap<String, mail::Change>,
+    removed_by: HashMap<ThreadKey, mail::Change>,
     config: Option<gmail::Config>,
     /// Microsoft's sign-in (Outlook.com, Microsoft 365), when it is set up on this Mac.
     microsoft: Option<crate::microsoft::Config>,
@@ -1729,6 +1732,9 @@ pub struct Nimbra {
     /// Remote images the user asked to load, by URL. Nothing is fetched before that.
     images: HashMap<String, Arc<gpui::Image>>,
     image_requests: HashSet<String>,
+    /// Remote images whose fetch failed: not asked for again until a conversation is
+    /// opened (`images_on_open`).
+    image_failed: HashSet<String>,
     /// Threads visited before / after the current one, for the back and forward buttons.
     back: Vec<usize>,
     forward: Vec<usize>,
@@ -1793,8 +1799,7 @@ impl Nimbra {
         let demo = sample
             || (config.is_none()
                 && !settings
-                    .accounts
-                    .iter()
+                    .on_accounts()
                     .any(|a| a.kind() != AccountKind::Gmail));
         let mails = if demo { inbox() } else { Vec::new() };
         // Sample data never asks the network or the real store for pictures.
@@ -2065,6 +2070,7 @@ impl Nimbra {
             loading_more: false,
             moved: HashMap::new(),
             left_label: HashMap::new(),
+            left_folder: HashMap::new(),
             leaving: HashSet::new(),
             confirm: None,
             ai_card: None,
@@ -2344,6 +2350,7 @@ impl Nimbra {
             reload_gen: 0,
             images: HashMap::new(),
             image_requests: HashSet::new(),
+            image_failed: HashSet::new(),
             back: Vec::new(),
             forward: Vec::new(),
         };
@@ -2703,6 +2710,7 @@ impl Nimbra {
         let active = this.settings.active.clone();
         if mail::is_account_id(&active)
             && (active.is_empty() || this.settings.accounts.iter().any(|a| a.id == active))
+            && !this.settings.is_off(&active)
         {
             this.account_id = active;
         }
@@ -2712,8 +2720,7 @@ impl Nimbra {
             && !this.not_gmail(&this.account_id)
             && let Some(id) = this
                 .settings
-                .accounts
-                .iter()
+                .on_accounts()
                 .find(|a| a.kind() != AccountKind::Gmail)
                 .map(|a| a.id.clone())
         {

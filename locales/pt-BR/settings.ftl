@@ -61,6 +61,12 @@ settings-sign-out = Sair
 # { $email } is the account's address.
 settings-sign-out-title = Sair de { $email }?
 settings-sign-out-detail = O Nimbra sai da conta e exclui os e-mails dela deste { -device }. Os e-mails no servidor e suas outras contas continuam como estão.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Desativar conta
+settings-account-turn-on = Ativar conta
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Pelo menos uma conta continua ativada
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Linhas
 settings-separation-stripes = Listras
 settings-subject-own-line = Assunto em linha própria
 settings-subject-own-line-detail = Na lista de mensagens, o início do e-mail fica abaixo do assunto.
+settings-two-line-preview = Prévia em duas linhas
+settings-two-line-preview-detail = Abaixo do assunto, o início do e-mail ocupa duas linhas, na altura de uma.
+settings-unread-stand-out = Destacar e-mails não lidos
+settings-unread-stand-out-detail = E-mails não lidos em negrito, lidos mais discretos.
+settings-account-colors = Cores das contas
+settings-account-colors-detail = Em uma lista de várias contas, como Todas as caixas, uma barra fina à esquerda de cada e-mail mostra a cor da sua conta.
 settings-row-buttons = Botões em uma conversa, até quatro
 settings-row-button-done = Marcar como concluído
 settings-row-button-snooze = Adiar
@@ -330,6 +342,7 @@ settings-signatures-account = Cada conta tem suas assinaturas, além das compart
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Uma conta pode ter { $n } assinaturas.
 settings-signature-new = Nova assinatura
+settings-signature-sent-with = Enviado com o Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Padrão
 settings-signature-make-default = Tornar padrão

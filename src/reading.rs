@@ -5,6 +5,11 @@ use super::selection::BLOCK_IDS;
 use super::*;
 use crate::data::Header;
 use crate::print;
+use crate::ui::ATTACHED_GAP;
+
+/// Remote images kept in memory across conversations: past this many they go as the next
+/// conversation is opened (`Nimbra::images_on_open`).
+const KEPT_IMAGES: usize = 200;
 
 /// "Fri, Nov 21, 2026 at 9:41 PM", as the Mac shows dates (`when`); empty when unknown.
 pub(super) fn long_date(timestamp_ms: i64) -> String {
@@ -1683,10 +1688,12 @@ impl Nimbra {
 
     /// Fetches the remote images of a message after the user asked for them.
     fn load_images(&mut self, sources: Vec<String>, cx: &mut Context<Self>) {
-        // At most 16 more each time: a message drawn again asks for the next ones.
+        // At most 16 more each time: a message drawn again asks for the next ones. One
+        // that failed waits for a conversation to be opened (`images_on_open`): asked
+        // again at each drawing, an image that cannot load would be fetched without end.
         let new: Vec<String> = sources
             .into_iter()
-            .filter(|url| !self.image_requests.contains(url))
+            .filter(|url| self.image_waits(url))
             .take(16)
             .collect();
         for url in new {
@@ -1699,25 +1706,56 @@ impl Nimbra {
                     .background_executor()
                     .spawn(async move { rich::fetch_image(&fetch_url) })
                     .await;
-                let Ok((kind, bytes)) = result else {
-                    return;
-                };
-                let format = match kind {
-                    rich::ImageKind::Png => gpui::ImageFormat::Png,
-                    rich::ImageKind::Jpeg => gpui::ImageFormat::Jpeg,
-                    rich::ImageKind::Gif => gpui::ImageFormat::Gif,
-                    rich::ImageKind::Webp => gpui::ImageFormat::Webp,
-                };
-                this.update(cx, |this, cx| {
-                    this.images
-                        .insert(url, Arc::new(gpui::Image::from_bytes(format, bytes)));
-                    cx.notify();
-                })
-                .ok();
+                this.update(cx, |this, cx| this.image_fetched(url, result, cx))
+                    .ok();
             })
             .detach();
         }
         cx.notify();
+    }
+
+    /// A remote image fetched, or not: kept to draw, or left to be asked for again once a
+    /// conversation is opened.
+    pub(super) fn image_fetched(
+        &mut self,
+        url: String,
+        result: anyhow::Result<(rich::ImageKind, Vec<u8>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok((kind, bytes)) = result else {
+            self.image_requests.remove(&url);
+            self.image_failed.insert(url);
+            return;
+        };
+        let format = match kind {
+            rich::ImageKind::Png => gpui::ImageFormat::Png,
+            rich::ImageKind::Jpeg => gpui::ImageFormat::Jpeg,
+            rich::ImageKind::Gif => gpui::ImageFormat::Gif,
+            rich::ImageKind::Webp => gpui::ImageFormat::Webp,
+        };
+        self.images
+            .insert(url, Arc::new(gpui::Image::from_bytes(format, bytes)));
+        cx.notify();
+    }
+
+    /// Whether the remote image `url` is still to be fetched: not asked for yet, and not
+    /// failed since a conversation was last opened.
+    pub(super) fn image_waits(&self, url: &str) -> bool {
+        !self.image_requests.contains(url) && !self.image_failed.contains(url)
+    }
+
+    /// A conversation is opened: images that failed may load now, and past `KEPT_IMAGES`
+    /// the images kept so far go (fetched again if shown again), with what GPUI decoded of
+    /// them to draw them. Let go only here, never while a conversation is drawn, which
+    /// would ask again for the ones it shows.
+    pub(super) fn images_on_open(&mut self, cx: &mut App) {
+        self.image_failed.clear();
+        if self.images.len() > KEPT_IMAGES {
+            for (_, image) in self.images.drain() {
+                image.remove_asset(cx);
+            }
+            self.image_requests.clear();
+        }
     }
 
     /// Where the first word a search found is, `y` down its element: once a search has
@@ -1786,7 +1824,7 @@ impl Nimbra {
         let sources = rich::image_sources(blocks);
         let shown = self.reader_images_shown(thread);
         let asked = shown && !self.settings.reader_images;
-        let mut pending = shown && sources.iter().any(|src| !self.image_requests.contains(src));
+        let mut pending = shown && sources.iter().any(|src| self.image_waits(src));
         let drafts = self.in_drafts();
         if pending
             && (self.settings.load_images
@@ -2209,7 +2247,7 @@ impl Nimbra {
         face: AnyElement,
         name: &str,
         snippet: &str,
-        files: bool,
+        files: Attached,
         when: &str,
         turn: f32,
         chip: Option<Div>,
@@ -2250,12 +2288,16 @@ impl Nimbra {
                         let scale = row_text.size / 13.;
                         let taken = 8. * scale * name.chars().count() as f32
                             + 7.5 * when.chars().count() as f32
-                            + if files { MESSAGE_CLIP + 12. } else { 0. }
+                            + if files.any() {
+                                files.glyphs() * (MESSAGE_CLIP + ATTACHED_GAP) - ATTACHED_GAP + 12.
+                            } else {
+                                0.
+                            }
                             + if chip_shown { 80. } else { 0. };
                         ((column - 160. - taken) / (7. * scale)).clamp(8., 110.) as usize
                     })),
             )
-            .when(files, |d| d.child(message_clip(t.faint)))
+            .when(files.any(), |d| d.child(message_clip(t.faint, files)))
             .child(mono(when.to_string(), t.faint))
             .child(fold_arrow(turn, t.faint))
     }
@@ -2848,7 +2890,7 @@ impl Nimbra {
         let earlier = |face: AnyElement,
                        name: &str,
                        snippet: &str,
-                       files: bool,
+                       files: Attached,
                        when: &str,
                        turn: f32,
                        chip: Option<Div>| {
@@ -2984,7 +3026,7 @@ impl Nimbra {
                                         face,
                                         &e.sender,
                                         &e.snippet,
-                                        has_files(&e.header),
+                                        attached(&e.header),
                                         &when,
                                         turn,
                                         bin_chip(t, &e.header, m.listed_in),
@@ -3646,15 +3688,19 @@ impl Nimbra {
                             }),
                     )
                     // Where its folded line has it, so nothing moves as the message opens.
-                    .when(has_files(header) || (index == 0 && mail.rich), |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .h(dp(HEADER_LINE))
-                                .child(message_clip(t.text3)),
-                        )
+                    .map(|d| {
+                        let mut what = attached(header);
+                        what.files |= index == 0 && mail.rich;
+                        d.when(what.any(), |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .h(dp(HEADER_LINE))
+                                    .child(message_clip(t.text3, what)),
+                            )
+                        })
                     })
                     .child(
                         mono(time, t.text3)
@@ -5837,24 +5883,37 @@ const ORIGINAL_GAP: f32 = 12.;
 /// Under a thread's latest message, open in the stack of folded ones.
 const LATEST_PAD: f32 = 14.;
 
-/// The paperclip beside a message's time.
+/// The paperclip (and calendar) beside a message's time.
 const MESSAGE_CLIP: f32 = 12.;
 
-/// Whether files are attached to a message: the ones its attachment cards show, the list's
-/// rule (an image in the body is not one).
-fn has_files(header: &crate::data::Header) -> bool {
-    !header.attachments.is_empty()
+/// What is attached to a message: the files its attachment cards show, the list's rule (an
+/// image in the body is not one), an invitation's calendar apart from the others.
+fn attached(header: &crate::data::Header) -> Attached {
+    let calendars = header
+        .attachments
+        .iter()
+        .map(|a| is_calendar(&a.name, &a.mime));
+    let (mut invite, mut files) = (false, false);
+    for calendar in calendars {
+        invite |= calendar;
+        files |= !calendar;
+    }
+    Attached { invite, files }
 }
 
-/// The paperclip beside the time of a message with files, folded or open: the list's
-/// glyph, at the size of the line's other small marks.
-fn message_clip(color: Hsla) -> impl IntoElement {
+/// The calendar and paperclip beside the time of a message with an invitation or files,
+/// folded or open: the list's glyphs, at the size of the line's other small marks.
+fn message_clip(color: Hsla, what: Attached) -> impl IntoElement {
     div()
         .id("message-files")
         .flex()
         .flex_none()
         .items_center()
-        .child(icon("clip", MESSAGE_CLIP, color))
+        .gap(dp(ATTACHED_GAP))
+        .when(what.invite, |d| {
+            d.child(icon("calendar", MESSAGE_CLIP, color))
+        })
+        .when(what.files, |d| d.child(icon("clip", MESSAGE_CLIP, color)))
 }
 
 /// Where a message's attachments start: under its email, in line with the email's text

@@ -154,9 +154,9 @@ pub(super) struct Composer {
     pub(super) saved: bool,
     /// Fills a window of its own instead of floating over the mail.
     pub(super) full: bool,
-    /// The pointer is over a button of the editor's page ("•••", the signature's handle):
-    /// the editor's space shows the pointing hand (`EditorEvent::Pointer`).
-    pub(super) pointing: bool,
+    /// The cursor the editor's space shows while the pointer is over a button of its page
+    /// ("•••", the signature's handle) or a picture's corner (`EditorEvent::Pointer`).
+    pub(super) pointing: Option<gpui::CursorStyle>,
     /// A reply's conversation, under which it is written in the main window's reading
     /// pane while that conversation is open (`Nimbra::compose_docked`); `docked`: it is
     /// there, not floating (the pop-out button).
@@ -810,7 +810,7 @@ impl Nimbra {
             answers: None,
             reply_home: None,
             full: false,
-            pointing: false,
+            pointing: None,
             // An answer goes under its conversation; a new message floats.
             dock_on: (kind != ComposeKind::New)
                 .then(|| self.mails.get(self.selected).map(|m| self.thread_key(m)))
@@ -1202,7 +1202,7 @@ impl Nimbra {
             EditorEvent::Ready => {
                 // A new page has no pointer over its buttons yet.
                 if let Some(composer) = &mut self.compose {
-                    composer.pointing = false;
+                    composer.pointing = None;
                 }
                 self.editor_ready = true;
                 self.editor_painted = false;
@@ -1329,7 +1329,13 @@ impl Nimbra {
             }
             EditorEvent::Save => self.save_draft(cx),
             EditorEvent::ToggleFull => self.toggle_compose_window(cx),
-            EditorEvent::Dropped(paths) => self.attach_files(paths, cx),
+            EditorEvent::Dropped { paths, at } => {
+                if let Some(editor) = &self.editor {
+                    let at = editor.page_point(at);
+                    let session = self.compose.as_ref().map_or(0, |c| c.serial);
+                    self.take_files(session, paths, Some(at), cx);
+                }
+            }
             // The page asks: it cannot read the clipboard itself.
             EditorEvent::PastePlain => {
                 let text = cx.read_from_clipboard().and_then(|item| item.text());
@@ -2350,6 +2356,13 @@ impl Nimbra {
             None => ("", first),
         };
         let snippet: String = out.body.split_whitespace().collect::<Vec<_>>().join(" ");
+        let calendars: Vec<bool> = out
+            .files
+            .iter()
+            .map(|f| (&f.name, &f.mime))
+            .chain(out.kept.iter().map(|a| (&a.name, &a.mime)))
+            .map(|(name, mime)| mail::is_invite_file(name, mime))
+            .collect();
         let summary = mail::Summary {
             id: id.clone(),
             sender: if name.is_empty() { address } else { name }.to_string(),
@@ -2365,8 +2378,10 @@ impl Nimbra {
             labels: vec!["DRAFT".into()],
             message_labels: vec![vec!["DRAFT".into()]],
             senders: Vec::new(),
-            // Whether it carries files, as Drafts will say once Gmail has the draft.
-            has_attachments: Some(!out.files.is_empty() || !out.kept.is_empty()),
+            // Whether it carries an invitation and other files, as Drafts will say once
+            // Gmail has the draft (by the engine's rule, so the row does not change then).
+            has_attachments: Some(calendars.contains(&false)),
+            has_invite: Some(calendars.contains(&true)),
             people: Vec::new(),
         };
         let mut row: Mail = nimbra_core::listing::Row::from_summary(summary).into();
@@ -2871,8 +2886,17 @@ impl Nimbra {
     ) {
         let result = match result {
             Err(error) if self.shown_signed_out(&error) => {
-                self.compose = None;
-                self.composer_gone(cx);
+                // The message being written goes with the account signed out, as its closed
+                // ones do (`fail`): not another account's, which the failed save need not be.
+                let shown = self.account_id.clone();
+                if self
+                    .compose
+                    .as_ref()
+                    .is_some_and(|c| c.account.as_deref().unwrap_or(&shown) == shown)
+                {
+                    self.compose = None;
+                    self.composer_gone(cx);
+                }
                 self.fail(error, cx);
                 return;
             }
@@ -3294,10 +3318,16 @@ impl Nimbra {
         self.composer_gone(cx);
         composer.suggest = None;
         let unsaved = composer.saving || (composer.dirty() && composer.has_content(cx));
-        if self.connection.is_some() && unsaved {
+        if unsaved {
             let serial = composer.serial;
+            // Saved through its own account's connection, which need not be the account
+            // shown. Without one yet (just after launch), it waits parked and is saved once
+            // that account connects (`save_waiting_drafts`).
+            let connected = self.client_for(composer.account.as_deref()).is_some();
             self.parked.push((Parked::Closing, composer));
-            self.save_composer(serial, false, cx);
+            if connected {
+                self.save_composer(serial, false, cx);
+            }
         } else if composer.draft_id.is_some() && composer.listed_as.is_none() {
             // Saved already (as typing paused): in Drafts now all the same, its composer
             // kept for Edit draft on that row until Drafts is listed again.
@@ -3330,6 +3360,27 @@ impl Nimbra {
             }
         }
         cx.notify();
+    }
+
+    /// Saves the closed composers that waited for their account's connection: closed with
+    /// edits while it had none (`close_compose`).
+    pub(super) fn save_waiting_drafts(&mut self, cx: &mut Context<Self>) {
+        let waiting: Vec<u64> = self
+            .parked
+            .iter()
+            .filter(|(kind, c)| {
+                *kind == Parked::Closing
+                    && !c.saving
+                    && !c.sending
+                    && c.dirty()
+                    && c.has_content(cx)
+                    && self.client_for(c.account.as_deref()).is_some()
+            })
+            .map(|(_, c)| c.serial)
+            .collect();
+        for serial in waiting {
+            self.save_composer(serial, false, cx);
+        }
     }
 
     /// The Discard button: closes the composer and deletes its draft, unless undone.
@@ -3673,27 +3724,7 @@ impl Nimbra {
         };
         let used = composer.used_attachment_bytes();
         match media::read_clipboard(cx) {
-            Some(ClipboardMedia::Files(paths)) => {
-                cx.spawn(async move |this, cx| {
-                    let prepared = cx
-                        .background_executor()
-                        .spawn(async move { media::prepare_pasted_files(paths, used) })
-                        .await;
-                    this.update(cx, |this, cx| match prepared {
-                        Ok(pasted) => {
-                            this.apply_pasted_images(session, Ok(pasted.images), cx);
-                            if !pasted.attach.is_empty()
-                                && this.compose.as_ref().is_some_and(|c| c.serial == session)
-                            {
-                                this.attach_files(pasted.attach, cx);
-                            }
-                        }
-                        Err(error) => this.apply_pasted_images(session, Err(error), cx),
-                    })
-                    .ok();
-                })
-                .detach();
-            }
+            Some(ClipboardMedia::Files(paths)) => self.take_files(session, paths, None, cx),
             Some(ClipboardMedia::Image(bytes)) => {
                 cx.spawn(async move |this, cx| {
                     let prepared = cx
@@ -3703,7 +3734,7 @@ impl Nimbra {
                         })
                         .await;
                     this.update(cx, |this, cx| {
-                        this.apply_pasted_images(session, prepared, cx);
+                        this.apply_pasted_images(session, prepared, None, cx);
                     })
                     .ok();
                 })
@@ -3717,11 +3748,48 @@ impl Nimbra {
         }
     }
 
-    /// Inserts prepared pictures at the editor's cursor, or shows why they were not.
+    /// Files pasted, or dropped on the message (`at`, in the editor's page): pictures go
+    /// in there, other files are attached. Reading and converting happen on the background
+    /// executor.
+    fn take_files(
+        &mut self,
+        session: u64,
+        paths: Vec<std::path::PathBuf>,
+        at: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(composer) = self.compose.as_ref().filter(|c| c.serial == session) else {
+            return;
+        };
+        let used = composer.used_attachment_bytes();
+        cx.spawn(async move |this, cx| {
+            let prepared = cx
+                .background_executor()
+                .spawn(async move { crate::paste_media::prepare_pasted_files(paths, used) })
+                .await;
+            this.update(cx, |this, cx| match prepared {
+                Ok(pasted) => {
+                    this.apply_pasted_images(session, Ok(pasted.images), at, cx);
+                    if !pasted.attach.is_empty()
+                        && this.compose.as_ref().is_some_and(|c| c.serial == session)
+                    {
+                        this.attach_files(pasted.attach, cx);
+                    }
+                }
+                Err(error) => this.apply_pasted_images(session, Err(error), at, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Inserts prepared pictures at the editor's cursor, or the first where it was dropped
+    /// (`at`) and the rest after it, or shows why they were not.
     fn apply_pasted_images(
         &mut self,
         session: u64,
         result: Result<Vec<crate::paste_media::InlineImage>, crate::paste_media::PasteError>,
+        mut at: Option<(f32, f32)>,
         cx: &mut Context<Self>,
     ) {
         let Some(composer) = self.compose.as_mut().filter(|c| c.serial == session) else {
@@ -3732,7 +3800,7 @@ impl Nimbra {
                 composer.error = None;
                 for img in images {
                     if let Some(editor) = &self.editor {
-                        editor.insert_image(&img.id, &img.data_uri);
+                        editor.insert_image(&img.id, &img.data_uri, at.take(), img.name.as_deref());
                     }
                     composer.inline_images.insert(img.id.clone(), img);
                 }
@@ -4017,7 +4085,8 @@ impl Nimbra {
     /// other addresses (aliases). A reply too: it goes from its thread's account unless
     /// changed (see `Composer::reply_home`).
     fn can_change_from(&self) -> bool {
-        !self.is_demo() && self.compose.is_some() && several_addresses(&self.settings.accounts)
+        let on: Vec<crate::settings::AccountRef> = self.settings.on_accounts().cloned().collect();
+        !self.is_demo() && self.compose.is_some() && several_addresses(&on)
     }
 
     /// The account `id` as Settings keep it.
@@ -4288,7 +4357,7 @@ impl Nimbra {
     /// Who a new message is from: the account on screen, or in a view of every account
     /// (All inboxes and the like) the default account.
     fn new_message_account(&self) -> Option<String> {
-        if self.is_demo() || self.settings.accounts.len() < 2 {
+        if self.is_demo() || self.settings.on_accounts().count() < 2 {
             return None;
         }
         let id = if matches!(self.mailbox, View::Every(_)) {
@@ -5403,7 +5472,27 @@ impl Nimbra {
                         .relative()
                         .flex_1()
                         .min_h(dp(BODY_MIN))
-                        .when(pointing, |d| d.cursor(gpui::CursorStyle::PointingHand))
+                        .when_some(pointing, |d, cursor| d.cursor(cursor))
+                        // On Linux the app takes drops itself (`EditorView`): files dropped on
+                        // the message put pictures in there, as the web views' drops do.
+                        .when(cfg!(target_os = "linux"), |d| {
+                            let at = self.editor_origin.clone();
+                            d.on_drop(cx.listener(
+                                move |this, paths: &gpui::ExternalPaths, window, cx| {
+                                    cx.stop_propagation();
+                                    let (x, y) = at.get();
+                                    let point = window.mouse_position();
+                                    let session = this.compose.as_ref().map_or(0, |c| c.serial);
+                                    let dropped = (f32::from(point.x) - x, f32::from(point.y) - y);
+                                    this.take_files(
+                                        session,
+                                        paths.paths().to_vec(),
+                                        Some(dropped),
+                                        cx,
+                                    );
+                                },
+                            ))
+                        })
                         .key_context("Editor")
                         .track_focus(&self.editor_focus)
                         .child(
@@ -6516,7 +6605,9 @@ mod tests {
 
     #[test]
     fn a_signature_picture_stays_through_edits_and_drafts() {
-        crate::folders::sandbox();
+        // The picture is kept in the tests' shared folders: an app opening meanwhile
+        // empties them, and drops pictures its settings do not use (`forget_unused`).
+        let _one = crate::app::app_tests::one_app();
         let logo = image::RgbaImage::from_pixel(120, 60, image::Rgba([120, 80, 230, 255]));
         let mut png = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(logo)
@@ -6917,6 +7008,63 @@ mod window_tests {
             .values()
             .map(|d| (d.to.clone(), d.subject.clone(), d.body.clone()))
             .collect()
+    }
+
+    /// The answer to saving a draft of the account shown: its sign-in has expired.
+    fn shown_sign_in_expired(
+        nimbra: &Entity<Nimbra>,
+        fake: &Arc<Fake>,
+        cx: &mut gpui::VisualTestContext,
+    ) {
+        nimbra.update(cx, |nimbra, cx| {
+            let shown = nimbra.account_id.clone();
+            let expired = mail::SignedOut {
+                account: shown.clone(),
+            };
+            // A save started before (a draft closed since): not the open composer's.
+            nimbra.composer_saved(
+                u64::MAX,
+                1,
+                false,
+                Err(expired.into()),
+                (shown, fake.clone()),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+    }
+
+    #[test]
+    fn another_accounts_message_stays_open_when_the_shown_sign_in_expires() {
+        let shown = Fake::new("me@example.com");
+        let work = Fake::new("work@example.com");
+        let mut app = gpui::TestAppContext::single();
+        let (_one, nimbra, cx) = signed_in(&mut app, shown.clone());
+        let work_id = mail::new_account_id().expect("an account id");
+        nimbra.update(cx, |nimbra, _| {
+            nimbra.others.insert(work_id.clone(), work.clone());
+        });
+        write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+        nimbra.update(cx, |nimbra, _| {
+            if let Some(composer) = &mut nimbra.compose {
+                composer.account = Some(work_id.clone());
+            }
+        });
+        shown_sign_in_expired(&nimbra, &shown, cx);
+        assert!(
+            open(&nimbra, cx),
+            "the other account's message is still being written"
+        );
+    }
+
+    #[test]
+    fn the_shown_accounts_message_closes_when_its_sign_in_expires() {
+        let shown = Fake::new("me@example.com");
+        let mut app = gpui::TestAppContext::single();
+        let (_one, nimbra, cx) = signed_in(&mut app, shown.clone());
+        write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+        shown_sign_in_expired(&nimbra, &shown, cx);
+        assert!(!open(&nimbra, cx));
     }
 
     fn lunch() -> Vec<(String, String, String)> {

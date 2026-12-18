@@ -61,6 +61,12 @@ settings-sign-out = Sign out
 # { $email } is the account's address.
 settings-sign-out-title = Sign out of { $email }?
 settings-sign-out-detail = Nimbra signs out of it and deletes its mail from this { -device }. Its mail on the server, and your other accounts, stay as they are.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Turn off account
+settings-account-turn-on = Turn on account
+# The switch's tip when the account is the only one on.
+settings-account-last-on = At least one account stays on
 
 # Settings › General
 
@@ -190,6 +196,12 @@ settings-separation-lines = Lines
 settings-separation-stripes = Stripes
 settings-subject-own-line = Subject on its own line
 settings-subject-own-line-detail = In the message list, the start of the email goes under the subject.
+settings-two-line-preview = Preview on two lines
+settings-two-line-preview-detail = Under the subject, the start of the email takes two lines, in the space of one.
+settings-unread-stand-out = Make unread mail stand out
+settings-unread-stand-out-detail = Unread mail in bold, read mail quieter.
+settings-account-colors = Account colors
+settings-account-colors-detail = In a list of several accounts, such as All inboxes, a thin bar in each account’s color runs down the left of its emails.
 # Settings › Appearance: which buttons a conversation's row in the list shows under the pointer.
 settings-row-buttons = Buttons on a conversation, up to four
 settings-row-button-done = Mark done
@@ -331,6 +343,8 @@ settings-signatures-account = Each account has its signatures, and any shared wi
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = An account can have { $n } signatures.
 settings-signature-new = New signature
+# A new account's first signature. Keep the word "Nimbra" as it is: it becomes a link to nimbra.me.
+settings-signature-sent-with = Sent with Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Default
 settings-signature-make-default = Make default

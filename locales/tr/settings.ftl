@@ -61,6 +61,12 @@ settings-sign-out = Oturumu kapat
 # { $email } is the account's address.
 settings-sign-out-title = { $email } hesabının oturumu kapatılsın mı?
 settings-sign-out-detail = Nimbra bu hesabın oturumunu kapatır ve postalarını bu { -device } üzerinden siler. Sunucudaki postaları ve diğer hesaplarınız olduğu gibi kalır.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Hesabı devre dışı bırak
+settings-account-turn-on = Hesabı etkinleştir
+# The switch's tip when the account is the only one on.
+settings-account-last-on = En az bir hesap etkin kalır
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Çizgiler
 settings-separation-stripes = Şeritler
 settings-subject-own-line = Konu ayrı satırda
 settings-subject-own-line-detail = İleti listesinde e-postanın başı konunun altında görünür.
+settings-two-line-preview = İki satırda önizleme
+settings-two-line-preview-detail = Konunun altında e-postanın başı, tek satırın yüksekliğinde iki satır kaplar.
+settings-unread-stand-out = Okunmamış postaları öne çıkar
+settings-unread-stand-out-detail = Okunmamış postalar kalın, okunanlar daha sakin.
+settings-account-colors = Hesap renkleri
+settings-account-colors-detail = Tüm gelen kutuları gibi birden çok hesabın listesinde, her e-postanın solundaki ince bir çubuk hesabının rengini gösterir.
 settings-row-buttons = Bir konuşmadaki düğmeler, en fazla dört
 settings-row-button-done = Bitti olarak işaretle
 settings-row-button-snooze = Ertele
@@ -326,6 +338,7 @@ settings-signatures-account = Her hesabın kendi imzaları ve tümüyle paylaş�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Bir hesabın en fazla { $n } imzası olabilir.
 settings-signature-new = Yeni imza
+settings-signature-sent-with = Nimbra ile gönderildi
 # Beside the default signature, and its badge.
 settings-signature-default = Varsayılan
 settings-signature-make-default = Varsayılan yap

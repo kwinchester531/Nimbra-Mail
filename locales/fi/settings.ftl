@@ -61,6 +61,12 @@ settings-sign-out = Kirjaudu ulos
 # { $email } is the account's address.
 settings-sign-out-title = Kirjaudutaanko ulos tililtä { $email }?
 settings-sign-out-detail = Nimbra kirjautuu ulos tililtä ja poistaa sen viestit, joita säilytetään tässä { -device }. Sen viestit palvelimella ja muut tilisi pysyvät ennallaan.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Laita tili pois päältä
+settings-account-turn-on = Laita tili päälle
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Vähintään yksi tili pysyy päällä
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Viivat
 settings-separation-stripes = Raidat
 settings-subject-own-line = Aihe omalla rivillään
 settings-subject-own-line-detail = Viestilistassa viestin alku näkyy aiheen alla.
+settings-two-line-preview = Esikatselu kahdella rivillä
+settings-two-line-preview-detail = Aiheen alla viestin alku vie kaksi riviä yhden rivin korkeudessa.
+settings-unread-stand-out = Korosta lukemattomat viestit
+settings-unread-stand-out-detail = Lukemattomat viestit lihavoituna, luetut hillitymmin.
+settings-account-colors = Tilien värit
+settings-account-colors-detail = Usean tilin listassa, kuten Kaikki saapuneet, kapea palkki kunkin viestin vasemmalla näyttää sen tilin värin.
 settings-row-buttons = Keskustelun painikkeet, enintään neljä
 settings-row-button-done = Merkitse valmiiksi
 settings-row-button-snooze = Torkuta
@@ -326,6 +338,7 @@ settings-signatures-account = Jokaisella tilillä on omat allekirjoituksensa sek
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Tilillä voi olla { $n } allekirjoitusta.
 settings-signature-new = Uusi allekirjoitus
+settings-signature-sent-with = Lähetetty Nimbra-sovelluksella
 # Beside the default signature, and its badge.
 settings-signature-default = Oletus
 settings-signature-make-default = Aseta oletukseksi

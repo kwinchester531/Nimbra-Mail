@@ -61,6 +61,12 @@ settings-sign-out = サインアウト
 # { $email } is the account's address.
 settings-sign-out-title = { $email }からサインアウトしますか？
 settings-sign-out-detail = Nimbraはこのアカウントからサインアウトし、そのメールをこの{ -device }から削除します。サーバー上のメールとほかのアカウントはそのまま残ります。
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = アカウントをオフにする
+settings-account-turn-on = アカウントをオンにする
+# The switch's tip when the account is the only one on.
+settings-account-last-on = 少なくとも1つのアカウントはオンのままになります
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = 線
 settings-separation-stripes = 縞模様
 settings-subject-own-line = 件名を別の行に表示
 settings-subject-own-line-detail = メッセージリストで、メールの冒頭を件名の下に表示します。
+settings-two-line-preview = プレビューを2行で表示
+settings-two-line-preview-detail = 件名の下に、メールの冒頭を1行分の高さで2行表示します。
+settings-unread-stand-out = 未読メールを目立たせる
+settings-unread-stand-out-detail = 未読メールを太字に、既読メールを控えめにします。
+settings-account-colors = アカウントの色
+settings-account-colors-detail = 「すべての受信ボックス」など複数アカウントの一覧で、各メールの左に細いバーでアカウントの色を表示します。
 settings-row-buttons = 会話のボタン（最大4つ）
 settings-row-button-done = 完了にする
 settings-row-button-snooze = スヌーズ
@@ -325,6 +337,7 @@ settings-signatures-account = 各アカウントの署名と、すべてのア�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 1つのアカウントで使える署名は{ $n }個までです。
 settings-signature-new = 新規署名
+settings-signature-sent-with = Nimbra から送信
 # Beside the default signature, and its badge.
 settings-signature-default = デフォルト
 settings-signature-make-default = デフォルトにする

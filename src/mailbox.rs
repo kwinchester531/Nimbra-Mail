@@ -134,12 +134,7 @@ impl Nimbra {
         {
             return;
         }
-        let accounts: Vec<String> = self
-            .settings
-            .accounts
-            .iter()
-            .map(|a| a.id.clone())
-            .collect();
+        let accounts: Vec<String> = self.settings.on_accounts().map(|a| a.id.clone()).collect();
         let inbox_record = record(View::Inbox, self.messages_in(View::Inbox));
         for account in accounts {
             let left = |(mail, done): &(&Mail, &bool)| !**done && self.account_of(mail) == account;
@@ -434,8 +429,7 @@ impl Nimbra {
                 .collect();
         }
         self.settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
             .filter_map(|account| {
                 let store = if account.id == self.account_id {
@@ -1568,7 +1562,8 @@ impl Nimbra {
             if let Some(position) = self.history.iter().position(|&row| row == index) {
                 self.forget_cleared(position, cx);
             }
-            self.removed_by.remove(&item.thread_id);
+            self.removed_by
+                .remove(&(item.thread_id.clone(), account.to_string()));
             self.done[index] = false;
             self.mails[index].unread = true;
             self.mails[index].labels = mail.labels.clone();
@@ -1589,7 +1584,7 @@ impl Nimbra {
                     self.forget_cleared(position, cx);
                 }
                 if let Some(id) = self.mails[index].id.clone() {
-                    self.removed_by.remove(&id);
+                    self.removed_by.remove(&(id, account.to_string()));
                 }
                 self.done[index] = false;
                 self.mails[index].unread = true;
@@ -2297,8 +2292,7 @@ impl Nimbra {
     pub(super) fn refresh_every_labels(&mut self) {
         self.account_labels = self
             .settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| account.id != self.account_id)
             .map(|account| {
                 let labels = self
@@ -2324,8 +2318,7 @@ impl Nimbra {
         };
         self.every_labels = listing::labels_by_name(
             self.settings
-                .accounts
-                .iter()
+                .on_accounts()
                 .map(|account| (account.id.as_str(), self.labels_of(&account.id))),
         );
         if let Some(name) = open {
@@ -2348,8 +2341,7 @@ impl Nimbra {
         view: View,
     ) -> Vec<(String, Arc<mail::Client>, Option<String>)> {
         self.settings
-            .accounts
-            .iter()
+            .on_accounts()
             .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
             // A search of one account (not the one shown) asks only it.
             .filter(|account| {
@@ -2414,12 +2406,12 @@ impl Nimbra {
             self.status = Status::Loading;
             let inbox_record = record(View::Inbox, self.messages_in(View::Inbox));
             // As when Nimbra opens: what was saved picks what to draw until Gmail answers.
-            self.all_inboxes_saved_empty =
-                inbox
-                    && !self.inbox_has_mail()
-                    && self.settings.accounts.iter().all(|account| {
-                        crate::store::Store::saved_empty(&account.id, &inbox_record)
-                    });
+            self.all_inboxes_saved_empty = inbox
+                && !self.inbox_has_mail()
+                && self
+                    .settings
+                    .on_accounts()
+                    .all(|account| crate::store::Store::saved_empty(&account.id, &inbox_record));
         }
         let check = self.checks.start(view, &self.query);
         let stops: Vec<_> = accounts
@@ -2447,6 +2439,7 @@ impl Nimbra {
             first_error: None,
             listed: false,
             carried: HashSet::new(),
+            unchecked: HashSet::new(),
         };
         cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
@@ -2572,6 +2565,9 @@ impl Nimbra {
             if let Ok((_, _, true)) = &result {
                 refilled.push(id.clone());
             }
+            if result.is_err() {
+                listing.unchecked.insert(id.clone());
+            }
             if result.is_ok() {
                 fresh.insert(id.clone());
                 self.every_reached
@@ -2650,7 +2646,7 @@ impl Nimbra {
                 .collect();
             self.account_unread.extend(fresh);
             self.all_inboxes_reached =
-                listing.failed == 0 && listing.asked >= self.settings.accounts.len();
+                listing.failed == 0 && listing.asked >= self.settings.on_accounts().count();
         }
         // A late account's next page goes with the others'.
         let mut all_pages = if listing.listed {
@@ -2693,10 +2689,12 @@ impl Nimbra {
         }
         if !listing.listed {
             let mut rows = rows;
-            if search || !done {
+            if search || !done || !listing.unchecked.is_empty() {
                 // Some accounts are still to answer: their rows from before stay on screen
                 // until they do, rather than leaving the list for a moment. In a search,
                 // the kept mail's hits of an account stay until its server has answered.
+                // One that could not be checked keeps the rows it had: a busy computer or
+                // server never empties the list.
                 let waiting: Vec<Mail> = self
                     .listed()
                     .into_iter()
@@ -2707,6 +2705,7 @@ impl Nimbra {
                             done,
                             answering.contains(id),
                             self.search_heard_from(listing.check, id),
+                            listing.unchecked.contains(id),
                         )
                     })
                     .collect();
@@ -3021,6 +3020,7 @@ impl Nimbra {
     /// then; see `load_selected`.
     pub(super) fn open_selected(&mut self, cx: &mut Context<Self>) {
         self.reader_idle = false;
+        self.images_on_open(cx);
         self.kept_unread = None;
         // One left before its content came is read now.
         if let Some((id, account)) = self.read_on_load.take()
@@ -3899,7 +3899,7 @@ impl Nimbra {
                 && let Some(label) = move_label
                 && let Some(row) = self.row_of(&id, &account)
             {
-                self.moved.remove(&id);
+                self.moved.remove(&(id.clone(), account.clone()));
                 self.remove_label(row, label, cx);
             }
         } else {
@@ -4292,6 +4292,9 @@ struct EveryListing {
     /// The accounts whose rows from before stayed on screen when the first answers went
     /// in, as they had not answered yet: replaced by what they answer, kept if they fail.
     carried: HashSet<String>,
+    /// The accounts that could not be checked (an error, or out of time): their rows from
+    /// before stay on screen (`listing::earlier_rows_stay`).
+    unchecked: HashSet<String>,
 }
 
 /// One account's part of every account's `view` from its kept mail: its change feed

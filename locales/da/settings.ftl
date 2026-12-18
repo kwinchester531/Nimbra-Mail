@@ -61,6 +61,12 @@ settings-sign-out = Log ud
 # { $email } is the account's address.
 settings-sign-out-title = Log ud af { $email }?
 settings-sign-out-detail = Nimbra logger ud af kontoen og sletter dens mail fra denne { -device }. Dens mail på serveren og dine andre konti forbliver, som de er.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Slå konto fra
+settings-account-turn-on = Slå konto til
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Mindst én konto forbliver slået til
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Linjer
 settings-separation-stripes = Striber
 settings-subject-own-line = Emne på sin egen linje
 settings-subject-own-line-detail = I beskedlisten står starten af mailen under emnet.
+settings-two-line-preview = Forhåndsvisning på to linjer
+settings-two-line-preview-detail = Under emnet fylder starten af mailen to linjer, i højden af én.
+settings-unread-stand-out = Få ulæste mails til at skille sig ud
+settings-unread-stand-out-detail = Ulæste mails med fed, læste mere afdæmpede.
+settings-account-colors = Kontofarver
+settings-account-colors-detail = I en liste med flere konti, som Alle indbakker, viser en smal bjælke til venstre for hver mail kontoens farve.
 settings-row-buttons = Knapper på en samtale, op til fire
 settings-row-button-done = Markér som færdig
 settings-row-button-snooze = Udsæt
@@ -326,6 +338,7 @@ settings-signatures-account = Hver konto har sine signaturer og dem, der deles m
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = En konto kan have { $n } signaturer.
 settings-signature-new = Ny signatur
+settings-signature-sent-with = Sendt med Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Standard
 settings-signature-make-default = Gør til standard

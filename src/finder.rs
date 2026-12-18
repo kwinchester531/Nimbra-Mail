@@ -407,6 +407,7 @@ fn facts(row: &Row) -> Row {
         unread: row.unread,
         starred: row.starred,
         has_attachments: row.has_attachments,
+        has_invite: row.has_invite,
         labels: row.labels.clone(),
         account: row.account.clone(),
         timestamp_ms: row.timestamp_ms,
@@ -502,10 +503,12 @@ pub(super) fn from_found(text: &str, words: &[String]) -> String {
         .rev()
         .nth(BEFORE)
         .map_or(0, |(at, _)| at);
-    // From the next word, not the middle of one.
+    // From the next word, not the middle of one: past the whole space, which may be wider
+    // than a byte (a no-break space).
     let from = text[start..]
-        .find(char::is_whitespace)
-        .map_or(start, |gap| start + gap + 1)
+        .char_indices()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(start, |(gap, space)| start + gap + space.len_utf8())
         .min(first.start);
     format!("…{}", &text[from..])
 }
@@ -701,7 +704,7 @@ pub(super) fn matching(
 impl Nimbra {
     /// Whether there is more than one account to search.
     pub(super) fn several_accounts(&self) -> bool {
-        !self.is_demo() && self.settings.accounts.len() >= 2
+        !self.is_demo() && self.settings.on_accounts().count() >= 2
     }
 
     /// The accounts a search started here looks in: the search's own, every account's
@@ -747,8 +750,7 @@ impl Nimbra {
         let scopes: Vec<Scope> = std::iter::once(Scope::All)
             .chain(
                 self.settings
-                    .accounts
-                    .iter()
+                    .on_accounts()
                     .map(|account| Scope::Account(account.id.clone())),
             )
             .collect();
@@ -885,11 +887,7 @@ impl Nimbra {
         let scope = self.scope();
         let folders = !self.is_demo()
             && match &scope {
-                Scope::All => self
-                    .settings
-                    .accounts
-                    .iter()
-                    .all(|a| self.has_folders(&a.id)),
+                Scope::All => self.settings.on_accounts().all(|a| self.has_folders(&a.id)),
                 Scope::Account(id) => self.has_folders(id),
             };
         let label_icon = if folders { "folder" } else { "tag" };
@@ -1152,7 +1150,7 @@ impl Nimbra {
                         let (summaries, _) = result.as_ref().ok()?;
                         summaries
                             .iter()
-                            .any(|s| s.has_attachments.is_none())
+                            .any(|s| s.has_attachments.is_none() || s.has_invite.is_none())
                             .then(|| {
                                 let ids = summaries.iter().map(|s| s.id.clone()).collect();
                                 let newest =
@@ -1252,7 +1250,7 @@ impl Nimbra {
     /// Whoever calls it has marked its source as answered (`finder_coming`) first.
     /// Sets whether results have files attached, as `attachment_flags` found, on those of
     /// `account` that do not know, shown or held.
-    pub(super) fn take_hit_flags(&mut self, account: &str, found: &HashMap<&str, bool>) {
+    pub(super) fn take_hit_flags(&mut self, account: &str, found: &HashMap<&str, mail::Attached>) {
         let shown = self.account_id.clone();
         let held = self.finder_held.as_mut().map(|held| &mut held.pending);
         for hit in self
@@ -1262,10 +1260,9 @@ impl Nimbra {
         {
             let mail = &mut hit.mail;
             if mail.account.as_deref().unwrap_or(&shown) == account
-                && mail.has_attachments.is_none()
-                && let Some(has) = mail.id.as_deref().and_then(|id| found.get(id))
+                && let Some(found) = mail.id.as_deref().and_then(|id| found.get(id))
             {
-                mail.has_attachments = Some(*has);
+                super::attachment_flags::take_found(mail, found);
             }
         }
     }
@@ -2224,9 +2221,10 @@ impl Nimbra {
                                 // Files attached: a paperclip right after the subject, which
                                 // is cut shorter to make room for it.
                                 .map(|d| {
-                                    let files = hit.mail.has_attachments == Some(true);
+                                    let attached = Attached::of(&hit.mail);
+                                    let files = attached.any();
                                     let room = if files {
-                                        ATTACHMENT_PILL_WIDTH + HIT_PILL_GAP
+                                        attached.width() + HIT_PILL_GAP
                                     } else {
                                         0.
                                     };
@@ -2263,7 +2261,7 @@ impl Nimbra {
                                                         .flex_none()
                                                         .items_center()
                                                         .h(dp(0.))
-                                                        .child(attachment_pill(t)),
+                                                        .child(attachment_pill(t, attached)),
                                                 )
                                             }),
                                     )
@@ -2352,7 +2350,7 @@ impl Nimbra {
             };
             let all = every_accounts_face(t);
             let mut chips = vec![chip(0, Scope::All, all, t!("search-all-accounts"))];
-            for (i, account) in self.settings.accounts.iter().enumerate() {
+            for (i, account) in self.settings.on_accounts().enumerate() {
                 chips.push(chip(
                     i + 1,
                     Scope::Account(account.id.clone()),
@@ -2925,6 +2923,21 @@ mod tests {
         assert_eq!(from_found(&long, &[]), long);
     }
 
+    #[test]
+    fn a_long_preview_cut_after_a_wide_space_starts_at_the_next_word() {
+        let words = vec!["needle".to_string()];
+        // A space of more than one byte (no-break, ideographic) where the cut looks for the
+        // next word.
+        for space in ['\u{a0}', '\u{3000}'] {
+            let long = format!("{}xx{space}next words before the needle", "a".repeat(60));
+            assert_eq!(
+                from_found(&long, &words),
+                "…next words before the needle",
+                "{space:?}"
+            );
+        }
+    }
+
     fn row_from(sender: &str, to: &[&str], subject: &str) -> listing::Row {
         let mut row = listing::Row {
             sender_address: sender.to_string(),
@@ -3220,6 +3233,7 @@ mod tests {
             message_labels: Vec::new(),
             senders: Vec::new(),
             has_attachments: None,
+            has_invite: None,
             people: Vec::new(),
         };
         let mails = found_mails(vec![

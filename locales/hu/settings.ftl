@@ -61,6 +61,12 @@ settings-sign-out = Kijelentkezés
 # { $email } is the account's address.
 settings-sign-out-title = Kijelentkezik ebből: { $email }?
 settings-sign-out-detail = A Nimbra kijelentkezik belőle, és törli a leveleit ezen a { -device }. A szerveren lévő levelei és a többi fiókja változatlanok maradnak.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Fiók kikapcsolása
+settings-account-turn-on = Fiók bekapcsolása
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Legalább egy fiók bekapcsolva marad
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Vonalak
 settings-separation-stripes = Sávok
 settings-subject-own-line = Tárgy külön sorban
 settings-subject-own-line-detail = Az üzenetlistában az e-mail eleje a tárgy alá kerül.
+settings-two-line-preview = Előnézet két sorban
+settings-two-line-preview-detail = A tárgy alatt az e-mail eleje két sort foglal el, egy sor magasságában.
+settings-unread-stand-out = Olvasatlan levelek kiemelése
+settings-unread-stand-out-detail = Olvasatlan levelek félkövéren, olvasottak visszafogottabban.
+settings-account-colors = Fiókszínek
+settings-account-colors-detail = Több fiók listájában, például az Összes bejövőben, minden levél bal oldalán egy keskeny sáv mutatja a fiókja színét.
 settings-row-buttons = Gombok egy beszélgetésen, legfeljebb négy
 settings-row-button-done = Késznek jelölés
 settings-row-button-snooze = Elhalasztás
@@ -326,6 +338,7 @@ settings-signatures-account = Minden fióknak megvannak a saját aláírásai, �
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Egy fióknak legfeljebb { $n } aláírása lehet.
 settings-signature-new = Új aláírás
+settings-signature-sent-with = A Nimbra alkalmazással küldve
 # Beside the default signature, and its badge.
 settings-signature-default = Alapértelmezett
 settings-signature-make-default = Legyen alapértelmezett

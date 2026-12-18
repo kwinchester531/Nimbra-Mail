@@ -920,7 +920,10 @@ impl Nimbra {
         };
         let id = id.to_string();
         cx.background_spawn(async move {
-            db.forget_thread(&id).ok();
+            // Left in the store, it would be listed again: said, at least.
+            if db.forget_thread(&id).is_err() {
+                eprintln!("nimbra: a deleted thread could not leave the kept mail");
+            }
         })
         .detach();
     }
@@ -1727,6 +1730,7 @@ mod tests {
             message_labels: Vec::new(),
             senders: Vec::new(),
             has_attachments: None,
+            has_invite: None,
             people: Vec::new(),
         });
         row.account = Some(account.into());

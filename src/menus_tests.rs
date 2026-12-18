@@ -238,6 +238,30 @@ fn move_to_a_label_takes_every_picked_thread_there_and_out_of_the_inbox() {
 }
 
 #[test]
+fn move_to_a_label_says_moved_there_not_done() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &["INBOX"], 2_000));
+    fake.add(Fake::thread("t2", &["INBOX"], 1_000));
+    fake.labels
+        .lock()
+        .unwrap()
+        .push(mail::Label::new("Label_9", "Work"));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    open_the_top(cx);
+    let menu = toolbar(&nimbra, cx, Menu::MoveTo);
+    keys(menu, cx, "down enter");
+    let pill = nimbra.update(cx, |n, cx| {
+        n.undo_window
+            .as_ref()
+            .and_then(|pill| pill.update(cx, |pill, _| pill.label.clone()))
+    });
+    assert_eq!(pill, Some(t!("labels-moved", name = "Work")));
+    // The pill says it once: no "Labelled" notice beside it.
+    assert_eq!(nimbra.read_with(cx, |n, _| n.notice.clone()), None);
+}
+
+#[test]
 fn move_to_inbox_out_of_a_label_takes_the_label_off_and_undo_puts_it_back() {
     let fake = Fake::new("me@example.com");
     fake.add(Fake::thread("t1", &["Label_9"], 1_000));

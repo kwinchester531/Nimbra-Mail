@@ -61,6 +61,12 @@ settings-sign-out = Deconectează
 # { $email } is the account's address.
 settings-sign-out-title = Vă deconectați de la { $email }?
 settings-sign-out-detail = Nimbra se deconectează de la cont și îi șterge mesajele de pe acest { -device }. Mesajele de pe server și celelalte conturi rămân neschimbate.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Dezactivați contul
+settings-account-turn-on = Activați contul
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Cel puțin un cont rămâne activat
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Linii
 settings-separation-stripes = Dungi
 settings-subject-own-line = Subiectul pe un rând separat
 settings-subject-own-line-detail = În lista de mesaje, începutul e-mailului apare sub subiect.
+settings-two-line-preview = Previzualizare pe două rânduri
+settings-two-line-preview-detail = Sub subiect, începutul e-mailului ocupă două rânduri, în înălțimea unuia.
+settings-unread-stand-out = Evidențiază e-mailurile necitite
+settings-unread-stand-out-detail = E-mailurile necitite îngroșate, cele citite mai discrete.
+settings-account-colors = Culorile conturilor
+settings-account-colors-detail = Într-o listă cu mai multe conturi, precum Toate inboxurile, o bară subțire în stânga fiecărui e-mail arată culoarea contului său.
 settings-row-buttons = Butoane pe o conversație, până la patru
 settings-row-button-done = Marchează ca terminat
 settings-row-button-snooze = Amână
@@ -327,6 +339,7 @@ settings-signatures-account = Fiecare cont are semnăturile lui, plus cele comun
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Un cont poate avea { $n } semnături.
 settings-signature-new = Semnătură nouă
+settings-signature-sent-with = Trimis cu Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Implicită
 settings-signature-make-default = Setează ca implicită

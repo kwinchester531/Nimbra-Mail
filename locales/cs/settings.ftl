@@ -69,6 +69,12 @@ settings-sign-out-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $
         [windows] tohoto PC
        *[linux] tohoto počítače
     }. Jeho pošta na serveru a tvé ostatní účty zůstanou, jak jsou.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Vypnout účet
+settings-account-turn-on = Zapnout účet
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Aspoň jeden účet zůstane zapnutý
 
 # Settings › General
 
@@ -197,6 +203,12 @@ settings-separation-lines = Linky
 settings-separation-stripes = Pruhy
 settings-subject-own-line = Předmět na samostatném řádku
 settings-subject-own-line-detail = V seznamu zpráv se začátek e-mailu zobrazí pod předmětem.
+settings-two-line-preview = Náhled na dvou řádcích
+settings-two-line-preview-detail = Pod předmětem zabírá začátek e-mailu dva řádky, ve výšce jednoho.
+settings-unread-stand-out = Zvýraznit nepřečtené e-maily
+settings-unread-stand-out-detail = Nepřečtené e-maily tučně, přečtené tlumeněji.
+settings-account-colors = Barvy účtů
+settings-account-colors-detail = V seznamu více účtů, například Všechny doručené, ukazuje úzký pruh vlevo od každého e-mailu barvu jeho účtu.
 settings-row-buttons = Tlačítka u konverzace, nejvýše čtyři
 settings-row-button-done = Označit jako hotové
 settings-row-button-snooze = Odložit
@@ -341,6 +353,7 @@ settings-signature-limit = { $n ->
        *[other] Účet může mít { $n } podpisů.
     }
 settings-signature-new = Nový podpis
+settings-signature-sent-with = Odesláno z aplikace Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Výchozí
 settings-signature-make-default = Nastavit jako výchozí

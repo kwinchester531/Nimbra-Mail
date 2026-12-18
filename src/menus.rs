@@ -2305,6 +2305,8 @@ impl Nimbra {
             let accounts: Vec<(String, String, Vec<crate::settings::Alias>)> = self
                 .signature_accounts()
                 .into_iter()
+                // Never from an account turned off.
+                .filter(|(id, _)| !self.settings.is_off(id))
                 .map(|(id, email)| {
                     let aliases = self
                         .account_ref(&id)
@@ -2645,6 +2647,16 @@ impl Nimbra {
     /// A menu open, in a window of its own or drawn in the main one.
     pub(super) fn menu_open(&self) -> bool {
         self.menu_window.is_some() || self.menu_inline.is_some()
+    }
+
+    /// Actions is the menu open.
+    pub(super) fn queue_open(&self, cx: &App) -> bool {
+        let shown = match (&self.menu_window, &self.menu_inline) {
+            (Some(handle), _) => handle.read(cx).ok().map(|popup| popup.menu),
+            (None, Some((view, ..))) => Some(view.read(cx).menu),
+            (None, None) => None,
+        };
+        shown == Some(Menu::Queue)
     }
 
     /// The menu drawn in the main window goes, and the keyboard back to where it was.

@@ -61,6 +61,12 @@ settings-sign-out = Log uit
 # { $email } is the account's address.
 settings-sign-out-title = Uitloggen bij { $email }?
 settings-sign-out-detail = Nimbra logt uit en verwijdert de e-mail van dit account van deze { -device }. De e-mail op de server en je andere accounts blijven zoals ze zijn.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Account uitzetten
+settings-account-turn-on = Account aanzetten
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Er blijft minstens één account aan
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Lijnen
 settings-separation-stripes = Strepen
 settings-subject-own-line = Onderwerp op eigen regel
 settings-subject-own-line-detail = In de berichtenlijst staat het begin van de e-mail onder het onderwerp.
+settings-two-line-preview = Voorbeeld op twee regels
+settings-two-line-preview-detail = Onder het onderwerp neemt het begin van de e-mail twee regels in, in de hoogte van één.
+settings-unread-stand-out = Ongelezen e-mail laten opvallen
+settings-unread-stand-out-detail = Ongelezen e-mail vet, gelezen e-mail rustiger.
+settings-account-colors = Accountkleuren
+settings-account-colors-detail = In een lijst van meerdere accounts, zoals Alle inboxen, toont een smalle balk links van elke e-mail de kleur van zijn account.
 settings-row-buttons = Knoppen bij een gesprek, maximaal vier
 settings-row-button-done = Markeren als klaar
 settings-row-button-snooze = Uitstellen
@@ -326,6 +338,7 @@ settings-signatures-account = Elk account heeft zijn eigen handtekeningen, plus 
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Een account kan { $n } handtekeningen hebben.
 settings-signature-new = Nieuwe handtekening
+settings-signature-sent-with = Verzonden met Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Standaard
 settings-signature-make-default = Maak standaard

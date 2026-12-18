@@ -61,6 +61,12 @@ settings-sign-out = Αποσύνδεση
 # { $email } is the account's address.
 settings-sign-out-title = Αποσύνδεση από το { $email };
 settings-sign-out-detail = Το Nimbra αποσυνδέεται από αυτόν και διαγράφει τα μηνύματά του από αυτόν τον { -device }. Τα μηνύματά του στον διακομιστή και οι άλλοι λογαριασμοί σας μένουν όπως είναι.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Απενεργοποίηση λογαριασμού
+settings-account-turn-on = Ενεργοποίηση λογαριασμού
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Τουλάχιστον ένας λογαριασμός μένει ενεργοποιημένος
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Γραμμές
 settings-separation-stripes = Ρίγες
 settings-subject-own-line = Θέμα σε δική του γραμμή
 settings-subject-own-line-detail = Στη λίστα μηνυμάτων, η αρχή του email εμφανίζεται κάτω από το θέμα.
+settings-two-line-preview = Προεπισκόπηση σε δύο γραμμές
+settings-two-line-preview-detail = Κάτω από το θέμα, η αρχή του email πιάνει δύο γραμμές, στο ύψος μίας.
+settings-unread-stand-out = Ανάδειξη μη αναγνωσμένων email
+settings-unread-stand-out-detail = Τα μη αναγνωσμένα με έντονα, τα αναγνωσμένα πιο διακριτικά.
+settings-account-colors = Χρώματα λογαριασμών
+settings-account-colors-detail = Σε λίστα πολλών λογαριασμών, όπως Όλα τα εισερχόμενα, μια λεπτή μπάρα στα αριστερά κάθε email δείχνει το χρώμα του λογαριασμού του.
 settings-row-buttons = Κουμπιά σε μια συζήτηση, έως τέσσερα
 settings-row-button-done = Σήμανση ως ολοκληρωμένο
 settings-row-button-snooze = Αναβολή
@@ -326,6 +338,7 @@ settings-signatures-account = Κάθε λογαριασμός έχει τις υ
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Ένας λογαριασμός μπορεί να έχει { $n } υπογραφές.
 settings-signature-new = Νέα υπογραφή
+settings-signature-sent-with = Στάλθηκε με το Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Προεπιλογή
 settings-signature-make-default = Ορισμός ως προεπιλογής

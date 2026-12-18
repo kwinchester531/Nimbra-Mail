@@ -61,6 +61,12 @@ settings-sign-out = Выйти
 # { $email } is the account's address.
 settings-sign-out-title = Выйти из { $email }?
 settings-sign-out-detail = Nimbra выйдет из аккаунта и удалит его почту с этого { -device }. Почта на сервере и другие ваши аккаунты останутся как есть.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Отключить аккаунт
+settings-account-turn-on = Включить аккаунт
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Хотя бы один аккаунт остаётся включённым
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Линии
 settings-separation-stripes = Полосы
 settings-subject-own-line = Тема на отдельной строке
 settings-subject-own-line-detail = В списке писем начало письма показывается под темой.
+settings-two-line-preview = Превью в две строки
+settings-two-line-preview-detail = Под темой начало письма занимает две строки в высоту одной.
+settings-unread-stand-out = Выделять непрочитанные письма
+settings-unread-stand-out-detail = Непрочитанные письма жирным, прочитанные приглушённо.
+settings-account-colors = Цвета аккаунтов
+settings-account-colors-detail = В списке нескольких аккаунтов, например во «Все входящие», узкая полоса слева от каждого письма показывает цвет его аккаунта.
 settings-row-buttons = Кнопки у беседы, не больше четырёх
 settings-row-button-done = Отметить как готовое
 settings-row-button-snooze = Отложить
@@ -328,6 +340,7 @@ settings-signatures-account = У каждого аккаунта свои под
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Максимум подписей в аккаунте: { $n }.
 settings-signature-new = Новая подпись
+settings-signature-sent-with = Отправлено из Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = По умолчанию
 settings-signature-make-default = Сделать основной

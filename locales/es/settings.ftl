@@ -61,6 +61,12 @@ settings-sign-out = Cerrar sesión
 # { $email } is the account's address.
 settings-sign-out-title = ¿Cerrar sesión en { $email }?
 settings-sign-out-detail = Nimbra cierra la sesión y elimina su correo de este { -device }. Su correo en el servidor y tus otras cuentas se quedan como están.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Desactivar cuenta
+settings-account-turn-on = Activar cuenta
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Al menos una cuenta sigue activada
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Líneas
 settings-separation-stripes = Franjas
 settings-subject-own-line = Asunto en su propia línea
 settings-subject-own-line-detail = En la lista de mensajes, el inicio del correo va debajo del asunto.
+settings-two-line-preview = Vista previa en dos líneas
+settings-two-line-preview-detail = Bajo el asunto, el inicio del correo ocupa dos líneas, en la altura de una.
+settings-unread-stand-out = Destacar el correo no leído
+settings-unread-stand-out-detail = Correo no leído en negrita, el leído más discreto.
+settings-account-colors = Colores de las cuentas
+settings-account-colors-detail = En una lista de varias cuentas, como Todas las bandejas, una barra fina a la izquierda de cada correo muestra el color de su cuenta.
 settings-row-buttons = Botones en una conversación, hasta cuatro
 settings-row-button-done = Marcar como hecho
 settings-row-button-snooze = Posponer
@@ -326,6 +338,7 @@ settings-signatures-account = Cada cuenta tiene sus firmas, más las compartidas
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Una cuenta puede tener { $n } firmas.
 settings-signature-new = Nueva firma
+settings-signature-sent-with = Enviado con Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Predeterminada
 settings-signature-make-default = Usar por defecto

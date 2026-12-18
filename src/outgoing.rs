@@ -301,6 +301,11 @@ impl Nimbra {
                                 this.stop_retrying();
                                 eprintln!("nimbra: back online ({changes} changes, {sent} messages caught up)");
                                 if was_offline {
+                                    // Actions, opened on what waited, has nothing left to
+                                    // show: it gives way to the notice.
+                                    if this.queue_open(cx) && this.queue_rows().now.is_empty() {
+                                        this.close_menu_window(cx);
+                                    }
                                     this.tell(back_online_notice(sent, set_aside, &kept));
                                 } else if let Some(said) = busy_over_notice(sent, set_aside, &kept) {
                                     this.tell(said);
@@ -825,8 +830,16 @@ impl Nimbra {
                 let account = composer.account.as_deref().unwrap_or(&self.account_id);
                 composer.dirty() && unkeepable(account) && composer.has_content(cx)
             });
+        // Closed with edits while its account had no connection yet (`close_compose`): with
+        // no connection it cannot be written down for later either (`leaving`).
+        let waiting = self.parked.iter().any(|(kind, composer)| {
+            *kind == Parked::Closing
+                && composer.dirty()
+                && self.client_for(composer.account.as_deref()).is_none()
+                && composer.has_content(cx)
+        });
         let changing = !self.outbox.changes.is_empty() && unkeepable(&self.account_id);
-        sending || writing || changing || !self.homeless.is_empty()
+        sending || writing || waiting || changing || !self.homeless.is_empty()
     }
 
     pub(super) fn store_of(&self, account: &str) -> Option<Arc<crate::store::Store>> {

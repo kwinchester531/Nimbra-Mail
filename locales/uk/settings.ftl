@@ -61,6 +61,12 @@ settings-sign-out = Вийти
 # { $email } is the account's address.
 settings-sign-out-title = Вийти з { $email }?
 settings-sign-out-detail = Nimbra вийде з нього й видалить його пошту з цього { -device }. Його пошта на сервері та ваші інші облікові записи залишаться як є.
+# The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
+# account and leaves it out of the main window, keeping its sign-in and mail.
+settings-account-turn-off = Вимкнути обліковий запис
+settings-account-turn-on = Увімкнути обліковий запис
+# The switch's tip when the account is the only one on.
+settings-account-last-on = Принаймні один обліковий запис лишається ввімкненим
 
 # Settings › General
 
@@ -189,6 +195,12 @@ settings-separation-lines = Лінії
 settings-separation-stripes = Смуги
 settings-subject-own-line = Тема в окремому рядку
 settings-subject-own-line-detail = У списку листів початок листа показується під темою.
+settings-two-line-preview = Попередній перегляд у два рядки
+settings-two-line-preview-detail = Під темою початок листа займає два рядки у висоту одного.
+settings-unread-stand-out = Виділяти непрочитані листи
+settings-unread-stand-out-detail = Непрочитані листи жирним, прочитані приглушено.
+settings-account-colors = Кольори облікових записів
+settings-account-colors-detail = У списку кількох облікових записів, як-от «Усі вхідні», вузька смуга ліворуч від кожного листа показує колір його облікового запису.
 settings-row-buttons = Кнопки біля розмови, не більше чотирьох
 settings-row-button-done = Позначити як готове
 settings-row-button-snooze = Відкласти
@@ -328,6 +340,7 @@ settings-signatures-account = Кожен обліковий запис має с
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Найбільша кількість підписів для облікового запису: { $n }.
 settings-signature-new = Новий підпис
+settings-signature-sent-with = Надіслано з Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Стандартний
 settings-signature-make-default = Зробити стандартним
