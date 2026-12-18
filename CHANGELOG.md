@@ -32,6 +32,10 @@
 - **Undo in All inboxes puts back the right account's thread.** With the same conversation in two accounts, undoing an action on one could act on the other's copy. Each copy is now undone on its own. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Move to says where it moved.** Moving a thread to a label from the inbox showed "Labelled" and then "Marked done". It now shows one notice, Moved to and the label, as dragging does. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Moving a thread out of a folder takes it off the list at once.** On servers that keep each email in one folder, Move to from an open folder left the thread in that folder's list until the next refresh. It now goes at once, and Undo puts it back. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Done reaches the server for older conversations.** On IMAP accounts, Done, or a move out of a folder, on a conversation older than the newest few hundred messages of its folder was taken as already gone, so the mail stayed where it was on the server. It now goes through. Thanks, [nils-fl](https://github.com/nils-fl).
+- **Done works on your own mail that comes back to the inbox on Proton Mail Bridge.** On Proton Mail Bridge, and other servers that keep each email in one folder, Done did nothing on a message of your own that came back to the inbox, such as a reply also sent to an address that forwards to you. Thanks, [chrisonline](https://github.com/chrisonline).
+- **A sent message's draft leaves Drafts on Proton Mail Bridge.** The draft of a message you sent could stay in Drafts. It's now deleted once the message goes. Thanks, [chrisonline](https://github.com/chrisonline).
+- **Linux: no more crash as Nimbra quits.** Nimbra could crash on the way out while it was still saving mail.
 
 ## [0.1.72] - 2026-12-18
 
