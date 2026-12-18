@@ -25,6 +25,7 @@
 - **The assistants' server starts again after a failed start.** If Nimbra's MCP server couldn't start, turning it off and on in Settings › Assistants MCP did nothing until Nimbra restarted. It now tries again. Thanks, [nils-fl](https://github.com/nils-fl).
 - **A Mac update counts as ready only once it's fully checked.** An update cut short while it was being prepared could be taken as ready. It now counts only after its signature and version pass, and its signature is checked again right before it replaces Nimbra. Thanks, [nils-fl](https://github.com/nils-fl).
 - **A picture that failed to load is tried again.** A remote picture in an email that failed once wasn't asked for again until Nimbra restarted. It's now tried again when you open the conversation, and Nimbra lets go of old pictures once it holds many, so it uses less memory. Thanks, [nils-fl](https://github.com/nils-fl).
+- **Actions catches up as soon as you're back online.** Clicking the Offline pill now tries to connect at once instead of waiting up to 15 seconds, and Actions closes once you're back online with nothing left to send, so the Back online notice shows. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.72] - 2026-12-18
 
