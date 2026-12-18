@@ -16,6 +16,7 @@
 - **Shortcuts work again after you leave Settings while it waits for a key.** Switching away from Settings while Shortcuts was waiting for a new key left Nimbra's own keyboard shortcuts off until Settings was closed. Leaving Settings now ends the wait. Thanks, [nils-fl](https://github.com/nils-fl).
 - **On Linux, a stuck launch no longer blocks the next ones.** A launch that stalled while handing over to the Nimbra already running kept every later one, such as a mailto: link, from reaching it. Each now gets two seconds. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Pictures at http:// addresses show in emails.** Images whose address starts with http:// stayed blank, even after Load images. Nimbra now asks for them over https, so they show wherever the sender's server offers it, and nothing is ever loaded unencrypted. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Light divider lines stay visible in dark emails.** In the dark theme, thin grey lines and borders in emails were darkened until they vanished into the background. They now stay visible, as text does. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.72] - 2026-12-18
 
