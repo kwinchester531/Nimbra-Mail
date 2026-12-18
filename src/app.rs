@@ -1401,6 +1401,11 @@ pub struct Nimbra {
     revealing: Vec<&'static str>,
     /// What each item of the open ⋯ menu does, in order.
     more_actions: Vec<menus::MoreAction>,
+    /// What a message's own ⋯ menu offered, in order, when it opened (`message_menu`).
+    message_actions: Vec<menus::MessageAction>,
+    /// The message (by its place in the reader) the next writing help card is about, when
+    /// asked from its own ⋯; `None` for the whole conversation (`open_ai_card`).
+    ai_message: Option<usize>,
     /// The window the ⋯ menu was last opened in (the main one or a message's own).
     more_from: Option<gpui::AnyWindowHandle>,
     /// What the open menu, the snooze panel and the label sheet were opened for. A refresh
@@ -2155,6 +2160,8 @@ impl Nimbra {
             menu_at: (0., 0.),
             row_actions: Vec::new(),
             more_actions: Vec::new(),
+            message_actions: Vec::new(),
+            ai_message: None,
             more_from: None,
             revealing: Vec::new(),
             address_room: Default::default(),
@@ -4871,6 +4878,7 @@ impl Nimbra {
                 }
             }))
             .on_action(cx.listener(|this, _: &AiSummarize, window, cx| {
+                this.ai_message = None;
                 this.ai_summarize(Some(window.window_handle()), cx)
             }))
             .on_action(cx.listener(|this, _: &AiTranslateMessage, window, cx| {

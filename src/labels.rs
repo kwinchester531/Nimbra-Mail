@@ -2073,8 +2073,9 @@ impl Nimbra {
         mail.labels.contains(&label)
     }
 
-    /// Blocks the open thread's sender, or unblocks it when the thread is in Blocked.
-    pub(super) fn toggle_block(&mut self, cx: &mut Context<Self>) {
+    /// Blocks `from`, one message's sender (its own ⋯), or the open thread's latest sender
+    /// when not given; unblocks the latest sender when the thread is in Blocked.
+    pub(super) fn toggle_block_from(&mut self, from: Option<mail::Person>, cx: &mut Context<Self>) {
         self.menu = None;
         let index = self.selected;
         let refuse = |this: &mut Self, why: &str, cx: &mut Context<Self>| {
@@ -2091,18 +2092,28 @@ impl Nimbra {
         else {
             return;
         };
-        let address = mail.header.from.address.trim().to_lowercase();
+        let from = from.unwrap_or_else(|| mail.header.from.clone());
+        let address = from.address.trim().to_lowercase();
         if !mail::is_address(&address) {
             return refuse(self, &t!("labels-block-open-first"), cx);
         }
-        let name = short(mail.header.from.label(), 40);
+        let latest = mail
+            .header
+            .from
+            .address
+            .trim()
+            .eq_ignore_ascii_case(&address);
+        let name = short(from.label(), 40);
         // Each account keeps its own blocked senders and Blocked label: the thread's.
         let account = self.account_of(mail).to_string();
         let (Some(client), Some(store)) = (self.client_at(index), self.store_of(&account)) else {
             return;
         };
         let label = self.blocked_label(index);
-        if let Some(label) = label.clone().filter(|_| self.sender_blocked(index)) {
+        if let Some(label) = label
+            .clone()
+            .filter(|_| latest && self.sender_blocked(index))
+        {
             // Off the list, and the thread out of Blocked into the inbox, in one go.
             if self.offline {
                 return refuse(self, &t!("labels-unblock-offline"), cx);

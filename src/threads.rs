@@ -980,7 +980,7 @@ impl Nimbra {
         row
     }
 
-    /// `U` and the ⋯ menu: flips the open thread between unread and read.
+    /// `U` and the toolbar: flips the open thread between unread and read.
     pub(super) fn toggle_unread(&mut self, cx: &mut Context<Self>) {
         if self.in_scheduled() {
             return;
@@ -998,6 +998,128 @@ impl Nimbra {
         let index = self.selected;
         if let Some(unread) = self.mails.get(index).map(|m| m.unread) {
             self.set_unread(index, !unread, cx);
+            // Marked unread to come back to later, as Gmail does: with No split, back to the
+            // list (beside it, the conversation stays open, kept unread).
+            if !unread {
+                self.show_list(true, cx);
+            }
+        }
+    }
+
+    /// The header of the open conversation's message at `at`, its place in the reader: 0
+    /// the latest, k + 1 is `earlier[k]`.
+    pub(super) fn message_header_at(&self, at: usize) -> Option<crate::data::Header> {
+        let mail = self.mails.get(self.selected)?;
+        match at {
+            0 => Some(mail.header.clone()),
+            k => mail.earlier.get(k - 1).map(|e| e.header.clone()),
+        }
+    }
+
+    /// The id a change to that one message goes by (`mail::message_row_id`), in its
+    /// conversation's account: `None` for a conversation listed by message already, or one
+    /// with no id (sample data).
+    fn message_change_id(&self, at: usize) -> Option<String> {
+        let mail = self.mails.get(self.selected)?;
+        let thread = mail.id.as_deref().filter(|id| !mail::is_message_row(id))?;
+        let key = self.message_header_at(at)?.key;
+        (!key.is_empty()).then(|| mail::message_row_id(thread, &key))
+    }
+
+    /// A message's own Delete: that message to Trash, the rest of the conversation staying
+    /// open. It is set aside there at once ("1 deleted message"), as the server will have
+    /// it. A conversation of one message goes whole, as the toolbar's Delete.
+    pub(super) fn delete_message(&mut self, at: usize, cx: &mut Context<Self>) {
+        let index = self.selected;
+        let Some(mail) = self.mails.get(index) else {
+            return;
+        };
+        if mail.earlier.is_empty() || mail::is_message_row(mail.id.as_deref().unwrap_or("")) {
+            return self.trash(cx);
+        }
+        if let (Some(client), Some(id)) = (self.client_at(index), self.message_change_id(at)) {
+            let account = self.account_of(mail).to_string();
+            self.sync_thread(client, account, id, mail::Change::Trash, false, cx);
+        }
+        let row = &mut self.mails[index].row;
+        match at {
+            0 => row.header.bin = Some(mail::Bin::Trash),
+            k => match row.earlier.get_mut(k - 1) {
+                Some(earlier) => earlier.header.bin = Some(mail::Bin::Trash),
+                None => return,
+            },
+        }
+        // Laid out again for where it is listed (`Row::show_aside` arranges it), those set
+        // aside folded away.
+        if row.showing_aside {
+            row.show_aside(false);
+        } else if !row.aside.is_empty() {
+            row.show_aside(true);
+            row.show_aside(false);
+        } else {
+            row.showing_aside = true;
+            row.show_aside(false);
+        }
+        self.notice = Some(t!("actions-message-deleted"));
+        cx.notify();
+    }
+
+    /// A message's own Mark unread from here: it and every later message unread, as Gmail
+    /// does, then back to the list as Mark as unread. From the oldest, that is the whole
+    /// conversation (`set_unread`).
+    pub(super) fn mark_unread_from(&mut self, at: usize, cx: &mut Context<Self>) {
+        let index = self.selected;
+        let Some(mail) = self.mails.get(index) else {
+            return;
+        };
+        let ids: Option<Vec<String>> = (0..=at).map(|k| self.message_change_id(k)).collect();
+        match ids.filter(|_| at < mail.earlier.len()) {
+            Some(ids) => {
+                let account = self.account_of(mail).to_string();
+                if let Some(client) = self.client_at(index) {
+                    for id in ids {
+                        self.sync_thread(
+                            client.clone(),
+                            account.clone(),
+                            id,
+                            mail::Change::MarkUnread,
+                            false,
+                            cx,
+                        );
+                    }
+                }
+                // The thread's row and counts, as `set_unread` has them (not sent again).
+                self.kept_unread = self.mails[index].id.clone();
+                if !self.mails[index].unread {
+                    self.recount(index, mail::Change::MarkUnread);
+                    self.mails[index].unread = true;
+                    let mail = self.mails[index].clone();
+                    self.reflect(&account, &mail, mail::Change::MarkUnread);
+                }
+            }
+            None => self.set_unread(index, true, cx),
+        }
+        self.show_list(true, cx);
+        cx.notify();
+    }
+
+    /// A message's own Forward as attachment: that message as it arrived, attached to a
+    /// new one (in a message window, written there).
+    pub(super) fn forward_message_as_attachment(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(mail) = self.mails.get(self.selected) else {
+            return;
+        };
+        let source = match at {
+            0 => Some(Source::latest(mail)),
+            k => mail.earlier.get(k - 1).map(|e| Source::earlier(mail, e)),
+        };
+        let kind = ComposeKind::ForwardAsAttachment;
+        match self
+            .more_from
+            .filter(|w| w.downcast::<message_window::MessageWindow>().is_some())
+        {
+            Some(here) => self.reply_in_window(kind, source, here, cx),
+            None => self.open_compose_from(kind, source, cx),
         }
     }
 

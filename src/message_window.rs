@@ -304,7 +304,7 @@ impl MessageWindow {
     /// this window's thread: it is made the open one there first, which it usually already
     /// is (double-clicking its row opened this window). Menus open under this window's
     /// buttons, as `window` is this one.
-    fn on_thread(
+    pub(super) fn on_thread(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -891,6 +891,7 @@ impl Render for MessageWindow {
             // ⌘J and the palette's writing help: its card shows here, for this thread.
             .on_action(cx.listener(|this, _: &AiSummarize, window, cx| {
                 this.on_thread(window, cx, |n, window, cx| {
+                    n.ai_message = None;
                     n.ai_summarize(Some(window.window_handle()), cx)
                 })
             }))

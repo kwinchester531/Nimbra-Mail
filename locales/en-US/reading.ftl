@@ -4,6 +4,7 @@
 ## The reading toolbar (tooltips and button words)
 
 reading-done = Done
+reading-delete = Delete
 reading-mark-done = Mark done
 reading-snooze = Snooze
 reading-reply = Reply
@@ -32,6 +33,7 @@ reading-reply-to-message = Reply to this message
 reading-reply-all-to-message = Reply all to this message
 reading-forward-message = Forward this message
 reading-text-size = Text size
+reading-message-actions = More actions for this message
 # The shortcuts that make the text bigger and smaller, shown in the tooltip.
 reading-text-size-keys = { -mod }+  { -mod }−
 # A snoozed thread's chip; { $when } is a date and time.
