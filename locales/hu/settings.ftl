@@ -326,6 +326,7 @@ settings-signatures-account = Minden fióknak megvannak a saját aláírásai, �
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Egy fióknak legfeljebb { $n } aláírása lehet.
 settings-signature-new = Új aláírás
+settings-signature-sent-with = A Nimbra alkalmazással küldve
 # Beside the default signature, and its badge.
 settings-signature-default = Alapértelmezett
 settings-signature-make-default = Legyen alapértelmezett

@@ -328,6 +328,7 @@ settings-signatures-account = 每個帳號都有自己的簽名，以及所有�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 每個帳號最多可有 { $n } 個簽名。
 settings-signature-new = 新增簽名
+settings-signature-sent-with = 透過 Nimbra 傳送
 # Beside the default signature, and its badge.
 settings-signature-default = 預設
 settings-signature-make-default = 設為預設

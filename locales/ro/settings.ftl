@@ -327,6 +327,7 @@ settings-signatures-account = Fiecare cont are semnăturile lui, plus cele comun
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Un cont poate avea { $n } semnături.
 settings-signature-new = Semnătură nouă
+settings-signature-sent-with = Trimis cu Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Implicită
 settings-signature-make-default = Setează ca implicită

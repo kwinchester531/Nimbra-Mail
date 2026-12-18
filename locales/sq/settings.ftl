@@ -329,6 +329,7 @@ settings-signatures-account = Çdo llogari ka nënshkrimet e veta, dhe ato të p
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Një llogari mund të ketë { $n } nënshkrime.
 settings-signature-new = Nënshkrim i ri
+settings-signature-sent-with = Dërguar me Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = I parazgjedhur
 settings-signature-make-default = Bëje të parazgjedhur

@@ -325,6 +325,7 @@ settings-signatures-account = 各アカウントの署名と、すべてのア�
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = 1つのアカウントで使える署名は{ $n }個までです。
 settings-signature-new = 新規署名
+settings-signature-sent-with = Nimbra から送信
 # Beside the default signature, and its badge.
 settings-signature-default = デフォルト
 settings-signature-make-default = デフォルトにする

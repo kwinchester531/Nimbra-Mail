@@ -331,6 +331,8 @@ settings-signatures-account = Each account has its signatures, and any shared wi
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = An account can have { $n } signatures.
 settings-signature-new = New signature
+# A new account's first signature. Keep the word "Nimbra" as it is: it becomes a link to nimbra.me.
+settings-signature-sent-with = Sent with Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Default
 settings-signature-make-default = Make default

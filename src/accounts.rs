@@ -907,6 +907,8 @@ impl Nimbra {
                     jmap: None,
                     own: Default::default(),
                 });
+                self.settings
+                    .add_sent_with_signature(&id, &t!("settings-signature-sent-with"));
                 self.start_first_sync(&id, cx);
             }
         }

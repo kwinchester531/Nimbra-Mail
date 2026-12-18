@@ -328,6 +328,7 @@ settings-signatures-account = У каждого аккаунта свои под
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Максимум подписей в аккаунте: { $n }.
 settings-signature-new = Новая подпись
+settings-signature-sent-with = Отправлено из Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = По умолчанию
 settings-signature-make-default = Сделать основной

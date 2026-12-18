@@ -328,6 +328,7 @@ settings-signatures-account = Кожен обліковий запис має с
 # A notice: { $n } is how many signatures an account can have.
 settings-signature-limit = Найбільша кількість підписів для облікового запису: { $n }.
 settings-signature-new = Новий підпис
+settings-signature-sent-with = Надіслано з Nimbra
 # Beside the default signature, and its badge.
 settings-signature-default = Стандартний
 settings-signature-make-default = Зробити стандартним
