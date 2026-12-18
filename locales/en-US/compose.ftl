@@ -135,13 +135,13 @@ compose-editor-link-go = Go to link:
 compose-editor-link-change = Change
 compose-editor-link-remove = Remove
 # Under a picture in the message, once it is clicked or just put in: its sizes (Small,
-# Best fit for the message's width, its own size), a link on it, its description for
-# people who can't see it, and taking it out.
+# Best fit for the message's width, its own size), its description for people who can't
+# see it (the file's name until it is edited), and taking it out.
 compose-image-small = Small
 compose-image-fit = Best fit
 compose-image-original = Original size
-compose-image-link = Link
 compose-image-alt = Alt text
+compose-image-alt-edit = Edit alt text
 compose-image-alt-placeholder = Describe the picture for people who can’t see it
 compose-image-remove = Remove
 

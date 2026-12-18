@@ -105,6 +105,10 @@ pub enum EditorEvent {
     /// A wheel turn the page had no room to scroll (pixels, down positive): for what holds
     /// the editor to scroll instead.
     Overscroll(f32),
+    /// Something dragged from the message itself (a picture to a new place) is under way
+    /// (`true`) or over: the web view moves it, so the app leaves that drop to the page.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    Dragging(bool),
 }
 
 /// The largest message the page may send back (HTML of what the user wrote).
@@ -159,6 +163,9 @@ enum Raw {
     },
     Wheel {
         dy: f64,
+    },
+    Drag {
+        on: bool,
     },
     Sigedit {
         s: u64,
@@ -219,6 +226,7 @@ fn parse(body: &str) -> Option<EditorEvent> {
             EditorEvent::Overscroll(dy as f32)
         }
         Raw::Wheel { .. } => return None,
+        Raw::Drag { on } => EditorEvent::Dragging(on),
         Raw::Focus => EditorEvent::Focused,
         Raw::Key { k } => match k.as_str() {
             "up" => EditorEvent::Up,
@@ -357,8 +365,8 @@ fn page(nonce: &str) -> String {
         ("__IMAGE_SMALL__", t!("compose-image-small")),
         ("__IMAGE_FIT__", t!("compose-image-fit")),
         ("__IMAGE_ORIGINAL__", t!("compose-image-original")),
-        ("__IMAGE_LINK__", t!("compose-image-link")),
         ("__IMAGE_ALT__", t!("compose-image-alt")),
+        ("__IMAGE_ALT_EDIT__", t!("compose-image-alt-edit")),
         (
             "__IMAGE_ALT_PLACEHOLDER__",
             t!("compose-image-alt-placeholder"),
@@ -406,6 +414,9 @@ mod platform {
         pub fn new(window: &gpui::Window, events: UnboundedSender<EditorEvent>) -> Option<Self> {
             let nonce = nonce()?;
             let drops = events.clone();
+            // A drag from the page itself, which the page tells (`EditorEvent::Dragging`).
+            let inside = std::rc::Rc::new(std::cell::Cell::new(false));
+            let dragging = inside.clone();
             // WebView2 starts the page as a data: URL, not about:blank: that first one only.
             #[cfg(target_os = "windows")]
             let first = std::sync::atomic::AtomicBool::new(true);
@@ -427,12 +438,17 @@ mod platform {
                 // strip a resize uncovers, for a frame) the composer's card shows through,
                 // which is the page's colour, instead of a light flash.
                 .with_transparent(true)
-                .with_ipc_handler(move |request| {
-                    if let Some(event) = parse(request.body()) {
+                .with_ipc_handler(move |request| match parse(request.body()) {
+                    Some(EditorEvent::Dragging(on)) => inside.set(on),
+                    Some(event) => {
                         let _ = events.unbounded_send(event);
                     }
+                    None => {}
                 })
                 .with_drag_drop_handler(move |event| match event {
+                    // Moved within the message: the web view's own (WebKit hands it the
+                    // picture as a file too).
+                    _ if dragging.get() => false,
                     // Files go to the app instead of being opened by the page.
                     DragDropEvent::Drop { paths, position } if !paths.is_empty() => {
                         let at = (position.0 as f32, position.1 as f32);
@@ -589,13 +605,18 @@ mod platform {
             self.call("putImage", &[id.into(), data_uri.into()]);
         }
 
-        /// Inserts an inline image at the cursor, backed by `id` for lightweight IPC.
-        pub fn insert_image(&self, id: &str, data_uri: &str, at: Option<(f32, f32)>) {
+        /// Inserts an inline image at the cursor (or at `at` in the page), backed by `id`
+        /// for lightweight IPC, with the file's `name` as its alt text.
+        pub fn insert_image(
+            &self,
+            id: &str,
+            data_uri: &str,
+            at: Option<(f32, f32)>,
+            name: Option<&str>,
+        ) {
             let (x, y) = at.map_or((None, None), |(x, y)| (Some(x), Some(y)));
-            self.call(
-                "insertImage",
-                &[id.into(), data_uri.into(), x.into(), y.into()],
-            );
+            let args = [id.into(), data_uri.into(), x.into(), y.into(), name.into()];
+            self.call("insertImage", &args);
         }
 
         /// Pastes the last paste the page handed over (`EditorEvent::Paste`) as it pastes
@@ -712,7 +733,7 @@ mod platform {
         pub fn allow_images(&self, _: bool) {}
         pub fn clear_images(&self) {}
         pub fn put_image(&self, _: &str, _: &str) {}
-        pub fn insert_image(&self, _: &str, _: &str, _: Option<(f32, f32)>) {}
+        pub fn insert_image(&self, _: &str, _: &str, _: Option<(f32, f32)>, _: Option<&str>) {}
         pub fn page_point(&self, at: (f32, f32)) -> (f32, f32) {
             at
         }
@@ -839,12 +860,16 @@ mod drawn {
             self.call("putImage", &[id.into(), data_uri.into()]);
         }
 
-        pub fn insert_image(&self, id: &str, data_uri: &str, at: Option<(f32, f32)>) {
+        pub fn insert_image(
+            &self,
+            id: &str,
+            data_uri: &str,
+            at: Option<(f32, f32)>,
+            name: Option<&str>,
+        ) {
             let (x, y) = at.map_or((None, None), |(x, y)| (Some(x), Some(y)));
-            self.call(
-                "insertImage",
-                &[id.into(), data_uri.into(), x.into(), y.into()],
-            );
+            let args = [id.into(), data_uri.into(), x.into(), y.into(), name.into()];
+            self.call("insertImage", &args);
         }
 
         pub fn paste_fallback(&self) {

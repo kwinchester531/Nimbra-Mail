@@ -1305,7 +1305,7 @@ impl Nimbra {
             }
             EditorEvent::Ai => self.ai_menu_from_editor(cx),
             // The message's own scroll is the page's: nothing around it scrolls.
-            EditorEvent::Overscroll(_) => {}
+            EditorEvent::Overscroll(_) | EditorEvent::Dragging(_) => {}
             EditorEvent::Send => self.send_mail(cx),
             EditorEvent::Attach => self.pick_files(cx),
             // The menu opens in the window, which this event does not come with.
@@ -3727,7 +3727,7 @@ impl Nimbra {
                 composer.error = None;
                 for img in images {
                     if let Some(editor) = &self.editor {
-                        editor.insert_image(&img.id, &img.data_uri, at.take());
+                        editor.insert_image(&img.id, &img.data_uri, at.take(), img.name.as_deref());
                     }
                     composer.inline_images.insert(img.id.clone(), img);
                 }

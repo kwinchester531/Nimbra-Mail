@@ -20,11 +20,12 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor [data-nimbra-dim], #signature [data-nimbra-dim] { color: var(--text) !important; }
 #editor blockquote:not([style]), #editor blockquote[style*="border-left"] { margin: 0 0 0 2px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 #editor ul, #editor ol { padding-left: 24px; margin: 4px 0; }
-#editor img { max-width: 100%; height: auto; border-radius: 4px; vertical-align: middle; }
+#editor img { max-width: 100%; height: auto; border-radius: 4px; }
 /* A width of its own (a size picked under it) holds, past the message's edge too. */
 #editor img[width] { max-width: none; }
 /* Picked, it shows its frame instead of the selection's tint. */
 #editor img::selection { background: transparent; }
+#editor.picking { caret-color: transparent; }
 #editor .sig { color: var(--dim); }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #source { display: none; outline: none; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -81,11 +82,11 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 #linkpop a:hover, #linkpop button:hover, #imgbar button:hover { text-decoration: underline; }
 #linkpop .sep, #imgbar .sep { color: var(--line); }
 /* A picture in the message, picked: a frame with a handle at each corner to size it by
-   dragging, and under it its sizes, a link, alt text and Remove (Gmail's). */
+   dragging, and under it its sizes, alt text and Remove (Gmail's). */
 #imgbar button.on { color: var(--text); font-weight: 700; cursor: default; text-decoration: none; }
 #imgframe { position: fixed; display: none; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
 #imgframe.open { display: block; }
-#imgframe i { position: absolute; width: 8px; height: 8px; border: 1px solid var(--bg); background: var(--accent); pointer-events: auto; touch-action: none; }
+#imgframe i { position: absolute; width: 8px; height: 8px; border: 1px solid var(--bg); border-radius: 2px; background: var(--accent); pointer-events: auto; touch-action: none; }
 #imgframe .nw { left: -5px; top: -5px; cursor: nwse-resize; }
 #imgframe .ne { right: -5px; top: -5px; cursor: nesw-resize; }
 #imgframe .sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
@@ -130,7 +131,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 </div>
 <div id="linkpop"><span>__LINK_GO__</span><a id="linkurl" href="#"></a><span class="sep">|</span><button id="linkchange">__LINK_CHANGE__</button><span class="sep">|</span><button id="linkremove">__LINK_REMOVE__</button></div>
 <div id="imgframe"><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>
-<div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imglink">__IMAGE_LINK__</button><span class="sep">|</span><button id="imgalt">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
+<div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imgalt" data-add="__IMAGE_ALT__" data-edit="__IMAGE_ALT_EDIT__">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
 <div id="fontmenu" class="menu">
   <button data-font="Arial, Helvetica, sans-serif" style="font-family: Arial, Helvetica, sans-serif">__FONT_SANS__</button>
   <button data-font="'Times New Roman', Times, serif" style="font-family: 'Times New Roman', Times, serif">__FONT_SERIF__</button>
@@ -542,6 +543,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // The link the bar was opened on, to change or take off as a whole.
   let editing = null;
   function openLink() {
+    linking = picked;
     restore();
     const selection = window.getSelection();
     const anchor = selection.anchorNode && (selection.anchorNode.nodeType === 1
@@ -680,8 +682,9 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   window.addEventListener('scroll', () => { if (popLink) showPop(); });
 
   // A picture in the message, picked by a click on it or just put in: a frame with a handle
-  // at each corner to size it by dragging, and under it Gmail's sizes, a link, alt text and
-  // Remove. Its size is sent as its width and height, as mail clients read them.
+  // at each corner to size it by dragging, and under it Gmail's sizes, alt text and Remove
+  // (a link goes on it as on text, with the toolbar's button or ⌘K). Its size is sent as its
+  // width and height, as mail clients read them.
   const frame = document.getElementById('imgframe');
   const imgbar = document.getElementById('imgbar');
   const altbar = document.getElementById('altbar');
@@ -689,11 +692,23 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   let picked = null;
   // The picture a link is being put on, picked again once it is.
   let linking = null;
-  // Its width at each size: Original is its own, Best fit no wider than the message, Small
-  // a third of that.
+  // The file each picture came from (its alt text to begin with), by id.
+  const names = new Map();
+  const FILE_NAME = /\.(png|jpe?g|gif|webp|tiff?|heic)$/i;
+  // Its alt text is the writer's own: not the file's name it came in with.
+  function altEdited(img) {
+    const text = img.getAttribute('alt') || '';
+    const name = names.get(img.getAttribute('data-nimbra-img'));
+    return name !== undefined ? text !== name : text !== '' && !FILE_NAME.test(text);
+  }
+  // The widest a picture goes in at: the width most mail is laid out to, so it reads
+  // whole on a phone and on a computer alike.
+  const BEST_FIT = 600;
+  // Its width at each size: Original is its own, Best fit no wider than that or the
+  // message, Small a third of Best fit.
   function widths(img) {
     const own = img.naturalWidth || img.width;
-    const fit = Math.min(own, editor.clientWidth);
+    const fit = Math.min(own, BEST_FIT, editor.clientWidth);
     return { original: own, fit, small: Math.min(own, Math.max(64, Math.round(fit / 3))) };
   }
   function sizeTo(img, width) {
@@ -704,6 +719,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   }
   function pick(img) {
     picked = img && editor.contains(img) ? img : null;
+    // No caret beside it while it is picked: a line its height would stand by it.
+    editor.classList.toggle('picking', !!picked);
     if (!picked) {
       frame.classList.remove('open');
       imgbar.classList.remove('open');
@@ -724,6 +741,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     for (const button of imgbar.querySelectorAll('[data-size]')) {
       button.classList.toggle('on', Math.abs(sizes[button.dataset.size] - now) <= 1);
     }
+    const altButton = document.getElementById('imgalt');
+    altButton.textContent = altEdited(picked) ? altButton.dataset.edit : altButton.dataset.add;
     imgbar.classList.add('open');
     const below = rect.bottom + 6 + imgbar.offsetHeight <= window.innerHeight;
     imgbar.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - imgbar.offsetWidth - 8)) + 'px';
@@ -759,12 +778,6 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       sizeTo(picked, widths(picked)[button.dataset.size]);
       changed();
       place();
-    } else if (button.id === 'imglink') {
-      linking = picked;
-      field = editor;
-      selectPicked();
-      saved = window.getSelection().getRangeAt(0).cloneRange();
-      openLink();
     } else if (button.id === 'imgalt') {
       alt.value = picked.getAttribute('alt') || '';
       altbar.style.left = imgbar.style.left;
@@ -1146,7 +1159,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     // A picture pasted or dropped: at the cursor, or where it was dropped (`x`, `y` in the
     // view) when that is in the message. Put in at its best fit and picked, so it can be
     // sized at once.
-    insertImage(id, src, x, y) {
+    insertImage(id, src, x, y, name) {
       if (!allowImages || typeof id !== 'string' || typeof src !== 'string' || !DATA_IMG.test(src)) return;
       images.set(id, src);
       const at = typeof x === 'number' && typeof y === 'number' && document.caretRangeFromPoint(x, y);
@@ -1162,10 +1175,14 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       const img = document.createElement('img');
       img.setAttribute('src', src);
       img.setAttribute('data-nimbra-img', id);
+      if (typeof name === 'string' && name) {
+        img.setAttribute('alt', name);
+        names.set(id, name);
+      }
       document.execCommand('insertHTML', false, img.outerHTML);
       const put = Array.from(editor.querySelectorAll('img[data-nimbra-img]')).find((el) => el.getAttribute('data-nimbra-img') === id);
       if (put) {
-        const fit = () => { if (put.naturalWidth > editor.clientWidth) sizeTo(put, editor.clientWidth); changed(); pick(put); };
+        const fit = () => { sizeTo(put, widths(put).fit); changed(); pick(put); };
         if (put.complete) fit(); else put.addEventListener('load', fit, { once: true });
       }
       changed();
@@ -1477,8 +1494,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // Dropped text or markup from elsewhere goes through the same filter as a paste; what is
   // dragged within the message (a picture to a new place) moves as the editor moves it.
   let dragging = false;
-  editor.addEventListener('dragstart', () => { dragging = true; pick(null); });
-  editor.addEventListener('dragend', () => { dragging = false; });
+  editor.addEventListener('dragstart', () => { dragging = true; pick(null); post({ t: 'drag', on: true }); });
+  editor.addEventListener('dragend', () => { dragging = false; post({ t: 'drag', on: false }); });
   editor.addEventListener('drop', (event) => {
     const html = !dragging && event.dataTransfer && event.dataTransfer.getData('text/html');
     if (html) {
