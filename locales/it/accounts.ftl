@@ -32,6 +32,7 @@ accounts-cleared = La posta salvata su questo { -device } è stata cancellata. V
 accounts-still-sending = Un messaggio di questo account è ancora in invio. Esci di nuovo tra un momento.
 # { $email } is the account’s address.
 accounts-removed = { $email } rimosso. La sua posta è stata rimossa da questo { -device }.
+accounts-turned-off = { $email } è disattivato. Riattivalo in Impostazioni › Account.
 accounts-signed-out-other = Hai effettuato l’uscita da quell’account. La sua posta è stata rimossa da questo { -device }.
 accounts-signed-out = Hai effettuato l’uscita. La posta salvata su questo { -device } è stata rimossa.
 accounts-picture-not-opened = Nimbra non è riuscito ad aprire il file. Scegli un’altra immagine.

@@ -32,6 +32,7 @@ accounts-cleared = Почта, хранившаяся на этом { -device },
 accounts-still-sending = Письмо из этого аккаунта ещё отправляется. Повторите выход чуть позже.
 # { $email } is the account’s address.
 accounts-removed = { $email } удалён. Его почта удалена с этого { -device }.
+accounts-turned-off = Аккаунт { $email } выключен. Включить его снова можно в «Настройки › Аккаунты».
 accounts-signed-out-other = Выход из аккаунта выполнен. Его почта удалена с этого { -device }.
 accounts-signed-out = Выход выполнен. Почта, хранившаяся на этом { -device }, удалена.
 accounts-picture-not-opened = Nimbra не удалось открыть этот файл. Выберите другое изображение.

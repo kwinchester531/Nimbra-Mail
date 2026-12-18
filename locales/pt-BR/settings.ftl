@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Sair
+settings-remove-account = Remover conta
+settings-remove-account-confirm = Remover
 # { $email } is the account's address.
-settings-sign-out-title = Sair de { $email }?
-settings-sign-out-detail = O Nimbra sai da conta e exclui os e-mails dela deste { -device }. Os e-mails no servidor e suas outras contas continuam como estão.
+settings-remove-account-title = Remover { $email }?
+settings-remove-account-detail = O Nimbra sai da conta e exclui os e-mails dela deste { -device }. Os e-mails no servidor e suas outras contas continuam como estão. Para deixar de usá-la por um tempo, desative-a.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Desativar conta
+settings-account-turn-on = Ativar conta
+settings-account-last-on = Uma conta precisa estar ativada
 
 # Settings › General
 

@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Logg av
+settings-remove-account = Fjern konto
+settings-remove-account-confirm = Fjern
 # { $email } is the account's address.
-settings-sign-out-title = Vil du logge av { $email }?
-settings-sign-out-detail = Nimbra logger av kontoen og sletter e-posten fra denne { -device }. E-posten på tjeneren og de andre kontoene dine forblir som de er.
+settings-remove-account-title = Fjerne { $email }?
+settings-remove-account-detail = Nimbra logger av kontoen og sletter e-posten fra denne { -device }. E-posten på tjeneren og de andre kontoene dine forblir som de er. Vil du bare ta en pause fra den, slå den av i stedet.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Deaktiver konto
+settings-account-turn-on = Aktiver konto
+settings-account-last-on = Én konto må være aktivert
 
 # Settings › General
 

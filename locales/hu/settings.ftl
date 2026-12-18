@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = Kijelentkezés
+settings-remove-account = Fiók eltávolítása
+settings-remove-account-confirm = Eltávolítás
 # { $email } is the account's address.
-settings-sign-out-title = Kijelentkezik ebből: { $email }?
-settings-sign-out-detail = A Nimbra kijelentkezik belőle, és törli a leveleit ezen a { -device }. A szerveren lévő levelei és a többi fiókja változatlanok maradnak.
+settings-remove-account-title = Eltávolítja: { $email }?
+settings-remove-account-detail = A Nimbra kijelentkezik belőle, és törli a leveleit ezen a { -device }. A szerveren lévő levelei és a többi fiókja változatlanok maradnak. Ha csak egy időre nem használná, kapcsolja ki inkább.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = Fiók letiltása
+settings-account-turn-on = Fiók engedélyezése
+settings-account-last-on = Egy fióknak engedélyezve kell lennie
 
 # Settings › General
 

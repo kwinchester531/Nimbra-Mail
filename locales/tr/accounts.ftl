@@ -32,6 +32,7 @@ accounts-cleared = Bu { -device } üzerinde tutulan e-postalar temizlendi. Gerek
 accounts-still-sending = Bu hesaptan bir ileti hâlâ gönderiliyor. Birazdan yeniden oturumu kapatın.
 # { $email } is the account’s address.
 accounts-removed = Kaldırıldı: { $email }. E-postaları bu { -device } üzerinden silindi.
+accounts-turned-off = { $email } kapatıldı. Ayarlar › Hesaplar bölümünden yeniden açabilirsiniz.
 accounts-signed-out-other = O hesabın oturumu kapatıldı. E-postaları bu { -device } üzerinden silindi.
 accounts-signed-out = Oturum kapatıldı. Bu { -device } üzerinde tutulan e-postalar silindi.
 accounts-picture-not-opened = Nimbra bu dosyayı açamadı. Başka bir resim seçin.

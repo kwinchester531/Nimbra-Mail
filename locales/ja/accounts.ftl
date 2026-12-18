@@ -32,6 +32,7 @@ accounts-cleared = この{ -device }に保存されたメールを消去しま�
 accounts-still-sending = このアカウントのメッセージをまだ送信中です。しばらくしてからもう一度サインアウトしてください。
 # { $email } is the account’s address.
 accounts-removed = { $email }を削除しました。メールはこの{ -device }から削除されました。
+accounts-turned-off = { $email }をオフにしました。「設定 › アカウント」でまたオンにできます。
 accounts-signed-out-other = そのアカウントからサインアウトしました。メールはこの{ -device }から削除されました。
 accounts-signed-out = サインアウトしました。この{ -device }に保存されたメールは削除されました。
 accounts-picture-not-opened = そのファイルを開けませんでした。別の画像を選択してください。

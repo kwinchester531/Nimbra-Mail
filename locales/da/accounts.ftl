@@ -32,6 +32,7 @@ accounts-cleared = Mailen på denne { -device } er ryddet. Den hentes igen efter
 accounts-still-sending = En besked fra denne konto er stadig ved at blive sendt. Log ud igen om et øjeblik.
 # { $email } is the account’s address.
 accounts-removed = { $email } er fjernet. Dens mail blev fjernet fra denne { -device }.
+accounts-turned-off = { $email } er slået fra. Slå den til igen i Indstillinger › Konti.
 accounts-signed-out-other = Logget ud af den konto. Dens mail blev fjernet fra denne { -device }.
 accounts-signed-out = Logget ud. Mailen på denne { -device } blev fjernet.
 accounts-picture-not-opened = Nimbra kunne ikke åbne den fil. Vælg et andet billede.

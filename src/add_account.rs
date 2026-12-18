@@ -557,7 +557,7 @@ impl Nimbra {
             return;
         }
         if sheet.for_account.is_none()
-            && let Some(why) = already_here(&self.settings.accounts, &email)
+            && let Some(why) = already_here(&self.settings, &email)
         {
             sheet.error = Some(why.into());
             cx.notify();
@@ -867,7 +867,7 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> Result<(), SharedString> {
         if for_account.is_none()
-            && let Some(why) = already_here(&self.settings.accounts, &email)
+            && let Some(why) = already_here(&self.settings, &email)
         {
             return Err(why);
         }
@@ -1037,7 +1037,7 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> Result<(), SharedString> {
         if for_account.is_none()
-            && let Some(why) = already_here(&self.settings.accounts, &email)
+            && let Some(why) = already_here(&self.settings, &email)
         {
             return Err(why);
         }
@@ -2702,9 +2702,11 @@ fn guess(email: &str) -> Servers {
 
 /// Why an address cannot be added: it is here already, signed in with Google or with its
 /// own servers.
-fn already_here(accounts: &[AccountRef], email: &str) -> Option<SharedString> {
-    let existing = accounts
+fn already_here(settings: &crate::settings::Settings, email: &str) -> Option<SharedString> {
+    let existing = settings
+        .accounts
         .iter()
+        .chain(&settings.off_accounts)
         .find(|a| a.email.eq_ignore_ascii_case(email.trim()))?;
     Some(if existing.kind() == nimbra_core::accounts::Kind::Gmail {
         t!("accounts-already-with-google")
@@ -3816,16 +3818,20 @@ mod tests {
             jmap: None,
             own: Default::default(),
         };
-        let accounts = [
-            // An old install's first account, Gmail's, has no id of its own.
-            account("", "first@example.com", None),
-            account("g1", "jo@example.com", None),
-            account(
+        let accounts = crate::settings::Settings {
+            accounts: vec![
+                // An old install's first account, Gmail's, has no id of its own.
+                account("", "first@example.com", None),
+                account("g1", "jo@example.com", None),
+            ],
+            // Turned off, it is still here.
+            off_accounts: vec![account(
                 "i1",
                 "ana@example.com",
                 Some(crate::servers::gmail("ana@example.com")),
-            ),
-        ];
+            )],
+            ..Default::default()
+        };
         let google = Some("That address is already in Nimbra, with Google.".into());
         assert_eq!(already_here(&accounts, "first@example.com"), google);
         assert_eq!(already_here(&accounts, " JO@example.com "), google);
@@ -3837,8 +3843,12 @@ mod tests {
         // A JMAP account has no servers either, but it is not Google's.
         let mut fastmail = account("j1", "jo@fastmail.com", None);
         fastmail.jmap = Some(fastmail_session());
+        let accounts = crate::settings::Settings {
+            accounts: vec![fastmail],
+            ..Default::default()
+        };
         assert_eq!(
-            already_here(&[fastmail], "Jo@Fastmail.com"),
+            already_here(&accounts, "Jo@Fastmail.com"),
             Some("That account is already in Nimbra.".into())
         );
     }

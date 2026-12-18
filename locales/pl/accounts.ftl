@@ -32,6 +32,7 @@ accounts-cleared = Wyczyszczono pocztę zapisaną na tym { -device }. W razie po
 accounts-still-sending = Wiadomość z tego konta jest nadal wysyłana. Wyloguj się ponownie za chwilę.
 # { $email } is the account’s address.
 accounts-removed = Usunięto { $email }. Jego poczta na tym { -device } została usunięta.
+accounts-turned-off = Konto { $email } jest wyłączone. Włączysz je ponownie w Ustawienia › Konta.
 accounts-signed-out-other = Wylogowano z tego konta. Jego poczta na tym { -device } została usunięta.
 accounts-signed-out = Wylogowano. Poczta zapisana na tym { -device } została usunięta.
 accounts-picture-not-opened = Nimbra nie mogła otworzyć tego pliku. Wybierz inne zdjęcie.

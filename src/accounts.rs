@@ -880,6 +880,16 @@ impl Nimbra {
     /// in to an account that is already listed keeps the existing entry.
     pub(super) fn remember_account(&mut self, email: &str, cx: &mut Context<Self>) {
         let id = self.account_id.clone();
+        // Signed in again to one turned off: that one comes back on instead.
+        if let Some(off) = self
+            .settings
+            .off_accounts
+            .iter()
+            .find(|a| a.email.eq_ignore_ascii_case(email))
+            .map(|a| a.id.clone())
+        {
+            nimbra_core::accounts::turn_on(&mut self.settings, &off);
+        }
         if let Some(other) =
             nimbra_core::accounts::duplicate_of(&self.settings, email, &id).map(|a| a.id.clone())
         {
@@ -1555,6 +1565,7 @@ impl Nimbra {
             .settings
             .accounts
             .iter()
+            .chain(&self.settings.off_accounts)
             .find(|a| a.id == account)
             .map(|a| a.email.clone())
         else {
@@ -1586,6 +1597,55 @@ impl Nimbra {
             }
         }
         self.notice = Some(t!("accounts-removed", email = &email));
+        cx.notify();
+    }
+
+    /// Settings › Accounts › an account's switch, off: it is no longer checked and leaves
+    /// the main window. Its sign-in, kept mail and settings stay for when it is on again.
+    pub(super) fn turn_account_off(&mut self, account: String, cx: &mut Context<Self>) {
+        // As removing it: a message on its way finishes first.
+        if still_sending(&self.sends, &self.queue, &account) {
+            self.notice = Some(t!("accounts-still-sending"));
+            cx.notify();
+            return;
+        }
+        let Some(email) = self.email_of(&account) else {
+            return;
+        };
+        if !nimbra_core::accounts::turn_off(&mut self.settings, &account) {
+            return;
+        }
+        if account == self.account_id {
+            // No longer listed, so the switch leaves its connection behind.
+            self.switch_account(self.settings.active.clone(), cx);
+        }
+        self.detach_account(&account);
+        self.save_settings(cx);
+        self.cache.retain(|view, _| !view.is_every());
+        if self.mailbox.is_every() {
+            if self.settings.accounts.len() < 2 {
+                self.select_mailbox(View::Inbox, cx);
+            } else {
+                self.refresh(cx);
+            }
+        }
+        self.tell(t!("accounts-turned-off", email = &email));
+        cx.notify();
+    }
+
+    /// Settings › Accounts › an account's switch, on: back in the main window, connected
+    /// and checked again, so what changed on its server meanwhile comes in.
+    pub(super) fn turn_account_on(&mut self, account: String, cx: &mut Context<Self>) {
+        if !nimbra_core::accounts::turn_on(&mut self.settings, &account) {
+            return;
+        }
+        self.save_settings(cx);
+        self.connect_others(cx);
+        // Every account's mailboxes kept so far lack its mail.
+        self.cache.retain(|view, _| !view.is_every());
+        if self.mailbox.is_every() {
+            self.refresh(cx);
+        }
         cx.notify();
     }
 

@@ -57,10 +57,15 @@ settings-mail-app-not-made =
     }
 
 # The dialog before removing an account.
-settings-sign-out = 로그아웃
+settings-remove-account = 계정 삭제
+settings-remove-account-confirm = 삭제
 # { $email } is the account's address.
-settings-sign-out-title = { $email }에서 로그아웃하겠습니까?
-settings-sign-out-detail = Nimbra가 이 계정에서 로그아웃하고 이 { -device }에서 해당 메일을 삭제합니다. 서버에 있는 메일과 다른 계정은 그대로 유지됩니다.
+settings-remove-account-title = { $email } 계정을 삭제할까요?
+settings-remove-account-detail = Nimbra가 이 계정에서 로그아웃하고 이 { -device }에서 해당 메일을 삭제합니다. 서버에 있는 메일과 다른 계정은 그대로 유지됩니다. 잠시 사용하지 않으려면 대신 끄세요.
+# The switch beside each account in Settings › Accounts.
+settings-account-turn-off = 계정 사용 안 함
+settings-account-turn-on = 계정 사용
+settings-account-last-on = 계정 하나는 사용 중이어야 합니다
 
 # Settings › General
 

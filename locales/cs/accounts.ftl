@@ -44,6 +44,7 @@ accounts-removed = Účet { $email } byl odebrán. Jeho pošta byla z { $os ->
         [windows] tohoto PC
        *[linux] tohoto počítače
     } odstraněna.
+accounts-turned-off = Účet { $email } je vypnutý. Znovu ho zapneš v Nastavení › Účty.
 accounts-signed-out-other = Odhlášeno z tohoto účtu. Jeho pošta byla z { $os ->
         [macos] tohoto Macu
         [windows] tohoto PC
