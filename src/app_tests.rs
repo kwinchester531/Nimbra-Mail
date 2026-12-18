@@ -1824,7 +1824,7 @@ fn another_accounts_offline_changes_show_in_actions_and_cancel_there() {
     let row = waiting_row_of(&nimbra, cx, &ids[1]).expect("listed in Actions");
     assert_eq!(row.count, "0 of 2");
     assert!(
-        matches!(&row.line, queue::Line::Note(note) if note.ends_with(" · me@home.example")),
+        row.line == queue::Line::Note("me@home.example".into()),
         "says whose: {:?}",
         row.line
     );
