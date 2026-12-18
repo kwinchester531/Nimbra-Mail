@@ -25,7 +25,10 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor img[width] { max-width: none; }
 /* Picked, it shows its frame instead of the selection's tint. */
 #editor img::selection { background: transparent; }
-#editor.picking { caret-color: transparent; }
+#editor.picking, #editor.shortcaret { caret-color: transparent; }
+#textcaret { position: fixed; display: none; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; animation: blink 1.06s step-end infinite; }
+#textcaret.open { display: block; }
+@keyframes blink { 50% { opacity: 0; } }
 #editor .sig { color: var(--dim); }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #source { display: none; outline: none; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -133,6 +136,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 </div>
 <div id="linkpop"><span>__LINK_GO__</span><a id="linkurl" href="#"></a><span class="sep">|</span><button id="linkchange">__LINK_CHANGE__</button><span class="sep">|</span><button id="linkremove">__LINK_REMOVE__</button></div>
 <div id="dropcaret"></div>
+<div id="textcaret"></div>
 <div id="imgframe"><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>
 <div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imgalt" data-add="__IMAGE_ALT__" data-edit="__IMAGE_ALT_EDIT__">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
 <div id="fontmenu" class="menu">
@@ -732,6 +736,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     picked = img && editor.contains(img) ? img : null;
     // No caret beside it while it is picked: a line its height would stand by it.
     editor.classList.toggle('picking', !!picked);
+    showCaret();
     if (!picked) {
       frame.classList.remove('open');
       imgbar.classList.remove('open');
@@ -787,6 +792,50 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     pick(event.target);
     press = { img: event.target, x: event.clientX, y: event.clientY, moving: false, to: null };
   });
+  // Where a cursor at `range` stands, one line of text tall: WebKit draws it as tall as its
+  // line, which a picture in it makes as tall as the picture. Text stands at the line's
+  // foot (pictures sit on its baseline), so the cursor does too; `tall`: a picture makes
+  // WebKit's taller.
+  function caretBox(range) {
+    const at = range.startContainer;
+    let rect = range.getClientRects()[0];
+    if (!rect || !rect.height) {
+      const next = at.nodeType === 1 ? at.childNodes[range.startOffset] : null;
+      const prev = at.nodeType === 1 ? at.childNodes[range.startOffset - 1] : null;
+      const el = (next && next.nodeType === 1 && next.nodeName !== 'BR' ? next : null)
+        || (prev && prev.nodeType === 1 ? prev : null) || (at.nodeType === 1 ? at : at.parentElement);
+      const box = el.getBoundingClientRect();
+      rect = { left: el === prev ? box.right : box.left, bottom: box.bottom, height: box.height };
+    }
+    const style = getComputedStyle(at.nodeType === 1 ? at : at.parentElement);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6 || 24;
+    const height = Math.min(rect.height, line);
+    const top = rect.bottom - height;
+    // A picture taller than a line beside it.
+    const tall = Array.from(editor.querySelectorAll('img')).some((img) => {
+      const box = img.getBoundingClientRect();
+      return box.height > line + 2 && box.top < top + height && box.bottom > top;
+    });
+    return { left: rect.left, top, height, tall };
+  }
+  // On a line a picture makes tall, the page draws the cursor itself, at that height.
+  const textCaret = document.getElementById('textcaret');
+  function showCaret() {
+    const selection = window.getSelection();
+    const range = selection.rangeCount && selection.isCollapsed && !picked && !(press && press.moving)
+      && document.hasFocus() && document.activeElement === editor ? selection.getRangeAt(0) : null;
+    const box = range && editor.contains(range.startContainer) ? caretBox(range) : null;
+    const tall = !!box && box.tall;
+    editor.classList.toggle('shortcaret', tall);
+    textCaret.classList.toggle('open', tall);
+    if (!tall) return;
+    Object.assign(textCaret.style, { left: box.left + 'px', top: box.top + 'px', height: box.height + 'px', animation: 'none' });
+    void textCaret.offsetWidth;
+    textCaret.style.animation = '';
+  }
+  for (const [on, name] of [[window, 'scroll'], [window, 'resize'], [window, 'focus'], [window, 'blur'], [editor, 'focus'], [editor, 'blur']]) {
+    on.addEventListener(name, () => requestAnimationFrame(showCaret));
+  }
   // Where a picture let go of at (`x`, `y`) goes: a place in the message, not in itself.
   function dropPlace(x, y) {
     const at = document.caretRangeFromPoint(x, y);
@@ -794,17 +843,11 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   }
   document.addEventListener('mousemove', (event) => {
     if (!press || (!press.moving && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4)) return;
-    if (!press.moving) { press.moving = true; pick(null); }
+    if (!press.moving) { press.moving = true; pick(null); point('grab'); }
     press.to = dropPlace(event.clientX, event.clientY);
     if (!press.to) { dropCaret.classList.remove('open'); return; }
-    let rect = press.to.getClientRects()[0] || press.to.getBoundingClientRect();
-    if (!rect.height) {
-      const at = press.to.startContainer;
-      const el = at.nodeType === 1 ? at.childNodes[press.to.startOffset] || at : at.parentElement;
-      const box = el.getBoundingClientRect();
-      rect = { left: press.to.startOffset && at.nodeType === 1 && !at.childNodes[press.to.startOffset] ? box.right : box.left, top: box.top, height: box.height };
-    }
-    Object.assign(dropCaret.style, { left: rect.left + 'px', top: rect.top + 'px', height: Math.max(rect.height, 16) + 'px' });
+    const box = caretBox(press.to);
+    Object.assign(dropCaret.style, { left: box.left + 'px', top: box.top + 'px', height: box.height + 'px' });
     dropCaret.classList.add('open');
   });
   document.addEventListener('mouseup', () => {
@@ -812,6 +855,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const { img, moving, to } = press;
     press = null;
     dropCaret.classList.remove('open');
+    if (moving) point('');
     if (!moving || !img.isConnected) return;
     let moved = img;
     if (to) {
@@ -1509,6 +1553,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   }
   document.addEventListener('selectionchange', () => {
     showPop();
+    showCaret();
     const selection = window.getSelection();
     const at = selection.rangeCount && selection.anchorNode;
     const into = at && [editor, sig, quote].find((f) => f.contains(at));
@@ -1521,14 +1566,16 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     aiTimer = setTimeout(reportSelection, 150);
   });
   more.addEventListener('click', () => quote.classList.toggle('open'));
-  // Over a button the app shows the pointing hand, and over a picture's corner the resize
-  // arrows: on the Mac the app's window sets the cursor over this view too, so the page's
+  // Over a button the app shows the pointing hand, over a picture's corner the resize
+  // arrows, and while a picture is moved the closed hand: on the Mac the app's window sets the cursor over this view too, so the page's
   // own `cursor` would not stay.
   let pointing = '';
   const point = (kind) => {
     if (kind !== pointing) { pointing = kind; post({ t: 'pointer', on: kind === 'hand', r: kind === 'hand' ? '' : kind }); }
   };
   document.addEventListener('pointerover', (event) => {
+    // A picture being moved keeps the closed hand wherever it goes.
+    if (press && press.moving) return;
     const corner = event.target.closest('#imgframe i');
     point(corner ? (corner.matches('.nw, .se') ? 'nwse' : 'nesw') : event.target.closest('button') ? 'hand' : '');
   });

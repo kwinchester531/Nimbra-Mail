@@ -89,8 +89,9 @@ pub enum EditorEvent {
         html: String,
     },
     /// The pointer went onto one of the page's buttons (the pointing hand) or a picture's
-    /// corner (resize arrows), or off them (`None`): the app shows that cursor there, since
-    /// on the Mac its window sets the cursor over the view too.
+    /// corner (resize arrows), a picture is being moved (the closed hand), or none of these
+    /// (`None`): the app shows that cursor there, since on the Mac its window sets the
+    /// cursor over the view too.
     Pointer(Option<gpui::CursorStyle>),
     /// Go to link, in the pop-up under a link: an http, https or mailto address.
     OpenLink(String),
@@ -246,6 +247,7 @@ fn parse(body: &str) -> Option<EditorEvent> {
         Raw::Pointer { on, r } => EditorEvent::Pointer(match r.as_str() {
             "nwse" => Some(gpui::CursorStyle::ResizeUpLeftDownRight),
             "nesw" => Some(gpui::CursorStyle::ResizeUpRightDownLeft),
+            "grab" => Some(gpui::CursorStyle::ClosedHand),
             _ => on.then_some(gpui::CursorStyle::PointingHand),
         }),
         Raw::Sigedit { s, html } => EditorEvent::SignatureEdited { session: s, html },
