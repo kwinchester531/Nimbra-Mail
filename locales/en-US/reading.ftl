@@ -7,9 +7,6 @@ reading-done = Done
 reading-delete = Delete
 reading-mark-done = Mark done
 reading-snooze = Snooze
-reading-reply = Reply
-reading-reply-all = Reply all
-reading-forward = Forward
 reading-star = Star
 reading-remove-star = Remove star
 reading-add-label = Add a label
@@ -24,8 +21,6 @@ reading-edit-draft = Edit draft
 reading-edit-draft-tip = Open this draft in the editor
 reading-previous-thread = Previous thread
 reading-next-thread = Next thread
-reading-reader-view = Reader view
-reading-show-original = Show original
 
 ## A message's header
 
@@ -34,8 +29,6 @@ reading-reply-all-to-message = Reply all to this message
 reading-forward-message = Forward this message
 reading-text-size = Text size
 reading-message-actions = More actions for this message
-# The shortcuts that make the text bigger and smaller, shown in the tooltip.
-reading-text-size-keys = { -mod }+  { -mod }−
 # A snoozed thread's chip; { $when } is a date and time.
 reading-snoozed-until = Until { $when }
 # Who a message went to, under the sender. { $names } is a list of names, joined by commas.
