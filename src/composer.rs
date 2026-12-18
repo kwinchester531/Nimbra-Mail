@@ -154,9 +154,9 @@ pub(super) struct Composer {
     pub(super) saved: bool,
     /// Fills a window of its own instead of floating over the mail.
     pub(super) full: bool,
-    /// The pointer is over a button of the editor's page ("•••", the signature's handle):
-    /// the editor's space shows the pointing hand (`EditorEvent::Pointer`).
-    pub(super) pointing: bool,
+    /// The cursor the editor's space shows while the pointer is over a button of its page
+    /// ("•••", the signature's handle) or a picture's corner (`EditorEvent::Pointer`).
+    pub(super) pointing: Option<gpui::CursorStyle>,
     /// A reply's conversation, under which it is written in the main window's reading
     /// pane while that conversation is open (`Nimbra::compose_docked`); `docked`: it is
     /// there, not floating (the pop-out button).
@@ -810,7 +810,7 @@ impl Nimbra {
             answers: None,
             reply_home: None,
             full: false,
-            pointing: false,
+            pointing: None,
             // An answer goes under its conversation; a new message floats.
             dock_on: (kind != ComposeKind::New)
                 .then(|| self.mails.get(self.selected).map(|m| self.thread_key(m)))
@@ -1202,7 +1202,7 @@ impl Nimbra {
             EditorEvent::Ready => {
                 // A new page has no pointer over its buttons yet.
                 if let Some(composer) = &mut self.compose {
-                    composer.pointing = false;
+                    composer.pointing = None;
                 }
                 self.editor_ready = true;
                 self.editor_painted = false;
@@ -1329,7 +1329,13 @@ impl Nimbra {
             }
             EditorEvent::Save => self.save_draft(cx),
             EditorEvent::ToggleFull => self.toggle_compose_window(cx),
-            EditorEvent::Dropped(paths) => self.attach_files(paths, cx),
+            EditorEvent::Dropped { paths, at } => {
+                if let Some(editor) = &self.editor {
+                    let at = editor.page_point(at);
+                    let session = self.compose.as_ref().map_or(0, |c| c.serial);
+                    self.take_files(session, paths, Some(at), cx);
+                }
+            }
             // The page asks: it cannot read the clipboard itself.
             EditorEvent::PastePlain => {
                 let text = cx.read_from_clipboard().and_then(|item| item.text());
@@ -3718,27 +3724,7 @@ impl Nimbra {
         };
         let used = composer.used_attachment_bytes();
         match media::read_clipboard(cx) {
-            Some(ClipboardMedia::Files(paths)) => {
-                cx.spawn(async move |this, cx| {
-                    let prepared = cx
-                        .background_executor()
-                        .spawn(async move { media::prepare_pasted_files(paths, used) })
-                        .await;
-                    this.update(cx, |this, cx| match prepared {
-                        Ok(pasted) => {
-                            this.apply_pasted_images(session, Ok(pasted.images), cx);
-                            if !pasted.attach.is_empty()
-                                && this.compose.as_ref().is_some_and(|c| c.serial == session)
-                            {
-                                this.attach_files(pasted.attach, cx);
-                            }
-                        }
-                        Err(error) => this.apply_pasted_images(session, Err(error), cx),
-                    })
-                    .ok();
-                })
-                .detach();
-            }
+            Some(ClipboardMedia::Files(paths)) => self.take_files(session, paths, None, cx),
             Some(ClipboardMedia::Image(bytes)) => {
                 cx.spawn(async move |this, cx| {
                     let prepared = cx
@@ -3748,7 +3734,7 @@ impl Nimbra {
                         })
                         .await;
                     this.update(cx, |this, cx| {
-                        this.apply_pasted_images(session, prepared, cx);
+                        this.apply_pasted_images(session, prepared, None, cx);
                     })
                     .ok();
                 })
@@ -3762,11 +3748,48 @@ impl Nimbra {
         }
     }
 
-    /// Inserts prepared pictures at the editor's cursor, or shows why they were not.
+    /// Files pasted, or dropped on the message (`at`, in the editor's page): pictures go
+    /// in there, other files are attached. Reading and converting happen on the background
+    /// executor.
+    fn take_files(
+        &mut self,
+        session: u64,
+        paths: Vec<std::path::PathBuf>,
+        at: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(composer) = self.compose.as_ref().filter(|c| c.serial == session) else {
+            return;
+        };
+        let used = composer.used_attachment_bytes();
+        cx.spawn(async move |this, cx| {
+            let prepared = cx
+                .background_executor()
+                .spawn(async move { crate::paste_media::prepare_pasted_files(paths, used) })
+                .await;
+            this.update(cx, |this, cx| match prepared {
+                Ok(pasted) => {
+                    this.apply_pasted_images(session, Ok(pasted.images), at, cx);
+                    if !pasted.attach.is_empty()
+                        && this.compose.as_ref().is_some_and(|c| c.serial == session)
+                    {
+                        this.attach_files(pasted.attach, cx);
+                    }
+                }
+                Err(error) => this.apply_pasted_images(session, Err(error), at, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Inserts prepared pictures at the editor's cursor, or the first where it was dropped
+    /// (`at`) and the rest after it, or shows why they were not.
     fn apply_pasted_images(
         &mut self,
         session: u64,
         result: Result<Vec<crate::paste_media::InlineImage>, crate::paste_media::PasteError>,
+        mut at: Option<(f32, f32)>,
         cx: &mut Context<Self>,
     ) {
         let Some(composer) = self.compose.as_mut().filter(|c| c.serial == session) else {
@@ -3777,7 +3800,7 @@ impl Nimbra {
                 composer.error = None;
                 for img in images {
                     if let Some(editor) = &self.editor {
-                        editor.insert_image(&img.id, &img.data_uri);
+                        editor.insert_image(&img.id, &img.data_uri, at.take(), img.name.as_deref());
                     }
                     composer.inline_images.insert(img.id.clone(), img);
                 }
@@ -5449,7 +5472,27 @@ impl Nimbra {
                         .relative()
                         .flex_1()
                         .min_h(dp(BODY_MIN))
-                        .when(pointing, |d| d.cursor(gpui::CursorStyle::PointingHand))
+                        .when_some(pointing, |d, cursor| d.cursor(cursor))
+                        // On Linux the app takes drops itself (`EditorView`): files dropped on
+                        // the message put pictures in there, as the web views' drops do.
+                        .when(cfg!(target_os = "linux"), |d| {
+                            let at = self.editor_origin.clone();
+                            d.on_drop(cx.listener(
+                                move |this, paths: &gpui::ExternalPaths, window, cx| {
+                                    cx.stop_propagation();
+                                    let (x, y) = at.get();
+                                    let point = window.mouse_position();
+                                    let session = this.compose.as_ref().map_or(0, |c| c.serial);
+                                    let dropped = (f32::from(point.x) - x, f32::from(point.y) - y);
+                                    this.take_files(
+                                        session,
+                                        paths.paths().to_vec(),
+                                        Some(dropped),
+                                        cx,
+                                    );
+                                },
+                            ))
+                        })
                         .key_context("Editor")
                         .track_focus(&self.editor_focus)
                         .child(
