@@ -311,7 +311,9 @@ impl MessageWindow {
         cx: &mut Context<Self>,
         act: impl FnOnce(&mut Nimbra, &mut Window, &mut Context<Nimbra>),
     ) {
+        let original = self.original;
         self.owner.update(cx, |n, cx| {
+            n.more_original = Some(original);
             let Some(row) = n.row_to_act_on(&self.key, &self.account, cx) else {
                 return;
             };

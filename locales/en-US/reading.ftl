@@ -148,6 +148,9 @@ reading-aside-in-trash-or-spam =
        *[other] { $n } messages in Trash or Spam
     }
 reading-aside-show = Show
+# On a message shown among the others although it is in Trash or Spam.
+reading-message-deleted = Deleted
+reading-message-in-spam = In Spam
 reading-aside-hide = Hide
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
