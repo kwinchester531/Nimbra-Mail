@@ -2787,10 +2787,6 @@ impl Nimbra {
         if !draft {
             items.push(remind_item());
         }
-        // Not in Spam, where the reader's own banner says Not spam.
-        if !demo && self.mailbox.base() != View::Spam {
-            items.push((MoreAction::Spam, "ban", t!("actions-menu-report-spam")));
-        }
         // The whole conversation; each message prints alone from its own ⋯.
         let conversation = self
             .mails
@@ -2809,6 +2805,10 @@ impl Nimbra {
                 t!("actions-menu-open-in-gmail"),
             ));
         }
+        // Last, as it takes the conversation away. Not in Spam, where the reader's own banner says Not spam.
+        if !demo && self.mailbox.base() != View::Spam {
+            items.push((MoreAction::Spam, "ban", t!("actions-menu-report-spam")));
+        }
         items
     }
 
@@ -2826,30 +2826,20 @@ impl Nimbra {
         };
         let draft = self.mailbox.base() == View::Drafts && !demo;
         let mut items = Vec::new();
-        // One of several shown, out of a bin: a lone message goes with its conversation
-        // (the toolbar's Delete).
-        if !draft
-            && !mail.earlier.is_empty()
-            && !matches!(self.mailbox.base(), View::Trash | View::Spam)
-        {
-            items.push((
-                MessageAction::Delete,
-                "trash",
-                t!("actions-menu-delete-message"),
-            ));
-        }
+        // What answers or keeps it first, then how it reads, then what removes it last,
+        // away from the harmless ones.
         if !draft {
+            items.push((
+                MessageAction::ForwardAsAttachment,
+                "forward",
+                t!("actions-menu-forward-attachment"),
+            ));
             items.push((
                 MessageAction::MarkUnreadFromHere,
                 "mail-dot",
                 t!("actions-menu-mark-unread-from-here"),
             ));
         }
-        items.push((
-            MessageAction::TextSize,
-            "text-size",
-            t!("reading-text-size"),
-        ));
         if !draft && crate::ai::settings::load().ready() && mail.loaded {
             items.push((
                 MessageAction::AiSummarize,
@@ -2862,15 +2852,25 @@ impl Nimbra {
                 t!("actions-menu-translate"),
             ));
         }
-        if !draft {
+        items.push((
+            MessageAction::TextSize,
+            "text-size",
+            t!("reading-text-size"),
+        ));
+        items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
+        // One of several shown, out of a bin: a lone message goes with its conversation
+        // (the toolbar's Delete).
+        if !draft
+            && !mail.earlier.is_empty()
+            && !matches!(self.mailbox.base(), View::Trash | View::Spam)
+        {
             items.push((
-                MessageAction::ForwardAsAttachment,
-                "forward",
-                t!("actions-menu-forward-attachment"),
+                MessageAction::Delete,
+                "trash",
+                t!("actions-menu-delete-message"),
             ));
         }
-        items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
-        // Last, away from the harmless ones; someone else's: no blocking yourself.
+        // Someone else's: no blocking yourself.
         let address = header.from.address.trim().to_lowercase();
         if !demo && mail::is_address(&address) && !self.shown_owns(&address) {
             let name = short(header.from.label(), 32);
