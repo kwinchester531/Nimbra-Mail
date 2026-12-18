@@ -21,6 +21,10 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor blockquote:not([style]), #editor blockquote[style*="border-left"] { margin: 0 0 0 2px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--dim); }
 #editor ul, #editor ol { padding-left: 24px; margin: 4px 0; }
 #editor img { max-width: 100%; height: auto; border-radius: 4px; vertical-align: middle; }
+/* A width of its own (a size picked under it) holds, past the message's edge too. */
+#editor img[width] { max-width: none; }
+/* Picked, it shows its frame instead of the selection's tint. */
+#editor img::selection { background: transparent; }
 #editor .sig { color: var(--dim); }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #source { display: none; outline: none; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -67,15 +71,25 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #quote.open { display: block; }
 [data-nimbra-dim] { color: var(--dim) !important; }
 a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
-#linkbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
-#linkbar.open { display: flex; }
+#linkbar, #altbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
+#linkbar.open, #altbar.open { display: flex; }
 /* Under a link the cursor is in: where it goes, and Change or Remove (Gmail's). */
-#linkpop { position: fixed; display: none; align-items: center; gap: 8px; max-width: calc(100vw - 16px); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px var(--shadow); font: 13px/18px Geist, -apple-system, sans-serif; color: var(--dim); white-space: nowrap; }
-#linkpop.open { display: flex; }
-#linkpop a, #linkpop button { border: 0; padding: 0; background: none; font: inherit; color: var(--link, var(--accent)); cursor: pointer; text-decoration: none; }
+#linkpop, #imgbar { position: fixed; display: none; align-items: center; gap: 8px; max-width: calc(100vw - 16px); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px var(--shadow); font: 13px/18px Geist, -apple-system, sans-serif; color: var(--dim); white-space: nowrap; }
+#linkpop.open, #imgbar.open { display: flex; }
+#linkpop a, #linkpop button, #imgbar button { border: 0; padding: 0; background: none; font: inherit; color: var(--link, var(--accent)); cursor: pointer; text-decoration: none; }
 #linkpop a { overflow: hidden; text-overflow: ellipsis; }
-#linkpop a:hover, #linkpop button:hover { text-decoration: underline; }
-#linkpop .sep { color: var(--line); }
+#linkpop a:hover, #linkpop button:hover, #imgbar button:hover { text-decoration: underline; }
+#linkpop .sep, #imgbar .sep { color: var(--line); }
+/* A picture in the message, picked: a frame with a handle at each corner to size it by
+   dragging, and under it its sizes, a link, alt text and Remove (Gmail's). */
+#imgbar button.on { color: var(--text); font-weight: 700; cursor: default; text-decoration: none; }
+#imgframe { position: fixed; display: none; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
+#imgframe.open { display: block; }
+#imgframe i { position: absolute; width: 8px; height: 8px; border: 1px solid var(--bg); background: var(--accent); pointer-events: auto; touch-action: none; }
+#imgframe .nw { left: -5px; top: -5px; cursor: nwse-resize; }
+#imgframe .ne { right: -5px; top: -5px; cursor: nesw-resize; }
+#imgframe .sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+#imgframe .se { right: -5px; bottom: -5px; cursor: nwse-resize; }
 /* The toolbar's menus (font, size, colours, alignment), dropped just under it. */
 .menu { position: fixed; top: 4px; display: none; max-height: calc(100vh - 8px); overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); color: var(--text); font: 15px/1.4 Geist, -apple-system, sans-serif; z-index: 2; }
 .menu.open { display: block; }
@@ -102,7 +116,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 #colormenu .grid button:nth-child(-n+16) { margin-bottom: 5px; }
 #colormenu .grid button:hover { outline: 2px solid var(--text); outline-offset: 0; }
 #colormenu .grid button.on { outline: 2px solid var(--link, var(--accent)); }
-#url { width: 280px; border: 0; outline: none; background: transparent; color: var(--text); font: 13px Geist, -apple-system, sans-serif; padding: 4px 6px; }
+#url, #alt { width: 280px; border: 0; outline: none; background: transparent; color: var(--text); font: 13px Geist, -apple-system, sans-serif; padding: 4px 6px; }
 </style>
 </head>
 <body>
@@ -115,6 +129,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   <div id="quote" contenteditable="true" spellcheck="true" autocorrect="off" writingsuggestions="false"></div>
 </div>
 <div id="linkpop"><span>__LINK_GO__</span><a id="linkurl" href="#"></a><span class="sep">|</span><button id="linkchange">__LINK_CHANGE__</button><span class="sep">|</span><button id="linkremove">__LINK_REMOVE__</button></div>
+<div id="imgframe"><i class="nw"></i><i class="ne"></i><i class="sw"></i><i class="se"></i></div>
+<div id="imgbar"><button data-size="small">__IMAGE_SMALL__</button><span class="sep">|</span><button data-size="fit">__IMAGE_FIT__</button><span class="sep">|</span><button data-size="original">__IMAGE_ORIGINAL__</button><span class="sep">|</span><button id="imglink">__IMAGE_LINK__</button><span class="sep">|</span><button id="imgalt">__IMAGE_ALT__</button><span class="sep">|</span><button id="imgremove">__IMAGE_REMOVE__</button></div>
 <div id="fontmenu" class="menu">
   <button data-font="Arial, Helvetica, sans-serif" style="font-family: Arial, Helvetica, sans-serif">__FONT_SANS__</button>
   <button data-font="'Times New Roman', Times, serif" style="font-family: 'Times New Roman', Times, serif">__FONT_SERIF__</button>
@@ -138,6 +154,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   <button data-align="justifyRight" title="__ALIGN_RIGHT__"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 5H3M21 12H9M21 19H7"/></svg></button>
 </div>
 <div id="linkbar"><input id="url" placeholder="__LINK_PLACEHOLDER__" autocomplete="off" spellcheck="false"></div>
+<div id="altbar"><input id="alt" placeholder="__IMAGE_ALT_PLACEHOLDER__" autocomplete="off"></div>
 <script nonce="__NONCE__">
 (() => {
   const editor = document.getElementById('editor');
@@ -579,6 +596,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       restore();
     }
     editing = null;
+    if (linking && linking.isConnected) pick(linking);
+    linking = null;
   }
 
   const COMMANDS = new Set(['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList',
@@ -634,7 +653,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     popUrl.textContent = middle(href.replace(/^mailto:/i, ''));
     popUrl.title = href;
     pop.classList.add('open');
-    const rect = popLink.getBoundingClientRect();
+    // A linked picture's sits under the picture's own bar.
+    const rect = (picked && popLink.contains(picked) && imgbar.classList.contains('open') ? imgbar : popLink).getBoundingClientRect();
     const below = rect.bottom + 6 + pop.offsetHeight > window.innerHeight;
     pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
     pop.style.top = (below ? rect.top - 6 - pop.offsetHeight : rect.bottom + 6) + 'px';
@@ -658,6 +678,165 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     edited();
   });
   window.addEventListener('scroll', () => { if (popLink) showPop(); });
+
+  // A picture in the message, picked by a click on it or just put in: a frame with a handle
+  // at each corner to size it by dragging, and under it Gmail's sizes, a link, alt text and
+  // Remove. Its size is sent as its width and height, as mail clients read them.
+  const frame = document.getElementById('imgframe');
+  const imgbar = document.getElementById('imgbar');
+  const altbar = document.getElementById('altbar');
+  const alt = document.getElementById('alt');
+  let picked = null;
+  // The picture a link is being put on, picked again once it is.
+  let linking = null;
+  // Its width at each size: Original is its own, Best fit no wider than the message, Small
+  // a third of that.
+  function widths(img) {
+    const own = img.naturalWidth || img.width;
+    const fit = Math.min(own, editor.clientWidth);
+    return { original: own, fit, small: Math.min(own, Math.max(64, Math.round(fit / 3))) };
+  }
+  function sizeTo(img, width) {
+    const w = Math.max(16, Math.round(width));
+    img.setAttribute('width', w);
+    if (img.naturalWidth) img.setAttribute('height', Math.round(w * img.naturalHeight / img.naturalWidth));
+    else img.removeAttribute('height');
+  }
+  function pick(img) {
+    picked = img && editor.contains(img) ? img : null;
+    if (!picked) {
+      frame.classList.remove('open');
+      imgbar.classList.remove('open');
+      altbar.classList.remove('open');
+      return;
+    }
+    // Not drawn yet (just put in): framed once it is, at its size.
+    if (!picked.complete) { picked.addEventListener('load', () => { if (picked === img) place(); }, { once: true }); return; }
+    place();
+  }
+  function place() {
+    if (!picked || !picked.isConnected) return pick(null);
+    const rect = picked.getBoundingClientRect();
+    Object.assign(frame.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+    frame.classList.add('open');
+    const sizes = widths(picked);
+    const now = Math.round(rect.width);
+    for (const button of imgbar.querySelectorAll('[data-size]')) {
+      button.classList.toggle('on', Math.abs(sizes[button.dataset.size] - now) <= 1);
+    }
+    imgbar.classList.add('open');
+    const below = rect.bottom + 6 + imgbar.offsetHeight <= window.innerHeight;
+    imgbar.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - imgbar.offsetWidth - 8)) + 'px';
+    imgbar.style.top = (below ? rect.bottom + 6 : Math.max(8, rect.top - 6 - imgbar.offsetHeight)) + 'px';
+    if (popLink) showPop();
+  }
+  // The picture as the selection: what a link, Remove or typing act on.
+  function selectPicked() {
+    const range = document.createRange();
+    range.selectNode(picked);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  editor.addEventListener('click', (event) => {
+    if (event.target.tagName !== 'IMG') return;
+    picked = event.target;
+    selectPicked();
+    pick(event.target);
+  });
+  // Anything else clicked, typed or deleted lets it go.
+  document.addEventListener('mousedown', (event) => {
+    if (picked && event.target !== picked && !event.target.closest('#imgframe, #imgbar, #altbar, #linkbar, #linkpop')) pick(null);
+  });
+  editor.addEventListener('input', () => { if (picked) pick(null); });
+  window.addEventListener('scroll', () => { if (picked) place(); });
+  window.addEventListener('resize', () => { if (picked) place(); });
+  imgbar.addEventListener('mousedown', (event) => event.preventDefault());
+  imgbar.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !picked) return;
+    if (button.dataset.size) {
+      sizeTo(picked, widths(picked)[button.dataset.size]);
+      changed();
+      place();
+    } else if (button.id === 'imglink') {
+      linking = picked;
+      field = editor;
+      selectPicked();
+      saved = window.getSelection().getRangeAt(0).cloneRange();
+      openLink();
+    } else if (button.id === 'imgalt') {
+      alt.value = picked.getAttribute('alt') || '';
+      altbar.style.left = imgbar.style.left;
+      altbar.style.top = imgbar.style.top;
+      imgbar.classList.remove('open');
+      altbar.classList.add('open');
+      alt.focus();
+      alt.select();
+    } else if (button.id === 'imgremove') {
+      // Its link goes with it when the link holds nothing else. Through the editing
+      // commands, so Undo brings it back.
+      const link = picked.parentElement.closest('a');
+      const whole = link && link.textContent.trim() === '' && link.querySelectorAll('img').length === 1 ? link : picked;
+      editor.focus();
+      const range = document.createRange();
+      range.selectNode(whole);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('delete');
+      pick(null);
+      changed();
+      state();
+    }
+  });
+  function closeAlt(apply) {
+    altbar.classList.remove('open');
+    if (!picked) return;
+    if (apply) {
+      const text = alt.value.trim();
+      if (text) picked.setAttribute('alt', text);
+      else picked.removeAttribute('alt');
+      changed();
+    }
+    editor.focus();
+    selectPicked();
+    place();
+  }
+  alt.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); closeAlt(true); }
+    else if (event.key === 'Escape') { event.preventDefault(); closeAlt(false); }
+  });
+  alt.addEventListener('blur', () => { if (altbar.classList.contains('open')) closeAlt(true); });
+  // Dragging a corner: the picture keeps its shape, from 16 points to the message's width
+  // (or its own, when wider), and is sent at the size it is let go at.
+  frame.addEventListener('pointerdown', (event) => {
+    if (event.target.tagName !== 'I' || !picked) return;
+    event.preventDefault();
+    const handle = event.target;
+    handle.setPointerCapture(event.pointerId);
+    const left = handle.classList.contains('nw') || handle.classList.contains('sw');
+    const up = handle.classList.contains('nw') || handle.classList.contains('ne');
+    const rect = picked.getBoundingClientRect();
+    const ratio = rect.width / Math.max(rect.height, 1);
+    const most = Math.max(editor.clientWidth, picked.naturalWidth || 0);
+    const [x0, y0] = [event.clientX, event.clientY];
+    const move = (e) => {
+      const dx = (e.clientX - x0) * (left ? -1 : 1);
+      const dy = (e.clientY - y0) * (up ? -1 : 1) * ratio;
+      sizeTo(picked, Math.min(most, rect.width + (Math.abs(dx) > Math.abs(dy) ? dx : dy)));
+      place();
+    };
+    const done = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', done);
+      handle.removeEventListener('pointercancel', done);
+      changed();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', done);
+    handle.addEventListener('pointercancel', done);
+  });
 
   // The toolbar's menus. Their choices style the selection with inline CSS (spans), as
   // mail clients read it, through the editing commands. What is tidied after them (a
@@ -964,14 +1143,31 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       restore();
       pasteContent(paste.html, paste.text);
     },
-    insertImage(id, src) {
+    // A picture pasted or dropped: at the cursor, or where it was dropped (`x`, `y` in the
+    // view) when that is in the message. Put in at its best fit and picked, so it can be
+    // sized at once.
+    insertImage(id, src, x, y) {
       if (!allowImages || typeof id !== 'string' || typeof src !== 'string' || !DATA_IMG.test(src)) return;
       images.set(id, src);
-      restore();
+      const at = typeof x === 'number' && typeof y === 'number' && document.caretRangeFromPoint(x, y);
+      if (at && editor.contains(at.startContainer)) {
+        field = editor;
+        editor.focus();
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(at);
+      } else {
+        restore();
+      }
       const img = document.createElement('img');
       img.setAttribute('src', src);
       img.setAttribute('data-nimbra-img', id);
       document.execCommand('insertHTML', false, img.outerHTML);
+      const put = Array.from(editor.querySelectorAll('img[data-nimbra-img]')).find((el) => el.getAttribute('data-nimbra-img') === id);
+      if (put) {
+        const fit = () => { if (put.naturalWidth > editor.clientWidth) sizeTo(put, editor.clientWidth); changed(); pick(put); };
+        if (put.complete) fit(); else put.addEventListener('load', fit, { once: true });
+      }
       changed();
       state();
       keepCaret();
@@ -1219,14 +1415,18 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     aiTimer = setTimeout(reportSelection, 150);
   });
   more.addEventListener('click', () => quote.classList.toggle('open'));
-  // Over a button the app shows the pointing hand: on the Mac the app's window sets the
-  // cursor over this view too, so the page's own `cursor: pointer` would not stay.
-  let pointing = false;
-  const point = (on) => {
-    if (on !== pointing) { pointing = on; post({ t: 'pointer', on }); }
+  // Over a button the app shows the pointing hand, and over a picture's corner the resize
+  // arrows: on the Mac the app's window sets the cursor over this view too, so the page's
+  // own `cursor` would not stay.
+  let pointing = '';
+  const point = (kind) => {
+    if (kind !== pointing) { pointing = kind; post({ t: 'pointer', on: kind === 'hand', r: kind === 'hand' ? '' : kind }); }
   };
-  document.addEventListener('pointerover', (event) => point(!!event.target.closest('button')));
-  document.documentElement.addEventListener('pointerleave', () => point(false));
+  document.addEventListener('pointerover', (event) => {
+    const corner = event.target.closest('#imgframe i');
+    point(corner ? (corner.matches('.nw, .se') ? 'nwse' : 'nesw') : event.target.closest('button') ? 'hand' : '');
+  });
+  document.documentElement.addEventListener('pointerleave', () => point(''));
 
   editor.addEventListener('input', keepCaret);
   // Pastes the clipboard's HTML (cleaned) or, without it, its text.
@@ -1274,9 +1474,13 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     pending = null;
     pasteContent(html, text);
   });
-  // Dropped text or markup goes through the same filter as a paste.
+  // Dropped text or markup from elsewhere goes through the same filter as a paste; what is
+  // dragged within the message (a picture to a new place) moves as the editor moves it.
+  let dragging = false;
+  editor.addEventListener('dragstart', () => { dragging = true; pick(null); });
+  editor.addEventListener('dragend', () => { dragging = false; });
   editor.addEventListener('drop', (event) => {
-    const html = event.dataTransfer && event.dataTransfer.getData('text/html');
+    const html = !dragging && event.dataTransfer && event.dataTransfer.getData('text/html');
     if (html) {
       event.preventDefault();
       const box = document.createElement('div');
@@ -1368,8 +1572,9 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       const by = SCROLL[event.key];
       if (Math.abs(by) === Infinity) page.scrollTo({ top: by > 0 ? page.scrollHeight : 0 });
       else page.scrollBy({ top: by * window.innerHeight });
-    } else if (event.key === 'Escape' && (menuOpen || popLink)) {
+    } else if (event.key === 'Escape' && (menuOpen || popLink || picked)) {
       event.preventDefault();
+      pick(null);
       closeMenus();
       pop.classList.remove('open');
       popLink = null;
@@ -1388,7 +1593,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     else if (event.key === 'Enter') { event.preventDefault(); closeLink(true); }
     else if (event.key === 'Escape') { event.preventDefault(); closeLink(false); }
   });
-  url.addEventListener('blur', () => { if (bar.classList.contains('open')) bar.classList.remove('open'); showPop(); });
+  url.addEventListener('blur', () => { if (bar.classList.contains('open')) { bar.classList.remove('open'); linking = null; } showPop(); });
 
   post({ t: 'ready' });
 })();
