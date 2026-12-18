@@ -23,8 +23,9 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #editor img { max-width: 100%; height: auto; border-radius: 4px; }
 /* A width of its own (a size picked under it) holds, past the message's edge too. */
 #editor img[width] { max-width: none; }
-/* Picked, it shows its frame instead of the selection's tint. */
-#editor img::selection { background: transparent; }
+/* Picked alone, it shows its frame instead of the selection's tint; in a wider selection
+   it is tinted like the text. */
+#editor.picking img::selection { background: transparent; }
 #editor.picking, #editor.shortcaret { caret-color: transparent; }
 #textcaret { position: fixed; display: none; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; animation: blink 1.06s step-end infinite; }
 #textcaret.open { display: block; }
@@ -796,19 +797,32 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // line, which a picture in it makes as tall as the picture. Text stands at the line's
   // foot (pictures sit on its baseline), so the cursor does too; `tall`: a picture makes
   // WebKit's taller.
+  const measure = document.createElement('canvas').getContext('2d');
   function caretBox(range) {
     const at = range.startContainer;
-    let rect = range.getClientRects()[0];
+    const style = getComputedStyle(at.nodeType === 1 ? at : at.parentElement);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6 || 24;
+    let rect = at.nodeType === 3 ? range.getClientRects()[0] : null;
     if (!rect || !rect.height) {
       const next = at.nodeType === 1 ? at.childNodes[range.startOffset] : null;
       const prev = at.nodeType === 1 ? at.childNodes[range.startOffset - 1] : null;
       const el = (next && next.nodeType === 1 && next.nodeName !== 'BR' ? next : null)
         || (prev && prev.nodeType === 1 ? prev : null) || (at.nodeType === 1 ? at : at.parentElement);
       const box = el.getBoundingClientRect();
-      rect = { left: el === prev ? box.right : box.left, bottom: box.bottom, height: box.height };
+      const left = el === prev ? box.right : box.left;
+      if (el.tagName === 'IMG') {
+        // A picture stands on the baseline: the cursor spans the text's box about it, as
+        // it does between letters.
+        measure.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const metrics = measure.measureText('Hg');
+        const size = parseFloat(style.fontSize) || 15;
+        const up = metrics.fontBoundingBoxAscent || size;
+        const down = metrics.fontBoundingBoxDescent || size * 0.25;
+        rect = { left, bottom: box.bottom + down, height: up + down };
+      } else {
+        rect = { left, bottom: box.bottom, height: box.height };
+      }
     }
-    const style = getComputedStyle(at.nodeType === 1 ? at : at.parentElement);
-    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6 || 24;
     const height = Math.min(rect.height, line);
     const top = rect.bottom - height;
     // A picture taller than a line beside it.
