@@ -2198,9 +2198,20 @@ impl Nimbra {
     ) -> super::mailbox::Over {
         let (end, over) = super::mailbox::over();
         let client = self.client_at(index);
-        let Some(mail) = self.mails.get_mut(index) else {
+        let Some(mail) = self.mails.get(index) else {
             return over;
         };
+        // A server that keeps each message in one folder moves it: out of the others.
+        let left = match &client {
+            Some(client) if client.folders_only() => folders_left(
+                self.labels_of(self.account_of(mail)),
+                &mail.labels,
+                &label_id,
+            ),
+            _ => Vec::new(),
+        };
+        let mail = &mut self.mails[index];
+        mail.labels.retain(|l| !left.contains(l));
         // An unread thread in the inbox counts in its labels' unread counts.
         let counted = !mail.labels.contains(&label_id)
             && mail.unread
@@ -2218,10 +2229,14 @@ impl Nimbra {
         if counted {
             self.shift_counts(&account, &[(label_id.clone(), 1, 0)]);
         }
-        if account == self.account_id
-            && let Some(position) = self.labels.iter().position(|l| l.id == label_id)
-        {
-            self.pending.add(View::Label(position), &account, &now);
+        if account == self.account_id {
+            let at = |label: &str| self.labels.iter().position(|l| l.id == label);
+            for position in left.iter().filter_map(|l| at(l)) {
+                self.pending.remove(View::Label(position), &account, &id);
+            }
+            if let Some(position) = at(&label_id) {
+                self.pending.add(View::Label(position), &account, &now);
+            }
         }
         if let Some(labelling) = &mut self.labelling {
             labelling.push((client, account, id));
@@ -2450,6 +2465,21 @@ impl Nimbra {
         cx.notify();
         over
     }
+}
+
+/// The folders of `labels` that a thread with labels `on` leaves as it goes into `target`,
+/// on a server that keeps each message in one folder (`Provider::folders_only`). None into
+/// a Proton Mail Bridge label, which sits beside the message's folder.
+fn folders_left(labels: &[mail::Label], on: &[String], target: &str) -> Vec<String> {
+    let folder = |l: &mail::Label| l.proton != Some(keyboard::Proton::Labels);
+    if !labels.iter().any(|l| l.id == target && folder(l)) {
+        return Vec::new();
+    }
+    labels
+        .iter()
+        .filter(|l| l.id != target && folder(l) && on.contains(&l.id))
+        .map(|l| l.id.clone())
+        .collect()
 }
 
 /// Putting this label on a thread, as it waits for the server (`Nimbra::going_out`).
@@ -2910,6 +2940,22 @@ mod blocked_tests {
         assert_eq!(ids(in_scope(&all, team)), ["S1", "S2"]);
         let bob = shared_group_of(&all, &on(&[mail::SHARED, "B1"]));
         assert_eq!(ids(in_scope(&all, bob)), ["B1"]);
+    }
+
+    #[test]
+    fn into_a_folder_is_out_of_the_others_when_a_message_is_in_one() {
+        let mut all = labels(&["Ideas", "Holding", "Clients"]);
+        all.push(mail::Label {
+            proton: Some(keyboard::Proton::Labels),
+            ..mail::Label::new("Tag", "Labels/Todo")
+        });
+        let on = |ids: &[&str]| -> Vec<String> { ids.iter().map(|id| id.to_string()).collect() };
+        // Moved on from Ideas to Holding, offline: Ideas is not kept as well.
+        let on_both = on(&["Label_0", "Tag", "UNREAD"]);
+        assert_eq!(folders_left(&all, &on_both, "Label_1"), ["Label_0"]);
+        // A Bridge label sits beside the folder: nothing is left for it.
+        assert!(folders_left(&all, &on_both, "Tag").is_empty());
+        assert!(folders_left(&all, &on(&["INBOX"]), "Label_1").is_empty());
     }
 
     #[test]
