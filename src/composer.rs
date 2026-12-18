@@ -2342,8 +2342,16 @@ impl Nimbra {
             labels: vec!["DRAFT".into()],
             message_labels: vec![vec!["DRAFT".into()]],
             senders: Vec::new(),
-            // Whether it carries files, as Drafts will say once Gmail has the draft.
+            // Whether it carries files and an invitation, as Drafts will say once Gmail has
+            // the draft.
             has_attachments: Some(!out.files.is_empty() || !out.kept.is_empty()),
+            has_invite: Some(
+                out.files
+                    .iter()
+                    .map(|f| (&f.name, &f.mime))
+                    .chain(out.kept.iter().map(|a| (&a.name, &a.mime)))
+                    .any(|(name, mime)| super::reading::is_calendar(name, mime)),
+            ),
             people: Vec::new(),
         };
         let mut row: Mail = nimbra_core::listing::Row::from_summary(summary).into();

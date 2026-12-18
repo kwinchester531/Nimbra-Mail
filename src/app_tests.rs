@@ -250,7 +250,7 @@ impl mail::Provider for ForwardGone {
         label_id: Option<&str>,
         ids: &[String],
         newest_ms: i64,
-    ) -> anyhow::Result<Vec<Option<bool>>> {
+    ) -> anyhow::Result<Vec<mail::Attached>> {
         self.0.attachment_flags(view, label_id, ids, newest_ms)
     }
     fn search_count(&self, query: &str) -> anyhow::Result<Option<mail::SearchCount>> {

@@ -74,7 +74,7 @@ pub(super) enum Fetch {
 }
 
 /// Whether an attachment is a calendar invitation or event (`.ics`, `text/calendar`).
-pub(super) fn is_calendar(name: &str, mime: &str) -> bool {
+pub(crate) fn is_calendar(name: &str, mime: &str) -> bool {
     file_look(name, mime).0 == "calendar"
 }
 

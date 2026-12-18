@@ -282,6 +282,9 @@ pub struct ThreadSummary {
     pub starred: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_attachments: Option<bool>,
+    /// Whether a message carries a calendar invitation (`get_attachment` reads it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_invite: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -359,6 +362,7 @@ fn summary_out(account: &str, s: mail::Summary) -> ThreadSummary {
         unread: s.unread,
         starred: s.starred,
         has_attachments: s.has_attachments,
+        has_invite: s.has_invite,
     }
 }
 
