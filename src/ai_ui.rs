@@ -108,11 +108,31 @@ impl Nimbra {
     /// The list of languages to translate the newest message into, at the reader's top
     /// right (the palette's Translate message to…).
     pub(super) fn ai_translate_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ai_translate_menu_under(None, window, cx)
+    }
+
+    /// The same list, dropping from under the button of `under` (a message's ⋯) when it
+    /// was drawn in this window, else at the top right.
+    pub(super) fn ai_translate_menu_under(
+        &mut self,
+        under: Option<Menu>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.mails.get(self.selected).is_some_and(|m| m.loaded) {
             return;
         }
         let width = from_screen(window.viewport_size().width);
-        self.menu_at = ((width - menus::MENU_WIDTH - 24.).max(8.), 56.);
+        let anchored = under.and_then(|menu| {
+            self.menu_anchors
+                .borrow()
+                .get(&(window.window_handle().window_id(), menu))
+                .copied()
+        });
+        self.menu_at = match anchored {
+            Some((_, bottom, right)) => ((right - menus::MENU_WIDTH).max(8.), bottom + 4.),
+            None => ((width - menus::MENU_WIDTH - 24.).max(8.), 56.),
+        };
         self.toggle_menu(
             Menu::Ai(ai_compose::AiPage::Translate(
                 ai_compose::TranslateFor::Message,
@@ -120,21 +140,6 @@ impl Nimbra {
             window,
             cx,
         );
-    }
-
-    /// The same list, from the reader's More menu (which closes first).
-    pub(super) fn ai_translate_menu_from_more(&mut self, cx: &mut Context<Self>) {
-        let Some(handle) = self.more_from else {
-            return;
-        };
-        let this = cx.entity().downgrade();
-        cx.defer(move |cx| {
-            handle
-                .update(cx, |_, window, cx| {
-                    this.update(cx, |this, cx| this.ai_translate_menu(window, cx))
-                })
-                .ok();
-        });
     }
 
     /// A card the main window's reader left (another thread, or a newer message), or one
@@ -356,7 +361,18 @@ impl Nimbra {
         })
     }
 
-    /// The card for `m` in `host`, when there is one for it there.
+    /// Whether the card for `m` in `host` is about the whole conversation (where the Brief
+    /// would be).
+    pub(super) fn ai_thread_card_shows(
+        &self,
+        m: &Mail,
+        host: Option<gpui::AnyWindowHandle>,
+    ) -> bool {
+        self.ai_card_shows(m, host) && self.ai_card.as_ref().is_some_and(|c| c.message.is_none())
+    }
+
+    /// The card for `m` in `host`, when there is one for the whole conversation there (one
+    /// for a message shows in that message: `ai_message_card`).
     pub(super) fn ai_card_view(
         &self,
         t: &Theme,
@@ -364,9 +380,34 @@ impl Nimbra {
         host: Option<gpui::AnyWindowHandle>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.ai_card_shows(m, host) {
+        if !self.ai_thread_card_shows(m, host) {
             return None;
         }
+        self.ai_card_element(t, cx)
+    }
+
+    /// The card asked for from the ⋯ of `m`'s message at `at` (its place in the reader),
+    /// at the top of that message, in a message window (`in_window`) or the main one.
+    pub(super) fn ai_message_card(
+        &self,
+        t: &Theme,
+        m: &Mail,
+        at: usize,
+        in_window: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let card = self.ai_card.as_ref()?;
+        let here = card.message == Some(at)
+            && card.host.is_some() == in_window
+            && card.thread == self.thread_key(m)
+            && card.newest == newest(m);
+        if !here {
+            return None;
+        }
+        self.ai_card_element(t, cx)
+    }
+
+    fn ai_card_element(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.ai_card.as_ref()?;
         let title = match &card.kind {
             CardKind::Summary => t!("ai-card-summary"),

@@ -2845,7 +2845,32 @@ impl Nimbra {
                 t!("actions-menu-mark-unread-from-here"),
             ));
         }
-        // Someone else's: no blocking yourself.
+        items.push((
+            MessageAction::TextSize,
+            "text-size",
+            t!("reading-text-size"),
+        ));
+        if !draft && crate::ai::settings::load().ready() && mail.loaded {
+            items.push((
+                MessageAction::AiSummarize,
+                "sparkles",
+                t!("ai-menu-summarize"),
+            ));
+            items.push((
+                MessageAction::AiTranslate,
+                "languages",
+                t!("actions-menu-translate"),
+            ));
+        }
+        if !draft {
+            items.push((
+                MessageAction::ForwardAsAttachment,
+                "forward",
+                t!("actions-menu-forward-attachment"),
+            ));
+        }
+        items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
+        // Last, away from the harmless ones; someone else's: no blocking yourself.
         let address = header.from.address.trim().to_lowercase();
         if !demo && mail::is_address(&address) && !self.shown_owns(&address) {
             let name = short(header.from.label(), 32);
@@ -2863,31 +2888,6 @@ impl Nimbra {
             };
             items.push((MessageAction::Block, "user-round-x", label));
         }
-        items.push((
-            MessageAction::TextSize,
-            "text-size",
-            t!("reading-text-size"),
-        ));
-        if !draft && crate::ai::settings::load().ready() && mail.loaded {
-            items.push((
-                MessageAction::AiSummarize,
-                "sparkles",
-                t!("ai-menu-summarize"),
-            ));
-            items.push((
-                MessageAction::AiTranslate,
-                "languages",
-                t!("ai-menu-translate-to"),
-            ));
-        }
-        if !draft {
-            items.push((
-                MessageAction::ForwardAsAttachment,
-                "forward",
-                t!("actions-menu-forward-attachment"),
-            ));
-        }
-        items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
         items
     }
 
@@ -3033,7 +3033,9 @@ impl Nimbra {
                 }
                 Some(MessageAction::AiTranslate) => {
                     self.ai_message = Some(at);
-                    self.ai_translate_menu_from_more(cx)
+                    self.in_menu_host(cx, move |this, window, cx| {
+                        this.ai_translate_menu_under(Some(Menu::Message(at)), window, cx)
+                    })
                 }
                 Some(MessageAction::ForwardAsAttachment) => {
                     self.forward_message_as_attachment(at, cx)
