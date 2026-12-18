@@ -409,9 +409,41 @@ pub fn pill(t: &Theme, label: &str, dot: Hsla) -> Div {
         .child(meta(label.to_string(), t.text2))
 }
 
-/// A thread's attached files, right after its subject: `pill`'s height, radius and border
-/// with a paperclip, and no colour of its own (no dot, no count).
-pub fn attachment_pill(t: &Theme) -> Div {
+/// What a thread's row says is attached, for `attachment_pill`: a calendar invitation
+/// (`Row::has_invite`) and files (`Row::has_attachments`). Not known counts as none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Attached {
+    pub invite: bool,
+    pub files: bool,
+}
+
+impl Attached {
+    pub fn of(row: &nimbra_core::listing::Row) -> Self {
+        Attached {
+            invite: row.has_invite == Some(true),
+            files: row.has_attachments == Some(true),
+        }
+    }
+
+    pub fn any(self) -> bool {
+        self.invite || self.files
+    }
+
+    /// How wide `attachment_pill` is, in points: its padding, glyphs and border, to make
+    /// room for it before the subject is cut.
+    pub fn width(self) -> f32 {
+        let glyphs = f32::from(u8::from(self.invite) + u8::from(self.files));
+        6. + 12. * glyphs + ATTACHED_GAP * (glyphs - 1.).max(0.) + 6. + 2.
+    }
+}
+
+/// The space between the calendar and the paperclip in `attachment_pill`.
+const ATTACHED_GAP: f32 = 4.;
+
+/// A thread's invitation and attached files, right after its subject: `pill`'s height,
+/// radius and border with a calendar, then a paperclip, as `what` has them, and no colour
+/// of its own (no dot, no count).
+pub fn attachment_pill(t: &Theme, what: Attached) -> Div {
     div()
         // Half a point up, as `pill` beside the sender: GPUI sets Geist a little low in its
         // line, so centred on the line the paperclip read under the subject's capitals and
@@ -432,14 +464,12 @@ pub fn attachment_pill(t: &Theme) -> Div {
             div()
                 .flex()
                 .items_center()
+                .gap(dp(ATTACHED_GAP))
                 .h(dp(16.))
-                .child(icon("clip", 12., t.text2)),
+                .when(what.invite, |d| d.child(icon("calendar", 12., t.text2)))
+                .when(what.files, |d| d.child(icon("clip", 12., t.text2))),
         )
 }
-
-/// How wide `attachment_pill` is, in points: its padding, paperclip and border, to make room
-/// for it before the subject is cut.
-pub const ATTACHMENT_PILL_WIDTH: f32 = 6. + 12. + 6. + 2.;
 
 /// A square icon button. On hover the background lights up and the icon brightens; give it
 /// an id and `.press(t)` for the pressed state.

@@ -1048,11 +1048,17 @@ impl Nimbra {
         let extras =
             13 + tag_chars + if m.thread.is_some() { 3 } else { 0 } + if m.starred { 3 } else { 0 };
         let extras = (extras as f32 * 7.4 / text.char_w()).ceil() as usize;
-        // On one line, and across the window (no split), the paperclip is before the time,
-        // where it is seen at a glance and always has its room.
+        // On one line, and across the window (no split), the paperclip (and an invitation's
+        // calendar) is before the time, where it is seen at a glance and always has its room.
         let by_time = text.one_line || self.no_split();
-        let clip = m.has_attachments == Some(true) && by_time;
-        let extras = extras + if clip { clip_chars(text.char_w()) } else { 0 };
+        let attached = Attached::of(m);
+        let clip = attached.any() && by_time;
+        let extras = extras
+            + if clip {
+                pill_chars(attached, text.char_w())
+            } else {
+                0
+            };
         // On one line the sender has a column of its own, so subjects line up; the
         // subject and the start of the email have what the column and the extras leave.
         let sender_w = sender_column(width);
@@ -1062,7 +1068,7 @@ impl Nimbra {
         } else {
             (line.saturating_sub(extras).max(6), line)
         };
-        let files = files_beside_subject(m.has_attachments, line, text.char_w()).filter(|_| !clip);
+        let files = files_beside_subject(attached, line, text.char_w()).filter(|_| !clip);
         let subject_max = line - files.unwrap_or(0);
         let subject = m.shown_subject();
         let subject = short(&subject, subject_max);
@@ -1115,7 +1121,7 @@ impl Nimbra {
                 .flex_none()
                 .items_center()
                 .h(dp(text.second))
-                .child(attachment_pill(t))
+                .child(attachment_pill(t, attached))
         });
         let snippet_empty = snippet.is_empty();
         let snippet = div()
@@ -1336,7 +1342,7 @@ impl Nimbra {
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
                                 d.child(
-                                    attachment_pill(t)
+                                    attachment_pill(t, attached)
                                         .when(quick, |d| d.group_hover("row", |s| s.invisible())),
                                 )
                             })
@@ -2796,17 +2802,18 @@ pub(super) fn sender_column(width: f32) -> f32 {
 /// paperclip instead.
 const MIN_SUBJECT: usize = 10;
 
-/// A row's paperclip, right after its subject: the characters of the line (`line` of them,
-/// `char_w` wide) it takes with the gap before it, which the subject gives up. `None` without
-/// files (or not known), or when the subject would keep under `MIN_SUBJECT`.
-fn files_beside_subject(has: Option<bool>, line: usize, char_w: f32) -> Option<usize> {
-    let chars = clip_chars(char_w);
-    (has == Some(true) && line >= chars + MIN_SUBJECT).then_some(chars)
+/// A row's paperclip (and calendar), right after its subject: the characters of the line
+/// (`line` of them, `char_w` wide) it takes with the gap before it, which the subject gives
+/// up. `None` with nothing attached (or not known), or when the subject would keep under
+/// `MIN_SUBJECT`.
+fn files_beside_subject(attached: Attached, line: usize, char_w: f32) -> Option<usize> {
+    let chars = pill_chars(attached, char_w);
+    (attached.any() && line >= chars + MIN_SUBJECT).then_some(chars)
 }
 
-/// The characters of a line (`char_w` wide) the paperclip takes, with the gap before it.
-fn clip_chars(char_w: f32) -> usize {
-    ((ATTACHMENT_PILL_WIDTH + 6.) / char_w).ceil() as usize
+/// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
+fn pill_chars(attached: Attached, char_w: f32) -> usize {
+    ((attached.width() + 6.) / char_w).ceil() as usize
 }
 
 /// A thread row's text at the mail text size: its size and line height, and the heights
@@ -3408,20 +3415,31 @@ mod tests {
     #[test]
     fn the_paperclip_fits_the_narrowest_list_and_gives_way_below_it() {
         use crate::settings::TextSize::{Default, ExtraLarge, Large, Small};
+        let of = |invite, files| Attached { invite, files };
+        let (none, files, invite, both) = (
+            of(false, false),
+            of(false, true),
+            of(true, false),
+            of(true, true),
+        );
         for size in [Small, Default, Large, ExtraLarge] {
             let char_w = super::RowText::of(size).char_w();
             // As `row` counts the line at the list's narrowest width.
             let line = ((super::LIST_MIN - 120.) / char_w).max(8.) as usize;
-            let chars = super::files_beside_subject(Some(true), line, char_w)
-                .unwrap_or_else(|| panic!("the paperclip at {size:?} on the narrowest list"));
+            let chars = super::files_beside_subject(both, line, char_w).unwrap_or_else(|| {
+                panic!("the calendar and paperclip at {size:?} on the narrowest list")
+            });
             assert!(line - chars >= super::MIN_SUBJECT);
         }
-        // No files, or not known: nothing.
-        assert_eq!(super::files_beside_subject(None, 40, 7.4), None);
-        assert_eq!(super::files_beside_subject(Some(false), 40, 7.4), None);
-        // Too little line for the subject beside it: the paperclip goes.
-        assert_eq!(super::files_beside_subject(Some(true), 12, 7.4), None);
-        assert!(super::files_beside_subject(Some(true), 16, 7.4).is_some());
+        // Nothing attached, or not known: nothing.
+        assert_eq!(super::files_beside_subject(none, 40, 7.4), None);
+        // Too little line for the subject beside it: the pill goes.
+        assert_eq!(super::files_beside_subject(files, 12, 7.4), None);
+        assert!(super::files_beside_subject(files, 16, 7.4).is_some());
+        // Both take more of the line than one, and the calendar alone as much as the clip.
+        let chars = |a| super::pill_chars(a, 7.4);
+        assert!(chars(both) > chars(files));
+        assert_eq!(chars(invite), chars(files));
     }
 
     #[test]

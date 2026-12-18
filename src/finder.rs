@@ -407,6 +407,7 @@ fn facts(row: &Row) -> Row {
         unread: row.unread,
         starred: row.starred,
         has_attachments: row.has_attachments,
+        has_invite: row.has_invite,
         labels: row.labels.clone(),
         account: row.account.clone(),
         timestamp_ms: row.timestamp_ms,
@@ -1154,7 +1155,7 @@ impl Nimbra {
                         let (summaries, _) = result.as_ref().ok()?;
                         summaries
                             .iter()
-                            .any(|s| s.has_attachments.is_none())
+                            .any(|s| s.has_attachments.is_none() || s.has_invite.is_none())
                             .then(|| {
                                 let ids = summaries.iter().map(|s| s.id.clone()).collect();
                                 let newest =
@@ -1254,7 +1255,7 @@ impl Nimbra {
     /// Whoever calls it has marked its source as answered (`finder_coming`) first.
     /// Sets whether results have files attached, as `attachment_flags` found, on those of
     /// `account` that do not know, shown or held.
-    pub(super) fn take_hit_flags(&mut self, account: &str, found: &HashMap<&str, bool>) {
+    pub(super) fn take_hit_flags(&mut self, account: &str, found: &HashMap<&str, mail::Attached>) {
         let shown = self.account_id.clone();
         let held = self.finder_held.as_mut().map(|held| &mut held.pending);
         for hit in self
@@ -1264,10 +1265,9 @@ impl Nimbra {
         {
             let mail = &mut hit.mail;
             if mail.account.as_deref().unwrap_or(&shown) == account
-                && mail.has_attachments.is_none()
-                && let Some(has) = mail.id.as_deref().and_then(|id| found.get(id))
+                && let Some(found) = mail.id.as_deref().and_then(|id| found.get(id))
             {
-                mail.has_attachments = Some(*has);
+                super::attachment_flags::take_found(mail, found);
             }
         }
     }
@@ -2226,9 +2226,10 @@ impl Nimbra {
                                 // Files attached: a paperclip right after the subject, which
                                 // is cut shorter to make room for it.
                                 .map(|d| {
-                                    let files = hit.mail.has_attachments == Some(true);
+                                    let attached = Attached::of(&hit.mail);
+                                    let files = attached.any();
                                     let room = if files {
-                                        ATTACHMENT_PILL_WIDTH + HIT_PILL_GAP
+                                        attached.width() + HIT_PILL_GAP
                                     } else {
                                         0.
                                     };
@@ -2265,7 +2266,7 @@ impl Nimbra {
                                                         .flex_none()
                                                         .items_center()
                                                         .h(dp(0.))
-                                                        .child(attachment_pill(t)),
+                                                        .child(attachment_pill(t, attached)),
                                                 )
                                             }),
                                     )
@@ -3237,6 +3238,7 @@ mod tests {
             message_labels: Vec::new(),
             senders: Vec::new(),
             has_attachments: None,
+            has_invite: None,
             people: Vec::new(),
         };
         let mails = found_mails(vec![

@@ -78,7 +78,7 @@ pub(super) enum Fetch {
 }
 
 /// Whether an attachment is a calendar invitation or event (`.ics`, `text/calendar`).
-pub(super) fn is_calendar(name: &str, mime: &str) -> bool {
+pub(crate) fn is_calendar(name: &str, mime: &str) -> bool {
     file_look(name, mime).0 == "calendar"
 }
 
@@ -2235,7 +2235,7 @@ impl Nimbra {
         face: AnyElement,
         name: &str,
         snippet: &str,
-        files: bool,
+        files: Attached,
         when: &str,
         turn: f32,
     ) -> Div {
@@ -2273,11 +2273,15 @@ impl Nimbra {
                         let scale = row_text.size / 13.;
                         let taken = 8. * scale * name.chars().count() as f32
                             + 7.5 * when.chars().count() as f32
-                            + if files { MESSAGE_CLIP + 12. } else { 0. };
+                            + [files.invite, files.files]
+                                .iter()
+                                .filter(|&&on| on)
+                                .map(|_| MESSAGE_CLIP + 12.)
+                                .sum::<f32>();
                         ((column - 160. - taken) / (7. * scale)).clamp(8., 110.) as usize
                     })),
             )
-            .when(files, |d| d.child(message_clip(t.faint)))
+            .when(files.any(), |d| d.child(message_clip(t.faint, files)))
             .child(mono(when.to_string(), t.faint))
             .child(fold_arrow(turn, t.faint))
     }
@@ -2896,10 +2900,14 @@ impl Nimbra {
         let target = self.thread_key(m);
         let hidden = hidden(m, self.revealed.contains(&target));
 
-        let earlier =
-            |face: AnyElement, name: &str, snippet: &str, files: bool, when: &str, turn: f32| {
-                self.folded_line(t, column, face, name, snippet, files, when, turn)
-            };
+        let earlier = |face: AnyElement,
+                       name: &str,
+                       snippet: &str,
+                       files: Attached,
+                       when: &str,
+                       turn: f32| {
+            self.folded_line(t, column, face, name, snippet, files, when, turn)
+        };
 
         let attachment = |name: &str, info: &str, from: u32, to: u32| {
             card(t)
@@ -3030,7 +3038,7 @@ impl Nimbra {
                                         face,
                                         &e.sender,
                                         &e.snippet,
-                                        has_files(&e.header),
+                                        attached(&e.header),
                                         &when,
                                         turn,
                                     )
@@ -3635,15 +3643,19 @@ impl Nimbra {
                             }),
                     )
                     // Where its folded line has it, so nothing moves as the message opens.
-                    .when(has_files(header) || (index == 0 && mail.rich), |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .h(dp(HEADER_LINE))
-                                .child(message_clip(t.text3)),
-                        )
+                    .map(|d| {
+                        let mut what = attached(header);
+                        what.files |= index == 0 && mail.rich;
+                        d.when(what.any(), |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .h(dp(HEADER_LINE))
+                                    .child(message_clip(t.text3, what)),
+                            )
+                        })
                     })
                     .child(
                         mono(time, t.text3)
@@ -5791,21 +5803,34 @@ const LATEST_PAD: f32 = 14.;
 /// The paperclip beside a message's time.
 const MESSAGE_CLIP: f32 = 12.;
 
-/// Whether files are attached to a message: the ones its attachment cards show, the list's
-/// rule (an image in the body is not one).
-fn has_files(header: &crate::data::Header) -> bool {
-    !header.attachments.is_empty()
+/// What is attached to a message: the files its attachment cards show, the list's rule (an
+/// image in the body is not one), an invitation's calendar apart from the others.
+fn attached(header: &crate::data::Header) -> Attached {
+    let calendars = header
+        .attachments
+        .iter()
+        .map(|a| is_calendar(&a.name, &a.mime));
+    let (mut invite, mut files) = (false, false);
+    for calendar in calendars {
+        invite |= calendar;
+        files |= !calendar;
+    }
+    Attached { invite, files }
 }
 
-/// The paperclip beside the time of a message with files, folded or open: the list's
-/// glyph, at the size of the line's other small marks.
-fn message_clip(color: Hsla) -> impl IntoElement {
+/// The calendar and paperclip beside the time of a message with an invitation or files,
+/// folded or open: the list's glyphs, at the size of the line's other small marks.
+fn message_clip(color: Hsla, what: Attached) -> impl IntoElement {
     div()
         .id("message-files")
         .flex()
         .flex_none()
         .items_center()
-        .child(icon("clip", MESSAGE_CLIP, color))
+        .gap(dp(4.))
+        .when(what.invite, |d| {
+            d.child(icon("calendar", MESSAGE_CLIP, color))
+        })
+        .when(what.files, |d| d.child(icon("clip", MESSAGE_CLIP, color)))
 }
 
 /// Where a message's attachments start: under its email, in line with the email's text
