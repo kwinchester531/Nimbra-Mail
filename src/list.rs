@@ -1062,7 +1062,12 @@ impl Nimbra {
             .whitespace_nowrap()
             .overflow_hidden()
             .font_weight(FontWeight::MEDIUM)
-            .text_color(if selected { t.text } else { t.text2 })
+            // Unread: as bright as the sender, so it stands out from read mail at a glance.
+            .text_color(if selected || m.unread {
+                t.text
+            } else {
+                t.text2
+            })
             .child(lit(t, subject, found));
         // The paperclip keeps its size; the line keeps its height.
         let files = files.map(|_| {
