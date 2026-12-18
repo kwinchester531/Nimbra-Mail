@@ -83,7 +83,7 @@ pub fn document(page: &Page) -> String {
     let img = if page.images { "data: https:" } else { "data:" };
     let mut out = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
+         <meta http-equiv=\"Content-Security-Policy\" content=\"upgrade-insecure-requests; default-src 'none'; \
          script-src 'none'; img-src {img}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; \
          base-uri 'none'\">\
          <meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">\
@@ -667,6 +667,7 @@ mod tests {
         assert!(document(&p).contains("img-src data:;"));
         p.images = true;
         assert!(document(&p).contains("img-src data: https:;"));
+        assert!(document(&p).contains("upgrade-insecure-requests;"));
         let remote = Block {
             kind: Kind::Image {
                 src: "https://example.com/a.png".into(),
