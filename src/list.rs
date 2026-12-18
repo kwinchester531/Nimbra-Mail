@@ -1044,10 +1044,12 @@ impl Nimbra {
         let sender = m.shown_sender(self.mailbox.base() == View::Drafts);
         // On a line of its own the start of the email has the whole line; beside the
         // subject, what the subject leaves.
+        // On one line, a dash between them takes two characters more.
         let snippet_max = if text.own_lines {
             line
         } else {
-            line.saturating_sub(subject.chars().count() + 2 + files.unwrap_or(0))
+            let dash = if text.one_line { 2 } else { 0 };
+            line.saturating_sub(subject.chars().count() + 2 + dash + files.unwrap_or(0))
         };
         let snippet = if snippet_max >= 8 {
             short(&found_preview(m, found), snippet_max)
@@ -1061,8 +1063,13 @@ impl Nimbra {
             .min_w(dp(0.))
             .whitespace_nowrap()
             .overflow_hidden()
-            .font_weight(FontWeight::MEDIUM)
-            // Unread: as bright as the sender, so it stands out from read mail at a glance.
+            // Unread: bold and as bright as the sender, so it stands out from read mail at a
+            // glance.
+            .font_weight(if m.unread {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::NORMAL
+            })
             .text_color(if selected || m.unread {
                 t.text
             } else {
@@ -1078,6 +1085,7 @@ impl Nimbra {
                 .h(dp(text.second))
                 .child(attachment_pill(t))
         });
+        let snippet_empty = snippet.is_empty();
         let snippet = div()
             .flex_1()
             .min_w(dp(0.))
@@ -1089,8 +1097,16 @@ impl Nimbra {
         let line_of = |height: f32| div().flex().items_center().h(dp(height)).gap(dp(6.));
         let (beside, under) = if text.one_line {
             let words = line_of(text.first).flex_1().min_w(dp(0.));
+            // A dash between the subject and the start of the email, which share a line.
+            let dash = (!snippet_empty).then(|| div().flex_none().text_color(t.faint).child("–"));
             (
-                Some(words.child(subject).children(files).child(snippet)),
+                Some(
+                    words
+                        .child(subject)
+                        .children(files)
+                        .children(dash)
+                        .child(snippet),
+                ),
                 vec![],
             )
         } else if text.own_lines {
@@ -1215,7 +1231,11 @@ impl Nimbra {
                             .h(dp(text.first))
                             .map(|d| {
                                 let name = div()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .font_weight(if m.unread {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::MEDIUM
+                                    })
                                     .min_w(dp(0.))
                                     .whitespace_nowrap()
                                     .overflow_hidden()
