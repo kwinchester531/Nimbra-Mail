@@ -1657,6 +1657,11 @@ impl Nimbra {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     // Opens on the list, not on an action left open.
                                     this.jobs.open = None;
+                                    // Offline: tries the connection now rather than at the
+                                    // next retry, so Actions follows it coming back.
+                                    if this.offline {
+                                        crate::integration::end_pauses();
+                                    }
                                     this.toggle_menu(Menu::Queue, window, cx)
                                 }))
                                 .child(anchor_for(&self.menu_anchors, Menu::Queue)),

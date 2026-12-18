@@ -301,6 +301,11 @@ impl Nimbra {
                                 this.stop_retrying();
                                 eprintln!("nimbra: back online ({changes} changes, {sent} messages caught up)");
                                 if was_offline {
+                                    // Actions, opened on what waited, has nothing left to
+                                    // show: it gives way to the notice.
+                                    if this.queue_open(cx) && this.queue_rows().now.is_empty() {
+                                        this.close_menu_window(cx);
+                                    }
                                     this.tell(back_online_notice(sent, set_aside, &kept));
                                 } else if let Some(said) = busy_over_notice(sent, set_aside, &kept) {
                                     this.tell(said);

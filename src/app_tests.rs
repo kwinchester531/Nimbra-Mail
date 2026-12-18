@@ -586,6 +586,34 @@ fn offline_a_message_waits_and_goes_once_the_server_answers_again() {
 }
 
 #[test]
+fn actions_open_on_what_waited_closes_once_back_online() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+    fake.offline
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    cx.simulate_keystrokes("cmd-enter");
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    cx.update(|window, cx| {
+        nimbra.update(cx, |nimbra, cx| nimbra.toggle_menu(Menu::Queue, window, cx))
+    });
+    cx.run_until_parked();
+    assert!(nimbra.read_with(cx, |nimbra, cx| nimbra.queue_open(cx)));
+    fake.offline
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    wait(cx, crate::outbox::RETRY_EVERY);
+    let (offline, open) =
+        nimbra.read_with(cx, |nimbra, cx| (nimbra.offline, nimbra.queue_open(cx)));
+    assert!(!offline);
+    assert!(
+        !open,
+        "nothing left to show: the back-online notice takes its place"
+    );
+}
+
+#[test]
 fn an_invitation_that_could_not_be_read_is_read_again_on_reload() {
     let fake = Fake::new("me@example.com");
     let mut app = gpui::TestAppContext::single();

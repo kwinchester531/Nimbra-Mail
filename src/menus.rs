@@ -2607,6 +2607,16 @@ impl Nimbra {
         self.menu_window.is_some() || self.menu_inline.is_some()
     }
 
+    /// Actions is the menu open.
+    pub(super) fn queue_open(&self, cx: &App) -> bool {
+        let shown = match (&self.menu_window, &self.menu_inline) {
+            (Some(handle), _) => handle.read(cx).ok().map(|popup| popup.menu),
+            (None, Some((view, ..))) => Some(view.read(cx).menu),
+            (None, None) => None,
+        };
+        shown == Some(Menu::Queue)
+    }
+
     /// The menu drawn in the main window goes, and the keyboard back to where it was.
     pub(super) fn drop_inline_menu(&mut self, cx: &mut Context<Self>) {
         if self.menu_inline.take().is_some() {
