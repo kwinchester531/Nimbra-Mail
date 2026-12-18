@@ -1766,6 +1766,12 @@ pub(super) fn queue_card(
     if let Some(detail) = &rows.detail {
         return card(t).child(detail_view(t, detail, press.clone(), &button));
     }
+    // Rows without a chevron keep its room when others have one, so the buttons line up.
+    let chevrons = rows
+        .now
+        .iter()
+        .chain(&rows.done)
+        .any(|row| row.job.is_some());
     let row_view = |t: &Theme, index: usize, row: &Row| {
         let (badge_bg, badge_icon) = if row.alert {
             (t.rose.opacity(0.12), t.rose)
@@ -1870,7 +1876,11 @@ pub(super) fn queue_card(
             // In the middle of the row, as its button is.
             .child(mono(row.count.clone(), t.text3).flex_none())
             .children(action)
-            .when(row.job.is_some(), |d| d.child(icon("next", 16., t.text3)))
+            .map(|d| match row.job {
+                Some(_) => d.child(icon("next", 16., t.text3)),
+                None if chevrons => d.child(div().flex_none().w(dp(16.))),
+                None => d,
+            })
     };
     let divider = |t: &Theme| div().p(dp(4.)).child(div().h(dp(1.)).w_full().bg(t.border));
     let now: Vec<AnyElement> = rows
@@ -1916,21 +1926,29 @@ pub(super) fn queue_card(
                 .pr(dp(2.))
                 .child(
                     div()
-                        .flex_none()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(t.text)
-                        .child(t!("queue-title")),
-                )
-                // Said once here, rather than under each row that waits.
-                .child(
-                    div()
+                        .flex()
                         .flex_1()
                         .min_w(dp(0.))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_color(t.text3)
-                        .when(rows.offline, |d| d.child(t!("queue-waiting-online"))),
+                        .gap(dp(5.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.text)
+                                .child(t!("queue-title")),
+                        )
+                        // Said once here, rather than under each row that waits.
+                        .when(rows.offline, |d| {
+                            d.child(
+                                div()
+                                    .min_w(dp(0.))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_color(t.text3)
+                                    .child(format!("· {}", t!("queue-waiting-online"))),
+                            )
+                        }),
                 )
                 .children(cancel_all),
         )
