@@ -2805,7 +2805,8 @@ impl Nimbra {
                 t!("actions-menu-open-in-gmail"),
             ));
         }
-        // Last, as it takes the conversation away. Not in Spam, where the reader's own banner says Not spam.
+        // Last, as it takes the conversation away. Not in Spam, where the reader's own
+        // banner says Not spam.
         if !demo && self.mailbox.base() != View::Spam {
             items.push((MoreAction::Spam, "ban", t!("actions-menu-report-spam")));
         }
