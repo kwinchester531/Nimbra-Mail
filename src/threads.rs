@@ -1485,11 +1485,17 @@ impl Nimbra {
         // Out of Blocked, its sender is unblocked too (`leave_label`): the pill says so.
         let unblocks = change == mail::Change::Unarchive && self.blocked_to_leave(index).is_some();
         let drafts = self.mailbox.base() == View::Drafts;
+        // Out of the inbox into a label (`move_selected`): said as the move it is.
+        let moving = match &self.jobs.naming {
+            Some(super::queue::Kind::Move { name, .. }) => Some(name.clone()),
+            _ => None,
+        };
         self.take_out_row(index, change);
         self.sync(index, change, true, cx);
         self.offer_undo(
             match change {
                 _ if unblocks => super::labels::moved_unblocked(),
+                _ if let Some(name) = &moving => super::labels::moved_pill(name),
                 mail::Change::Trash if drafts => t!("actions-removed-discarded"),
                 mail::Change::Trash => t!("actions-removed-trash"),
                 mail::Change::Unarchive | mail::Change::NotSpam => t!("actions-removed-inbox"),

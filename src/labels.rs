@@ -1807,7 +1807,7 @@ impl Nimbra {
                     .collect();
                 // The label goes first, and the threads leave after it, so none is
                 // archived before it is in the label.
-                let after = self.labelled(label_id.clone(), cx);
+                let after = self.labelled(label_id.clone(), false, cx);
                 if leaves {
                     for thread in threads {
                         self.moved
@@ -2353,6 +2353,7 @@ impl Nimbra {
     pub(super) fn label_picked(
         &mut self,
         label_id: String,
+        say: bool,
         cx: &mut Context<Self>,
     ) -> super::mailbox::Over {
         let (over, done) = super::mailbox::over();
@@ -2429,7 +2430,7 @@ impl Nimbra {
                 // Once for the selection, not for each thread.
                 Some(error) => this.fail(error, cx),
                 None => {
-                    if let Some(name) = name {
+                    if let Some(name) = name.filter(|_| say) {
                         this.notice = Some(t!("labels-labelled", name = short(&name, 30)));
                         cx.notify();
                     }
@@ -2445,18 +2446,20 @@ impl Nimbra {
     /// Adds a label of the open thread's own account to it (to each picked one).
     pub(super) fn apply_label(&mut self, label_id: String, cx: &mut Context<Self>) {
         // Nothing waits for it here: a move (`move_selected`) does.
-        drop(self.labelled(label_id, cx));
+        drop(self.labelled(label_id, true, cx));
     }
 
     /// `apply_label`, over once the server has the label on every thread (`gather_after`).
+    /// `say`: "Labelled" once it is done (a move's Undo pill says it instead).
     pub(super) fn labelled(
         &mut self,
         label_id: String,
+        say: bool,
         cx: &mut Context<Self>,
     ) -> super::mailbox::Over {
         self.menu = None;
         if self.picked.len() >= 2 {
-            return self.label_picked(label_id, cx);
+            return self.label_picked(label_id, say, cx);
         }
         let index = self.selected;
         let Some(name) = self.mails.get(index).and_then(|mail| {
@@ -2467,7 +2470,7 @@ impl Nimbra {
         }) else {
             return super::mailbox::over().1;
         };
-        let over = self.label_row(index, label_id, Some(name), cx);
+        let over = self.label_row(index, label_id, say.then_some(name), cx);
         cx.notify();
         over
     }
@@ -2486,6 +2489,11 @@ fn folders_left(labels: &[mail::Label], on: &[String], target: &str) -> Vec<Stri
         .filter(|l| l.id != target && folder(l) && on.contains(&l.id))
         .map(|l| l.id.clone())
         .collect()
+}
+
+/// The Undo pill after a thread is moved into the label `name`.
+pub(super) fn moved_pill(name: &str) -> SharedString {
+    t!("labels-moved", name = moved_name(name))
 }
 
 /// Putting this label on a thread, as it waits for the server (`Nimbra::going_out`).
