@@ -124,3 +124,5 @@ list-section-rest = KAIKKI MUU
 
 list-drag-other-account = Nuo keskustelut kuuluvat toiselle tilille.
 list-drag-already-in-inbox = Jo saapuneissa.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Minä

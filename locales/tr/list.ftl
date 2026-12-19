@@ -124,3 +124,5 @@ list-section-rest = DİĞER HER ŞEY
 
 list-drag-other-account = Bu görüşmeler başka bir hesaba ait.
 list-drag-already-in-inbox = Zaten gelen kutusunda.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Ben

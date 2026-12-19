@@ -134,3 +134,5 @@ list-section-rest = CAŁA RESZTA
 
 list-drag-other-account = Te wątki należą do innego konta.
 list-drag-already-in-inbox = Już w Odebranych.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Ja

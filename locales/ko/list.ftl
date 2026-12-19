@@ -119,3 +119,5 @@ list-section-rest = 그 외 모두
 
 list-drag-other-account = 해당 대화는 다른 계정에 속합니다.
 list-drag-already-in-inbox = 이미 받은 편지함에 있습니다.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = 나

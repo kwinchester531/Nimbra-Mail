@@ -129,3 +129,5 @@ list-section-rest = TOATE CELELALTE
 
 list-drag-other-account = Acele conversații aparțin altui cont.
 list-drag-already-in-inbox = Deja în Inbox.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Eu
