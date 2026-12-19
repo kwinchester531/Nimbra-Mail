@@ -86,7 +86,7 @@ mod mailbox;
 
 #[path = "kept.rs"]
 mod kept;
-// Links to an email (`nimbra://message/…`): opening one from another app, and Copy link.
+// Links to an email (`nimbra://message/…`): opening one from another app, and Copy Nimbra link.
 #[path = "message_links.rs"]
 mod message_links;
 // The last account's mail, read at launch while the window is made.

@@ -309,7 +309,7 @@ pub struct ThreadSummary {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct LinkIn {
-    /// A link to an email, as Nimbra's Copy link gives it (nimbra://message/…).
+    /// A link to an email, as Nimbra's Copy Nimbra link gives it (nimbra://message/…).
     pub link: String,
     /// Include quoted earlier messages inside each message (default false).
     #[serde(default)]
@@ -651,7 +651,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "The thread of the email a link names (nimbra://message/…, from Nimbra's Copy link, which the user may paste), read as read_thread reads one, from whichever allowed account has it. Looks in each account's mail, asking its server for older mail.",
+        description = "The thread of the email a link names (nimbra://message/…, from Nimbra's Copy Nimbra link, which the user may paste), read as read_thread reads one, from whichever allowed account has it. Looks in each account's mail, asking its server for older mail.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn read_link(
