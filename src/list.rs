@@ -1318,16 +1318,9 @@ impl Nimbra {
                                     d.child(name).children(count)
                                 }
                             })
-                            // A point up: the star's points weigh its glyph low in its box, so centred it
-                            // sat under the count and the pills beside it.
-                            .when(m.starred, |d| {
-                                d.child(
-                                    div()
-                                        .relative()
-                                        .top(dp(-1.))
-                                        .child(icon("star", 13., t.amber)),
-                                )
-                            })
+                            // Filled, like the reader's star. Centred as is: its middle sits
+                            // level with the name's letters.
+                            .when(m.starred, |d| d.child(icon("star-fill", 13., t.amber)))
                             // Half a point up: measured, its box and letters sat a third of a
                             // point below the name's middle, and its lowercase looked lower.
                             // Every account's results: whose each is.
