@@ -191,6 +191,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "link",
     "sun",
     "moon",
+    "sun-moon",
     "sidebar",
     "back",
     "next",
