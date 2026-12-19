@@ -755,6 +755,14 @@ fn in_triangle(p: gpui::Point<f32>, a: gpui::Point<f32>, b: (f32, f32), c: (f32,
     !(negative && positive)
 }
 
+/// Whether a menu that lost the keyboard closes: not a row's menu while its submenu is
+/// open, which a click in the submenu takes the keyboard to, whether the pointer or a key
+/// opened it (closed, the row's menu would take the submenu with it before the click lands).
+/// The submenu itself still closes.
+fn closes_unfocused(is_sub: bool, sub_open: bool) -> bool {
+    is_sub || !sub_open
+}
+
 /// How long the pointer may stop on another row, on its way to the menu beside a row's
 /// menu, before that row is lit and its menu closes.
 const AIM_PAUSE: Duration = Duration::from_millis(300);
@@ -2981,9 +2989,7 @@ impl Nimbra {
                                 this.was_active = true;
                             } else if this.was_active
                                 && this.opened.elapsed() > Duration::from_millis(500)
-                                // A row's menu whose submenu took the keyboard; the
-                                // submenu itself still closes.
-                                && !(!this.sub && this.has_sub(true, cx))
+                                && closes_unfocused(this.sub, this.has_sub(false, cx))
                             {
                                 // Focus moving away right as the menu opens is part of
                                 // the click that opened it, not a reason to close.
@@ -4628,5 +4634,14 @@ mod tests {
             .filter(|&i| divider_before(&rows, i))
             .collect();
         assert_eq!(dividers, [3, 4]);
+    }
+
+    #[test]
+    fn a_rows_menu_stays_while_its_submenu_has_the_keyboard() {
+        // The pointer opened the submenu, then a click in it took the keyboard.
+        assert!(!closes_unfocused(false, true));
+        // Alone, or the submenu itself: they close.
+        assert!(closes_unfocused(false, false));
+        assert!(closes_unfocused(true, true));
     }
 }
