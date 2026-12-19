@@ -55,6 +55,9 @@ pub(super) enum RowAction {
     Trash,
     DeleteForever,
     ReportSpam,
+    /// Opens Move to or Labels beside the menu, for the thread (`row_sub`).
+    MoveTo,
+    Label,
     OpenInGmail,
     /// The link to the conversation's latest email (`message_links`).
     CopyLink,
@@ -75,6 +78,8 @@ impl RowAction {
             RowAction::Trash => ("trash", t!("actions-menu-move-to-trash")),
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
+            RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
+            RowAction::Label => ("tag", t!("actions-menu-label-as")),
             RowAction::OpenInGmail => ("link", t!("actions-menu-open-in-gmail")),
             RowAction::CopyLink => ("link", t!("actions-menu-copy-link")),
             RowAction::Find(related) => (related_icon(related), t!("actions-menu-find-subject")),
@@ -680,6 +685,15 @@ pub(super) struct MenuPopup {
     pub(super) _activation: gpui::Subscription,
     /// The row ↑ and ↓ are on, if they were pressed.
     pub(super) active: Option<usize>,
+    /// A row's menu: the items that open a menu beside it (Move to, Label), with an arrow.
+    pub(super) arrows: Vec<usize>,
+    /// Opened beside a row's menu, as its submenu (`Nimbra::row_sub`).
+    pub(super) sub: bool,
+    /// A row's menu: where the pointer is and was a move before (window points), and the
+    /// row it is over but not lit while it heads for the menu beside (`aiming`).
+    pub(super) pointer: Option<gpui::Point<f32>>,
+    pub(super) last: Option<gpui::Point<f32>>,
+    pub(super) pending: Option<usize>,
     /// Labels and Move to, with labels: a search over them, as a tree.
     pub(super) picker: Option<Picker>,
     /// Actions: the queue as it was last told (`Nimbra::queue_rows`). Kept here, not read
@@ -701,6 +715,10 @@ pub(super) struct Picker {
     pub(super) search: Entity<crate::input::TextInput>,
     /// The labels whose labels inside show, by item.
     pub(super) open: HashSet<usize>,
+    /// Labels folding or unfolding now, by item: since when, and the fold's number (the
+    /// sidebar's animation, `sidebar::folding_row`).
+    pub(super) folding: HashMap<usize, (std::time::Instant, usize)>,
+    pub(super) folds: usize,
     pub(super) scroll: gpui::ScrollHandle,
     /// The menu's width, which its rows' names are cut to.
     pub(super) width: f32,
@@ -722,6 +740,25 @@ impl Picker {
         (!query.is_empty() && !listed).then_some(free)
     }
 }
+
+/// Whether `p` is inside the triangle `a`, `b`, `c` (on an edge counts).
+fn in_triangle(p: gpui::Point<f32>, a: gpui::Point<f32>, b: (f32, f32), c: (f32, f32)) -> bool {
+    let side = |(x1, y1): (f32, f32), (x2, y2): (f32, f32)| {
+        (x2 - x1) * (p.y - y1) - (y2 - y1) * (p.x - x1)
+    };
+    let a = (a.x, a.y);
+    let (d1, d2, d3) = (side(a, b), side(b, c), side(c, a));
+    let negative = d1 < 0. || d2 < 0. || d3 < 0.;
+    let positive = d1 > 0. || d2 > 0. || d3 > 0.;
+    !(negative && positive)
+}
+
+/// How long the pointer may stop on another row, on its way to the menu beside a row's
+/// menu, before that row is lit and its menu closes.
+const AIM_PAUSE: Duration = Duration::from_millis(300);
+
+/// How long the pointer rests on a row's Move to or Label before its menu opens beside it.
+const SUB_DELAY: Duration = Duration::from_millis(200);
 
 /// How many labels the picker shows before its list scrolls.
 const PICK_ROWS: usize = 8;
@@ -1440,14 +1477,71 @@ impl MenuPopup {
     /// Closes the menu without choosing anything, and tells the owner so a click on the
     /// menu's own button closes it and does not reopen it straight away.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let menu = self.menu;
+        let (menu, sub) = (self.menu, self.sub);
         self.owner
-            .update(cx, |owner, _| {
-                owner.menu_window = None;
-                owner.menu_dismissed = Some((menu, std::time::Instant::now()));
+            .update(cx, |owner, cx| {
+                if sub {
+                    owner.sub_window = None;
+                    owner.sub_keys = false;
+                } else {
+                    owner.menu_window = None;
+                    owner.menu_dismissed = Some((menu, std::time::Instant::now()));
+                    owner.close_sub(cx);
+                }
             })
             .ok();
         self.close(window, cx);
+    }
+
+    /// A press outside the menu. One in the submenu beside it is the submenu's: the menu
+    /// stays, and goes on watching.
+    fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sub = (!self.sub)
+            .then(|| {
+                self.owner
+                    .read_with(cx, |o, _| o.sub_window.map(|(_, h)| h))
+            })
+            .and_then(Result::ok)
+            .flatten();
+        let in_sub = sub.is_some_and(|sub| {
+            sub.update(cx, |_, sub, _| {
+                !crate::blur::mouse_pressed_outside(sub, f64::from(MENU_MARGIN))
+            })
+            .unwrap_or(false)
+        });
+        if in_sub {
+            crate::popup::close_on_outside_click(window, cx, MENU_MARGIN, Self::pressed_outside);
+        } else {
+            self.dismiss(window, cx);
+        }
+    }
+
+    /// The owner has a submenu open beside this menu (`keys`: one that has the keyboard).
+    fn has_sub(&self, keys: bool, cx: &App) -> bool {
+        self.owner
+            .upgrade()
+            .is_some_and(|o| o.read(cx).sub_window.is_some() && (!keys || o.read(cx).sub_keys))
+    }
+
+    /// Still one of the owner's open menus: one put in another's place may live on until
+    /// its window draws again, and takes no keys meanwhile.
+    fn is_open(&self, window: &Window, cx: &Context<Self>) -> bool {
+        let (me, handle) = (cx.entity(), window.window_handle());
+        self.owner.upgrade().is_some_and(|owner| {
+            let owner = owner.read(cx);
+            owner.menu_inline.as_ref().is_some_and(|m| m.0 == me)
+                || owner
+                    .menu_window
+                    .is_some_and(|h| gpui::AnyWindowHandle::from(h) == handle)
+                || owner
+                    .sub_window
+                    .is_some_and(|(_, h)| gpui::AnyWindowHandle::from(h) == handle)
+        })
+    }
+
+    /// A submenu opened by the pointer: ↑, ↓, Return and Esc are its menu's.
+    fn keys_elsewhere(&self, cx: &App) -> bool {
+        (self.sub && !self.has_sub(true, cx)) || (!self.sub && self.has_sub(true, cx))
     }
 
     /// Takes the menu off the screen: its window, or (drawn in the main window) its place
@@ -1500,12 +1594,73 @@ impl MenuPopup {
         {
             picker.open.insert(item);
         }
+        self.fold_moves(item, cx);
+    }
+
+    /// The labels inside `item` grow or shrink as the sidebar's do, its arrow turning.
+    fn fold_moves(&mut self, item: usize, cx: &mut Context<Self>) {
         cx.notify();
+        let Some(picker) = self
+            .picker
+            .as_mut()
+            .filter(|_| !crate::system::reduces_motion())
+        else {
+            return;
+        };
+        picker.folds += 1;
+        picker
+            .folding
+            .insert(item, (std::time::Instant::now(), picker.folds));
+        // Once folded, the rows leave the list.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(sidebar::FOLD + Duration::from_millis(20))
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some(picker) = &mut this.picker {
+                    picker
+                        .folding
+                        .retain(|_, (at, _)| at.elapsed() < sidebar::FOLD);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// → and ←: shows or folds away the labels inside the lit one; whether it did.
+    fn fold_active(&mut self, open: bool, cx: &mut Context<Self>) -> bool {
+        let Some(picker) = &mut self.picker else {
+            return false;
+        };
+        let parent = self
+            .active
+            .filter(|a| picker.tree.iter().any(|l| l.item == *a && l.parent));
+        let searching = !picker.search.read(cx).text().trim().is_empty();
+        let Some(item) = parent.filter(|_| !searching) else {
+            return false;
+        };
+        let changed = if open {
+            picker.open.insert(item)
+        } else {
+            picker.open.remove(&item)
+        };
+        if changed {
+            self.fold_moves(item, cx);
+        }
+        changed
     }
 
     /// Picks row `index`, as a click on it does.
     fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let menu = self.menu;
+        if self.arrows.contains(&index) {
+            self.owner
+                .update(cx, |owner, cx| owner.row_sub(index, true, cx))
+                .ok();
+            return;
+        }
         // Writing help's languages: what was typed, for the row that takes it.
         let typed = self
             .picker
@@ -1524,12 +1679,83 @@ impl MenuPopup {
     }
 
     /// The pointer onto a row: it is the one lit, and the keys go on from it. Leaving it
-    /// keeps it lit, as the keys left it.
+    /// keeps it lit, as the keys left it. In a row's menu, not while the pointer heads for
+    /// the menu open beside it (`aiming`): only if it stops there, or turns away.
     fn hover_row(&mut self, index: usize, hovered: bool, cx: &mut Context<Self>) {
-        if hovered && self.active != Some(index) {
-            self.active = Some(index);
-            cx.notify();
+        if !hovered {
+            if self.pending == Some(index) {
+                self.pending = None;
+            }
+            return;
         }
+        if self.active == Some(index) {
+            return;
+        }
+        if self.aiming(cx) {
+            self.pending = Some(index);
+            let at = self.pointer;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(AIM_PAUSE).await;
+                this.update(cx, |this, cx| {
+                    if this.pending == Some(index) && this.pointer == at {
+                        this.pending = None;
+                        this.light(index, cx);
+                    }
+                })
+                .ok();
+            })
+            .detach();
+            return;
+        }
+        self.light(index, cx);
+    }
+
+    /// Row `index` lit. A row's menu opens Move to or Label beside it once the pointer
+    /// rests on it, and closes it on another row, so passing over on the way does neither.
+    fn light(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.active = Some(index);
+        cx.notify();
+        if matches!(self.menu, Menu::Row(_)) {
+            let owner = self.owner.clone();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SUB_DELAY).await;
+                let still = this.read_with(cx, |this, _| this.active == Some(index));
+                if still.unwrap_or(false) {
+                    owner.update(cx, |o, cx| o.row_sub(index, false, cx)).ok();
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// The pointer moved over a row's menu (window points). A row held back while it
+    /// headed for the menu beside it is lit once it turns away.
+    fn pointer_moved(&mut self, at: gpui::Point<f32>, cx: &mut Context<Self>) {
+        self.last = self.pointer.replace(at);
+        if let Some(index) = self.pending
+            && !self.aiming(cx)
+        {
+            self.pending = None;
+            self.light(index, cx);
+        }
+    }
+
+    /// The pointer's last step heads into the menu open beside this row menu: it is inside
+    /// the triangle from where it was to that menu's near edge (Amazon's mega menu).
+    fn aiming(&self, cx: &App) -> bool {
+        let (Some(from), Some(to)) = (self.last, self.pointer) else {
+            return false;
+        };
+        let Some((left, top, width, height)) = self
+            .owner
+            .upgrade()
+            .and_then(|o| o.read(cx).sub_window.is_some().then(|| o.read(cx).sub_box))
+            .filter(|_| matches!(self.menu, Menu::Row(_)) && from != to)
+        else {
+            return false;
+        };
+        let edge = if left >= from.x { left } else { left + width };
+        in_triangle(to, from, (edge, top), (edge, top + height))
     }
 
     /// A key while the menu is open; whether the menu took it.
@@ -1539,13 +1765,22 @@ impl MenuPopup {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if keystroke.modifiers.modified() {
+        if keystroke.modifiers.modified() || self.keys_elsewhere(cx) || !self.is_open(window, cx) {
             return false;
         }
         let order = self.order(cx);
         let rows = order.len();
         match keystroke.key.as_str() {
             "escape" => self.dismiss(window, cx),
+            // A folder's folders open and fold; then back to the row's menu, or into the
+            // one beside it.
+            "right" | "left" if self.fold_active(keystroke.key == "right", cx) => {}
+            "left" if self.sub => self.dismiss(window, cx),
+            "right" if self.active.is_some_and(|a| self.arrows.contains(&a)) => {
+                if let Some(index) = self.active {
+                    self.choose(index, window, cx)
+                }
+            }
             "down" | "up" if rows > 0 => {
                 let by = if keystroke.key == "down" { 1 } else { rows - 1 };
                 let next = match self.active.and_then(|a| order.iter().position(|i| *i == a)) {
@@ -1707,6 +1942,12 @@ impl Render for MenuPopup {
             .text_size(dp(13.))
             .line_height(dp(18.))
             .text_color(t.text)
+            .when(!self.arrows.is_empty(), |d| {
+                d.on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
+                    let at = gpui::point(from_screen(e.position.x), from_screen(e.position.y));
+                    this.pointer_moved(at, cx)
+                }))
+            })
             .child(card)
             .into_any_element()
     }
@@ -1747,6 +1988,13 @@ impl MenuPopup {
                     .child(div().min_w(dp(0.)).truncate().child(label))
                     .children(after),
             )
+            .when(self.arrows.contains(&index), |d| {
+                d.child(sidebar::fold_chevron(
+                    icon("down", 14., t.text3),
+                    false,
+                    None,
+                ))
+            })
             .when(!enabled, |d| d.text_color(t.text3))
             .when(enabled && self.active == Some(index), |d| d.bg(hover))
             .when(enabled, |d| {
@@ -1767,21 +2015,57 @@ impl MenuPopup {
         let query = picker.search.read(cx).text();
         let searching = !query.trim().is_empty();
         let line = || div().flex_none().my(dp(4.)).h(dp(1.)).bg(t.border);
-        let labels = pick_rows(&picker.tree, &picker.open, &query)
+        // The label `item` folding or unfolding now: its number.
+        let moving = |item: &usize| {
+            picker
+                .folding
+                .get(item)
+                .filter(|(at, _)| at.elapsed() < sidebar::FOLD)
+                .map(|(_, n)| *n)
+        };
+        // Those that show, and those growing in or shrinking away under a label folding
+        // or unfolding now (shrinking only when that fold alone hides it).
+        let shown: Vec<(&PickLabel, Option<(bool, usize)>)> = if searching {
+            pick_rows(&picker.tree, &picker.open, &query)
+                .into_iter()
+                .map(|l| (l, None))
+                .collect()
+        } else {
+            picker
+                .tree
+                .iter()
+                .filter_map(|l| {
+                    let hidden: Vec<&usize> = l
+                        .above
+                        .iter()
+                        .filter(|a| !picker.open.contains(a))
+                        .collect();
+                    match hidden.as_slice() {
+                        [] => Some((l, l.above.iter().find_map(moving).map(|n| (true, n)))),
+                        [by] => moving(by).map(|n| (l, Some((false, n)))),
+                        _ => None,
+                    }
+                })
+                .collect()
+        };
+        let labels = shown
             .into_iter()
-            .map(|label| {
+            .map(|(label, folding)| {
                 let item = label.item;
                 let arrow = (label.parent && !searching).then(|| {
                     let bright = t.text2;
                     div()
                         .id(("pick-fold", item))
                         .flex_none()
+                        // Bigger than the arrow, to be easy to hit.
+                        .p(dp(4.))
+                        .m(dp(-4.))
                         .cursor_pointer()
                         .child(sidebar::fold_chevron(
                             icon("down", sidebar::FOLD_ARROW, t.text3)
                                 .hover(move |s| s.text_color(bright)),
                             picker.open.contains(&item),
-                            None,
+                            moving(&item).map(|n| ("pick-arrow", n)),
                         ))
                         // Not a click on the row, which picks it.
                         .own_press()
@@ -1806,6 +2090,7 @@ impl MenuPopup {
                             .into_any_element()
                     });
                     self.row(item, Some(fit(&label.own, room)), within, t, cx)
+                        .into_any_element()
                 } else {
                     // Its own part of the name, in from the label it is under.
                     let room = picker.width
@@ -1839,8 +2124,19 @@ impl MenuPopup {
                         ),
                         (arrow, within) => arrow.or(within),
                     };
-                    self.row(item, Some(fit(&label.own, room)), after, t, cx)
+                    let row = self
+                        .row(item, Some(fit(&label.own, room)), after, t, cx)
                         .pl(dp(10. + sidebar::LABEL_INDENT * label.depth as f32))
+                        .into_any_element();
+                    match folding {
+                        Some((open, n)) => sidebar::folding_row(
+                            row,
+                            ("pick-fold-row", n * 1000 + item),
+                            open,
+                            MENU_ROW,
+                        ),
+                        None => row,
+                    }
                 }
             })
             .collect::<Vec<_>>();
@@ -1890,6 +2186,8 @@ impl MenuPopup {
                 .children(labels)
                 .children(free),
         )
+        // Always: past its first rows, only the bar says more are below.
+        .child(crate::scrollbars::bar_if(true, t, &picker.scroll))
         .when(picker.rest < self.items.len(), |d| d.child(line()))
         .children((picker.rest..self.items.len()).map(|index| self.row(index, None, None, t, cx)))
     }
@@ -1944,11 +2242,22 @@ impl Nimbra {
         let just_dismissed = self.menu_dismissed.take().is_some_and(|(closed, at)| {
             closed == menu && at.elapsed() < Duration::from_millis(400)
         });
-        self.close_menu_window(cx);
-        if just_dismissed {
+        // Beside a row's menu, which stays (in the main window, `NOTICES_IN_WINDOW`, there
+        // is room for one menu: in its place).
+        let beside = self.sub_at.take();
+        let sub = beside.is_some() && !NOTICES_IN_WINDOW;
+        self.row_picker = beside.is_some();
+        if sub {
+            let keys = self.sub_keys;
+            self.close_sub(cx);
+            self.sub_keys = keys;
+        } else {
+            self.close_menu_window(cx);
+        }
+        if just_dismissed && beside.is_none() {
             return;
         }
-        if matches!(menu, Menu::More | Menu::Message(_)) {
+        if matches!(menu, Menu::More | Menu::Message(_) | Menu::Row(_)) {
             self.more_from = Some(window.window_handle());
             // A message window shows its own design or the reader on its own: it says
             // which (`MessageWindow::on_thread`), from inside its own update.
@@ -2025,6 +2334,7 @@ impl Nimbra {
             (icon_name, SharedString::from(name.to_string()), tint)
         };
         let mut nowhere = false;
+        let mut arrows = Vec::new();
         let items: Vec<(&'static str, SharedString, Hsla)> = match menu {
             Menu::Labels if self.is_demo() => {
                 vec![("tag", t!("actions-menu-labels-need-account"), t.text3)]
@@ -2244,19 +2554,15 @@ impl Nimbra {
                 if matches!(self.mailbox.base(), View::Done | View::Trash | View::Spam) {
                     actions.push(RowAction::MoveToInbox);
                 }
-                if self.mailbox.base() == View::Trash {
-                    actions.push(RowAction::DeleteForever);
-                } else {
-                    actions.push(RowAction::Trash);
-                }
-                if !self.is_demo() && !matches!(self.mailbox.base(), View::Spam | View::Trash) {
-                    actions.push(RowAction::ReportSpam);
-                }
-                if !many && !self.is_demo() && self.gmail_at(index) {
-                    actions.push(RowAction::OpenInGmail);
-                }
-                if !many && self.mails[index].message_id().is_some() {
-                    actions.push(RowAction::CopyLink);
+                // Where it goes, then mail like it. As the reading toolbar has them: Labels
+                // only where labels are not folders.
+                if !self.in_scheduled() {
+                    actions.push(RowAction::MoveTo);
+                    let mut accounts = mails.iter().map(|m| self.account_of(m));
+                    let first = accounts.next().unwrap_or(self.account_id.as_str());
+                    if !(accounts.all(|a| a == first) && self.only_folders(first)) {
+                        actions.push(RowAction::Label);
+                    }
                 }
                 // Outlook's Find Related, for one thread: what it would search is said.
                 let person = (!many)
@@ -2276,6 +2582,21 @@ impl Nimbra {
                         .is_some()
                 {
                     actions.push(RowAction::Find(super::finder::Related::Subject));
+                }
+                if !many && !self.is_demo() && self.gmail_at(index) {
+                    actions.push(RowAction::OpenInGmail);
+                }
+                if !many && self.mails[index].message_id().is_some() {
+                    actions.push(RowAction::CopyLink);
+                }
+                // What takes it away last, away from the harmless ones (the ⋯ menus' order).
+                if !self.is_demo() && !matches!(self.mailbox.base(), View::Spam | View::Trash) {
+                    actions.push(RowAction::ReportSpam);
+                }
+                if self.mailbox.base() == View::Trash {
+                    actions.push(RowAction::DeleteForever);
+                } else {
+                    actions.push(RowAction::Trash);
                 }
                 let items = actions
                     .iter()
@@ -2299,6 +2620,9 @@ impl Nimbra {
                         };
                         (name, label, t.text2)
                     })
+                    .collect();
+                arrows = (0..actions.len())
+                    .filter(|&i| matches!(actions[i], RowAction::MoveTo | RowAction::Label))
                     .collect();
                 self.row_actions = actions;
                 items
@@ -2447,7 +2771,8 @@ impl Nimbra {
         let (left, top) = match menu {
             // Under its button, wherever the toolbar has it: Label and Move to start at the
             // button's left edge, ⋯ (at the far right) ends at its right one.
-            Menu::Labels | Menu::MoveTo => match anchored {
+            // Opened from a row's menu, where that was (below).
+            Menu::Labels | Menu::MoveTo if beside.is_none() => match anchored {
                 Some((left, bottom, _)) => (left, bottom + 4.),
                 None => (pane_left + 150., 50.),
             },
@@ -2467,6 +2792,8 @@ impl Nimbra {
             }
             // At the pointer, nudged back inside the window if it would hang over an edge.
             Menu::Row(_)
+            | Menu::Labels
+            | Menu::MoveTo
             | Menu::Label(_)
             | Menu::EveryLabel(_)
             | Menu::Mailbox(_)
@@ -2481,11 +2808,30 @@ impl Nimbra {
                     .min(from_screen(viewport.height) - height - 8.),
             ),
         };
+        // Beside the row's menu, its search level with the row: on its right, or on its
+        // left where the window has no room.
+        let (left, top) = match beside {
+            Some((menu_left, menu_right, row_top)) => (
+                if menu_right + 2. + width <= from_screen(viewport.width) - 8. {
+                    menu_right + 2.
+                } else {
+                    (menu_left - 2. - width).max(8.)
+                },
+                (row_top - 7.)
+                    .min(from_screen(viewport.height) - height - 8.)
+                    .max(8.),
+            ),
+            None => (left, top),
+        };
+        if matches!(menu, Menu::Row(_)) {
+            self.row_box = (left, top, width);
+        }
         // A menu under its button stays inside the window, however narrow.
         let left = if matches!(
             menu,
             Menu::Labels | Menu::MoveTo | Menu::More | Menu::Message(_) | Menu::Queue
-        ) {
+        ) && beside.is_none()
+        {
             left.min(from_screen(viewport.width) - width - 8.).max(8.)
         } else {
             left
@@ -2519,7 +2865,7 @@ impl Nimbra {
                         window,
                         cx,
                         MENU_MARGIN,
-                        MenuPopup::dismiss,
+                        MenuPopup::pressed_outside,
                     );
                 }
                 // Actions shows the queue as it moves: told after each change of the owner
@@ -2555,6 +2901,8 @@ impl Nimbra {
                         rest,
                         search,
                         open: HashSet::new(),
+                        folding: HashMap::new(),
+                        folds: 0,
                         scroll: gpui::ScrollHandle::new(),
                         width,
                         free,
@@ -2574,6 +2922,11 @@ impl Nimbra {
                     was_active: false,
                     opened: std::time::Instant::now(),
                     active: None,
+                    arrows: arrows.clone(),
+                    sub,
+                    pointer: None,
+                    last: None,
+                    pending: None,
                     _keys: {
                         let own = window.window_handle();
                         let this = cx.weak_entity();
@@ -2615,6 +2968,8 @@ impl Nimbra {
                                 this.was_active = true;
                             } else if this.was_active
                                 && this.opened.elapsed() > Duration::from_millis(500)
+                                // Its submenu took the keyboard.
+                                && !this.has_sub(false, cx)
                             {
                                 // Focus moving away right as the menu opens is part of
                                 // the click that opened it, not a reason to close.
@@ -2640,8 +2995,21 @@ impl Nimbra {
             cx.notify();
             return;
         }
-        let opened = crate::popup::open(cx, bounds, display_id, true, true, build);
+        // Opened by the pointer, the keyboard stays with the row's menu.
+        let focus = !sub || self.sub_keys;
+        let opened = crate::popup::open(cx, bounds, display_id, focus, true, build);
         match opened {
+            Ok(handle) if sub => {
+                self.sub_window = Some((menu, handle));
+                // In the row menu's window's points, for `aiming`.
+                let (row_left, row_top, _) = self.row_box;
+                self.sub_box = (
+                    left - row_left + MENU_MARGIN,
+                    top - row_top + MENU_MARGIN,
+                    width,
+                    height,
+                );
+            }
             Ok(handle) => self.menu_window = Some(handle),
             // No pop-up windows here: fall back to the menu drawn inside the pane.
             Err(_) => self.show_drawn_menu(menu, cx),
@@ -2652,7 +3020,16 @@ impl Nimbra {
         if let Some(handle) = self.menu_window.take() {
             remove_popup(handle, cx);
         }
+        self.close_sub(cx);
         self.drop_inline_menu(cx);
+    }
+
+    /// The menu beside a row's menu goes (`row_sub`).
+    pub(super) fn close_sub(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, handle)) = self.sub_window.take() {
+            remove_popup(handle, cx);
+        }
+        self.sub_keys = false;
     }
 
     /// A menu open, in a window of its own or drawn in the main one.
@@ -2977,12 +3354,33 @@ impl Nimbra {
     }
 
     fn menu_choice(&mut self, menu: Menu, index: usize, cx: &mut Context<Self>) {
-        self.menu_window = None;
+        // Chosen beside a row's menu, which goes too; chosen in that menu, the one beside
+        // it goes.
+        if self.sub_window.is_some_and(|(sub, _)| sub == menu) {
+            self.sub_window = None;
+            self.close_menu_window(cx);
+        } else {
+            self.menu_window = None;
+            self.close_sub(cx);
+        }
         self.drop_inline_menu(cx);
         self.menu = None;
         // Whatever a menu shows may have moved or gone while it was open (new mail, a label
         // made elsewhere): nothing here trusts a position from when it opened.
         let meant = self.menu_for.clone();
+        // From a row's menu: its threads become the open or picked ones, as a drag's do.
+        if matches!(menu, Menu::Labels | Menu::MoveTo) && std::mem::take(&mut self.row_picker) {
+            let threads = meant.as_ref().map_or(&[][..], |m| &m.threads[..]);
+            let rows: Vec<usize> = threads
+                .iter()
+                .filter_map(|(key, account)| self.row_of(key, account))
+                .filter(|i| !self.done[*i])
+                .collect();
+            if rows.is_empty() || rows.len() != threads.len() {
+                return self.list_changed(cx);
+            }
+            self.act_on(&rows, cx);
+        }
         if matches!(
             menu,
             Menu::Labels | Menu::MoveTo | Menu::More | Menu::Message(_)
@@ -3182,6 +3580,10 @@ impl Nimbra {
                     self.list_changed(cx);
                     return;
                 }
+                // They open a menu beside it instead (`row_sub`).
+                if let RowAction::MoveTo | RowAction::Label = action {
+                    return;
+                }
                 if meant.threads.len() > 1 {
                     return self.picked_action(action, cx);
                 }
@@ -3276,6 +3678,52 @@ impl Nimbra {
         }
     }
 
+    /// Move to (or Label) beside a row's menu, for the row's threads, when its row `index`
+    /// is; any other row closes it. `keys`: opened by a click or a key, it takes the
+    /// keyboard.
+    pub(super) fn row_sub(&mut self, index: usize, keys: bool, cx: &mut Context<Self>) {
+        let menu = match self.row_actions.get(index) {
+            Some(RowAction::MoveTo) => Menu::MoveTo,
+            Some(RowAction::Label) => Menu::Labels,
+            _ => return self.close_sub(cx),
+        };
+        if self.sub_window.is_some_and(|(open, _)| open == menu) {
+            self.sub_keys |= keys;
+            return;
+        }
+        // In place of the menu, in the main window: only when asked.
+        if NOTICES_IN_WINDOW && !keys {
+            return;
+        }
+        let Some(meant) = self.menu_for.clone() else {
+            return;
+        };
+        let rows: Vec<usize> = meant
+            .threads
+            .iter()
+            .filter_map(|(key, account)| self.row_of(key, account))
+            .collect();
+        let Some(host) = self.more_from.filter(|_| rows.len() == meant.threads.len()) else {
+            return self.list_changed(cx);
+        };
+        let (left, top, width) = self.row_box;
+        let row_top = top + 7. + index as f32 * MENU_ROW;
+        // After what is busy now (the row menu's click), in the window it was in.
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            host.update(cx, |_, window, cx| {
+                this.update(cx, |n, cx| {
+                    n.sub_at = Some((left, left + width, row_top));
+                    n.sub_keys = keys;
+                    n.targets_for = Some(rows);
+                    n.toggle_menu(menu, window, cx);
+                    n.targets_for = None;
+                })
+            })
+            .ok();
+        });
+    }
+
     /// Runs one action from a picked row's right-click menu on all of them.
     fn picked_action(&mut self, action: RowAction, cx: &mut Context<Self>) {
         match action {
@@ -3284,8 +3732,12 @@ impl Nimbra {
             RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
             RowAction::Trash | RowAction::DeleteForever => self.trash(cx),
             RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
-            // Offered for one thread only.
-            RowAction::OpenInGmail | RowAction::CopyLink | RowAction::Find(_) => {}
+            // Offered for one thread only; the pickers open from `menu_choice`.
+            RowAction::OpenInGmail
+            | RowAction::CopyLink
+            | RowAction::Find(_)
+            | RowAction::MoveTo
+            | RowAction::Label => {}
         }
     }
 
@@ -3333,6 +3785,8 @@ impl Nimbra {
                 }
             }
             RowAction::Find(related) => self.find_related(row, related, cx),
+            // Opened from `menu_choice`.
+            RowAction::MoveTo | RowAction::Label => {}
         }
         cx.notify();
     }

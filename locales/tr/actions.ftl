@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = Gelen kutusuna taşı
 actions-menu-move-to-trash = Çöp kutusuna taşı
 actions-menu-delete-forever = Kalıcı olarak sil
 actions-menu-report-spam = Spam bildir
+actions-menu-label-as = Etiketle
 actions-menu-open-in-gmail = Gmail’de aç
 actions-menu-find-from = { $address } adresinden gelen postalar
 actions-menu-find-with = { $address } ile tüm postalar

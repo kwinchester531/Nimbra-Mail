@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = Flyt til indbakke
 actions-menu-move-to-trash = Flyt til papirkurv
 actions-menu-delete-forever = Slet permanent
 actions-menu-report-spam = Rapportér spam
+actions-menu-label-as = Tilføj etiket
 actions-menu-open-in-gmail = Åbn i Gmail
 actions-menu-find-from = Mail fra { $address }
 actions-menu-find-with = Al mail med { $address }

@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = 받은 편지함으로 이동
 actions-menu-move-to-trash = 휴지통으로 이동
 actions-menu-delete-forever = 영구적으로 삭제
 actions-menu-report-spam = 스팸 신고
+actions-menu-label-as = 라벨 지정
 actions-menu-open-in-gmail = Gmail에서 열기
 actions-menu-find-from = { $address }에게서 받은 메일
 actions-menu-find-with = { $address }와(과) 주고받은 모든 메일

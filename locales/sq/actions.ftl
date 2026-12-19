@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = Zhvendos te kutia hyrëse
 actions-menu-move-to-trash = Zhvendos në kosh
 actions-menu-delete-forever = Fshi përgjithmonë
 actions-menu-report-spam = Raporto si spam
+actions-menu-label-as = Etiketo si
 actions-menu-open-in-gmail = Hap në Gmail
 actions-menu-find-from = Posta nga { $address }
 actions-menu-find-with = Gjithë posta me { $address }

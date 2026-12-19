@@ -641,6 +641,9 @@ impl Nimbra {
 
     /// The rows an action applies to: the picked ones (in list order), or the open one.
     pub(super) fn targets(&self) -> Vec<usize> {
+        if let Some(rows) = &self.targets_for {
+            return rows.clone();
+        }
         let visible = self.visible();
         if self.picked.is_empty() {
             visible

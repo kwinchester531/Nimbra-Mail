@@ -1428,10 +1428,26 @@ pub struct Nimbra {
     /// The message (by its place in the reader) the next writing help card is about, when
     /// asked from its own ⋯; `None` for the whole conversation (`open_ai_card`).
     ai_message: Option<usize>,
-    /// The window the ⋯ menu was last opened in (the main one or a message's own).
+    /// The window the ⋯ menu (or a row's) was last opened in (the main one or a message's
+    /// own).
     more_from: Option<gpui::AnyWindowHandle>,
     /// Whether the message window ⋯ opened in shows the email's own design.
     pub(super) more_original: Option<bool>,
+    /// The next Labels or Move to opens beside a row's menu (its card's left and right, and
+    /// the row's top), as its submenu (`row_sub`).
+    sub_at: Option<(f32, f32, f32)>,
+    /// That submenu, open, and whether it has the keyboard (opened by a click or a key).
+    sub_window: Option<(menus::Menu, gpui::WindowHandle<menus::MenuPopup>)>,
+    sub_keys: bool,
+    /// Where it is, in the row menu's window (left, top, width, height).
+    sub_box: (f32, f32, f32, f32),
+    /// The open Labels or Move to is a row menu's: its threads become the open or picked
+    /// ones once one is chosen.
+    row_picker: bool,
+    /// Where the row's menu is (left, top, width).
+    row_box: (f32, f32, f32),
+    /// What `targets` gives for now, in place of the open or picked rows.
+    targets_for: Option<Vec<usize>>,
     /// What the open menu, the snooze panel and the label sheet were opened for. A refresh
     /// can move or remove rows under each, so they check before acting (see `still_meant`).
     menu_for: Option<MeantFor>,
@@ -2200,6 +2216,13 @@ impl Nimbra {
             ai_message: None,
             more_from: None,
             more_original: None,
+            sub_at: None,
+            sub_window: None,
+            sub_keys: false,
+            sub_box: (0., 0., 0., 0.),
+            row_picker: false,
+            row_box: (0., 0., 0.),
+            targets_for: None,
             revealing: Vec::new(),
             address_room: Default::default(),
             menu_for: None,

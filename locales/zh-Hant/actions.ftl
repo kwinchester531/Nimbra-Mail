@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = 移到收件匣
 actions-menu-move-to-trash = 移到垃圾桶
 actions-menu-delete-forever = 永久刪除
 actions-menu-report-spam = 回報垃圾郵件
+actions-menu-label-as = 加上標籤
 actions-menu-open-in-gmail = 在 Gmail 中打開
 actions-menu-find-from = 來自 { $address } 的郵件
 actions-menu-find-with = 與 { $address } 的所有郵件

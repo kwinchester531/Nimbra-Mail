@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = In den Posteingang
 actions-menu-move-to-trash = In den Papierkorb
 actions-menu-delete-forever = Endgültig löschen
 actions-menu-report-spam = Als Spam melden
+actions-menu-label-as = Label hinzufügen
 actions-menu-open-in-gmail = In Gmail öffnen
 actions-menu-find-from = E-Mails von { $address }
 actions-menu-find-with = Alle E-Mails mit { $address }

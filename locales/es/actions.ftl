@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = Mover a Recibidos
 actions-menu-move-to-trash = Mover a la papelera
 actions-menu-delete-forever = Eliminar definitivamente
 actions-menu-report-spam = Marcar como spam
+actions-menu-label-as = Etiquetar como
 actions-menu-open-in-gmail = Abrir en Gmail
 actions-menu-find-from = Correo de { $address }
 actions-menu-find-with = Todo el correo con { $address }

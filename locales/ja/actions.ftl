@@ -9,6 +9,7 @@ actions-menu-move-to-inbox = 受信ボックスに移動
 actions-menu-move-to-trash = ゴミ箱に入れる
 actions-menu-delete-forever = 完全に削除
 actions-menu-report-spam = 迷惑メールとして報告
+actions-menu-label-as = ラベルを付ける
 actions-menu-open-in-gmail = Gmailで開く
 actions-menu-find-from = { $address } からのメール
 actions-menu-find-with = { $address } とのすべてのメール
