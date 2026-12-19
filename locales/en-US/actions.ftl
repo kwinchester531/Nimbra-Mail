@@ -221,3 +221,5 @@ actions-swipe-button-unstar-tip = Remove star
 actions-message-deleted = Message moved to Trash
 
 actions-menu-view-source = View source
+actions-menu-view-light = View in light mode
+actions-menu-view-dark = View in dark mode

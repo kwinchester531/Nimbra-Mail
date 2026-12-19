@@ -1016,6 +1016,24 @@ impl Nimbra {
         }
     }
 
+    /// That message's key among the web views (`mail_views::message_key`).
+    pub(super) fn message_key_at(&self, at: usize) -> String {
+        let (Some(mail), Some(header)) =
+            (self.mails.get(self.selected), self.message_header_at(at))
+        else {
+            return String::new();
+        };
+        crate::mail_views::message_key(&self.original_thread(mail), &header.message_id, at)
+    }
+
+    /// Whether that message has HTML: an email of its own design.
+    pub(super) fn message_html_at(&self, at: usize) -> bool {
+        self.mails.get(self.selected).is_some_and(|mail| match at {
+            0 => mail.html.is_some(),
+            k => mail.earlier.get(k - 1).is_some_and(|e| e.html.is_some()),
+        })
+    }
+
     /// The id a change to that one message goes by (`mail::message_row_id`), in its
     /// conversation's account: `None` for a conversation listed by message already, or one
     /// with no id (sample data).

@@ -33,6 +33,8 @@ pub(super) enum MessageAction {
     Block,
     /// The emails' text size (`text_size.rs`), from under the ⋯.
     TextSize,
+    /// Its email as in the light theme, or back to the dark one (`light_shown`).
+    ToggleLight,
     /// Writing help's summary and translation of this message alone (`ai_ui`).
     AiSummarize,
     AiTranslate,
@@ -3311,6 +3313,24 @@ impl Nimbra {
                 t!("actions-menu-translate"),
             ));
         }
+        // In the dark theme, where its email shows in its own design: that one email light,
+        // as its sender made it, or dark again.
+        if self.dark && self.more_original.unwrap_or(self.original) && self.message_html_at(at) {
+            let key = self.message_key_at(at);
+            items.push(if self.light_shown.contains(&key) {
+                (
+                    MessageAction::ToggleLight,
+                    "moon",
+                    t!("actions-menu-view-dark"),
+                )
+            } else {
+                (
+                    MessageAction::ToggleLight,
+                    "sun",
+                    t!("actions-menu-view-light"),
+                )
+            });
+        }
         items.push((
             MessageAction::TextSize,
             "text-size",
@@ -3561,6 +3581,17 @@ impl Nimbra {
                 Some(MessageAction::Block) => {
                     let from = self.message_header_at(at).map(|h| h.from);
                     self.toggle_block_from(from, cx)
+                }
+                Some(MessageAction::ToggleLight) => {
+                    self.in_menu_host(cx, move |this, window, cx| {
+                        let key = this.message_key_at(at);
+                        if !this.light_shown.remove(&key) {
+                            this.light_shown.insert(key);
+                        }
+                        // A message window's emails are synced as it draws.
+                        window.refresh();
+                        cx.notify();
+                    })
                 }
                 Some(MessageAction::TextSize) => self.in_menu_host(cx, move |this, window, cx| {
                     this.toggle_text_size(at, window, cx)
