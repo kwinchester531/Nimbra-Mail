@@ -200,6 +200,33 @@ pub(super) fn clipboard_text(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// The whole message at `key`, or, when it is not there any more (moved, or renumbered by
+/// the server since it was read), where its Message-ID finds it now.
+fn download_original(
+    client: &mail::Client,
+    key: &str,
+    message_id: &str,
+) -> anyhow::Result<Vec<u8>> {
+    match client.download(key, mail::ORIGINAL) {
+        Err(error) if mail::is_gone(&error) && !message_id.is_empty() => {
+            let now = client
+                .find_message(message_id)?
+                .map(|thread| client.thread(&thread))
+                .transpose()?
+                .and_then(|messages| {
+                    messages
+                        .into_iter()
+                        .find(|m| m.message_id == message_id && m.key != key)
+                });
+            match now {
+                Some(message) => client.download(&message.key, mail::ORIGINAL),
+                None => Err(error),
+            }
+        }
+        read => read,
+    }
+}
+
 fn copy_key(tab: SourceTab) -> &'static str {
     match tab {
         SourceTab::Full => "raw-source/full",
@@ -242,7 +269,15 @@ impl Nimbra {
         let account = self.account_of(mail).to_string();
         let subject = mail.shown_subject().to_string();
         let from = header.from.label().to_string();
-        self.open_raw_source(account, header.key, subject, from, host, cx);
+        self.open_raw_source(
+            account,
+            header.key,
+            header.message_id,
+            subject,
+            from,
+            host,
+            cx,
+        );
     }
 
     /// Opens the raw `.eml` viewer for a specific message and starts downloading `mail::ORIGINAL`
@@ -251,6 +286,7 @@ impl Nimbra {
         &mut self,
         account: String,
         key: String,
+        message_id: String,
         subject: String,
         from: String,
         host: Option<gpui::AnyWindowHandle>,
@@ -287,7 +323,7 @@ impl Nimbra {
         };
         cx.spawn(async move |this, cx| {
             let result = within(cx.background_executor(), move || {
-                let bytes = client.download(&key, mail::ORIGINAL)?;
+                let bytes = download_original(&*client, &key, &message_id)?;
                 Ok::<RawMessage, anyhow::Error>(RawMessage::from_bytes(bytes))
             })
             .await;
@@ -329,10 +365,10 @@ impl Nimbra {
             cx.notify();
             return;
         };
-        let key = header.key;
+        let (key, message_id) = (header.key, header.message_id);
         cx.spawn(async move |this, cx| {
             let result = within(cx.background_executor(), move || {
-                client.download(&key, mail::ORIGINAL)
+                download_original(&*client, &key, &message_id)
             })
             .await;
             this.update(cx, |this, cx| {
