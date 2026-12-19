@@ -60,6 +60,7 @@ actions-menu-nowhere = Henüz taşınacak bir yer yok.
 actions-menu-copy = Kopyala
 actions-menu-open-link = Bağlantıyı aç
 actions-menu-copy-link = Bağlantıyı kopyala
+actions-menu-copy-nimbra-link = Nimbra bağlantısını kopyala
 actions-link-copied = Bağlantı kopyalandı
 
 # The composer's signature menu.
@@ -217,3 +218,4 @@ actions-message-deleted = İleti çöp kutusuna taşındı
 actions-menu-send-now = Şimdi gönder
 
 actions-menu-view-source = Kaynağı görüntüle
+actions-menu-appearance = Görünüm

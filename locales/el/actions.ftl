@@ -60,6 +60,7 @@ actions-menu-nowhere = Δεν υπάρχει ακόμη πού να μετακι
 actions-menu-copy = Αντιγραφή
 actions-menu-open-link = Άνοιγμα συνδέσμου
 actions-menu-copy-link = Αντιγραφή συνδέσμου
+actions-menu-copy-nimbra-link = Αντιγραφή συνδέσμου Nimbra
 actions-link-copied = Ο σύνδεσμος αντιγράφηκε
 
 # The composer's signature menu.
@@ -217,3 +218,4 @@ actions-message-deleted = Το μήνυμα μετακινήθηκε στον Κ
 actions-menu-send-now = Αποστολή τώρα
 
 actions-menu-view-source = Προβολή πηγαίου κώδικα
+actions-menu-appearance = Εμφάνιση

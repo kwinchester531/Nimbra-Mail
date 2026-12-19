@@ -86,7 +86,7 @@ mod mailbox;
 
 #[path = "kept.rs"]
 mod kept;
-// Links to an email (`nimbra://message/…`): opening one from another app, and Copy link.
+// Links to an email (`nimbra://message/…`): opening one from another app, and Copy Nimbra link.
 #[path = "message_links.rs"]
 mod message_links;
 // The last account's mail, read at launch while the window is made.
@@ -1584,6 +1584,9 @@ pub struct Nimbra {
     html_shown: Option<String>,
     /// The messages whose quoted history is shown ("•••"), by key (`message_key`).
     history_shown: HashSet<String>,
+    /// The messages shown light in the dark theme (a message's ⋯, "View in light mode"),
+    /// by key (`message_key`).
+    light_shown: HashSet<String>,
     /// The long plain-text messages shown whole ("Show the whole message"), by key
     /// (`message_key`); the others show their first `reading::SHOWN_CHARS`.
     whole_shown: HashSet<String>,
@@ -2294,6 +2297,7 @@ impl Nimbra {
             mail_views,
             html_shown: None,
             history_shown: HashSet::new(),
+            light_shown: HashSet::new(),
             whole_shown: HashSet::new(),
             print_view: None,
             compose: None,

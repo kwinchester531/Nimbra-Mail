@@ -33,6 +33,9 @@ pub(super) enum MessageAction {
     Block,
     /// The emails' text size (`text_size.rs`), from under the ⋯.
     TextSize,
+    /// Its email as in the light theme, or back to the dark one (`toggle_light`): a
+    /// switch in its row, the menu staying open.
+    ToggleLight,
     /// Writing help's summary and translation of this message alone (`ai_ui`).
     AiSummarize,
     AiTranslate,
@@ -43,6 +46,19 @@ pub(super) enum MessageAction {
     /// The link to it (`message_links`), by its Message-ID.
     CopyLink,
     Print,
+}
+
+impl MessageAction {
+    /// Its group in the menu, a line between one and the next: what keeps or passes the
+    /// message on, how it reads, what is seldom wanted, and what removes it.
+    fn group(self) -> u8 {
+        match self {
+            Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
+            Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
+            Self::Print | Self::CopyLink | Self::ViewSource => 2,
+            Self::Block | Self::Delete | Self::Restore => 3,
+        }
+    }
 }
 
 /// What a row's right-click menu can do.
@@ -83,7 +99,7 @@ impl RowAction {
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
             RowAction::Label => ("tag", t!("reading-add-label")),
             RowAction::OpenInGmail => ("link", t!("actions-menu-open-in-gmail")),
-            RowAction::CopyLink => ("link", t!("actions-menu-copy-link")),
+            RowAction::CopyLink => ("link", t!("actions-menu-copy-nimbra-link")),
             RowAction::Find(related) => (related_icon(related), t!("actions-menu-find-subject")),
         }
     }
@@ -689,6 +705,11 @@ pub(super) struct MenuPopup {
     pub(super) active: Option<usize>,
     /// A row's menu: the items that open a menu beside it (Move to, Label), with an arrow.
     pub(super) arrows: Vec<usize>,
+    /// The items with a line over them, starting a group (a message's menu).
+    pub(super) breaks: Vec<usize>,
+    /// A message's menu: the row with the light and dark switch (`toggle_light`), and
+    /// whether its email is light.
+    pub(super) switch: Option<(usize, bool)>,
     /// Opened beside a row's menu, as its submenu (`Nimbra::row_sub`).
     pub(super) sub: bool,
     /// A row's menu: where the pointer is and was a move before (window points), and the
@@ -774,6 +795,8 @@ const SUB_DELAY: Duration = Duration::from_millis(200);
 const PICK_ROWS: usize = 8;
 /// A plain menu row's height: its padding (7) and line (18).
 const MENU_ROW: f32 = 32.;
+/// A line between a menu's groups, with the room over and under it.
+const MENU_LINE: f32 = 9.;
 /// The widest the picker grows for its labels' names.
 const PICK_WIDTH: f32 = 320.;
 
@@ -1672,6 +1695,17 @@ impl MenuPopup {
     /// Picks row `index`, as a click on it does.
     fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let menu = self.menu;
+        // The switch flips where it is, the menu staying open.
+        if let (Some((row, light)), Menu::Message(at)) = (self.switch, menu)
+            && row == index
+        {
+            self.switch = Some((row, !light));
+            self.owner
+                .update(cx, |owner, cx| owner.toggle_light(at, cx))
+                .ok();
+            cx.notify();
+            return;
+        }
         if self.arrows.contains(&index) {
             self.owner
                 .update(cx, |owner, cx| owner.row_sub(index, true, cx))
@@ -1950,8 +1984,18 @@ impl Render for MenuPopup {
             .shadow(popup_shadows(&t));
         let card = match &self.picker {
             Some(picker) => self.draw_picker(picker, card, &t, cx),
-            None => card
-                .children((0..self.items.len()).map(|index| self.row(index, None, None, &t, cx))),
+            None => card.children((0..self.items.len()).flat_map(|index| {
+                let line = self.breaks.contains(&index).then(|| {
+                    div()
+                        .flex_none()
+                        .my(dp((MENU_LINE - 1.) / 2.))
+                        .h(dp(1.))
+                        .bg(t.border)
+                        .into_any_element()
+                });
+                line.into_iter()
+                    .chain([self.row(index, None, None, &t, cx).into_any_element()])
+            })),
         };
         div()
             .size_full()
@@ -1969,6 +2013,30 @@ impl Render for MenuPopup {
             .child(card)
             .into_any_element()
     }
+}
+
+/// The light and dark switch in a message's ⋯ menu: a sun and a moon, the one in use on a
+/// knob, no taller than a row's text.
+fn appearance_switch(light: bool, t: &Theme) -> Div {
+    let side = |name: &'static str, on: bool| {
+        div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(dp(24.))
+            .h(dp(16.))
+            .rounded(dp(8.))
+            .when(on, |d| d.bg(t.border_strong))
+            .child(icon(name, 12., if on { t.text } else { t.text3 }))
+    };
+    div()
+        .flex()
+        .flex_none()
+        .p(dp(1.))
+        .rounded(dp(9.))
+        .bg(t.hover)
+        .child(side("sun", light))
+        .child(side("moon", !light))
 }
 
 impl MenuPopup {
@@ -2005,6 +2073,11 @@ impl MenuPopup {
                     .gap(dp(4.))
                     .child(div().min_w(dp(0.)).truncate().child(label))
                     .children(after),
+            )
+            .children(
+                self.switch
+                    .filter(|(row, _)| *row == index)
+                    .map(|(_, light)| appearance_switch(light, t)),
             )
             .when(self.arrows.contains(&index), |d| {
                 d.child(sidebar::fold_chevron(
@@ -2352,6 +2425,8 @@ impl Nimbra {
         };
         let mut nowhere = false;
         let mut arrows = Vec::new();
+        let mut breaks = Vec::new();
+        let mut switch = None;
         let items: Vec<(&'static str, SharedString, Hsla)> = match menu {
             Menu::Labels if self.is_demo() => {
                 vec![("tag", t!("actions-menu-labels-need-account"), t.text3)]
@@ -2533,6 +2608,14 @@ impl Nimbra {
             Menu::Message(index) => {
                 let menu = self.message_menu(index);
                 self.message_actions = menu.iter().map(|(action, _, _)| *action).collect();
+                let actions = &self.message_actions;
+                breaks = (1..actions.len())
+                    .filter(|&i| actions[i].group() != actions[i - 1].group())
+                    .collect();
+                switch = actions
+                    .iter()
+                    .position(|a| *a == MessageAction::ToggleLight)
+                    .map(|row| (row, self.light_shown.contains(&self.message_key_at(index))));
                 menu.into_iter()
                     .map(|(_, icon, label)| (icon, label, t.text2))
                     .collect()
@@ -2778,7 +2861,7 @@ impl Nimbra {
                 .count();
             from_rows.len() as f32 * FROM_ROW + dividers as f32 * FROM_DIVIDER + 2. * (1. + 6.)
         } else {
-            items.len() as f32 * MENU_ROW + 14.
+            items.len() as f32 * MENU_ROW + breaks.len() as f32 * MENU_LINE + 14.
         };
         let anchored = self
             .menu_anchors
@@ -2944,6 +3027,8 @@ impl Nimbra {
                     opened: std::time::Instant::now(),
                     active: None,
                     arrows: arrows.clone(),
+                    breaks,
+                    switch,
                     sub,
                     pointer: None,
                     last: None,
@@ -3271,8 +3356,9 @@ impl Nimbra {
         };
         let draft = self.mailbox.base() == View::Drafts && !demo;
         let mut items = Vec::new();
-        // What keeps or passes it on first, then how it reads, then what removes it last,
-        // away from the harmless ones.
+        // In groups (`MessageAction::group`), each under a line: what keeps or passes it on,
+        // how it reads, what is seldom wanted, then what removes it last, away from the
+        // harmless ones.
         if !draft {
             items.push((
                 MessageAction::MarkUnreadFromHere,
@@ -3284,20 +3370,6 @@ impl Nimbra {
                 "forward",
                 t!("actions-menu-forward-attachment"),
             ));
-            if !demo && !header.key.is_empty() {
-                items.push((
-                    MessageAction::ViewSource,
-                    "file-code",
-                    t!("actions-menu-view-source"),
-                ));
-            }
-            if nimbra_core::links::message_link(&header.message_id).is_some() {
-                items.push((
-                    MessageAction::CopyLink,
-                    "link",
-                    t!("actions-menu-copy-link"),
-                ));
-            }
         }
         if !draft && crate::ai::settings::load().ready() && mail.loaded {
             items.push((
@@ -3316,7 +3388,32 @@ impl Nimbra {
             "text-size",
             t!("reading-text-size"),
         ));
+        // In the dark theme, where its email shows in its own design: a switch between
+        // that one email light, as its sender made it, and dark.
+        if self.dark && self.more_original.unwrap_or(self.original) && self.message_html_at(at) {
+            items.push((
+                MessageAction::ToggleLight,
+                "sun-moon",
+                t!("actions-menu-appearance"),
+            ));
+        }
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
+        if !draft {
+            if nimbra_core::links::message_link(&header.message_id).is_some() {
+                items.push((
+                    MessageAction::CopyLink,
+                    "link",
+                    t!("actions-menu-copy-nimbra-link"),
+                ));
+            }
+            if !demo && !header.key.is_empty() {
+                items.push((
+                    MessageAction::ViewSource,
+                    "file-code",
+                    t!("actions-menu-view-source"),
+                ));
+            }
+        }
         // Someone else's: no blocking yourself.
         let address = header.from.address.trim().to_lowercase();
         if !demo && mail::is_address(&address) && !self.shown_owns(&address) {
@@ -3385,6 +3482,20 @@ impl Nimbra {
                 })
                 .ok();
         });
+    }
+
+    /// That message's email light in the dark theme, or dark again, from the switch in its
+    /// ⋯ menu, which stays open to compare.
+    pub(super) fn toggle_light(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.in_menu_host(cx, move |this, window, cx| {
+            let key = this.message_key_at(at);
+            if !this.light_shown.remove(&key) {
+                this.light_shown.insert(key);
+            }
+            // A message window's emails are synced as it draws.
+            window.refresh();
+            cx.notify();
+        })
     }
 
     fn menu_choice(&mut self, menu: Menu, index: usize, cx: &mut Context<Self>) {
@@ -3562,6 +3673,7 @@ impl Nimbra {
                     let from = self.message_header_at(at).map(|h| h.from);
                     self.toggle_block_from(from, cx)
                 }
+                Some(MessageAction::ToggleLight) => self.toggle_light(at, cx),
                 Some(MessageAction::TextSize) => self.in_menu_host(cx, move |this, window, cx| {
                     this.toggle_text_size(at, window, cx)
                 }),

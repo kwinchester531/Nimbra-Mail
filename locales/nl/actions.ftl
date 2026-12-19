@@ -60,6 +60,7 @@ actions-menu-nowhere = Nog nergens om dit naartoe te verplaatsen.
 actions-menu-copy = Kopieer
 actions-menu-open-link = Open link
 actions-menu-copy-link = Kopieer link
+actions-menu-copy-nimbra-link = Kopieer Nimbra-link
 actions-link-copied = Link gekopieerd
 
 # The composer's signature menu.
@@ -217,3 +218,4 @@ actions-message-deleted = Bericht verplaatst naar prullenmand
 actions-menu-send-now = Nu verzenden
 
 actions-menu-view-source = Bron weergeven
+actions-menu-appearance = Uiterlijk

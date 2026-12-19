@@ -60,6 +60,7 @@ actions-menu-nowhere = Még nincs hová áthelyezni.
 actions-menu-copy = Másolás
 actions-menu-open-link = Hivatkozás megnyitása
 actions-menu-copy-link = Hivatkozás másolása
+actions-menu-copy-nimbra-link = Nimbra-hivatkozás másolása
 actions-link-copied = Hivatkozás másolva
 
 # The composer's signature menu.
@@ -217,3 +218,4 @@ actions-message-deleted = Az üzenet a Kukába került
 actions-menu-send-now = Küldés most
 
 actions-menu-view-source = Forrás megtekintése
+actions-menu-appearance = Megjelenés

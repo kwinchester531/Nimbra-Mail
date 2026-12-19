@@ -62,6 +62,7 @@ actions-menu-nowhere = Zatím to není kam přesunout.
 actions-menu-copy = Kopírovat
 actions-menu-open-link = Otevřít odkaz
 actions-menu-copy-link = Kopírovat odkaz
+actions-menu-copy-nimbra-link = Kopírovat odkaz Nimbra
 actions-link-copied = Odkaz zkopírován
 
 # The composer's signature menu.
@@ -225,3 +226,4 @@ actions-message-deleted = Zpráva přesunuta do koše
 actions-menu-send-now = Odeslat hned
 
 actions-menu-view-source = Zobrazit zdroj
+actions-menu-appearance = Vzhled

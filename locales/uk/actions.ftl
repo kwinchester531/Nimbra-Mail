@@ -62,6 +62,7 @@ actions-menu-nowhere = Поки немає куди це перемістити.
 actions-menu-copy = Копіювати
 actions-menu-open-link = Відкрити посилання
 actions-menu-copy-link = Копіювати посилання
+actions-menu-copy-nimbra-link = Копіювати посилання Nimbra
 actions-link-copied = Посилання скопійовано
 
 # The composer's signature menu.
@@ -223,3 +224,4 @@ actions-message-deleted = Лист переміщено в кошик
 actions-menu-send-now = Надіслати зараз
 
 actions-menu-view-source = Показати вихідний код
+actions-menu-appearance = Оформлення

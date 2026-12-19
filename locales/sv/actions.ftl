@@ -60,6 +60,7 @@ actions-menu-nowhere = Det finns ingenstans att flytta det här än.
 actions-menu-copy = Kopiera
 actions-menu-open-link = Öppna länk
 actions-menu-copy-link = Kopiera länk
+actions-menu-copy-nimbra-link = Kopiera Nimbra-länk
 actions-link-copied = Länken har kopierats
 
 # The composer's signature menu.
@@ -217,3 +218,4 @@ actions-message-deleted = Meddelandet flyttades till papperskorgen
 actions-menu-send-now = Skicka nu
 
 actions-menu-view-source = Visa källkod
+actions-menu-appearance = Utseende

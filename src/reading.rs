@@ -1007,8 +1007,14 @@ impl Nimbra {
         let (images_from, drafts) = (&self.settings.images_from, self.in_drafts());
         let trusted = |header: &Header| sender_trusted(images_from, header, drafts);
         let latest_images = trusted(&mail.header);
-        let mut wanted =
-            crate::mail_views::wanted(mail, &thread, false, &self.history_shown, trusted);
+        let mut wanted = crate::mail_views::wanted(
+            mail,
+            &thread,
+            false,
+            &self.history_shown,
+            &self.light_shown,
+            trusted,
+        );
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
         let visible = self.visible();
@@ -1021,12 +1027,14 @@ impl Nimbra {
                 let Some(html) = other.html.as_deref() else {
                     continue;
                 };
+                let key = crate::mail_views::message_key(
+                    &self.original_thread(other),
+                    &other.header.message_id,
+                    0,
+                );
                 wanted.push(crate::mail_views::Wanted {
-                    key: crate::mail_views::message_key(
-                        &self.original_thread(other),
-                        &other.header.message_id,
-                        0,
-                    ),
+                    light: self.light_shown.contains(&key),
+                    key,
                     html,
                     open: false,
                     latest: true,
@@ -5159,6 +5167,8 @@ impl Nimbra {
             .map_or_else(|| self.original_thread(m), |(_, thread)| thread.to_string());
         let key = crate::mail_views::message_key(&thread, message_id, index);
         let shown = self.history_shown.contains(&key);
+        // Its email's page dark, as the frame under it shows until it has painted.
+        let darkened = self.darkens_mail() && !self.light_shown.contains(&key);
         let frame = |slot, gaps, line| {
             let frame = email_frame(
                 slot,
@@ -5166,7 +5176,7 @@ impl Nimbra {
                 gaps,
                 conv.lead,
                 Some(conv.fold_lead.clone()),
-                self.darkens_mail(),
+                darkened,
                 self.folds_moving() || conv.scrolling,
                 line,
                 t,
@@ -5197,11 +5207,7 @@ impl Nimbra {
                         .w_full()
                         .h(px(height))
                         .overflow_hidden()
-                        .bg(if self.darkens_mail() {
-                            t.surface
-                        } else {
-                            gpui::white()
-                        })
+                        .bg(if darkened { t.surface } else { gpui::white() })
                         .child(
                             div()
                                 .absolute()

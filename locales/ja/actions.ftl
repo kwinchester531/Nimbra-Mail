@@ -59,6 +59,7 @@ actions-menu-nowhere = 移動先がまだありません。
 actions-menu-copy = コピー
 actions-menu-open-link = リンクを開く
 actions-menu-copy-link = リンクをコピー
+actions-menu-copy-nimbra-link = Nimbraのリンクをコピー
 actions-link-copied = リンクをコピーしました
 
 # The composer's signature menu.
@@ -213,3 +214,4 @@ actions-message-deleted = メッセージをゴミ箱に移動しました
 actions-menu-send-now = 今すぐ送信
 
 actions-menu-view-source = ソースを表示
+actions-menu-appearance = 外観
