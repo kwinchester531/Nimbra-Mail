@@ -13,8 +13,8 @@ sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting =
     { $n ->
-        [one] Offline · { $n } modifica in attesa
-       *[other] Offline · { $n } modifiche in attesa
+        [one] Offline · { $n } azione in attesa
+       *[other] Offline · { $n } azioni in attesa
     }
 sidebar-offline-detail = Le modifiche vengono salvate e inviate quando torna la connessione
 

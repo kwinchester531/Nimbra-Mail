@@ -13,8 +13,8 @@ sidebar-offline = Jashtë linje
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting =
     { $n ->
-        [one] Jashtë linje · { $n } ndryshim në pritje
-       *[other] Jashtë linje · { $n } ndryshime në pritje
+        [one] Jashtë linje · { $n } veprim në pritje
+       *[other] Jashtë linje · { $n } veprime në pritje
     }
 sidebar-offline-detail = Ndryshimet ruhen dhe dërgohen kur të kthehet lidhja
 
