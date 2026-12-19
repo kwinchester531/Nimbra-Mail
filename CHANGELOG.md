@@ -8,6 +8,7 @@
 - **Move to and Add a label take a click.** In a conversation's right-click menu, when Move to or Add a label was opened by pointing at it, clicking a mailbox or label in its list closed both menus before the click landed. The menu now stays open until you choose. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Undo of a move to a label takes it out of that label.** After moving a conversation to a label and pressing Undo, it came back to the inbox but went on showing in the label's mailbox for a while. It now leaves the label's mailbox too. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **The latest message keeps its sender's picture after a discarded reply.** After you discarded a reply you had started in a conversation, its latest message showed your own picture beside the sender's name until the next check. It now shows the sender's own picture. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A reply's draft no longer shows as sent on IMAP accounts.** On IMAP accounts, a reply's saved draft showed in its conversation as if it had been sent, even after Undo took the send back. The conversation now leaves it out while you write it and while you can still undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.75] - 2026-12-19
 
