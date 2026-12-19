@@ -1322,20 +1322,17 @@ impl Nimbra {
                                     .gap(dp(4.))
                                     .child(name)
                                     .children(more);
-                                let count = m.thread.clone().map(|n| mono(n, t.text3));
                                 if text.one_line {
                                     d.child(
                                         div()
                                             .flex()
                                             .flex_none()
                                             .items_center()
-                                            .gap(dp(8.))
                                             .w(dp(sender_w))
-                                            .child(name)
-                                            .children(count),
+                                            .child(name),
                                     )
                                 } else {
-                                    d.child(name).children(count)
+                                    d.child(name)
                                 }
                             })
                             // Filled, like the reader's star. Centred as is: its middle sits
@@ -1361,6 +1358,12 @@ impl Nimbra {
                                         .when(quick, |d| d.group_hover("row", |s| s.invisible())),
                                 )
                             })
+                            // How many messages, by the time rather than the names, so it
+                            // is never read as more people ("+2").
+                            .children(m.thread.clone().map(|n| {
+                                count_pill(t, n)
+                                    .when(quick, |d| d.group_hover("row", |s| s.invisible()))
+                            }))
                             // Snoozed: when it comes back, in place of when it came. On the
                             // open row the quick actions take this place while it is hovered.
                             .child(
@@ -3002,6 +3005,25 @@ fn files_beside_subject(attached: Attached, line: usize, char_w: f32) -> Option<
 }
 
 /// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
+/// A conversation's message count, in a pill like the paperclip's (`attachment_pill`).
+fn count_pill(t: &Theme, count: String) -> Div {
+    div()
+        .relative()
+        .top(dp(-0.5))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(dp(20.))
+        .min_w(dp(20.))
+        .px(dp(5.))
+        .rounded_full()
+        .bg(t.hover)
+        .border_1()
+        .border_color(t.border)
+        .child(mono(count, t.text2))
+}
+
 fn pill_chars(attached: Attached, char_w: f32) -> usize {
     ((attached.width() + 6.) / char_w).ceil() as usize
 }
