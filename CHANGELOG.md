@@ -5,6 +5,7 @@
 ### Fixed
 - **View source opens from a message's details in the main window.** The View source button in a message's details did nothing in the main window. It now opens the source there too, as it does in a message window. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **View source finds a message the server renumbered.** When a message had moved or been renumbered on the server since you opened it, View source and Copy source said it wasn't there any more. They now find it again by its Message-ID. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Move to and Add a label take a click.** In a conversation's right-click menu, when Move to or Add a label was opened by pointing at it, clicking a mailbox or label in its list closed both menus before the click landed. The menu now stays open until you choose. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.75] - 2026-12-19
 
