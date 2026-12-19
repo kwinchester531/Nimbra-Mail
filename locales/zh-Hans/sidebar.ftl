@@ -11,7 +11,7 @@ sidebar-check-mail = 收取邮件
 
 sidebar-offline = 离线
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = 离线 · { $n } 项更改等待中
+sidebar-offline-waiting = 离线 · { $n } 项操作等待中
 sidebar-offline-detail = 更改会被保留，并在连接恢复后发送
 
 ## Search field

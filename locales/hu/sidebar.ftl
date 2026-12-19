@@ -11,7 +11,7 @@ sidebar-check-mail = Levelek ellenőrzése
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · várakozó módosítások: { $n }
+sidebar-offline-waiting = Offline · várakozó műveletek: { $n }
 sidebar-offline-detail = A módosítások megmaradnak, és a kapcsolat visszatérésekor mennek el
 
 ## Search field

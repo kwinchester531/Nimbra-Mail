@@ -11,7 +11,7 @@ sidebar-check-mail = 메일 확인
 
 sidebar-offline = 오프라인
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = 오프라인 · 변경 { $n }개 대기 중
+sidebar-offline-waiting = 오프라인 · 작업 { $n }개 대기 중
 sidebar-offline-detail = 변경 사항은 보관되었다가 연결되면 전송됩니다
 
 ## Search field

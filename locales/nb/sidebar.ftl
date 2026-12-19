@@ -13,8 +13,8 @@ sidebar-offline = Frakoblet
 # The Offline pill when changes or mail wait to go out; $n is how many.
 sidebar-offline-waiting =
     { $n ->
-        [one] Frakoblet · { $n } endring venter
-       *[other] Frakoblet · { $n } endringer venter
+        [one] Frakoblet · { $n } handling venter
+       *[other] Frakoblet · { $n } handlinger venter
     }
 sidebar-offline-detail = Endringer lagres og sendes når tilkoblingen er tilbake
 

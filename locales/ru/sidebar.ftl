@@ -11,7 +11,7 @@ sidebar-check-mail = Проверить почту
 
 sidebar-offline = Не в сети
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Не в сети · ожидают изменения: { $n }
+sidebar-offline-waiting = Не в сети · ожидают действия: { $n }
 sidebar-offline-detail = Изменения сохраняются и отправятся, когда связь вернётся
 
 ## Search field

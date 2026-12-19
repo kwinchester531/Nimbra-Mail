@@ -11,7 +11,7 @@ sidebar-check-mail = Sprawdź pocztę
 
 sidebar-offline = Offline
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Offline · oczekujące zmiany: { $n }
+sidebar-offline-waiting = Offline · oczekujące działania: { $n }
 sidebar-offline-detail = Zmiany są zachowywane i wysyłane, gdy połączenie wróci
 
 ## Search field

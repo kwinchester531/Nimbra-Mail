@@ -11,7 +11,7 @@ sidebar-check-mail = Yeni posta var mı bak
 
 sidebar-offline = Çevrimdışı
 # The Offline pill when changes or mail wait to go out; $n is how many.
-sidebar-offline-waiting = Çevrimdışı · { $n } değişiklik bekliyor
+sidebar-offline-waiting = Çevrimdışı · { $n } işlem bekliyor
 sidebar-offline-detail = Değişiklikler tutulur ve bağlantı geri geldiğinde gönderilir
 
 ## Search field
