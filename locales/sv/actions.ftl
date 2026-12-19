@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Flytta till inkorgen
 actions-menu-move-to-trash = Flytta till papperskorgen
 actions-menu-delete-forever = Radera permanent
 actions-menu-report-spam = Rapportera som skräppost
-actions-menu-label-as = Etikettera som
 actions-menu-open-in-gmail = Öppna i Gmail
 actions-menu-find-from = Mejl från { $address }
 actions-menu-find-with = All mejl med { $address }

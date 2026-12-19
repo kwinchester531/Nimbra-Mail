@@ -79,7 +79,7 @@ impl RowAction {
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
-            RowAction::Label => ("tag", t!("actions-menu-label-as")),
+            RowAction::Label => ("tag", t!("reading-add-label")),
             RowAction::OpenInGmail => ("link", t!("actions-menu-open-in-gmail")),
             RowAction::CopyLink => ("link", t!("actions-menu-copy-link")),
             RowAction::Find(related) => (related_icon(related), t!("actions-menu-find-subject")),
@@ -1629,15 +1629,22 @@ impl MenuPopup {
         .detach();
     }
 
+    /// The picker has a search typed in it.
+    fn searching(&self, cx: &App) -> bool {
+        self.picker
+            .as_ref()
+            .is_some_and(|p| !p.search.read(cx).text().trim().is_empty())
+    }
+
     /// → and ←: shows or folds away the labels inside the lit one; whether it did.
     fn fold_active(&mut self, open: bool, cx: &mut Context<Self>) -> bool {
+        let searching = self.searching(cx);
         let Some(picker) = &mut self.picker else {
             return false;
         };
         let parent = self
             .active
             .filter(|a| picker.tree.iter().any(|l| l.item == *a && l.parent));
-        let searching = !picker.search.read(cx).text().trim().is_empty();
         let Some(item) = parent.filter(|_| !searching) else {
             return false;
         };
@@ -1775,7 +1782,8 @@ impl MenuPopup {
             // A folder's folders open and fold; then back to the row's menu, or into the
             // one beside it.
             "right" | "left" if self.fold_active(keystroke.key == "right", cx) => {}
-            "left" if self.sub => self.dismiss(window, cx),
+            // While a search is typed, ← moves in it.
+            "left" if self.sub && !self.searching(cx) => self.dismiss(window, cx),
             "right" if self.active.is_some_and(|a| self.arrows.contains(&a)) => {
                 if let Some(index) = self.active {
                     self.choose(index, window, cx)
@@ -2186,8 +2194,7 @@ impl MenuPopup {
                 .children(labels)
                 .children(free),
         )
-        // Always: past its first rows, only the bar says more are below.
-        .child(crate::scrollbars::bar_if(true, t, &picker.scroll))
+        .child(crate::scrollbars::bar(t, &picker.scroll))
         .when(picker.rest < self.items.len(), |d| d.child(line()))
         .children((picker.rest..self.items.len()).map(|index| self.row(index, None, None, t, cx)))
     }
@@ -2812,7 +2819,11 @@ impl Nimbra {
         // left where the window has no room.
         let (left, top) = match beside {
             Some((menu_left, menu_right, row_top)) => (
-                if menu_right + 2. + width <= from_screen(viewport.width) - 8. {
+                if NOTICES_IN_WINDOW {
+                    menu_left
+                        .min(from_screen(viewport.width) - width - 8.)
+                        .max(8.)
+                } else if menu_right + 2. + width <= from_screen(viewport.width) - 8. {
                     menu_right + 2.
                 } else {
                     (menu_left - 2. - width).max(8.)
@@ -2968,8 +2979,9 @@ impl Nimbra {
                                 this.was_active = true;
                             } else if this.was_active
                                 && this.opened.elapsed() > Duration::from_millis(500)
-                                // Its submenu took the keyboard.
-                                && !this.has_sub(false, cx)
+                                // A row's menu whose submenu took the keyboard; the
+                                // submenu itself still closes.
+                                && !(!this.sub && this.has_sub(true, cx))
                             {
                                 // Focus moving away right as the menu opens is part of
                                 // the click that opened it, not a reason to close.
@@ -3018,6 +3030,13 @@ impl Nimbra {
 
     pub(super) fn close_menu_window(&mut self, cx: &mut Context<Self>) {
         if let Some(handle) = self.menu_window.take() {
+            // Lit no more as it fades: a row's submenu due to open (`light`) stays shut.
+            handle
+                .update(cx, |popup, _, _| {
+                    popup.active = None;
+                    popup.pending = None;
+                })
+                .ok();
             remove_popup(handle, cx);
         }
         self.close_sub(cx);
@@ -3368,7 +3387,10 @@ impl Nimbra {
         // Whatever a menu shows may have moved or gone while it was open (new mail, a label
         // made elsewhere): nothing here trusts a position from when it opened.
         let meant = self.menu_for.clone();
-        // From a row's menu: its threads become the open or picked ones, as a drag's do.
+        // From a row's menu: picked rows (it was one of them) act as the picked ones; a row
+        // alone acts as itself, as the menu's other actions do, leaving what is open and
+        // picked as it is (`aside`). New label is made in a sheet, after this: for it the
+        // row becomes the open one, as a drag's does.
         if matches!(menu, Menu::Labels | Menu::MoveTo) && std::mem::take(&mut self.row_picker) {
             let threads = meant.as_ref().map_or(&[][..], |m| &m.threads[..]);
             let rows: Vec<usize> = threads
@@ -3379,8 +3401,28 @@ impl Nimbra {
             if rows.is_empty() || rows.len() != threads.len() {
                 return self.list_changed(cx);
             }
-            self.act_on(&rows, cx);
+            let new_label = match menu {
+                Menu::Labels => index == self.menu_labels.len(),
+                _ => index == self.move_targets.len(),
+            };
+            if rows.len() >= 2 || new_label {
+                self.act_on(&rows, cx);
+            } else {
+                self.targets_for = Some(rows);
+            }
         }
+        self.chosen(menu, index, meant, cx);
+        self.targets_for = None;
+    }
+
+    /// `menu_choice`, once the menus are closed and what it is for is known.
+    fn chosen(
+        &mut self,
+        menu: Menu,
+        index: usize,
+        meant: Option<MeantFor>,
+        cx: &mut Context<Self>,
+    ) {
         if matches!(
             menu,
             Menu::Labels | Menu::MoveTo | Menu::More | Menu::Message(_)

@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Move to inbox
 actions-menu-move-to-trash = Move to trash
 actions-menu-delete-forever = Delete permanently
 actions-menu-report-spam = Report spam
-actions-menu-label-as = Label as
 actions-menu-open-in-gmail = Open in Gmail
 # Find related mail (right-click a row): { $address } is the other person's address.
 actions-menu-find-from = Mail from { $address }

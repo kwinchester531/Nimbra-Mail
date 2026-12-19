@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Přesunout do doručené pošty
 actions-menu-move-to-trash = Přesunout do koše
 actions-menu-delete-forever = Trvale smazat
 actions-menu-report-spam = Nahlásit spam
-actions-menu-label-as = Označit štítkem
 actions-menu-open-in-gmail = Otevřít v Gmailu
 actions-menu-find-from = Pošta od { $address }
 actions-menu-find-with = Veškerá pošta s { $address }

@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Μετακίνηση στα Εισερχόμενα
 actions-menu-move-to-trash = Μετακίνηση στον Κάδο
 actions-menu-delete-forever = Οριστική διαγραφή
 actions-menu-report-spam = Αναφορά ως ανεπιθύμητου
-actions-menu-label-as = Προσθήκη ετικέτας
 actions-menu-open-in-gmail = Άνοιγμα στο Gmail
 actions-menu-find-from = Μηνύματα από { $address }
 actions-menu-find-with = Όλα τα μηνύματα με { $address }

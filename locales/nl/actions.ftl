@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Verplaats naar inbox
 actions-menu-move-to-trash = Verplaats naar prullenmand
 actions-menu-delete-forever = Verwijder definitief
 actions-menu-report-spam = Meld als spam
-actions-menu-label-as = Label toevoegen
 actions-menu-open-in-gmail = Open in Gmail
 actions-menu-find-from = Mail van { $address }
 actions-menu-find-with = Alle mail met { $address }

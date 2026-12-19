@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Переместить во входящие
 actions-menu-move-to-trash = Переместить в корзину
 actions-menu-delete-forever = Удалить навсегда
 actions-menu-report-spam = Сообщить о спаме
-actions-menu-label-as = Добавить ярлык
 actions-menu-open-in-gmail = Открыть в Gmail
 actions-menu-find-from = Письма от { $address }
 actions-menu-find-with = Вся переписка с { $address }

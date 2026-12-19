@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Siirrä saapuneisiin
 actions-menu-move-to-trash = Siirrä roskakoriin
 actions-menu-delete-forever = Poista pysyvästi
 actions-menu-report-spam = Ilmoita roskapostiksi
-actions-menu-label-as = Lisää tunniste
 actions-menu-open-in-gmail = Avaa Gmailissa
 actions-menu-find-from = Viestit lähettäjältä { $address }
 actions-menu-find-with = Kaikki viestit: { $address }

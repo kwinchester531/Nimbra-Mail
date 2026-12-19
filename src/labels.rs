@@ -639,6 +639,24 @@ impl Nimbra {
             .into_any_element()
     }
 
+    /// The one row a row's own menu acts on (`menu_choice`), when it is not simply the open
+    /// one: like the menu's other actions, it is acted on alone, and what is open and
+    /// picked stays as it is; nothing else opens or is marked read.
+    pub(super) fn aside(&self) -> Option<usize> {
+        match self.targets_for.as_deref() {
+            Some(&[row]) if row != self.selected || self.picked.len() >= 2 => Some(row),
+            _ => None,
+        }
+    }
+
+    /// `remove_selected`, or the row `aside` alone.
+    fn remove_targets(&mut self, change: mail::Change, cx: &mut Context<Self>) {
+        match self.aside() {
+            Some(row) => self.remove_thread(row, change, cx),
+            None => self.remove_selected(change, cx),
+        }
+    }
+
     /// The rows an action applies to: the picked ones (in list order), or the open one.
     pub(super) fn targets(&self) -> Vec<usize> {
         if let Some(rows) = &self.targets_for {
@@ -1790,7 +1808,7 @@ impl Nimbra {
     pub(super) fn move_selected(&mut self, target: MoveTarget, cx: &mut Context<Self>) {
         let leaves = inbox_like(self.mailbox) || self.in_shared_inbox();
         match target {
-            MoveTarget::Spam => self.remove_selected(mail::Change::Spam, cx),
+            MoveTarget::Spam => self.remove_targets(mail::Change::Spam, cx),
             MoveTarget::Inbox => self.move_to_inbox(cx),
             MoveTarget::Label(label_id) => {
                 // Labels are each account's own: without this it would be archived unlabelled.
@@ -1802,6 +1820,7 @@ impl Nimbra {
                 if !self.labels_of(&account).iter().any(|l| l.id == label_id) {
                     return;
                 }
+                let aside = self.aside();
                 let rows = self.targets();
                 let threads: Vec<String> = rows
                     .iter()
@@ -1832,6 +1851,7 @@ impl Nimbra {
                 // archived before it is in the label.
                 let after = self.labelled(label_id.clone(), false, cx);
                 if let Some(from) = from.filter(|_| !leaves) {
+                    let shown = aside == Some(self.selected);
                     for (&row, thread) in rows.iter().zip(&threads) {
                         self.lift_row(row, mail::Change::Archive);
                         let key = (thread.clone(), account.clone());
@@ -1841,8 +1861,14 @@ impl Nimbra {
                     self.history_groups
                         .truncate(self.history_groups.len() - rows.len());
                     self.history_groups.push(rows.len());
-                    self.picked.clear();
-                    self.after_removed(cx);
+                    match aside {
+                        Some(_) if shown => self.load_selected(cx),
+                        Some(_) => {}
+                        None => {
+                            self.picked.clear();
+                            self.after_removed(cx);
+                        }
+                    }
                     self.offer_undo(moved_pill(&name, rows.len()), cx);
                     cx.notify();
                 } else if leaves {
@@ -1855,8 +1881,9 @@ impl Nimbra {
                         label: label_id.clone(),
                         name,
                     });
-                    self.gather_after(Some(after), cx, |this, cx| {
-                        this.remove_selected(mail::Change::Archive, cx)
+                    self.gather_after(Some(after), cx, move |this, cx| match aside {
+                        Some(row) => this.remove_thread(row, mail::Change::Archive, cx),
+                        None => this.remove_selected(mail::Change::Archive, cx),
                     });
                 }
             }
@@ -1876,7 +1903,7 @@ impl Nimbra {
             cx.notify();
             return;
         }
-        self.remove_selected(nimbra_core::listing::to_inbox(self.mailbox), cx);
+        self.remove_targets(nimbra_core::listing::to_inbox(self.mailbox), cx);
     }
 
     /// The Blocked label a move of row `index` to the inbox must take off too, or it would
@@ -2518,10 +2545,11 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> super::mailbox::Over {
         self.menu = None;
-        if self.picked.len() >= 2 {
+        let aside = self.aside();
+        if aside.is_none() && self.picked.len() >= 2 {
             return self.label_picked(label_id, say, cx);
         }
-        let index = self.selected;
+        let index = aside.unwrap_or(self.selected);
         let Some(name) = self.mails.get(index).and_then(|mail| {
             self.labels_of(self.account_of(mail))
                 .iter()

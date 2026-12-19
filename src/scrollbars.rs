@@ -134,11 +134,7 @@ fn offset_for(view: Bounds<Pixels>, max: Pixels, height: Pixels, top: Pixels) ->
 /// after that element, in the same parent. Nothing when scroll bars are off or nothing is
 /// hidden.
 pub fn bar(t: &Theme, handle: &ScrollHandle) -> impl gpui::IntoElement {
-    bar_if(shown(), t, handle)
-}
-
-/// `bar`, drawn when `on` whatever the setting.
-pub fn bar_if(on: bool, t: &Theme, handle: &ScrollHandle) -> impl gpui::IntoElement {
+    let on = shown();
     let color = t.text3;
     let handle = handle.clone();
     let paint_handle = handle.clone();

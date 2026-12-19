@@ -9,7 +9,6 @@ actions-menu-move-to-inbox = Mută în Inbox
 actions-menu-move-to-trash = Mută la coș
 actions-menu-delete-forever = Șterge definitiv
 actions-menu-report-spam = Raportează ca spam
-actions-menu-label-as = Etichetează ca
 actions-menu-open-in-gmail = Deschide în Gmail
 actions-menu-find-from = E-mailuri de la { $address }
 actions-menu-find-with = Toate e-mailurile cu { $address }
