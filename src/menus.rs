@@ -54,7 +54,7 @@ impl MessageAction {
     fn group(self) -> u8 {
         match self {
             Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
-            Self::AiSummarize | Self::AiTranslate | Self::ToggleLight | Self::TextSize => 1,
+            Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
             Self::Print | Self::CopyLink | Self::ViewSource => 2,
             Self::Block | Self::Delete | Self::Restore => 3,
         }
@@ -99,7 +99,7 @@ impl RowAction {
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
             RowAction::Label => ("tag", t!("reading-add-label")),
             RowAction::OpenInGmail => ("link", t!("actions-menu-open-in-gmail")),
-            RowAction::CopyLink => ("link", t!("actions-menu-copy-link")),
+            RowAction::CopyLink => ("link", t!("actions-menu-copy-nimbra-link")),
             RowAction::Find(related) => (related_icon(related), t!("actions-menu-find-subject")),
         }
     }
@@ -3383,6 +3383,11 @@ impl Nimbra {
                 t!("actions-menu-translate"),
             ));
         }
+        items.push((
+            MessageAction::TextSize,
+            "text-size",
+            t!("reading-text-size"),
+        ));
         // In the dark theme, where its email shows in its own design: a switch between
         // that one email light, as its sender made it, and dark.
         if self.dark && self.more_original.unwrap_or(self.original) && self.message_html_at(at) {
@@ -3392,18 +3397,13 @@ impl Nimbra {
                 t!("actions-menu-appearance"),
             ));
         }
-        items.push((
-            MessageAction::TextSize,
-            "text-size",
-            t!("reading-text-size"),
-        ));
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
         if !draft {
             if nimbra_core::links::message_link(&header.message_id).is_some() {
                 items.push((
                     MessageAction::CopyLink,
                     "link",
-                    t!("actions-menu-copy-link"),
+                    t!("actions-menu-copy-nimbra-link"),
                 ));
             }
             if !demo && !header.key.is_empty() {
