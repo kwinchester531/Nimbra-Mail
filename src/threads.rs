@@ -1913,6 +1913,7 @@ impl Nimbra {
             if let Some(composer) = self.composer_mut(serial) {
                 composer.error = None;
             }
+            self.drop_on_its_way(serial, cx);
             self.unpark(serial, cx);
             return;
         }

@@ -2739,6 +2739,27 @@ fn a_reply_s_own_draft_does_not_show_in_its_conversation_while_it_waits_to_go() 
 }
 
 #[test]
+fn a_reply_shows_in_its_conversation_from_send_and_goes_again_on_undo() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let (account, _) = reply_waiting_to_go(&fake, &nimbra, cx);
+    let on_its_way = |shown: &[String]| shown.iter().any(|k| k.starts_with("on-its-way:"));
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(on_its_way(&shown), "shown from Send: {shown:?}");
+    // Read again meanwhile, it stays.
+    nimbra.update(cx, |n, cx| n.load_body("t1".into(), account, cx));
+    cx.run_until_parked();
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(on_its_way(&shown), "{shown:?}");
+    nimbra.update(cx, |nimbra, cx| nimbra.undo(cx));
+    cx.run_until_parked();
+    let shown = shown_in_t1(&nimbra, cx);
+    assert_eq!(shown, ["m1"], "taken back");
+}
+
+#[test]
 fn a_reply_s_conversation_shows_the_message_as_it_went_once_it_is_sent() {
     let fake = Fake::new("me@example.com");
     fake.add_message("t1", "m1", &["INBOX"], 1_000);
@@ -2752,6 +2773,11 @@ fn a_reply_s_conversation_shows_the_message_as_it_went_once_it_is_sent() {
     assert_eq!(sent(&fake).len(), 1);
     let shown = shown_in_t1(&nimbra, cx);
     assert!(shown.contains(&draft), "the sent message shows: {shown:?}");
+    assert_eq!(
+        shown.len(),
+        2,
+        "in place of the one shown from Send: {shown:?}"
+    );
 }
 
 #[test]
