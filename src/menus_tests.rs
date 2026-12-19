@@ -1007,7 +1007,7 @@ impl mail::Provider for RawFake {
 }
 
 #[test]
-fn view_source_sits_beside_forward_as_attachment_and_hides_when_unavailable() {
+fn view_source_sits_with_the_seldom_used_and_hides_when_unavailable() {
     let work = server_with("me@work.example", "w1");
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&work));
@@ -1019,15 +1019,21 @@ fn view_source_sits_beside_forward_as_attachment_and_hides_when_unavailable() {
             .map(|(a, _, _)| a)
             .collect::<Vec<_>>()
     });
-    let fwd = actions
+    let print = actions
         .iter()
-        .position(|a| *a == MessageAction::ForwardAsAttachment)
-        .expect("Forward as attachment is offered");
+        .position(|a| *a == MessageAction::Print)
+        .expect("Print is offered");
     let src = actions
         .iter()
         .position(|a| *a == MessageAction::ViewSource)
         .expect("View source is offered");
-    assert_eq!(src, fwd + 1);
+    // After Print, in the group of what is seldom wanted, before what removes it.
+    assert!(src > print);
+    assert!(
+        actions[src + 1..]
+            .iter()
+            .all(|a| matches!(a, MessageAction::Block | MessageAction::Delete))
+    );
 
     // Without a key, View source is hidden.
     nimbra.update(cx, |n, _| {
