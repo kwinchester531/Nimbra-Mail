@@ -480,7 +480,7 @@ impl Composer {
     }
 
     /// The signature's HTML, when the message has one.
-    fn signature_html(&self) -> Option<&str> {
+    pub(super) fn signature_html(&self) -> Option<&str> {
         self.signature
             .as_ref()
             .map(|(_, html)| html.as_str())
@@ -6519,7 +6519,7 @@ fn save_or_redraft(
     }
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)

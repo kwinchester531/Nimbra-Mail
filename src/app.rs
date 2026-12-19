@@ -1464,6 +1464,8 @@ pub struct Nimbra {
     /// The pill in `undo_window` is that message's being sent (its composer's serial):
     /// it turns into "Sent" once that one is.
     undo_sending: Option<u64>,
+    /// Replies shown in their conversations from Send until listed there (`OnItsWay`).
+    on_its_way: Vec<outgoing::OnItsWay>,
     undo_gen: usize,
     /// The pill in `undo_window` was offered by the command being handled and follows no
     /// action yet: an action that command begins shows in it (`toast_job`).
@@ -2241,6 +2243,7 @@ impl Nimbra {
             },
             undo_window: None,
             undo_sending: None,
+            on_its_way: Vec::new(),
             undo_gen: 0,
             undo_free: false,
             frame: None,

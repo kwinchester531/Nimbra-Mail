@@ -3270,6 +3270,7 @@ impl Nimbra {
                 match result {
                     Ok(mut messages) => {
                         this.leave_out_own_drafts(&mut messages);
+                        this.add_on_its_way(&account, &id, &mut messages);
                         // The inbox may have been reloaded meanwhile, so look the thread up again.
                         if let Some(row) = this.row_of(&id, &account) {
                             this.mails[row].fill(messages);
