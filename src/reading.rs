@@ -2577,6 +2577,9 @@ impl Nimbra {
             (!original).then_some(READER_WIDEST)
         };
         let column = widest.map_or(pane_w, |widest| pane_w.min(widest));
+        let viewport = self.frame.map_or((0., 0.), |f| {
+            (from_screen(f.size.width), from_screen(f.size.height))
+        });
         // Until the message has been fetched we cannot know whether it has an original
         // (HTML) version, so show a loader, not the reader view that would flash by first.
         let loading = self.original && !m.loaded;
@@ -2597,6 +2600,20 @@ impl Nimbra {
             fold_lead: &self.fold_lead,
             scrolling: self.reader_scrolled.moving(),
         };
+        // A reply to an earlier message is written under it, in the conversation, its
+        // rows as far in as the messages' text (`reply_place`).
+        let reply = self.reply_place(m).map(|place| {
+            // Across the column: the reader's messages are inset from it, the original
+            // view's run across it already.
+            let (side, out) = if original {
+                (ORIGINAL_SIDE, 0.)
+            } else {
+                (READER_SIDE, READER_SIDE)
+            };
+            let view = self.compose_view(t, viewport, Some((column, side)), true, cx);
+            (place, div().mx(dp(-out)).child(view).into_any_element())
+        });
+        let inline = reply.is_some();
         // Who is in the thread and its Brief, under the subject.
         let mut under = Vec::new();
         if !original {
@@ -2846,15 +2863,13 @@ impl Nimbra {
                                 this.open_draft(this.selected, false, cx)
                             }))
                         })
-                        .child(self.conversation(t, &conversation, under, cx)),
+                        .child(self.conversation(t, &conversation, under, reply, cx)),
                 )
                 .child(crate::scrollbars::bar(t, &self.reader_scroll))
             })
-            // A reply being written, under the conversation it answers.
+            // A reply being written, under the conversation it answers (or in it, under
+            // the message it answers: `reply`).
             .when(self.compose_docked(), |d| {
-                let viewport = self.frame.map_or((0., 0.), |f| {
-                    (from_screen(f.size.width), from_screen(f.size.height))
-                });
                 d.on_mouse_move(
                     cx.listener(move |this, event, _, cx| this.drag_composer(event, viewport, cx)),
                 )
@@ -2864,12 +2879,15 @@ impl Nimbra {
                 )
                 // Across the whole pane, its rows as far in as an email's in the original
                 // view (in line with its attachments), in the reader too.
-                .child(div().flex_none().w_full().child(self.compose_view(
-                    t,
-                    viewport,
-                    Some((pane_w, ORIGINAL_SIDE)),
-                    cx,
-                )))
+                .when(!inline, |d| {
+                    d.child(div().flex_none().w_full().child(self.compose_view(
+                        t,
+                        viewport,
+                        Some((pane_w, ORIGINAL_SIDE)),
+                        false,
+                        cx,
+                    )))
+                })
             })
             .children(self.menu_view(t, cx))
             .children({
@@ -2883,12 +2901,14 @@ impl Nimbra {
     /// A conversation as the reader draws it, in the main window's reading pane and in a
     /// window of its own alike: the subject and the thread's banners, then its messages,
     /// which fold to their lines and open again (a single message is drawn on its own).
-    /// `under` goes under the banners (what only the reading pane shows).
+    /// `under` goes under the banners (what only the reading pane shows), and `reply`, a
+    /// reply being written, under the message at its place (`reply_place`).
     pub(super) fn conversation(
         &self,
         t: &Theme,
         conv: &Conversation,
         under: Vec<AnyElement>,
+        reply: Option<(usize, AnyElement)>,
         cx: &mut Context<Self>,
     ) -> Div {
         let m = conv.mail;
@@ -3175,13 +3195,21 @@ impl Nimbra {
                                     .px(dp(across))
                                     .into_any_element()
                             });
+                            let mut reply = reply;
                             stack_order(m.earlier.len(), newest_first)
                                 .into_iter()
-                                .filter_map(|index| match index {
-                                    0 => latest_entry.take(),
-                                    k if hidden.contains(&(k - 1)) => hidden_entry.take(),
-                                    k => earlier_entries[k - 1].take(),
+                                .flat_map(|index| {
+                                    let entry = match index {
+                                        0 => latest_entry.take(),
+                                        k if hidden.contains(&(k - 1)) => hidden_entry.take(),
+                                        k => earlier_entries[k - 1].take(),
+                                    };
+                                    let under = reply
+                                        .take_if(|(place, _)| *place == index)
+                                        .map(|(_, reply)| reply);
+                                    [entry, under]
                                 })
+                                .flatten()
                                 .collect::<Vec<_>>()
                         }),
                 )
@@ -3390,7 +3418,7 @@ impl Nimbra {
                         cx.stop_propagation();
                         let source = |mail: &Mail| match source_index {
                             0 => Some(Source::latest(mail)),
-                            k => mail.earlier.get(k - 1).map(|e| Source::earlier(mail, e)),
+                            k => Source::earlier(mail, k - 1),
                         };
                         // In a message window, written there, to its thread.
                         match window.root::<MessageWindow>().flatten() {
@@ -5780,6 +5808,24 @@ fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
         return 0..0;
     }
     start..end
+}
+
+impl Nimbra {
+    /// Where in `mail`'s stack (`stack_order`) a docked reply is written: under the message
+    /// it answers, when that is shown and not the one the stack ends with (under which it
+    /// docks below the conversation anyway).
+    pub(super) fn reply_place(&self, mail: &Mail) -> Option<usize> {
+        let composer = self.compose.as_ref().filter(|_| self.compose_docked())?;
+        let place = mail.earlier.len().checked_sub(composer.answers_at?)?;
+        let last = if self.settings.newest_first {
+            mail.earlier.len()
+        } else {
+            0
+        };
+        let shown = place == 0
+            || !hidden(mail, self.revealed.contains(&self.thread_key(mail))).contains(&(place - 1));
+        (place != last && shown).then_some(place)
+    }
 }
 
 /// Opens and folds `mail`'s earlier messages as noted for its `thread`, by their place.
