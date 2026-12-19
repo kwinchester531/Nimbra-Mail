@@ -88,6 +88,7 @@ body { font: 15px/1.6 Geist, -apple-system, BlinkMacSystemFont, sans-serif; -web
 #quote { display: none; outline: none; caret-color: var(--accent); margin-top: 10px; color: var(--dim); font-size: 14px; line-height: 22px; overflow-wrap: break-word; }
 #quote.open { display: block; }
 [data-nimbra-dim] { color: var(--dim) !important; }
+[data-nimbra-clear] { background-color: transparent !important; }
 a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
 #linkbar, #altbar { position: fixed; display: none; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 36px -6px var(--shadow); }
 #linkbar.open, #altbar.open { display: flex; }
@@ -366,16 +367,38 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   // dark theme): a red stays red.
   function readable(root = quote, least = root === quote ? 3 : 1.5) {
     root.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
+    if (root === quote) clearLight();
     for (const el of root.querySelectorAll('*')) {
       const [one, two] = [lum(parseRgb(getComputedStyle(el).color)), lum(backOf(el))];
       if ((Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05) < least) el.setAttribute(DIM, '');
     }
   }
+  // A light box in the quote (a signature or a reply on a white table) on the dark theme
+  // takes the page around it, as the reader darkens it: only on screen, never sent. One on
+  // a colour the mail painted itself stays, as do brand colours, pictures and highlights.
+  const CLEAR = 'data-nimbra-clear';
+  function clearLight() {
+    quote.querySelectorAll(`[${CLEAR}]`).forEach((el) => el.removeAttribute(CLEAR));
+    const page = backOf(quote);
+    if (lum(page) > 0.24) return;
+    for (const el of quote.querySelectorAll('*')) {
+      const style = getComputedStyle(el);
+      const rgba = parseRgb(style.backgroundColor);
+      if (!(rgba.length === 3 || rgba[3] > 0.5) || style.display === 'inline' || el.tagName === 'IMG') continue;
+      if (backOf(el.parentElement).join() !== page.join()) continue;
+      const rgb = rgba.slice(0, 3);
+      if (lum(rgb) > 0.24 && Math.max(...rgb) - Math.min(...rgb) < 96) el.setAttribute(CLEAR, '');
+    }
+  }
+  const unmark = (root) => root.querySelectorAll(`[${DIM}], [${CLEAR}]`).forEach((el) => {
+    el.removeAttribute(DIM);
+    el.removeAttribute(CLEAR);
+  });
   // What is sent, without what `readable` put in.
   const bare = (root) => {
-    if (!root.querySelector(`[${DIM}]`)) return root.innerHTML;
+    if (!root.querySelector(`[${DIM}], [${CLEAR}]`)) return root.innerHTML;
     const copy = root.cloneNode(true);
-    copy.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
+    unmark(copy);
     return copy.innerHTML;
   };
   const quoteChanged = () => post({ t: 'quote', s: session, html: bare(quote), text: quote.innerText });
@@ -398,7 +421,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   }
   // `copy` (a detached copy of the editor's content) as it is sent or copied.
   function sendable(copy) {
-    copy.querySelectorAll(`[${DIM}]`).forEach((el) => el.removeAttribute(DIM));
+    unmark(copy);
     const page = getComputedStyle(editor);
     const same = (a, b) => a.replace(/\s/g, '') === b.replace(/\s/g, '');
     for (const el of Array.from(copy.querySelectorAll('[style]'))) {
