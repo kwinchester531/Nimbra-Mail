@@ -7,6 +7,7 @@
 - **View source finds a message the server renumbered.** When a message had moved or been renumbered on the server since you opened it, View source and Copy source said it wasn't there any more. They now find it again by its Message-ID. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Move to and Add a label take a click.** In a conversation's right-click menu, when Move to or Add a label was opened by pointing at it, clicking a mailbox or label in its list closed both menus before the click landed. The menu now stays open until you choose. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Undo of a move to a label takes it out of that label.** After moving a conversation to a label and pressing Undo, it came back to the inbox but went on showing in the label's mailbox for a while. It now leaves the label's mailbox too. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **The latest message keeps its sender's picture after a discarded reply.** After you discarded a reply you had started in a conversation, its latest message showed your own picture beside the sender's name until the next check. It now shows the sender's own picture. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.75] - 2026-12-19
 
