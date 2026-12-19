@@ -4217,6 +4217,7 @@ impl Nimbra {
                     .border_color(t.border)
                     .when_some(raw_target, |d, (account, subject)| {
                         let key = header.key.clone();
+                        let message_id = header.message_id.clone();
                         let from = header.from.label().to_string();
                         d.child(
                             div()
@@ -4242,6 +4243,7 @@ impl Nimbra {
                                     this.open_raw_source(
                                         account.clone(),
                                         key.clone(),
+                                        message_id.clone(),
                                         subject.clone(),
                                         from.clone(),
                                         host,
