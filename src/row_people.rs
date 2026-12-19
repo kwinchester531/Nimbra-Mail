@@ -50,7 +50,7 @@ fn names_of(named: &[Named], more: usize) -> (String, Option<String>) {
 
 /// Each of two faces stacked in an avatar's room of `size` points (`stacked`).
 fn stacked_face(size: f32) -> f32 {
-    (size * 0.72).round()
+    (size * 0.75).round()
 }
 
 /// In one avatar's room of `size` points, two faces (`stacked_face`): `front` at the
