@@ -1,5 +1,10 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### Changed
+- **Starred emails show a filled star in the list.** A starred conversation's row now shows a filled star, like the one in the reading toolbar, and it sits level with the sender's name. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ## [0.1.73] - 2026-12-19
 
 ### New
