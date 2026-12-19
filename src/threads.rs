@@ -1890,12 +1890,18 @@ impl Nimbra {
         if let Some(key) = &key
             && let Some(label) = self.moved.remove(key)
         {
-            let thread = key.0.clone();
+            let (thread, account) = key.clone();
             self.undo_block(index, &label, cx);
             self.mails[index].labels.retain(|id| *id != label);
+            // Out of the label's mailbox again too, where the move put it (`label_row`).
+            if account == self.account_id
+                && let Some(position) = self.labels.iter().position(|l| l.id == label)
+            {
+                self.pending
+                    .remove(View::Label(position), &account, &thread);
+            }
             // The thread's own account: in All inboxes it may be another than the one shown.
             if let Some(client) = self.client_at(index) {
-                let account = self.account_of(&self.mails[index]).to_string();
                 self.unlabel(client, account, thread, label, cx);
             }
         }
