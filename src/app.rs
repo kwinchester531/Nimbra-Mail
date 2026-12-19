@@ -674,6 +674,9 @@ struct Source {
     /// The conversation it is in, marked done once the answer is sent when Settings says
     /// so (`done_after_answer`).
     thread: Option<String>,
+    /// Its place in the conversation, counted from the oldest: a reply docked there is
+    /// written under it (`Nimbra::reply_place`).
+    nth: usize,
 }
 
 /// Which message a `Source` is, whatever mail it is (sample mail has no Message-ID): its
@@ -704,11 +707,13 @@ impl Source {
             fallback_all: mail.reply_all.clone(),
             account: mail.account.clone(),
             thread: mail.id.clone(),
+            nth: mail.earlier.len(),
         }
     }
 
-    /// An earlier message in a thread.
-    fn earlier(mail: &Mail, earlier: &crate::data::Earlier) -> Self {
+    /// The earlier message at `k` in a thread (`Mail::earlier`, newest first).
+    fn earlier(mail: &Mail, k: usize) -> Option<Self> {
+        let earlier = mail.earlier.get(k)?;
         let reply_to = mail
             .id
             .clone()
@@ -718,7 +723,7 @@ impl Source {
                 message_id: earlier.header.message_id.clone(),
                 references: earlier.header.references.clone(),
             });
-        Source {
+        Some(Source {
             subject: mail.subject.to_string(),
             sender: earlier.sender.to_string(),
             header: earlier.header.clone(),
@@ -729,7 +734,8 @@ impl Source {
             fallback_all: Vec::new(),
             account: mail.account.clone(),
             thread: mail.id.clone(),
-        }
+            nth: mail.earlier.len() - 1 - k,
+        })
     }
 }
 
@@ -5899,7 +5905,7 @@ impl Nimbra {
             .when(self.palette && !empty, |d| d.child(self.palette(&t, cx)))
             .when(
                 self.compose.is_some() && !composing_elsewhere && !self.compose_docked(),
-                |d| d.child(self.compose_view(&t, viewport, None, cx)),
+                |d| d.child(self.compose_view(&t, viewport, None, false, cx)),
             )
             .when(self.new_label.is_some(), |d| {
                 d.child(self.new_label_view(&t, cx))
