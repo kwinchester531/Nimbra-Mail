@@ -255,6 +255,27 @@ fn move_to_a_label_takes_every_picked_thread_there_and_out_of_the_inbox() {
 }
 
 #[test]
+fn undo_of_a_move_to_a_label_takes_it_out_of_the_labels_mailbox_too() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let menu = right_click(&nimbra, cx, 2);
+    choose_row(&nimbra, cx, menu, RowAction::MoveTo);
+    let picker = shown(&nimbra, cx);
+    // Work.
+    keys(picker, cx, "down enter");
+    cx.simulate_keystrokes("z");
+    cx.run_until_parked();
+    assert_eq!(fake.labels_of("t3"), ["INBOX"]);
+    let work = nimbra
+        .read_with(cx, |n, _| n.labels.iter().position(|l| l.id == "Label_9"))
+        .expect("Work in the sidebar");
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Label(work), cx));
+    cx.run_until_parked();
+    assert!(rows(&nimbra, cx).is_empty());
+}
+
+#[test]
 fn move_to_a_label_says_moved_there_not_done() {
     let fake = Fake::new("me@example.com");
     fake.add(Fake::thread("t1", &["INBOX"], 2_000));
