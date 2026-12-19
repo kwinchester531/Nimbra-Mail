@@ -122,7 +122,8 @@ pub(super) struct Composer {
     /// The thread its last save put it in, as Gmail answered (`SavedDraft`): what Drafts
     /// lists it under from then on.
     pub(super) saved_thread: Option<String>,
-    /// The messages its saves made, by the provider's id (`SavedDraft::message_id`): its
+    /// The messages its saves made, by the provider's id (`SavedDraft::message_id`: Gmail's
+    /// message id, an IMAP server's Message-ID header): its
     /// conversation leaves them out while it is open, waits to be sent or is on its way, so
     /// a copy saved before the last edits never shows as if it were the message
     /// (`Nimbra::leave_out_own_drafts`).
@@ -2243,7 +2244,11 @@ impl Nimbra {
             .chain(self.parked.iter().map(|(_, c)| c))
             .flat_map(|c| c.saved_messages.iter().map(String::as_str))
             .collect();
-        let own = |m: &mail::Message| m.own_copy && saved.contains(m.key.as_str());
+        // By its key where the provider names the message by it (Gmail), else by its
+        // Message-ID (IMAP: the key is the folder's place for it, which a save does not say).
+        let own = |m: &mail::Message| {
+            m.own_copy && (saved.contains(m.key.as_str()) || saved.contains(m.message_id.as_str()))
+        };
         if messages.iter().any(|m| !own(m)) {
             messages.retain(|m| !own(m));
         }
