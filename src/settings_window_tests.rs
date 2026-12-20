@@ -1325,3 +1325,29 @@ fn privacy_and_security_keeps_its_rows_while_the_window_comes_forward() {
     cx.run_until_parked();
     assert_eq!(shown(cx), (true, true));
 }
+
+#[test]
+fn a_mailbox_picked_on_the_account_page_is_saved() {
+    use nimbra_core::mail::Role;
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let _settings = account_page(&nimbra, cx);
+    let id = ids[0].clone();
+    nimbra.update(cx, |n, cx| {
+        n.set_mailbox(&id, Role::Archive, Some("f4f6c64".into()), cx);
+        // One folder does one job.
+        n.set_mailbox(&id, Role::Trash, Some("f4f6c64".into()), cx);
+    });
+    cx.run_until_parked();
+    let saved = saved();
+    let chosen = &saved
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .unwrap()
+        .mailboxes;
+    assert_eq!(
+        (chosen.get(Role::Archive), chosen.get(Role::Trash)),
+        (None, Some("f4f6c64"))
+    );
+}

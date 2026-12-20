@@ -696,7 +696,8 @@ pub(super) fn account_list(
                         .overflow_y_scroll()
                         .track_scroll(scroll)
                         .children(rows),
-                ),
+                )
+                .child(crate::scrollbars::bar(t, scroll)),
         )
 }
 

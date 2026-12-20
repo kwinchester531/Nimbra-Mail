@@ -889,6 +889,10 @@ pub struct Nimbra {
     /// The other accounts' labels, as their stores last kept them (`read_labels`) or as listed
     /// while they were shown, for their threads in every account's mailboxes (`labels_of`).
     account_labels: HashMap<String, Vec<mail::Label>>,
+    /// Accounts whose Mailboxes were just changed, with the connection they had then (its
+    /// address): until a new one has listed its folders, which folder does each job is not
+    /// known, and Settings does not say a picked one is gone (`set_mailbox`).
+    mailboxes_settling: HashMap<String, usize>,
     /// The accounts whose `account_labels` are a whole list (listed while shown, or after a
     /// rename), not only labels made this session: their store's older copy adds nothing.
     labels_whole: HashSet<String>,
@@ -2346,6 +2350,7 @@ impl Nimbra {
             tallies_kept: HashMap::new(),
             every_labels: Vec::new(),
             account_labels: HashMap::new(),
+            mailboxes_settling: HashMap::new(),
             labels_whole: HashSet::new(),
             labels_listed: false,
             restore_place: crate::place::load(),
