@@ -220,8 +220,8 @@ app-contacts-count = { $n ->
 app-kept-through = Kept through { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Filling in: { $count } conversation so far
-       *[other] Filling in: { $count } conversations so far
+        [one] Counting mail: { $count } conversation so far
+       *[other] Counting mail: { $count } conversations so far
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same

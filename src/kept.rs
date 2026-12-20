@@ -1762,7 +1762,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&filling).as_deref(),
-            Some("Filling in: 4,120 conversations so far")
+            Some("Counting mail: 4,120 conversations so far")
         );
         assert_eq!(fill_fraction(&filling), None);
         // With conversations off, the messages one by one are listed next: how many so

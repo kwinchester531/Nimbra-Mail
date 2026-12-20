@@ -2392,6 +2392,9 @@ impl Nimbra {
                                 .child(one_line(meta(
                                     if done {
                                         t!("sidebar-downloaded")
+                                    } else if bar.is_none() {
+                                        // Its conversations still being listed: no total yet.
+                                        t!("sidebar-counting")
                                     } else {
                                         t!("sidebar-downloading")
                                     },
@@ -2401,17 +2404,16 @@ impl Nimbra {
                         .when(!done, |d| {
                             // How far, once there is a total; before, while the
                             // conversations are still being listed (which can take long
-                            // under a rate limit), how many are kept so far, so it moves.
+                            // under a rate limit), how many are kept so far, so it moves: the
+                            // number alone, which fits beside the title.
                             let said = match bar {
-                                Some((_, to)) => Some(t!(
-                                    "sidebar-downloading-percent",
-                                    percent = (to * 100.) as u32
-                                )),
-                                None if conversations > 0 => Some(t!(
-                                    "sidebar-downloading-count",
-                                    n = conversations,
-                                    count = crate::i18n::number(conversations)
-                                )),
+                                Some((_, to)) => Some(
+                                    t!("sidebar-downloading-percent", percent = (to * 100.) as u32)
+                                        .to_string(),
+                                ),
+                                None if conversations > 0 => {
+                                    Some(crate::i18n::number(conversations).to_string())
+                                }
                                 None => None,
                             };
                             d.child(
