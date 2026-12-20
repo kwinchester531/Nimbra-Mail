@@ -153,7 +153,7 @@ impl Nimbra {
             left: self.done.iter().filter(|done| !**done).count(),
             saved_empty: self.inbox_saved_empty,
             saved_empty_elsewhere: self.inboxes_saved_empty.values().filter(|e| **e).count(),
-            accounts: self.settings.on_accounts().count(),
+            accounts: self.settings.space_accounts().count(),
             stores: usize::from(self.store.is_some()) + self.other_stores.len(),
         }
     }
@@ -302,12 +302,7 @@ impl Nimbra {
     /// Beside the list, before a thread is opened: the mailbox, what is unread in it, and
     /// the keys that open one. Nothing of any thread is shown, so none is read by accident.
     pub(super) fn idle_pane(&self, t: &Theme) -> impl IntoElement {
-        let unread = self.unread_shown();
-        let line = t!(
-            "list-idle-unread",
-            n = unread,
-            count = crate::i18n::number(unread as u64)
-        );
+        let line = idle_line(self.mailbox, || self.unread_shown());
         // A key and what it does; a key set to nothing is left out.
         let hint = |ids: &[&str], what: SharedString| {
             let keys: Vec<SharedString> = ids
@@ -351,15 +346,10 @@ impl Nimbra {
                     .child(icon("inbox", 24., t.text2)),
             )
             .child(div().h(dp(22.)).flex_none())
-            .child(title_text(&self.inbox_name(), 28., t.text))
-            .child(div().h(dp(8.)).flex_none())
-            .child(
-                div()
-                    .text_size(dp(15.))
-                    .line_height(dp(24.))
-                    .text_color(t.text2)
-                    .child(line),
-            )
+            .child(empty_heading(
+                title_text(&self.inbox_name(), 28., t.text),
+                empty_line(line, t.text2),
+            ))
             .child(div().h(dp(28.)).flex_none())
             .child(
                 div()
@@ -386,6 +376,7 @@ impl Nimbra {
                 .child(icon(name, 14., t.text2))
         };
         let row_of_actions = || div().flex().flex_wrap().justify_center().gap(dp(8.));
+        let drafts = self.in_drafts();
         let targets = self.targets();
         // The first on top; the next two peek out above it, narrower and fainter.
         const CARD_W: f32 = 300.;
@@ -412,7 +403,7 @@ impl Nimbra {
                         .items_center()
                         .gap(dp(12.))
                         .px(dp(14.))
-                        .child(avatar(m.tone, &m.initials, 32.))
+                        .child(self.sender_avatar(m, drafts, 32.))
                         .child(
                             div()
                                 .flex()
@@ -831,7 +822,7 @@ impl Nimbra {
             return el;
         }
         // Settings sits below the scrolled rows, always in view.
-        let scrolled = row != SidebarRow::Settings;
+        let scrolled = !matches!(row, SidebarRow::Settings | SidebarRow::Spaces);
         let el = if open { el } else { el.bg(t.hover) };
         let el = el.relative().child(
             div()
@@ -945,7 +936,7 @@ impl Nimbra {
     fn account_stripe(&self, mail: &Mail) -> Option<Hsla> {
         if !self.look.account_colors
             || !self.mailbox.is_every()
-            || self.settings.on_accounts().count() < 2
+            || self.settings.space_accounts().count() < 2
         {
             return None;
         }
@@ -2254,14 +2245,10 @@ impl Nimbra {
             .px(dp(EMPTY_SIDE))
             .text_center()
             .bg(t.surface)
-            .child(title_text(&title, 34., t.text))
-            .child(
-                div()
-                    .text_size(dp(15.))
-                    .line_height(dp(24.))
-                    .text_color(t.text2)
-                    .child(line),
-            )
+            .child(empty_heading(
+                title_text(&title, 34., t.text),
+                empty_line(line, t.text2),
+            ))
             .into_any_element()
     }
 
@@ -2325,7 +2312,33 @@ impl Nimbra {
             self.rise = None;
             self.clock_hover = None;
             self.clock_tick = None;
+            self.body_shown = None;
+            self.turn = None;
+            self.turn_timer = None;
             return;
+        }
+        // The one that set turns into the one taking over, where it is.
+        let (body, _) = crate::daylight::place(chrono::Local::now().time());
+        if self.body_shown.is_some_and(|shown| shown != body) && !crate::system::reduces_motion() {
+            self.turn = Some(crate::daylight::Turn::into(body));
+        }
+        self.body_shown = Some(body);
+        if self.turn.is_some_and(|turn| !turn.turning()) {
+            self.turn = None;
+        }
+        if self.turn.is_some() {
+            window.request_animation_frame();
+        }
+        if self.turn_timer.is_none() {
+            let wait = crate::daylight::to_next_turn(chrono::Local::now().time());
+            self.turn_timer = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                this.update(cx, |this, cx| {
+                    this.turn_timer = None;
+                    cx.notify();
+                })
+                .ok();
+            }));
         }
         let rise = *self.rise.get_or_insert_with(|| {
             if crate::system::reduces_motion() {
@@ -2365,7 +2378,6 @@ impl Nimbra {
         height: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        use crate::daylight::Body;
         let rise = self.rise.unwrap_or_else(crate::daylight::Rise::settled);
         let (up, glow) = (rise.up(), rise.glow());
         // Its centre, between where the headline was (the middle of the sky, BODY_DROP
@@ -2377,50 +2389,10 @@ impl Nimbra {
             1. + (share - 1.) * up,
             (BODY / 2. + 48.) + (drop - (BODY / 2. + 48.)) * up,
         );
-        let ink = c(0xf5f3ef, 1.);
-        let disc = match body {
-            Body::Sun => div()
-                .size_full()
-                .rounded_full()
-                .bg(sun_face())
-                // As the moon's: soft layers, each twice as wide and fainter.
-                .shadow(
-                    [
-                        (12., 0.30),
-                        (24., 0.22),
-                        (48., 0.15),
-                        (96., 0.10),
-                        (192., 0.06),
-                    ]
-                    .into_iter()
-                    .map(|(blur, alpha)| shadow(c(0xffc98a, alpha * glow), 0., blur, 0.))
-                    .collect(),
-                ),
-            Body::Moon => div()
-                .relative()
-                .size_full()
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded_full()
-                        .bg(c(0xf5f3ef, 0.035))
-                        // Soft layers, each twice as wide and fainter, so the light
-                        // falls off evenly with no ring at any one width.
-                        .shadow(
-                            [
-                                (12., 0.14),
-                                (24., 0.11),
-                                (48., 0.085),
-                                (96., 0.06),
-                                (192., 0.04),
-                            ]
-                            .into_iter()
-                            .map(|(blur, alpha)| shadow(c(0xf3eeff, alpha * glow), 0., blur, 0.))
-                            .collect(),
-                        ),
-                )
-                .child(icon("crescent", BODY, ink).absolute().top_0().left_0()),
+        let ink = c(MOON_INK, 1.);
+        let disc = match self.turn {
+            Some(turn) => turning_body(turn.moon(), glow).into_any_element(),
+            None => body_at_rest(body, glow, ink).into_any_element(),
         };
         div()
             .absolute()
@@ -2759,7 +2731,8 @@ pub(super) fn next_day_start<Tz: chrono::TimeZone>(
 /// Whether an empty `view` is Inbox Zero rather than "Nothing in …": an account's Inbox or
 /// one of its Split Inbox tabs, or All inboxes. Never while mail is filtered away (Unread:
 /// not everything listed was `cleared`), while a page of it is still unchecked
-/// (`unchecked_page`), or, for All inboxes, until every account's was listed whole.
+/// (`unchecked_page`), or, for All inboxes, until every account's was listed whole. The
+/// sample's rows are all there is, in its Inbox and in its All inboxes (`NIMBRA_SPACES`).
 pub(super) fn shows_zero(
     view: View,
     demo: bool,
@@ -2768,7 +2741,7 @@ pub(super) fn shows_zero(
     all_inboxes_whole: bool,
 ) -> bool {
     match view {
-        View::ALL_INBOXES => all_inboxes_whole && cleared,
+        View::ALL_INBOXES => demo || (all_inboxes_whole && cleared),
         view if view.is_every() || !inbox_like(view) => false,
         _ if demo => true,
         _ => cleared && !unchecked_page,
@@ -2938,6 +2911,23 @@ pub(super) fn place_chip(t: &Theme, icon_name: &str, name: &str) -> Div {
         .border_color(t.border)
         .child(icon(icon_name, 11., t.text3))
         .child(meta(name.to_string(), t.text2))
+}
+
+/// The line under the mailbox's name while the reader waits (`idle_pane`): how many are
+/// unread, but in Scheduled and Drafts (your own mail, never unread) what waits there.
+fn idle_line(mailbox: View, unread: impl FnOnce() -> usize) -> SharedString {
+    match mailbox.base() {
+        View::Scheduled => t!("list-empty-scheduled-line"),
+        View::Drafts => t!("list-idle-drafts-line"),
+        _ => {
+            let unread = unread();
+            t!(
+                "list-idle-unread",
+                n = unread,
+                count = crate::i18n::number(unread as u64)
+            )
+        }
+    }
 }
 
 /// The list's fixed heights, so the rows out of view can be left out and stood in for
@@ -3395,7 +3385,125 @@ pub(super) const AURORA: [(usize, f32, u32, f32, f32); 4] = [
 
 /// The sun's face, warm towards its lower edge.
 pub(super) fn sun_face() -> gpui::Background {
-    gradient(160., c(0xfffaf0, 1.), c(0xffc27a, 1.))
+    gradient(160., c(SUN_TOP, 1.), c(SUN_BOTTOM, 1.))
+}
+
+/// The moon's face, and the sun's: warm towards its lower edge.
+const MOON_INK: u32 = 0xf5f3ef;
+const SUN_TOP: u32 = 0xfffaf0;
+const SUN_BOTTOM: u32 = 0xffc27a;
+/// The sun's and the moon's light: soft layers, each twice as wide and fainter, so it
+/// falls off evenly with no ring at any one width (blur in points, opacity).
+const SUN_GLOW: (u32, [(f32, f32); 5]) = (
+    0xffc98a,
+    [
+        (12., 0.30),
+        (24., 0.22),
+        (48., 0.15),
+        (96., 0.10),
+        (192., 0.06),
+    ],
+);
+const MOON_GLOW: (u32, [(f32, f32); 5]) = (
+    0xf3eeff,
+    [
+        (12., 0.14),
+        (24., 0.11),
+        (48., 0.085),
+        (96., 0.06),
+        (192., 0.04),
+    ],
+);
+/// How much the moon's whole disc shows behind its crescent.
+const MOON_DISC: f32 = 0.035;
+
+/// The sun or the moon in its place, its light at `glow`.
+fn body_at_rest(body: crate::daylight::Body, glow: f32, ink: Hsla) -> Div {
+    use crate::daylight::Body;
+    match body {
+        Body::Sun => div()
+            .size_full()
+            .rounded_full()
+            .bg(sun_face())
+            .shadow(light(SUN_GLOW, glow)),
+        Body::Moon => div()
+            .relative()
+            .size_full()
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_full()
+                    .bg(c(MOON_INK, MOON_DISC))
+                    .shadow(light(MOON_GLOW, glow)),
+            )
+            .child(icon("crescent", BODY, ink).absolute().top_0().left_0()),
+    }
+}
+
+/// The layers of light round the sun or the moon, at `glow`.
+fn light((color, layers): (u32, [(f32, f32); 5]), glow: f32) -> Vec<gpui::BoxShadow> {
+    layers
+        .into_iter()
+        .map(|(blur, alpha)| shadow(c(color, alpha * glow), 0., blur, 0.))
+        .collect()
+}
+
+/// `a` to `b` by `t`, channel by channel.
+fn mix(a: u32, b: u32, t: f32) -> u32 {
+    [16, 8, 0].into_iter().fold(0, |out, shift| {
+        let (x, y) = (((a >> shift) & 0xff) as f32, ((b >> shift) & 0xff) as f32);
+        out | (((x + (y - x) * t).round() as u32) << shift)
+    })
+}
+
+/// The sun turning into the moon (`moon` 0 to 1) or back: a shadow slides across its face
+/// from the upper right and leaves the crescent, while the warm face and its light cool
+/// to the moon's. At either end it looks just as `body_at_rest` draws it.
+fn turning_body(moon: f32, glow: f32) -> Div {
+    let (sun_light, moon_light) = (SUN_GLOW.1, MOON_GLOW.1);
+    let color = mix(SUN_GLOW.0, MOON_GLOW.0, moon);
+    let layers: [(f32, f32); 5] = std::array::from_fn(|i| {
+        let (blur, sun) = sun_light[i];
+        (blur, sun + (moon_light[i].1 - sun) * moon)
+    });
+    let face = gradient(
+        160.,
+        c(mix(SUN_TOP, MOON_INK, moon), 1.),
+        c(mix(SUN_BOTTOM, MOON_INK, moon), 1.),
+    );
+    let reach = crate::daylight::shadow_reach(moon);
+    div()
+        .relative()
+        .size_full()
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_full()
+                .bg(c(MOON_INK, MOON_DISC * moon))
+                .shadow(light((color, layers), glow)),
+        )
+        .child(
+            gpui::canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    let radius = bounds.size.width.min(bounds.size.height) / 2.;
+                    let centre = bounds.center();
+                    let mut path = gpui::PathBuilder::fill();
+                    let points: Vec<_> = crate::daylight::lit_outline(reach, 240)
+                        .into_iter()
+                        .map(|(x, y)| gpui::point(centre.x + radius * x, centre.y + radius * y))
+                        .collect();
+                    path.add_polygon(&points, true);
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, face);
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
 }
 
 /// How bright Inbox zero's stars are: all out under Classic's night, and under the sun and
@@ -4101,6 +4209,15 @@ mod tests {
         assert!(shows_zero(View::ALL_INBOXES, false, true, false, true));
         assert!(!shows_zero(View::ALL_INBOXES, false, true, false, false));
         assert!(!shows_zero(View::ALL_INBOXES, false, false, false, true));
+        // The sample's rows are all of it: zero, never "Not all here yet", as its Inbox.
+        assert!(shows_zero(View::ALL_INBOXES, true, false, false, false));
+        assert!(!shows_zero(
+            View::every(View::Sent),
+            true,
+            true,
+            false,
+            true
+        ));
     }
 
     #[test]
@@ -4133,5 +4250,35 @@ mod tests {
         assert_eq!(stripe_hex(&all, 3, &palette), Some("#aa0000"));
         // No such account: no bar.
         assert_eq!(stripe_hex(&[None], 4, &palette), None);
+    }
+
+    #[test]
+    fn the_waiting_reader_says_what_fits_the_mailbox() {
+        use super::{View, idle_line};
+        let never = || -> usize { panic!("Scheduled and Drafts never count unread") };
+        // Scheduled and Drafts hold your own mail: what waits there, never "Nothing unread."
+        for view in [View::Scheduled, View::every(View::Scheduled)] {
+            assert_eq!(idle_line(view, never), t!("list-empty-scheduled-line"));
+        }
+        for view in [View::Drafts, View::every(View::Drafts)] {
+            assert_eq!(idle_line(view, never), t!("list-idle-drafts-line"));
+        }
+        // Elsewhere: how many are unread.
+        for view in [
+            View::Inbox,
+            View::Sent,
+            View::Snoozed,
+            View::every(View::Inbox),
+        ] {
+            let line = |n: usize| idle_line(view, move || n);
+            assert_eq!(
+                line(0),
+                t!("list-idle-unread", n = 0, count = crate::i18n::number(0))
+            );
+            assert_eq!(
+                line(3),
+                t!("list-idle-unread", n = 3, count = crate::i18n::number(3))
+            );
+        }
     }
 }

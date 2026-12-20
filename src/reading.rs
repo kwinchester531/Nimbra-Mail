@@ -940,6 +940,9 @@ impl Nimbra {
             || self.finder_open
             || self.picked.len() >= 2
             || self.new_label.is_some()
+            || self.space_sheet_here()
+            || self.space_menu.is_some()
+            || self.home_menu.is_some()
             || self.news.is_some()
             || self.account_sheet_over_main()
             || self.confirm.is_some()
@@ -2654,6 +2657,9 @@ impl Nimbra {
                                             &initials,
                                             28.,
                                         )
+                                    } else if n == usize::from(m.rich) + 1 {
+                                        // The user, as their account shows everywhere.
+                                        self.account_avatar(self.account_of(m), 28.)
                                     } else {
                                         avatar(tone, &initials, 28.).into_any_element()
                                     };
