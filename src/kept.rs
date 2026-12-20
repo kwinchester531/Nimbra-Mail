@@ -928,6 +928,13 @@ impl Nimbra {
         self.fail(error, cx);
     }
 
+    /// Every fill takes its next step now (`Backfill::wake`): the network went or came back.
+    pub(super) fn wake_fills(&self) {
+        for fill in self.fills.values() {
+            fill.wake();
+        }
+    }
+
     /// Holds every fill after the page under way (a page of the list is wanted).
     pub(super) fn pause_fills(&mut self) {
         for fill in self.fills.values() {

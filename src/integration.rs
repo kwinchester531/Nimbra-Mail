@@ -34,6 +34,8 @@ pub enum Event {
     QuitPutOff,
     Woke,
     Online,
+    /// The network went (no usable path).
+    Offline,
     /// Reduce Motion, Reduce Transparency or Increase Contrast changed.
     DisplayOptions,
     /// The system switched between light and dark.
@@ -408,7 +410,8 @@ mod platform {
 
     /// Network.framework calls on its own queue with the current path at once, then on
     /// every change. Becoming usable again, or switching interfaces (Wi-Fi to Ethernet, or
-    /// turning a VPN on or off) while usable, posts `Event::Online`.
+    /// turning a VPN on or off) while usable, posts `Event::Online`; losing it,
+    /// `Event::Offline`.
     fn watch_network() {
         use std::sync::atomic::{AtomicU8, Ordering};
         // u8::MAX: first callback (records the starting path without posting).
@@ -436,6 +439,8 @@ mod platform {
             let prev = last.swap(state, Ordering::Relaxed);
             if prev != UNSET && (state & ONLINE_BIT != 0) && state != prev {
                 post(Event::Online);
+            } else if prev != UNSET && prev != 0 && state == 0 {
+                post(Event::Offline);
             }
         });
         // SAFETY: the monitor and its queue live as long as the app and are never released;
