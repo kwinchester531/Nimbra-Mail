@@ -15,17 +15,14 @@ use std::time::Instant;
 /// How often what is kept is trimmed to the window and the budget while Nimbra runs.
 const UPKEEP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The fill's pace for Gmail over IMAP once its rows are listed, which has no quota of
-/// Nimbra's own to space it (the Gmail API's has): a step a minute rather than a second.
-/// Such a step is 10 conversations' whole messages, attachments too; listing (50 rows a
-/// step) is cheap and keeps the usual pace (`repace_fills`). Gmail allows an account about
-/// 2,500 MB of IMAP downloads a day and holds it back for hours past that: 1,440 steps of
-/// 10 conversations stays under it while a conversation averages less than about 170 KB.
-/// A 100,000-message account filling at a step a second ran into it.
-// ponytail: a fixed pause, so an attachment-heavy mailbox can still reach the limit (the cooldown then waits it out); a byte budget per day in nimbra-core's fill is the real fix.
+/// The fill's pace for Gmail over IMAP, which has no quota of Nimbra's own to space it (the
+/// Gmail API's has): Gmail allows an account about 2,500 MB of IMAP downloads a day and
+/// holds it back for hours past that, so the fill downloads at most 2,000 MB in any 24
+/// hours (`Pace::daily_bytes`, kept in the account's store), leaving room for the mail you
+/// open and other apps. Under it, the usual pace.
 const GMAIL_IMAP_PACE: Pace = Pace {
-    pause: Duration::from_secs(60),
-    longest_wait: Duration::from_secs(10 * 60),
+    daily_bytes: Some(2_000 * 1024 * 1024),
+    ..Pace::DEFAULT
 };
 
 /// A page of the store's rows asked for at once while scrolling.
@@ -509,7 +506,6 @@ impl Nimbra {
         if let Some(fill) = self.fills.remove(account) {
             fill.stop();
         }
-        self.paced_fills.remove(account);
         if let Some(db) = self.dbs.remove(account) {
             std::thread::spawn(move || drop(db));
         }
@@ -531,9 +527,6 @@ impl Nimbra {
             }
             keep
         });
-        self.paced_fills
-            .retain(|account| accounts.contains(account));
-        self.repace_fills();
         for account in accounts {
             let Some(client) = self.client_for(Some(&account)) else {
                 continue;
@@ -547,7 +540,7 @@ impl Nimbra {
                 Backfill::start
             };
             let cooling = self.cooling_left(&account).is_some();
-            let pace = if self.paced_fills.contains(&account) {
+            let pace = if self.gmail_imap(&account) {
                 GMAIL_IMAP_PACE
             } else {
                 Pace::default()
@@ -581,32 +574,6 @@ impl Nimbra {
         self.tend_fills(cx);
     }
 
-    /// A Gmail-over-IMAP fill that has listed every row (the messages' one by one too, which
-    /// are only rows) goes on to whole messages, which
-    /// Gmail's bandwidth limit counts: it is stopped, for `tend_fills` to start it again at
-    /// `GMAIL_IMAP_PACE`. Returns whether one was.
-    fn repace_fills(&mut self) -> bool {
-        let due: Vec<String> = self
-            .fills
-            .iter()
-            .filter(|(account, fill)| {
-                let now = fill.progress();
-                listed(&now)
-                    && !now.done
-                    && !self.paced_fills.contains(*account)
-                    && self.gmail_imap(account)
-            })
-            .map(|(account, _)| account.clone())
-            .collect();
-        for account in &due {
-            if let Some(fill) = self.fills.remove(account) {
-                fill.stop();
-            }
-            self.paced_fills.insert(account.clone());
-        }
-        !due.is_empty()
-    }
-
     /// Redraws every `FILL_TICK` while a fill is under way, so the sidebar and Settings
     /// show how far it has come; stops once none is.
     fn watch_fills(&mut self, cx: &mut Context<Self>) {
@@ -622,9 +589,6 @@ impl Nimbra {
                 let going = this
                     .update(cx, |this, cx| {
                         this.look_at_fills(cx);
-                        if this.repace_fills() {
-                            this.tend_fills(cx);
-                        }
                         this.glide_bars();
                         let going = this.downloading().is_some();
                         let done = this.fills_just_done();
