@@ -1322,17 +1322,22 @@ impl Nimbra {
                                     .gap(dp(4.))
                                     .child(name)
                                     .children(more);
+                                // How many messages, in a pill so it is never read as
+                                // more people ("+2").
+                                let count = m.thread.clone().map(|n| count_pill(t, n));
                                 if text.one_line {
                                     d.child(
                                         div()
                                             .flex()
                                             .flex_none()
                                             .items_center()
+                                            .gap(dp(8.))
                                             .w(dp(sender_w))
-                                            .child(name),
+                                            .child(name)
+                                            .children(count),
                                     )
                                 } else {
-                                    d.child(name)
+                                    d.child(name).children(count)
                                 }
                             })
                             // Filled, like the reader's star. Centred as is: its middle sits
@@ -1352,13 +1357,6 @@ impl Nimbra {
                             }))
                             .children(past.map(|past| meta(past, t.text3)))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
-                            // How many messages, on the right rather than by the names, so
-                            // it is never read as more people ("+2"); left of the paperclip,
-                            // which keeps its place by the time.
-                            .children(m.thread.clone().map(|n| {
-                                count_pill(t, n)
-                                    .when(quick, |d| d.group_hover("row", |s| s.invisible()))
-                            }))
                             .when(clip, |d| {
                                 d.child(
                                     attachment_pill(t, attached)
@@ -3006,7 +3004,8 @@ fn files_beside_subject(attached: Attached, line: usize, char_w: f32) -> Option<
 }
 
 /// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
-/// A conversation's message count, in a pill like the paperclip's (`attachment_pill`).
+/// A conversation's message count beside its names, in a pill like the paperclip's
+/// (`attachment_pill`).
 fn count_pill(t: &Theme, count: String) -> Div {
     div()
         .relative()
@@ -3015,8 +3014,8 @@ fn count_pill(t: &Theme, count: String) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .h(dp(20.))
-        .min_w(dp(20.))
+        .h(dp(18.))
+        .min_w(dp(18.))
         .px(dp(5.))
         .rounded_full()
         .bg(t.hover)
