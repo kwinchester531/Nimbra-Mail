@@ -1802,10 +1802,7 @@ mod tests {
             ..offline.clone()
         };
         let note = paused_note(&later, None).unwrap_or_default();
-        assert!(
-            note.starts_with("Paused: offline. Retrying at "),
-            "{note}"
-        );
+        assert!(note.starts_with("Paused: offline. Retrying at "), "{note}");
         // The account held back by its mail service pauses the fill: that is why.
         let held = mailstore::Progress {
             paused: true,
@@ -1813,9 +1810,7 @@ mod tests {
         };
         let note = paused_note(&held, Some(Duration::from_secs(60))).unwrap_or_default();
         assert!(
-            note.starts_with(
-                "Paused: the mail service asked Nimbra to slow down. Retrying at "
-            ),
+            note.starts_with("Paused: the mail service asked Nimbra to slow down. Retrying at "),
             "{note}"
         );
         // Not once done.
