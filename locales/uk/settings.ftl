@@ -237,6 +237,7 @@ settings-text-size-back-to-default = Повернути стандартний
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra темна
 settings-app-icon-daybreak = Світанок
 settings-app-icon-borealis = Сяйво
 settings-app-icon-ember = Жар

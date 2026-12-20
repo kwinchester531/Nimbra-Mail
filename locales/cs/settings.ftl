@@ -245,6 +245,7 @@ settings-text-size-back-to-default = Zpět na výchozí
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra tmavá
 settings-app-icon-daybreak = Úsvit
 settings-app-icon-borealis = Polární záře
 settings-app-icon-ember = Žhavé uhlíky

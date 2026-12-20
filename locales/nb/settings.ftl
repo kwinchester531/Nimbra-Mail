@@ -237,6 +237,7 @@ settings-text-size-back-to-default = Tilbake til standard
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra mørk
 settings-app-icon-daybreak = Daggry
 settings-app-icon-borealis = Nordlys
 settings-app-icon-ember = Glød

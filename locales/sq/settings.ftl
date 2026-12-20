@@ -240,6 +240,7 @@ settings-text-size-back-to-default = Kthe te e parazgjedhura
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra e errët
 settings-app-icon-daybreak = Agimi
 settings-app-icon-borealis = Borealis
 settings-app-icon-ember = Prushi
