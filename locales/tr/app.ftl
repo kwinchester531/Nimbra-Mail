@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Tutulan en eski: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Dolduruluyor: şimdiye kadar { $count } görüşme
-       *[other] Dolduruluyor: şimdiye kadar { $count } görüşme
+        [one] Posta sayılıyor: şimdiye kadar { $count } görüşme
+       *[other] Posta sayılıyor: şimdiye kadar { $count } görüşme
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] İletiler indiriliyor: { $count } görüşme kaldı
-       *[other] İletiler indiriliyor: { $count } görüşme kaldı
+        [one] Posta indiriliyor: { $count } görüşme kaldı
+       *[other] Posta indiriliyor: { $count } görüşme kaldı
     }
+app-kept-paused-offline = Duraklatıldı: çevrimdışı
+app-kept-paused-signed-out = Duraklatıldı: oturum kapatıldı
+app-kept-paused-slow-down = Duraklatıldı: sunucu yavaşlamayı istedi
+app-kept-paused-no-answer = Duraklatıldı: sunucu yanıt vermiyor
+app-kept-paused-daily-limit = Duraklatıldı: günlük indirme sınırı
+app-kept-paused-retry = { $why }. { $time } itibarıyla yeniden denenecek
 
 ## Where saved attachments go.
 

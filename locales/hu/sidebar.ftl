@@ -90,6 +90,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Levelek letöltése
+sidebar-counting = Levelek számlálása
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
 sidebar-downloading-tip = A levelek erre a számítógépre mentődnek, hogy szerver nélkül is megnyithatók és kereshetők legyenek

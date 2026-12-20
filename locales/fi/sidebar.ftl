@@ -90,6 +90,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Ladataan postia
+sidebar-counting = Lasketaan postia
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent } %
 sidebar-downloading-tip = Posti tallennetaan tälle tietokoneelle, jotta sen voi avata ja siitä voi hakea ilman palvelinta

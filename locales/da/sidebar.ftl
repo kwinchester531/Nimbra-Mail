@@ -94,6 +94,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Henter mail
+sidebar-counting = Tæller mail
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent } %
 sidebar-downloading-tip = Din mail gemmes på denne computer, så den kan åbnes og søges i uden serveren

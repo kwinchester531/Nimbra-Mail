@@ -98,6 +98,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Téléchargement du courrier
+sidebar-counting = Décompte du courrier
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent } %
 sidebar-downloading-tip = Votre courrier est enregistré sur cet ordinateur pour s’ouvrir et se rechercher sans le serveur

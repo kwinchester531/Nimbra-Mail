@@ -92,6 +92,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Завантаження пошти
+sidebar-counting = Підрахунок пошти
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
 sidebar-downloading-tip = Пошта зберігається на цьому комп’ютері, щоб її можна було відкривати й шукати без сервера

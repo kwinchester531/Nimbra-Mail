@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Tallessa alkaen: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Täydennetään: { $count } keskustelu tähän mennessä
-       *[other] Täydennetään: { $count } keskustelua tähän mennessä
+        [one] Lasketaan postia: { $count } keskustelu tähän mennessä
+       *[other] Lasketaan postia: { $count } keskustelua tähän mennessä
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Ladataan viestejä: { $count } keskustelu jäljellä
-       *[other] Ladataan viestejä: { $count } keskustelua jäljellä
+        [one] Ladataan postia: { $count } keskustelu jäljellä
+       *[other] Ladataan postia: { $count } keskustelua jäljellä
     }
+app-kept-paused-offline = Keskeytetty: ei yhteyttä
+app-kept-paused-signed-out = Keskeytetty: kirjauduttu ulos
+app-kept-paused-slow-down = Keskeytetty: palvelin pyysi hidastamaan
+app-kept-paused-no-answer = Keskeytetty: palvelin ei vastaa
+app-kept-paused-daily-limit = Keskeytetty: päivittäinen latausraja
+app-kept-paused-retry = { $why }. Uusi yritys klo { $time }
 
 ## Where saved attachments go.
 

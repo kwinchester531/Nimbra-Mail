@@ -90,6 +90,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Posta indiriliyor
+sidebar-counting = Posta sayılıyor
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = %{ $percent }
 sidebar-downloading-tip = Postanız, sunucu olmadan açılıp aranabilmesi için bu bilgisayara kaydediliyor

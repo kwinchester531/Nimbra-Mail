@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Tárolva eddig: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Feltöltés: eddig { $count } beszélgetés
-       *[other] Feltöltés: eddig { $count } beszélgetés
+        [one] Levelek számlálása: eddig { $count } beszélgetés
+       *[other] Levelek számlálása: eddig { $count } beszélgetés
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Üzenetek letöltése: { $count } beszélgetés van hátra
-       *[other] Üzenetek letöltése: { $count } beszélgetés van hátra
+        [one] Levelek letöltése: { $count } beszélgetés van hátra
+       *[other] Levelek letöltése: { $count } beszélgetés van hátra
     }
+app-kept-paused-offline = Szüneteltetve: offline
+app-kept-paused-signed-out = Szüneteltetve: kijelentkezve
+app-kept-paused-slow-down = Szüneteltetve: a szerver lassítást kért
+app-kept-paused-no-answer = Szüneteltetve: a szerver nem válaszol
+app-kept-paused-daily-limit = Szüneteltetve: napi letöltési korlát
+app-kept-paused-retry = { $why }. Újrapróbálás: { $time }
 
 ## Where saved attachments go.
 

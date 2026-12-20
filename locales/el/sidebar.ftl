@@ -94,6 +94,7 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Λήψη αλληλογραφίας
+sidebar-counting = Καταμέτρηση αλληλογραφίας
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
 sidebar-downloading-tip = Η αλληλογραφία σας αποθηκεύεται σε αυτόν τον υπολογιστή, ώστε να ανοίγει και να αναζητείται χωρίς τον διακομιστή
