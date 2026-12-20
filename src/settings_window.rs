@@ -5664,7 +5664,13 @@ impl SettingsWindow {
                 )
             })
             .collect();
-        Some(group(t, Some(&t!("settings-mailboxes")), rows))
+        // One job to pick on Gmail (Archive), so one behavior.
+        let title = if gmail {
+            t!("settings-mailbox-behavior")
+        } else {
+            t!("settings-mailbox-behaviors")
+        };
+        Some(group(t, Some(&title), rows))
     }
 
     /// The address field is for the account shown, with a placeholder at its domain; what
