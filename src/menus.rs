@@ -36,6 +36,9 @@ pub(super) enum MessageAction {
     /// Its email as in the light theme, or back to the dark one (`toggle_light`): a
     /// switch in its row, the menu staying open.
     ToggleLight,
+    /// The colour of its sender's initials (`set_avatar_color`): swatches in its row, the
+    /// menu staying open.
+    AvatarColor,
     /// Writing help's summary and translation of this message alone (`ai_ui`).
     AiSummarize,
     AiTranslate,
@@ -54,7 +57,11 @@ impl MessageAction {
     fn group(self) -> u8 {
         match self {
             Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
-            Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
+            Self::AiSummarize
+            | Self::AiTranslate
+            | Self::TextSize
+            | Self::ToggleLight
+            | Self::AvatarColor => 1,
             Self::Print | Self::CopyLink | Self::ViewSource => 2,
             Self::Block | Self::Delete | Self::Restore => 3,
         }
@@ -459,7 +466,7 @@ pub(super) fn account_face(
 ) -> AnyElement {
     match photo {
         Some(photo) => me_avatar(Some(photo), initials, size),
-        None => avatar(crate::data::tone_for(email), initials, size).into_any_element(),
+        None => avatar(crate::data::tone_of(email, email), initials, size).into_any_element(),
     }
 }
 
@@ -719,6 +726,9 @@ pub(super) struct MenuPopup {
     /// A message's menu: the row with the light and dark switch (`toggle_light`), and
     /// whether its email is light.
     pub(super) switch: Option<(usize, bool)>,
+    /// A message's menu: the row of colours for its sender's initials (`set_avatar_color`),
+    /// the one picked (None: the automatic one), and the swatches' sideways scroll.
+    pub(super) colors: Option<(usize, Option<String>, crate::side_scroll::SideScroll)>,
     /// Opened beside a row's menu, as its submenu (`Nimbra::row_sub`).
     pub(super) sub: bool,
     /// A row's menu: where the pointer is and was a move before (window points), and the
@@ -1727,6 +1737,15 @@ impl MenuPopup {
             cx.notify();
             return;
         }
+        // Return steps to the next colour, the menu staying open.
+        if self
+            .colors
+            .as_ref()
+            .is_some_and(|(row, _, _)| *row == index)
+        {
+            self.step_color(1, cx);
+            return;
+        }
         if self.arrows.contains(&index) {
             self.owner
                 .update(cx, |owner, cx| owner.row_sub(index, true, cx))
@@ -1849,6 +1868,12 @@ impl MenuPopup {
             "right" | "left" if self.fold_active(keystroke.key == "right", cx) => {}
             // While a search is typed, ← moves in it.
             "left" if self.sub && !self.searching(cx) => self.dismiss(window, cx),
+            "right" | "left"
+                if self.active.is_some()
+                    && self.colors.as_ref().map(|(row, _, _)| *row) == self.active =>
+            {
+                self.step_color(if keystroke.key == "right" { 1 } else { -1 }, cx)
+            }
             "right" if self.active.is_some_and(|a| self.arrows.contains(&a)) => {
                 if let Some(index) = self.active {
                     self.choose(index, window, cx)
@@ -1880,6 +1905,107 @@ impl MenuPopup {
 }
 
 impl MenuPopup {
+    /// The colours for a sender's initials, as a Space's menu has them: a heading, then the
+    /// automatic one and each of `label_colors::PALETTE`, scrolling sideways. A click picks
+    /// one; the menu stays open.
+    fn color_row(
+        &self,
+        index: usize,
+        picked: Option<&str>,
+        side: &crate::side_scroll::SideScroll,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use super::space_menu::{COLOR_GAP, COLOR_HEAD, COLOR_PAD, color_name, swatch};
+        let edge = 6. + COLOR_PAD.3;
+        let swatches = crate::side_scroll::strip(
+            "avatar-swatches",
+            side,
+            super::space_menu::swatch_look(super::space_menu::SWATCH_GAP, edge, t.raised),
+            std::iter::once((None, t!("spaces-color-none")))
+                .chain(
+                    nimbra_core::label_colors::PALETTE
+                        .iter()
+                        .map(|(name, hex)| (Some(*hex), color_name(name))),
+                )
+                .enumerate()
+                .map(|(n, (hex, name))| {
+                    let on = picked == hex;
+                    let side = side.clone();
+                    swatch(t, ("avatar-color", n), hex, on)
+                        .role(gpui::Role::RadioButton)
+                        .aria_label(name)
+                        .aria_selected(on)
+                        .on_click(cx.listener(move |this, event, _, cx| {
+                            // Not after a press that panned the row.
+                            if side.clicks(event) {
+                                this.pick_color(hex.map(str::to_string), cx)
+                            }
+                        }))
+                }),
+        )
+        .mx(dp(-edge));
+        let (_, label, _) = &self.items[index];
+        div()
+            .id(("menu-item", index))
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap(dp(COLOR_GAP))
+            .pt(dp(COLOR_PAD.0))
+            .pr(dp(COLOR_PAD.1))
+            .pb(dp(COLOR_PAD.2))
+            .pl(dp(COLOR_PAD.3))
+            .rounded(dp(8.))
+            .when(self.active == Some(index), |d| d.bg(t.hover))
+            .on_hover(
+                cx.listener(move |this, hovered: &bool, _, cx| this.hover_row(index, *hovered, cx)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(10.))
+                    .h(dp(COLOR_HEAD))
+                    .child(icon("palette", 16., t.text2))
+                    .child(label.clone()),
+            )
+            .child(swatches)
+            .into_any_element()
+    }
+
+    /// The colour `by` places after (or before) the one picked, as ← and → step a Space's.
+    fn step_color(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some((_, picked, _)) = &self.colors else {
+            return;
+        };
+        let last = nimbra_core::label_colors::PALETTE.len() as isize;
+        let at = super::space_menu::swatch_index(picked.as_deref()) as isize;
+        let next = (at + by).rem_euclid(last + 1) as usize;
+        let hex = next
+            .checked_sub(1)
+            .map(|i| nimbra_core::label_colors::PALETTE[i].1.to_string());
+        self.pick_color(hex, cx);
+    }
+
+    /// `hex` (None: the automatic colour) for the sender of the message the menu is for.
+    fn pick_color(&mut self, hex: Option<String>, cx: &mut Context<Self>) {
+        let Menu::Message(at) = self.menu else {
+            return;
+        };
+        let Some((_, picked, side)) = &mut self.colors else {
+            return;
+        };
+        side.reveal(super::space_menu::swatch_index(hex.as_deref()));
+        *picked = hex.clone();
+        self.owner
+            .update(cx, |owner, cx| {
+                owner.set_avatar_color(at, hex.as_deref(), cx)
+            })
+            .ok();
+        cx.notify();
+    }
+
     /// The composer's From menu: each account (photo and address), its aliases under it
     /// (their name at the right), a check on the one sending, a hairline between accounts,
     /// and "Edit addresses…" last. The menu's look, its rows lit by pointer and keys.
@@ -2019,8 +2145,13 @@ impl Render for MenuPopup {
                         .bg(t.border)
                         .into_any_element()
                 });
-                line.into_iter()
-                    .chain([self.row(index, None, None, &t, cx).into_any_element()])
+                let row = match &self.colors {
+                    Some((row, picked, side)) if *row == index => {
+                        self.color_row(index, picked.as_deref(), side, &t, cx)
+                    }
+                    _ => self.row(index, None, None, &t, cx).into_any_element(),
+                };
+                line.into_iter().chain([row])
             })),
         };
         div()
@@ -2455,6 +2586,7 @@ impl Nimbra {
         let mut arrows = Vec::new();
         let mut breaks = Vec::new();
         let mut switch = None;
+        let mut colors = None;
         let items: Vec<(&'static str, SharedString, Hsla)> = match menu {
             Menu::Labels if self.is_demo() => {
                 vec![("tag", t!("actions-menu-labels-need-account"), t.text3)]
@@ -2649,6 +2781,15 @@ impl Nimbra {
                     .iter()
                     .position(|a| *a == MessageAction::ToggleLight)
                     .map(|row| (row, self.light_shown.contains(&self.message_key_at(index))));
+                colors = actions
+                    .iter()
+                    .position(|a| *a == MessageAction::AvatarColor)
+                    .map(|row| {
+                        let side = crate::side_scroll::SideScroll::default();
+                        let picked = self.avatar_color_at(index);
+                        side.reveal(super::space_menu::swatch_index(picked.as_deref()));
+                        (row, picked, side)
+                    });
                 menu.into_iter()
                     .map(|(_, icon, label)| (icon, label, t.text2))
                     .collect()
@@ -2907,7 +3048,12 @@ impl Nimbra {
                 .count();
             from_rows.len() as f32 * FROM_ROW + dividers as f32 * FROM_DIVIDER + 2. * (1. + 6.)
         } else {
-            items.len() as f32 * MENU_ROW + breaks.len() as f32 * MENU_LINE + 14.
+            let colors = if colors.is_some() {
+                super::space_menu::COLOR_ROW - MENU_ROW
+            } else {
+                0.
+            };
+            items.len() as f32 * MENU_ROW + breaks.len() as f32 * MENU_LINE + colors + 14.
         };
         let anchored = self
             .menu_anchors
@@ -3076,6 +3222,7 @@ impl Nimbra {
                     arrows: arrows.clone(),
                     breaks,
                     switch,
+                    colors,
                     sub,
                     pointer: None,
                     last: None,
@@ -3507,6 +3654,14 @@ impl Nimbra {
                 t!("actions-menu-appearance"),
             ));
         }
+        // While its sender shows as initials: the colour they are on.
+        if self.avatar_address_at(at).is_some() {
+            items.push((
+                MessageAction::AvatarColor,
+                "palette",
+                t!("actions-menu-avatar-color"),
+            ));
+        }
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
         if !draft {
             if nimbra_core::links::message_link(&header.message_id).is_some() {
@@ -3785,6 +3940,8 @@ impl Nimbra {
                     self.toggle_block_from(from, cx)
                 }
                 Some(MessageAction::ToggleLight) => self.toggle_light(at, cx),
+                // Its swatches pick, the menu staying open (`MenuPopup::pick_color`).
+                Some(MessageAction::AvatarColor) => {}
                 Some(MessageAction::TextSize) => self.in_menu_host(cx, move |this, window, cx| {
                     this.toggle_text_size(at, window, cx)
                 }),

@@ -107,11 +107,13 @@ const ROW_H: f32 = 32.;
 const DIVIDER_H: f32 = 1. + 2. * 4.;
 /// The Color block: its padding (top, right, bottom, left), heading line and gap, swatch and
 /// the gap between swatches.
-const COLOR_PAD: (f32, f32, f32, f32) = (7., 10., 9., 10.);
-const COLOR_HEAD: f32 = 18.;
-const COLOR_GAP: f32 = 8.;
+pub(super) const COLOR_PAD: (f32, f32, f32, f32) = (7., 10., 9., 10.);
+pub(super) const COLOR_HEAD: f32 = 18.;
+pub(super) const COLOR_GAP: f32 = 8.;
+/// The Color row's height: its heading over its swatches.
+pub(super) const COLOR_ROW: f32 = COLOR_PAD.0 + COLOR_HEAD + COLOR_GAP + SWATCH + COLOR_PAD.2;
 pub(super) const SWATCH: f32 = 18.;
-const SWATCH_GAP: f32 = 6.;
+pub(super) const SWATCH_GAP: f32 = 6.;
 /// A picked swatch: its ring's width, and the dot of the colour inside it.
 const RING: f32 = 1.5;
 const RING_DOT: f32 = 10.;

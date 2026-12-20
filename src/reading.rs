@@ -1434,7 +1434,9 @@ impl Nimbra {
             header,
             sender,
             initials,
-            tone: tone.stops(),
+            tone: crate::data::picked_tone(&header.from.address)
+                .unwrap_or(tone)
+                .stops(),
             date: if date.is_empty() { time } else { date },
             body,
         }

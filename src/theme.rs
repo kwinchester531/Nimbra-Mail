@@ -688,6 +688,8 @@ pub enum Tone {
     Sky,
     #[default]
     Graphite,
+    /// A colour picked for someone (`Settings::avatar_colors`), as `0xRRGGBB`.
+    Picked(u32),
 }
 
 impl Tone {
@@ -705,6 +707,9 @@ impl Tone {
             Tone::Mint => (0x8bf0c7, 0x16a979),
             Tone::Sky => (0x9dd8ff, 0x2f7fe0),
             Tone::Graphite => (0x6d6c78, 0x2a2a33),
+            // As the others run: lighter at the top left, deeper at the bottom right, so
+            // the initials read on a light colour too.
+            Tone::Picked(rgb) => (mix(rgb, 0xffffff, 0.2), mix(rgb, 0x000000, 0.3)),
         }
     }
 }
