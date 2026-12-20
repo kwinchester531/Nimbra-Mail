@@ -1810,7 +1810,7 @@ mod tests {
         };
         let note = paused_note(&held, Some(Duration::from_secs(60))).unwrap_or_default();
         assert!(
-            note.starts_with("Paused: the mail service asked Nimbra to slow down. Retrying at "),
+            note.starts_with("Paused: the server asked to slow down. Retrying at "),
             "{note}"
         );
         // Not once done.

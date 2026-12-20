@@ -239,8 +239,8 @@ app-kept-downloading = { $n ->
 # Under the bar while the download waits: why. Also above Settings in the sidebar.
 app-kept-paused-offline = Paused: offline
 app-kept-paused-signed-out = Paused: signed out
-app-kept-paused-slow-down = Paused: the mail service asked Nimbra to slow down
-app-kept-paused-no-answer = Paused: the mail server isn’t answering
+app-kept-paused-slow-down = Paused: the server asked to slow down
+app-kept-paused-no-answer = Paused: the server isn’t answering
 # One of those, and when it tries again. { $why } is one of them; { $time } is a time of
 # day ("12:10 PM").
 app-kept-paused-retry = { $why }. Retrying at { $time }
