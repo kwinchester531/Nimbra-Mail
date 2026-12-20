@@ -2381,17 +2381,24 @@ impl Nimbra {
                         .items_center()
                         .justify_between()
                         .gap(dp(8.))
-                        .child(div().flex_1().min_w(dp(0.)).child(one_line(meta(
-                            if done {
-                                t!("sidebar-downloaded")
-                            } else {
-                                t!("sidebar-downloading")
-                            },
-                            t.text2,
-                        ))))
-                        .child(if done {
-                            icon("circle-check", 13., t.violet).into_any_element()
-                        } else {
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(dp(0.))
+                                .flex()
+                                .items_center()
+                                .gap(dp(6.))
+                                .child(download_icon(t, done, paused.is_some(), 13.))
+                                .child(one_line(meta(
+                                    if done {
+                                        t!("sidebar-downloaded")
+                                    } else {
+                                        t!("sidebar-downloading")
+                                    },
+                                    t.text2,
+                                ))),
+                        )
+                        .when(!done, |d| {
                             // How far, once there is a total; before, while the
                             // conversations are still being listed (which can take long
                             // under a rate limit), how many are kept so far, so it moves.
@@ -2407,10 +2414,11 @@ impl Nimbra {
                                 )),
                                 None => None,
                             };
-                            div()
-                                .flex_none()
-                                .children(said.map(|said| one_line(meta(said, t.text3))))
-                                .into_any_element()
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .children(said.map(|said| one_line(meta(said, t.text3)))),
+                            )
                         }),
                 )
                 .child(match bar {
@@ -2996,6 +3004,22 @@ pub(super) fn fold_chevron(
 
 /// The download note's height above the footer (`downloading`).
 const DOWNLOADING_H: f32 = 40.;
+
+/// The download's icon, in the sidebar and in Settings: turning while it downloads, paused
+/// while it waits (`fills_paused`), a check once done.
+pub(super) fn download_icon(t: &Theme, done: bool, paused: bool, size: f32) -> AnyElement {
+    if done {
+        icon("circle-check", size, t.violet).into_any_element()
+    } else if paused {
+        icon("circle-pause", size, t.text3).into_any_element()
+    } else {
+        crate::ui::spinning(
+            icon("loader-circle", size, t.violet),
+            Duration::from_millis(900),
+        )
+        .into_any_element()
+    }
+}
 
 /// How far in a nested label's row starts, for each label it is under.
 pub(super) const LABEL_INDENT: f32 = 16.;

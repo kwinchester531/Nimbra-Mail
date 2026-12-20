@@ -233,8 +233,8 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Downloading messages: { $count } conversation left
-       *[other] Downloading messages: { $count } conversations left
+        [one] Downloading mail: { $count } conversation left
+       *[other] Downloading mail: { $count } conversations left
     }
 # Under the bar while the download waits: why. Also above Settings in the sidebar.
 app-kept-paused-offline = Paused: offline

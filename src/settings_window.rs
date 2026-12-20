@@ -1989,16 +1989,35 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
         .into_any_element()
 }
 
-/// How far mail is kept (`fill_hint`), with a bar while messages download (`bar`, the
-/// marks it glides between), and under it why it waits (`paused`).
-fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>, paused: Option<String>) -> Div {
+/// How far mail is kept (`fill_hint`), with a bar while messages download (the marks it
+/// glides between), and under it why it waits.
+fn kept_status(t: &Theme, kept: super::kept::KeptHint) -> Div {
+    let super::kept::KeptHint {
+        hint,
+        bar,
+        paused,
+        done,
+    } = kept;
     div()
         .flex()
         .flex_col()
         .gap(dp(6.))
         .w_full()
         .when(!hint.is_empty(), |d| {
-            d.child(meta(hint.to_string(), t.text3))
+            // The sidebar's icon for it: turning while it downloads, paused, done.
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(6.))
+                    .child(super::sidebar::download_icon(
+                        t,
+                        done,
+                        paused.is_some(),
+                        13.,
+                    ))
+                    .child(meta(hint, t.text3)),
+            )
         })
         .when_some(bar, |d, bar| {
             d.child(
@@ -5641,7 +5660,7 @@ impl SettingsWindow {
         account: Option<String>,
         keep: nimbra_core::mailstore::Window,
         detail: &str,
-        (hint, bar, paused): super::kept::KeptHint,
+        kept: super::kept::KeptHint,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use nimbra_core::mailstore::Window;
@@ -5692,9 +5711,10 @@ impl SettingsWindow {
                     }),
             )
             .child(choice)
-            .when(!hint.is_empty() || bar.is_some() || paused.is_some(), |d| {
-                d.child(kept_status(t, &hint, bar, paused))
-            })
+            .when(
+                !kept.hint.is_empty() || kept.bar.is_some() || kept.paused.is_some(),
+                |d| d.child(kept_status(t, kept)),
+            )
             .into_any_element()
     }
 

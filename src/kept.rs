@@ -299,9 +299,18 @@ fn listed(progress: &mailstore::Progress) -> bool {
     progress.listed && progress.messages_listed
 }
 
-/// What Settings says of kept mail: how far (`fill_hint`), the bar's marks while messages
-/// download, and why it waits (`paused_note`).
-pub(super) type KeptHint = (String, Option<(f32, f32)>, Option<String>);
+/// What Settings says of kept mail.
+#[derive(Default)]
+pub(super) struct KeptHint {
+    /// How far (`fill_hint`).
+    pub hint: String,
+    /// The bar's marks while messages download.
+    pub bar: Option<(f32, f32)>,
+    /// Why it waits (`paused_note`).
+    pub paused: Option<String>,
+    /// Every message in the window is kept.
+    pub done: bool,
+}
 
 /// The fills under way, every account's together, for the sidebar.
 #[derive(Clone, Debug, PartialEq)]
@@ -995,8 +1004,14 @@ impl Nimbra {
         let progress = self.fills.get(account).map(|fill| fill.progress());
         let hint = progress.as_ref().and_then(fill_hint).unwrap_or_default();
         let bar = progress.as_ref().and_then(fill_fraction);
-        let paused = progress.and_then(|p| paused_note(&p, self.cooling_left(account)));
-        (hint, bar.map(|to| self.bar(Some(account), to)), paused)
+        KeptHint {
+            hint,
+            bar: bar.map(|to| self.bar(Some(account), to)),
+            paused: progress
+                .as_ref()
+                .and_then(|p| paused_note(p, self.cooling_left(account))),
+            done: progress.is_some_and(|p| p.done),
+        }
     }
 
     /// Why every fill under way waits (`paused_note`), when they all do: the first's. For
@@ -1034,14 +1049,15 @@ impl Nimbra {
                 } else {
                     String::new()
                 };
-                (
+                KeptHint {
                     hint,
-                    fraction.map(|f| self.bar(None, f)),
-                    self.fills_paused(),
-                )
+                    bar: fraction.map(|f| self.bar(None, f)),
+                    paused: self.fills_paused(),
+                    done: false,
+                }
             }
             None if self.settings.accounts.len() == 1 => self.kept_hint(&self.account_id),
-            None => (String::new(), None, None),
+            None => KeptHint::default(),
         }
     }
 
@@ -1775,7 +1791,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&downloading).as_deref(),
-            Some("Downloading messages: 1,250 conversations left")
+            Some("Downloading mail: 1,250 conversations left")
         );
         assert_eq!(fill_fraction(&downloading), Some(7750. / 9000.));
         let done = mailstore::Progress {
