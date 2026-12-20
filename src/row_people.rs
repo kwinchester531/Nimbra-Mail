@@ -133,9 +133,14 @@ impl Nimbra {
     }
 
     /// Row `m`'s avatar: the first person it names in front of the second, if there is
-    /// one, parted by `ring`; the sender's alone on a row that names no one yet.
+    /// one other than the user, parted by `ring`; the sender's alone on a row that names
+    /// no one yet.
     pub(super) fn row_faces(&self, m: &Mail, size: f32, ring: Hsla) -> AnyElement {
-        let (named, _) = self.named(m);
+        let (mut named, _) = self.named(m);
+        // The user's own face only when no one else is named: the row is about the others.
+        if named.len() > 1 {
+            named.retain(|n| !n.own);
+        }
         match named.as_slice() {
             [] => self.sender_avatar(m, self.in_drafts(), size),
             [one] => self.named_face(m, one, size),

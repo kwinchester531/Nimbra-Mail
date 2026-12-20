@@ -1352,18 +1352,19 @@ impl Nimbra {
                             }))
                             .children(past.map(|past| meta(past, t.text3)))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
+                            // How many messages, on the right rather than by the names, so
+                            // it is never read as more people ("+2"); left of the paperclip,
+                            // which keeps its place by the time.
+                            .children(m.thread.clone().map(|n| {
+                                count_pill(t, n)
+                                    .when(quick, |d| d.group_hover("row", |s| s.invisible()))
+                            }))
                             .when(clip, |d| {
                                 d.child(
                                     attachment_pill(t, attached)
                                         .when(quick, |d| d.group_hover("row", |s| s.invisible())),
                                 )
                             })
-                            // How many messages, by the time rather than the names, so it
-                            // is never read as more people ("+2").
-                            .children(m.thread.clone().map(|n| {
-                                count_pill(t, n)
-                                    .when(quick, |d| d.group_hover("row", |s| s.invisible()))
-                            }))
                             // Snoozed: when it comes back, in place of when it came. On the
                             // open row the quick actions take this place while it is hovered.
                             .child(
