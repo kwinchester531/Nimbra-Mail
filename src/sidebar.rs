@@ -2353,13 +2353,18 @@ impl Nimbra {
         .filter(|_| self.first_sync.is_none())
         .map(|(bar, only, done, conversations)| {
             let hover = t.hover;
+            // Why it waits, and when it goes on, under the bar.
+            let paused = self.fills_paused().filter(|_| !done);
             let note = div()
                 .id("downloading-mail")
                 .flex()
                 .flex_col()
                 .justify_center()
                 .gap(dp(5.))
-                .h(dp(DOWNLOADING_H))
+                .map(|d| match paused {
+                    Some(_) => d.py(dp(8.)),
+                    None => d.h(dp(DOWNLOADING_H)),
+                })
                 .px(dp(10.))
                 .rounded(dp(10.))
                 .cursor_pointer()
@@ -2411,7 +2416,8 @@ impl Nimbra {
                 .child(match bar {
                     Some(bar) => crate::ui::progress_bar(t, "downloading-bar", bar, 3.),
                     None => div().w_full().h(dp(3.)).rounded_full().bg(t.hover),
-                });
+                })
+                .children(paused.map(|paused| meta(paused, t.text3)));
             let shown = div().pb(dp(6.)).child(note).into_any_element();
             match self.downloaded {
                 Some(true) if done => {

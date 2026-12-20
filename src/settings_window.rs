@@ -1990,14 +1990,16 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
 }
 
 /// How far mail is kept (`fill_hint`), with a bar while messages download (`bar`, the
-/// marks it glides between).
-fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
+/// marks it glides between), and under it why it waits (`paused`).
+fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>, paused: Option<String>) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(dp(6.))
         .w_full()
-        .child(meta(hint.to_string(), t.text3))
+        .when(!hint.is_empty(), |d| {
+            d.child(meta(hint.to_string(), t.text3))
+        })
         .when_some(bar, |d, bar| {
             d.child(
                 div()
@@ -2006,6 +2008,7 @@ fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
                     .child(crate::ui::progress_bar(t, "kept-bar", bar, 4.)),
             )
         })
+        .when_some(paused, |d, paused| d.child(meta(paused, t.text3)))
 }
 
 /// A row whose label is more than its words (a button beside them, say).
@@ -5638,8 +5641,7 @@ impl SettingsWindow {
         account: Option<String>,
         keep: nimbra_core::mailstore::Window,
         detail: &str,
-        hint: &str,
-        bar: Option<(f32, f32)>,
+        (hint, bar, paused): super::kept::KeptHint,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use nimbra_core::mailstore::Window;
@@ -5690,8 +5692,8 @@ impl SettingsWindow {
                     }),
             )
             .child(choice)
-            .when(!hint.is_empty() || bar.is_some(), |d| {
-                d.child(kept_status(t, hint, bar))
+            .when(!hint.is_empty() || bar.is_some() || paused.is_some(), |d| {
+                d.child(kept_status(t, &hint, bar, paused))
             })
             .into_any_element()
     }
@@ -5708,9 +5710,9 @@ impl SettingsWindow {
         let keep_row = {
             let owner = self.owner.read(cx);
             let keep = owner.settings.keep_mail_of(account);
-            let (hint, bar) = owner.kept_hint(account);
+            let kept = owner.kept_hint(account);
             let id = Some(account.to_string());
-            self.keep_mail_row(t, "keep-mail-account", id, keep, "", &hint, bar, cx)
+            self.keep_mail_row(t, "keep-mail-account", id, keep, "", kept, cx)
         };
         let mine = usage.of(account).copied().unwrap_or_default();
         let size = crate::storage::size(mine.bytes);
@@ -8087,13 +8089,13 @@ impl SettingsWindow {
         let keep_row = {
             let owner = self.owner.read(cx);
             let (keep, several) = (owner.settings.keep_mail, owner.settings.accounts.len() > 1);
-            let (hint, bar) = owner.kept_hint_all();
+            let kept = owner.kept_hint_all();
             let detail = if several {
                 t!("settings-keep-mail-every").to_string()
             } else {
                 String::new()
             };
-            self.keep_mail_row(t, "keep-mail", None, keep, &detail, &hint, bar, cx)
+            self.keep_mail_row(t, "keep-mail", None, keep, &detail, kept, cx)
         };
         let fact = |name: &'static str, title: &str, text: &str| {
             div()
