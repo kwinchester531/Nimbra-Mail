@@ -114,6 +114,10 @@ pub(super) const COLOR_GAP: f32 = 8.;
 pub(super) const COLOR_ROW: f32 = COLOR_PAD.0 + COLOR_HEAD + COLOR_GAP + SWATCH + COLOR_PAD.2;
 pub(super) const SWATCH: f32 = 18.;
 pub(super) const SWATCH_GAP: f32 = 6.;
+/// The Color block's width with every swatch in view: the swatches, their gaps, its sides.
+pub(super) const COLOR_STRIP: f32 =
+    (PALETTE_SWATCHES + 1.) * SWATCH + PALETTE_SWATCHES * SWATCH_GAP + COLOR_PAD.1 + COLOR_PAD.3;
+const PALETTE_SWATCHES: f32 = nimbra_core::label_colors::PALETTE.len() as f32;
 /// A picked swatch: its ring's width, and the dot of the colour inside it.
 const RING: f32 = 1.5;
 const RING_DOT: f32 = 10.;

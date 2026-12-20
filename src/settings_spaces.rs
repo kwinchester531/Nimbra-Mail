@@ -281,7 +281,9 @@ fn account_face(
             .child(div().w(dp(8.)))
             .child(match &photo {
                 Some(photo) => me_avatar(Some(photo), &initial, 24.),
-                None => avatar(crate::data::tone_for(&email), &initial, 24.).into_any_element(),
+                None => {
+                    avatar(crate::data::tone_of(&email, &email), &initial, 24.).into_any_element()
+                }
             })
             .child(
                 div()

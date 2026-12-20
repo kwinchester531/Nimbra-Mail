@@ -3218,20 +3218,14 @@ fn a_docked_reply_to_a_single_message_leaves_it_where_it_was_read() {
 }
 
 #[test]
-fn a_colour_picked_in_a_messages_menu_colours_its_senders_initials_until_taken_back() {
+fn a_colour_picked_for_a_senders_avatar_colours_their_initials_until_taken_back() {
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = open(&mut app);
     cx.simulate_keystrokes("j");
     let blue = nimbra_core::label_colors::PALETTE[6].1;
-    let (address, offered) = nimbra.read_with(cx, |nimbra, _| {
-        let offered = nimbra
-            .message_menu(0)
-            .iter()
-            .any(|(action, _, _)| *action == super::menus::MessageAction::AvatarColor);
-        (nimbra.avatar_address_at(0), offered)
-    });
-    let address = address.expect("the sample sender shows as initials");
-    assert!(offered);
+    let address = nimbra
+        .read_with(cx, |nimbra, _| nimbra.avatar_address_at(0))
+        .expect("the sample sender shows as initials");
     let tone = |nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext| {
         nimbra.read_with(cx, |nimbra, _| {
             let mail = &nimbra.mails[nimbra.selected];
