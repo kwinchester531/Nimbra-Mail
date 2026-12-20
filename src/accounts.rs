@@ -1125,6 +1125,7 @@ impl Nimbra {
             Some(entry) => entry.email = email.to_string(),
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    mailboxes: Default::default(),
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),

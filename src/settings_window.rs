@@ -9970,6 +9970,7 @@ mod provider_tests {
     fn account(host: Option<&str>, oauth: Option<&str>) -> crate::settings::AccountRef {
         let server = |host: &str| Server::new(host, 993, Security::Tls);
         crate::settings::AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),

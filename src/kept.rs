@@ -1426,7 +1426,7 @@ impl Nimbra {
             window_of(&self.settings, id) == Window::Everything
                 && self.fills.get(id).is_some_and(|fill| {
                     let progress = fill.progress();
-                    progress.done && progress.error.is_none()
+                    progress.done && progress.stalled.is_none()
                 })
         };
         let asked: Vec<(String, Arc<MailStore>)> = ids

@@ -7345,6 +7345,7 @@ mod tests {
 
     fn account_with(email: &str, aliases: &[(&str, &str)]) -> crate::settings::AccountRef {
         let mut account = crate::settings::AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),

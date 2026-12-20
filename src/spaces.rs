@@ -202,6 +202,7 @@ pub(super) fn sample_spaces(settings: &mut crate::settings::Settings) {
 /// A Gmail account of the settings with nothing set but its id and address.
 fn plain_account(id: &str, email: &str) -> crate::settings::AccountRef {
     crate::settings::AccountRef {
+        mailboxes: Default::default(),
         id: id.to_string(),
         email: email.to_string(),
         name: String::new(),

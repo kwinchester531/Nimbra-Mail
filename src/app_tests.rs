@@ -65,6 +65,7 @@ pub(super) fn account(
     servers: Option<crate::servers::Servers>,
 ) -> crate::settings::AccountRef {
     crate::settings::AccountRef {
+        mailboxes: Default::default(),
         shared_mailboxes: Vec::new(),
         space: None,
         nickname: String::new(),
