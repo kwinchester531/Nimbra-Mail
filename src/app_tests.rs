@@ -67,6 +67,7 @@ fn account(
     crate::settings::AccountRef {
         shared_mailboxes: Vec::new(),
         space: None,
+        mailboxes: Default::default(),
         nickname: String::new(),
         color: None,
         id: id.to_string(),

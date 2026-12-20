@@ -213,6 +213,7 @@ fn plain_account(id: &str, email: &str) -> crate::settings::AccountRef {
         jmap: None,
         own: Default::default(),
         shared_mailboxes: Vec::new(),
+        mailboxes: Default::default(),
         space: None,
     }
 }

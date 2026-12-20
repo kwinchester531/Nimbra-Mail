@@ -6925,6 +6925,7 @@ mod tests {
         let mut account = crate::settings::AccountRef {
             shared_mailboxes: Vec::new(),
             space: None,
+            mailboxes: Default::default(),
             nickname: String::new(),
             color: None,
             id: email.into(),

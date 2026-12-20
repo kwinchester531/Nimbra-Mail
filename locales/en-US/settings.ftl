@@ -629,6 +629,17 @@ settings-account-nickname = Name
 settings-account-nickname-detail = Shown in the sidebar instead of the address. Never sent.
 settings-account-color = Color
 settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
+settings-mailboxes = Mailboxes
+settings-mailbox-archive = Archive
+settings-mailbox-trash = Trash
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Sent
+settings-mailbox-drafts = Drafts
+settings-mailbox-server = Server default
+settings-mailbox-default = { $name } (default)
+settings-mailbox-all-mail = All Mail
+settings-mailbox-gmail-detail = Archiving can also add a label. Gmail keeps its own Trash, Spam, Sent and Drafts.
+settings-mailbox-missing = The folder picked is gone from the server, so its default is used.
 # The group title above signing in again.
 settings-account-sign-in = Sign-in
 settings-account-change-servers = Change servers

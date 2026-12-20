@@ -973,6 +973,7 @@ impl Nimbra {
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),
+                    mailboxes: Default::default(),
                     nickname: String::new(),
                     color: None,
                     id: id.clone(),
@@ -1134,6 +1135,7 @@ impl Nimbra {
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),
+                    mailboxes: Default::default(),
                     nickname: String::new(),
                     color: None,
                     id: id.clone(),
@@ -3856,6 +3858,7 @@ mod tests {
         let account = |id: &str, email: &str, servers: Option<Servers>| AccountRef {
             shared_mailboxes: Vec::new(),
             space: None,
+            mailboxes: Default::default(),
             nickname: String::new(),
             color: None,
             id: id.into(),
@@ -4471,6 +4474,7 @@ mod signing_in_again_tests {
         let mut account = AccountRef {
             shared_mailboxes: Vec::new(),
             space: None,
+            mailboxes: Default::default(),
             nickname: String::new(),
             color: None,
             id: id.clone(),

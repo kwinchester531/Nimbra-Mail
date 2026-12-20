@@ -661,6 +661,7 @@ mod tests {
         let mut account = AccountRef {
             shared_mailboxes: Vec::new(),
             space: None,
+            mailboxes: Default::default(),
             id: "ab".into(),
             email: "ana@Example.org".into(),
             name: "Ana".into(),

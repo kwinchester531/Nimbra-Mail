@@ -5455,9 +5455,127 @@ impl SettingsWindow {
         if account.kind() == AccountKind::Microsoft {
             out.push(self.shared_mailboxes(t, &account, cx));
         }
+        out.extend(self.mailboxes_group(t, &account, cx));
         out.push(self.smime_group(t, &account, cx));
         out.extend(self.account_storage(t, &account.id, cx));
         out
+    }
+
+    /// An account's page › Mailboxes: the folder each of Archive, Trash, Spam, Sent and
+    /// Drafts uses, the server's own unless another is picked (`settings::Mailboxes`).
+    /// Gmail picks only a label Archive adds; a Gmail server over IMAP keeps them all.
+    fn mailboxes_group(
+        &self,
+        t: &Theme,
+        account: &crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use nimbra_core::mail::{Proton, Role};
+        use nimbra_core::settings::Mailboxes;
+        let gmail = account.kind() == AccountKind::Gmail;
+        if account.servers.as_ref().is_some_and(|s| s.is_gmail()) {
+            return None;
+        }
+        let n = self.owner.read(cx);
+        let doing = n
+            .client_for(Some(&account.id))
+            .map(|c| c.role_folders())
+            .unwrap_or_default();
+        // The user's own folders, those doing a job (a picked one is no label now) too.
+        let mut folders: Vec<(String, String)> = n
+            .labels_of(&account.id)
+            .iter()
+            .filter(|l| l.shared.is_none() && !l.fixed && l.proton != Some(Proton::Labels))
+            .map(|l| (l.id.clone(), l.name.clone()))
+            .collect();
+        for (_, label) in &doing {
+            if Mailboxes::ROLES
+                .iter()
+                .any(|r| account.mailboxes.get(*r) == Some(label.id.as_str()))
+            {
+                folders.push((label.id.clone(), label.name.clone()));
+            }
+        }
+        folders.sort_by_key(|(_, name)| name.to_lowercase());
+        folders.dedup_by(|a, b| a.0 == b.0);
+        let roles: &[Role] = if gmail {
+            &[Role::Archive]
+        } else {
+            &Mailboxes::ROLES
+        };
+        let rows = roles
+            .iter()
+            .map(|&role| {
+                let (id, label) = match role {
+                    Role::Archive => ("mailbox-archive", t!("settings-mailbox-archive")),
+                    Role::Trash => ("mailbox-trash", t!("settings-mailbox-trash")),
+                    Role::Spam => ("mailbox-spam", t!("settings-mailbox-spam")),
+                    Role::Sent => ("mailbox-sent", t!("settings-mailbox-sent")),
+                    _ => ("mailbox-drafts", t!("settings-mailbox-drafts")),
+                };
+                let chosen = account.mailboxes.get(role);
+                // Known to be gone: the server's own does the job (`chosen_roles`).
+                let missing = chosen.is_some_and(|chosen| {
+                    if gmail {
+                        !folders.is_empty() && !folders.iter().any(|(id, _)| id == chosen)
+                    } else {
+                        !doing.is_empty()
+                            && !doing.iter().any(|(r, l)| *r == role && l.id == chosen)
+                    }
+                });
+                // The server's own by name while it does the job.
+                let server = match doing.iter().find(|(r, _)| *r == role) {
+                    _ if gmail => t!("settings-mailbox-all-mail").to_string(),
+                    Some((_, folder)) if chosen.is_none() || missing => {
+                        t!("settings-mailbox-default", name = folder.name.as_str()).to_string()
+                    }
+                    _ => t!("settings-mailbox-server").to_string(),
+                };
+                // Not one doing another job: one folder does one.
+                let free: Vec<&(String, String)> = folders
+                    .iter()
+                    .filter(|(id, _)| {
+                        !Mailboxes::ROLES
+                            .iter()
+                            .any(|r| *r != role && account.mailboxes.get(*r) == Some(id.as_str()))
+                    })
+                    .collect();
+                let mut options: Vec<String> = vec![server];
+                options.extend(free.iter().map(|(_, name)| name.clone()));
+                let mut ids: Vec<Option<String>> = vec![None];
+                ids.extend(free.iter().map(|(id, _)| Some(id.clone())));
+                let selected = match chosen {
+                    _ if missing => 0,
+                    Some(chosen) => ids
+                        .iter()
+                        .position(|id| id.as_deref() == Some(chosen))
+                        .unwrap_or(0),
+                    None => 0,
+                };
+                let detail = if missing {
+                    t!("settings-mailbox-missing").to_string()
+                } else if gmail {
+                    t!("settings-mailbox-gmail-detail").to_string()
+                } else {
+                    String::new()
+                };
+                let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                let account_id = account.id.clone();
+                row(
+                    t,
+                    &label,
+                    &detail,
+                    self.choice_list(t, id, &options, selected, cx, move |this, i, cx| {
+                        let picked = ids.get(i).cloned().flatten();
+                        let account = account_id.clone();
+                        this.owner
+                            .update(cx, |n, cx| n.set_mailbox(&account, role, picked, cx));
+                        cx.notify();
+                    }),
+                )
+            })
+            .collect();
+        Some(group(t, Some(&t!("settings-mailboxes")), rows))
     }
 
     /// The address field is for the account shown, with a placeholder at its domain; what
@@ -9972,6 +10090,7 @@ mod provider_tests {
         crate::settings::AccountRef {
             shared_mailboxes: Vec::new(),
             space: None,
+            mailboxes: Default::default(),
             nickname: String::new(),
             color: None,
             id: "a".into(),

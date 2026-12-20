@@ -811,6 +811,7 @@ mod tests {
     fn an_account_is_shown_by_its_name_then_its_nickname_then_its_address() {
         let mut account = crate::settings::AccountRef {
             shared_mailboxes: Vec::new(),
+            mailboxes: Default::default(),
             nickname: String::new(),
             color: None,
             id: "a".into(),
