@@ -2129,6 +2129,11 @@ impl Nimbra {
             return;
         }
         entry.mailboxes.set(role, label.as_deref());
+        let connection = self.client_for(Some(account));
+        let address = connection
+            .as_ref()
+            .map_or(0, |c| Arc::as_ptr(c) as *const () as usize);
+        self.mailboxes_settling.insert(account.to_string(), address);
         self.save_settings(cx);
         self.reconnect(account, cx);
         cx.notify();
