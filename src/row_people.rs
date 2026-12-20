@@ -6,7 +6,7 @@ use nimbra_core::accounts::Held;
 use nimbra_core::mail::{Authenticity, Person, View};
 
 use super::Nimbra;
-use super::pictures::{face_of, held};
+use super::pictures::held;
 use crate::data::{Mail, initials, tone_for};
 use crate::ui::dp;
 
@@ -111,8 +111,8 @@ impl Nimbra {
     }
 
     /// The face of someone row `m` names: as the row's sender's is drawn (`sender_face`)
-    /// when they wrote its latest message; the user's own account's picture in Sent
-    /// and Drafts or on their own copy; anyone else's as unvouched for.
+    /// when they wrote its latest message; the user's own account's (picture, colour and
+    /// initials) in Sent and Drafts or on their own copy; anyone else's as unvouched for.
     fn named_face(&self, m: &Mail, n: &Named, size: f32) -> AnyElement {
         let address = &n.person.address;
         let label = n.person.label();
@@ -124,12 +124,8 @@ impl Nimbra {
         } else {
             Held::Received(Authenticity::Unknown)
         };
-        face_of(
-            self.picture_held(address, held),
-            tone_for(label),
-            &initials(label),
-            size,
-        )
+        // Through `face_held`: the user's own wears their account's look, as everywhere.
+        self.face_held(address, held, tone_for(label), &initials(label), size)
     }
 
     /// Row `m`'s avatar: the first person it names in front of the second, if there is
