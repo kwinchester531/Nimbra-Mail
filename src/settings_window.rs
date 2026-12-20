@@ -5554,6 +5554,9 @@ impl SettingsWindow {
                 };
                 let detail = if missing {
                     t!("settings-mailbox-missing").to_string()
+                } else if chosen.is_some() && matches!(role, Role::Trash | Role::Spam) {
+                    // Emptying it deletes all that is in the folder picked, for good.
+                    t!("settings-mailbox-emptied").to_string()
                 } else if gmail {
                     t!("settings-mailbox-gmail-detail").to_string()
                 } else {
