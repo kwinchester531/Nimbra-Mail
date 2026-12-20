@@ -124,3 +124,5 @@ list-section-rest = ALLT ANNAT
 
 list-drag-other-account = De konversationerna hör till ett annat konto.
 list-drag-already-in-inbox = Redan i inkorgen.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Jag

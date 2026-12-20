@@ -336,8 +336,27 @@ pub fn inbox() -> Vec<Mail> {
             });
         m.has_attachments = Some(m.rich || files);
         m.has_invite = Some(invite);
+        m.cast = sample_cast(m);
     }
     mails
+}
+
+/// Who a sample thread names (`Row::cast`), from its messages, as a listed row has them.
+fn sample_cast(m: &Mail) -> mail::Cast {
+    let people: Vec<mail::Met> = m
+        .earlier
+        .iter()
+        .rev()
+        .map(|e| &e.header)
+        .chain([&m.header])
+        .map(|h| mail::Met {
+            from: h.from.clone(),
+            to: h.to.clone(),
+            cc: h.cc.clone(),
+            ..mail::Met::default()
+        })
+        .collect();
+    mail::Cast::of(&people)
 }
 
 /// Who each sample thread is from, for their picture: the companies' mail and that of the

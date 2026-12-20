@@ -124,3 +124,5 @@ list-section-rest = ΟΛΑ ΤΑ ΥΠΟΛΟΙΠΑ
 
 list-drag-other-account = Αυτές οι συζητήσεις ανήκουν σε άλλον λογαριασμό.
 list-drag-already-in-inbox = Βρίσκεται ήδη στα Εισερχόμενα.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Εγώ

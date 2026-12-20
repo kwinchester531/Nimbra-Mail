@@ -128,3 +128,5 @@ list-section-rest = EVERYTHING ELSE
 
 list-drag-other-account = Those conversations belong to another account.
 list-drag-already-in-inbox = Already in the inbox.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Me

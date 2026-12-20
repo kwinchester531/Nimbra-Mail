@@ -172,6 +172,8 @@ mod panes;
 
 #[path = "pictures.rs"]
 mod pictures;
+#[path = "row_people.rs"]
+mod row_people;
 
 #[path = "shortcuts_sheet.rs"]
 mod shortcuts_sheet;

@@ -124,3 +124,5 @@ list-section-rest = ALT ANDET
 
 list-drag-other-account = De samtaler hører til en anden konto.
 list-drag-already-in-inbox = Allerede i indbakken.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Mig

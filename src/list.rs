@@ -851,14 +851,15 @@ impl Nimbra {
         ))
     }
 
-    /// A row's sender picture, which turns into its checkbox under the pointer, and on
-    /// every row while any is picked. A click on it picks the row (or not) without opening it.
+    /// A row's picture (its two people's, stacked: `row_faces`), which turns into its
+    /// checkbox under the pointer, and on every row while any is picked. A click on it picks the row (or not) without opening it.
     fn pick_box(
         &self,
         t: &Theme,
         i: usize,
         picked: bool,
         size: f32,
+        ring: Hsla,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let m = &self.mails[i];
@@ -887,7 +888,7 @@ impl Nimbra {
                 div()
                     .absolute()
                     .inset_0()
-                    .child(self.sender_avatar(m, self.in_drafts(), size))
+                    .child(self.row_faces(m, size, ring))
                     .map(|d| {
                         if picking {
                             d.invisible()
@@ -1076,7 +1077,8 @@ impl Nimbra {
         let subject = short(&subject, subject_max);
         // A search's words, lit in its rows; the preview starts where they are found.
         let found: &[String] = if search { &self.search_words } else { &[] };
-        let sender = m.shown_sender(self.mailbox.base() == View::Drafts);
+        let (sender, more) = self.row_names(m);
+        let sender_max = sender_max.saturating_sub(more.as_ref().map_or(0, |m| m.len() + 1));
         // On lines of its own the start of the email wraps to two lines; beside the
         // subject, what the subject leaves.
         // On one line, a dash between them takes two characters more.
@@ -1172,6 +1174,14 @@ impl Nimbra {
 
         // Its draft being saved: dimmed, and it does not open until the save is answered.
         let saving = self.draft_saving(m);
+        // The row's own colour, solid: what parts two stacked faces (`row_faces`).
+        let ring = if selected || picked {
+            t.surface.blend(t.selected)
+        } else if striped {
+            t.surface.blend(t.stripe())
+        } else {
+            t.surface
+        };
         div()
             .id(("row", row_id(m, self.account_of(m))))
             .group("row")
@@ -1272,7 +1282,7 @@ impl Nimbra {
                     .flex_none()
                     .items_center()
                     .h(dp(text.beside()))
-                    .child(self.pick_box(t, i, picked, text.avatar, cx)),
+                    .child(self.pick_box(t, i, picked, text.avatar, ring, cx)),
             )
             .child(
                 div()
@@ -1302,7 +1312,19 @@ impl Nimbra {
                                     .whitespace_nowrap()
                                     .overflow_hidden()
                                     .child(lit(t, short(&sender, sender_max), found));
-                                let count = m.thread.clone().map(|n| mono(n, t.text3));
+                                // How many more people it has: kept whole, the names give way.
+                                let more = more
+                                    .clone()
+                                    .map(|more| div().flex_none().text_color(t.text3).child(more));
+                                let name = div()
+                                    .flex()
+                                    .min_w(dp(0.))
+                                    .gap(dp(4.))
+                                    .child(name)
+                                    .children(more);
+                                // How many messages, in a pill so it is never read as
+                                // more people ("+2").
+                                let count = m.thread.clone().map(|n| count_pill(t, n));
                                 if text.one_line {
                                     d.child(
                                         div()
@@ -2982,6 +3004,26 @@ fn files_beside_subject(attached: Attached, line: usize, char_w: f32) -> Option<
 }
 
 /// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
+/// A conversation's message count beside its names, in a pill like the paperclip's
+/// (`attachment_pill`).
+fn count_pill(t: &Theme, count: String) -> Div {
+    div()
+        .relative()
+        .top(dp(-0.5))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(dp(18.))
+        .min_w(dp(18.))
+        .px(dp(5.))
+        .rounded_full()
+        .bg(t.hover)
+        .border_1()
+        .border_color(t.border)
+        .child(mono(count, t.text2))
+}
+
 fn pill_chars(attached: Attached, char_w: f32) -> usize {
     ((attached.width() + 6.) / char_w).ceil() as usize
 }

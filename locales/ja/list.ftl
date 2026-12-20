@@ -119,3 +119,5 @@ list-section-rest = その他すべて
 
 list-drag-other-account = それらの会話は別のアカウントのものです。
 list-drag-already-in-inbox = すでに受信ボックスにあります。
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = 自分

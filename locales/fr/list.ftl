@@ -132,3 +132,5 @@ list-section-rest = TOUT LE RESTE
 
 list-drag-other-account = Ces conversations appartiennent à un autre compte.
 list-drag-already-in-inbox = Déjà dans la boîte de réception.
+# The user, among the people a conversation names in the list ("Ana, Me").
+list-me = Moi

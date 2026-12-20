@@ -2907,3 +2907,41 @@ fn space_with_several_picked_opens_nothing() {
     cx.simulate_keystrokes("space");
     assert_eq!(nimbra.read_with(cx, |n, _| n.selected), rows[0]);
 }
+
+#[test]
+fn a_row_names_two_people_the_user_last_and_counts_the_rest() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = open(&mut app);
+    let person = |name: &str, address: &str| mail::Person {
+        name: name.into(),
+        address: address.into(),
+    };
+    let names = nimbra.update(cx, |nimbra, _| {
+        let me = nimbra.own_addresses(&nimbra.account_id).remove(0);
+        let mut m = crate::data::Mail::default();
+        m.cast.senders = vec![
+            person("Me", &me),
+            person("Ana Lima", "ana@x.test"),
+            person("Ben Ode", "ben@x.test"),
+            person("Cy", "cy@x.test"),
+        ];
+        m.cast.recipients = vec![person("Me", &me.to_uppercase())];
+        nimbra.mailbox = View::Inbox;
+        let inbox = nimbra.row_names(&m);
+        nimbra.mailbox = View::Sent;
+        let sent = nimbra.row_names(&m);
+        m.cast.recipients.insert(0, person("", "dee@x.test"));
+        let shared = nimbra.row_names(&m);
+        [inbox, sent, shared]
+    });
+    let shown =
+        |(names, more): &(gpui::SharedString, Option<String>)| (names.to_string(), more.clone());
+    assert_eq!(
+        names.each_ref().map(shown),
+        [
+            ("Ana, Ben".into(), Some("+2".into())),
+            ("Me".into(), None),
+            ("dee, Me".into(), None),
+        ]
+    );
+}
