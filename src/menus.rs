@@ -36,9 +36,6 @@ pub(super) enum MessageAction {
     /// Its email as in the light theme, or back to the dark one (`toggle_light`): a
     /// switch in its row, the menu staying open.
     ToggleLight,
-    /// The colour of its sender's initials (`set_avatar_color`): swatches in its row, the
-    /// menu staying open.
-    AvatarColor,
     /// Writing help's summary and translation of this message alone (`ai_ui`).
     AiSummarize,
     AiTranslate,
@@ -57,11 +54,7 @@ impl MessageAction {
     fn group(self) -> u8 {
         match self {
             Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
-            Self::AiSummarize
-            | Self::AiTranslate
-            | Self::TextSize
-            | Self::ToggleLight
-            | Self::AvatarColor => 1,
+            Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
             Self::Print | Self::CopyLink | Self::ViewSource => 2,
             Self::Block | Self::Delete | Self::Restore => 3,
         }
@@ -157,6 +150,9 @@ pub(super) enum Menu {
     /// A message's own ⋯ in the reader, by its place there (0 the latest, k + 1 is
     /// `earlier[k]`).
     Message(usize),
+    /// The colours for the initials of a message's sender, from a click on their avatar
+    /// in the reader (`set_avatar_color`), by the message's place as `Message`'s.
+    AvatarColor(usize),
 }
 
 /// What an item of the signature menu does.
@@ -1737,15 +1733,6 @@ impl MenuPopup {
             cx.notify();
             return;
         }
-        // Return steps to the next colour, the menu staying open.
-        if self
-            .colors
-            .as_ref()
-            .is_some_and(|(row, _, _)| *row == index)
-        {
-            self.step_color(1, cx);
-            return;
-        }
         if self.arrows.contains(&index) {
             self.owner
                 .update(cx, |owner, cx| owner.row_sub(index, true, cx))
@@ -1868,10 +1855,7 @@ impl MenuPopup {
             "right" | "left" if self.fold_active(keystroke.key == "right", cx) => {}
             // While a search is typed, ← moves in it.
             "left" if self.sub && !self.searching(cx) => self.dismiss(window, cx),
-            "right" | "left"
-                if self.active.is_some()
-                    && self.colors.as_ref().map(|(row, _, _)| *row) == self.active =>
-            {
+            "right" | "left" if self.colors.is_some() => {
                 self.step_color(if keystroke.key == "right" { 1 } else { -1 }, cx)
             }
             "right" if self.active.is_some_and(|a| self.arrows.contains(&a)) => {
@@ -1957,10 +1941,6 @@ impl MenuPopup {
             .pb(dp(COLOR_PAD.2))
             .pl(dp(COLOR_PAD.3))
             .rounded(dp(8.))
-            .when(self.active == Some(index), |d| d.bg(t.hover))
-            .on_hover(
-                cx.listener(move |this, hovered: &bool, _, cx| this.hover_row(index, *hovered, cx)),
-            )
             .child(
                 div()
                     .flex()
@@ -1990,7 +1970,7 @@ impl MenuPopup {
 
     /// `hex` (None: the automatic colour) for the sender of the message the menu is for.
     fn pick_color(&mut self, hex: Option<String>, cx: &mut Context<Self>) {
-        let Menu::Message(at) = self.menu else {
+        let Menu::AvatarColor(at) = self.menu else {
             return;
         };
         let Some((_, picked, side)) = &mut self.colors else {
@@ -2770,6 +2750,11 @@ impl Nimbra {
                     .map(|(_, icon, label)| (icon, label, t.text2))
                     .collect()
             }
+            // Its one row: the colours.
+            Menu::AvatarColor(at) => {
+                colors = Some((0, self.avatar_color_at(at), Default::default()));
+                vec![("palette", t!("actions-menu-avatar-color"), t.text2)]
+            }
             Menu::Message(index) => {
                 let menu = self.message_menu(index);
                 self.message_actions = menu.iter().map(|(action, _, _)| *action).collect();
@@ -2781,15 +2766,6 @@ impl Nimbra {
                     .iter()
                     .position(|a| *a == MessageAction::ToggleLight)
                     .map(|row| (row, self.light_shown.contains(&self.message_key_at(index))));
-                colors = actions
-                    .iter()
-                    .position(|a| *a == MessageAction::AvatarColor)
-                    .map(|row| {
-                        let side = crate::side_scroll::SideScroll::default();
-                        let picked = self.avatar_color_at(index);
-                        side.reveal(super::space_menu::swatch_index(picked.as_deref()));
-                        (row, picked, side)
-                    });
                 menu.into_iter()
                     .map(|(_, icon, label)| (icon, label, t.text2))
                     .collect()
@@ -2995,6 +2971,8 @@ impl Nimbra {
         // so it keeps the same space on its right as on its left.
         let width = if menu == Menu::Queue {
             super::queue::QUEUE_WIDTH
+        } else if colors.is_some() {
+            super::space_menu::COLOR_STRIP + 2. * (6. + 1.)
         } else if menu == Menu::From {
             let longest = from_rows
                 .iter()
@@ -3073,6 +3051,11 @@ impl Nimbra {
                 Some((left, bottom, _)) => (left, bottom + 6.),
                 None => (pane_left, 50.),
             },
+            // Under the avatar, from its left edge.
+            Menu::AvatarColor(_) => match anchored {
+                Some((left, bottom, _)) => (left, bottom + 4.),
+                None => (pane_left + 60., 120.),
+            },
             Menu::More | Menu::Message(_) => match anchored {
                 Some((_, bottom, right)) => (right - width, bottom + 4.),
                 None => (from_screen(viewport.width) - 20. - width, 50.),
@@ -3121,7 +3104,12 @@ impl Nimbra {
         // A menu under its button stays inside the window, however narrow.
         let left = if matches!(
             menu,
-            Menu::Labels | Menu::MoveTo | Menu::More | Menu::Message(_) | Menu::Queue
+            Menu::Labels
+                | Menu::MoveTo
+                | Menu::More
+                | Menu::Message(_)
+                | Menu::Queue
+                | Menu::AvatarColor(_)
         ) && beside.is_none()
         {
             left.min(from_screen(viewport.width) - width - 8.).max(8.)
@@ -3654,14 +3642,6 @@ impl Nimbra {
                 t!("actions-menu-appearance"),
             ));
         }
-        // While its sender shows as initials: the colour they are on.
-        if self.avatar_address_at(at).is_some() {
-            items.push((
-                MessageAction::AvatarColor,
-                "palette",
-                t!("actions-menu-avatar-color"),
-            ));
-        }
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
         if !draft {
             if nimbra_core::links::message_link(&header.message_id).is_some() {
@@ -3940,8 +3920,6 @@ impl Nimbra {
                     self.toggle_block_from(from, cx)
                 }
                 Some(MessageAction::ToggleLight) => self.toggle_light(at, cx),
-                // Its swatches pick, the menu staying open (`MenuPopup::pick_color`).
-                Some(MessageAction::AvatarColor) => {}
                 Some(MessageAction::TextSize) => self.in_menu_host(cx, move |this, window, cx| {
                     this.toggle_text_size(at, window, cx)
                 }),
@@ -4036,8 +4014,9 @@ impl Nimbra {
                     self.row_action(row, action, cx);
                 }
             }
-            // Actions has no items: its rows have buttons of their own.
-            (Menu::Queue, _) => {}
+            // Actions has no items: its rows have buttons of their own; nor the colours,
+            // whose swatches pick (`MenuPopup::pick_color`).
+            (Menu::Queue | Menu::AvatarColor(_), _) => {}
         }
     }
 
@@ -4805,7 +4784,8 @@ impl Nimbra {
             | Menu::Ai(_)
             | Menu::Mailbox(_)
             | Menu::Hidden(_)
-            | Menu::Queue => {
+            | Menu::Queue
+            | Menu::AvatarColor(_) => {
                 return None;
             }
             Menu::Labels => panel
