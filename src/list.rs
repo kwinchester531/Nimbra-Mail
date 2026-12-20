@@ -852,7 +852,8 @@ impl Nimbra {
     }
 
     /// A row's picture (its two people's, stacked: `row_faces`), which turns into its
-    /// checkbox under the pointer, and on every row while any is picked. A click on it picks the row (or not) without opening it.
+    /// checkbox under the pointer, and on every row while any is picked. A click on it
+    /// picks the row (or not) without opening it.
     fn pick_box(
         &self,
         t: &Theme,
@@ -3003,7 +3004,6 @@ fn files_beside_subject(attached: Attached, line: usize, char_w: f32) -> Option<
     (attached.any() && line >= chars + MIN_SUBJECT).then_some(chars)
 }
 
-/// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
 /// A conversation's message count beside its names, in a pill like the paperclip's
 /// (`attachment_pill`).
 fn count_pill(t: &Theme, count: String) -> Div {
@@ -3024,6 +3024,7 @@ fn count_pill(t: &Theme, count: String) -> Div {
         .child(mono(count, t.text2))
 }
 
+/// The characters of a line (`char_w` wide) `attachment_pill` takes, with the gap before it.
 fn pill_chars(attached: Attached, char_w: f32) -> usize {
     ((attached.width() + 6.) / char_w).ceil() as usize
 }

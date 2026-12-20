@@ -4,6 +4,7 @@
 
 ### New
 - **Show one email light in the dark theme.** A message's ⋯ menu has a new Appearance switch in the dark theme: it shows just that email light, as its sender made it, while the rest stays dark, and flips back with the menu still open to compare. The menu is now grouped with lines, with View source and Copy Nimbra link (as Copy link is now called, since its link only opens in Nimbra) moved down beside Print. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **List rows name the people in a conversation.** A conversation's row now names up to two of the people writing in it and counts the rest ("Ana, Ben +2"), with their two pictures stacked; you come last, as Me. In Sent and Drafts it names who you wrote to. The number of messages now sits in a small pill beside the names. Conversations kept from before name their sender as before until they're next updated. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 - **View source opens from a message's details in the main window.** The View source button in a message's details did nothing in the main window. It now opens the source there too, as it does in a message window. Thanks, [kwinchester531](https://github.com/kwinchester531).
