@@ -281,6 +281,7 @@ pub(super) fn paused_note(
         Stalled::SignedOut => t!("app-kept-paused-signed-out"),
         Stalled::SlowDown => t!("app-kept-paused-slow-down"),
         Stalled::NoAnswer => t!("app-kept-paused-no-answer"),
+        Stalled::DailyLimit => t!("app-kept-paused-daily-limit"),
     };
     // Once that time has come it is trying again: only why.
     Some(match at.filter(|at| *at > SystemTime::now()) {

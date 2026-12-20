@@ -241,6 +241,8 @@ app-kept-paused-offline = Paused: offline
 app-kept-paused-signed-out = Paused: signed out
 app-kept-paused-slow-down = Paused: the server asked to slow down
 app-kept-paused-no-answer = Paused: the server isn’t answering
+# Gmail limits how much an account downloads a day: Nimbra waits for room again.
+app-kept-paused-daily-limit = Paused: daily download limit
 # One of those, and when it tries again. { $why } is one of them; { $time } is a time of
 # day ("12:10 PM").
 app-kept-paused-retry = { $why }. Retrying at { $time }
