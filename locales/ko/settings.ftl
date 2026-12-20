@@ -233,6 +233,7 @@ settings-text-size-back-to-default = 기본으로 되돌리기
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra 다크
 settings-app-icon-daybreak = 새벽
 settings-app-icon-borealis = 오로라
 settings-app-icon-ember = 잉걸불

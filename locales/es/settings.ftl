@@ -233,6 +233,7 @@ settings-text-size-back-to-default = Volver al predeterminado
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra oscuro
 settings-app-icon-daybreak = Amanecer
 settings-app-icon-borealis = Boreal
 settings-app-icon-ember = Brasa

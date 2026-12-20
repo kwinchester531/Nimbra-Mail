@@ -233,6 +233,7 @@ settings-text-size-back-to-default = Vissza az alapértelmezettre
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra sötét
 settings-app-icon-daybreak = Hajnal
 settings-app-icon-borealis = Sarki fény
 settings-app-icon-ember = Parázs

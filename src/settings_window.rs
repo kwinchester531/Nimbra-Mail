@@ -377,7 +377,7 @@ pub(super) struct SettingsWindow {
     /// The window's device pixels per screen point, for pictures made to its pixels.
     scale: f32,
     /// The app icons' thumbnails being made, for the appearance and pixels asked.
-    thumbs_making: Option<(bool, u32)>,
+    thumbs_making: Option<u32>,
     /// Each list field's place in the window (left, bottom, width), by the choice's id.
     choice_anchors: std::cell::RefCell<HashMap<&'static str, ChoiceAnchor>>,
     /// The "Send new messages from" field's place in the window, as `sig_anchor`.
@@ -4478,14 +4478,13 @@ impl SettingsWindow {
         let name_width = ((self.room - GAP * (per - 1) as f32) / per as f32).max(24.);
         // The thumbnails are made at the pixels they take, so none is drawn scaled.
         let pixels = (crate::app_icon::THUMB * crate::ui::zoom() * self.scale).round() as u32;
-        let dark = t.dark;
         let missing = crate::app_icon::CHOICES
             .iter()
-            .any(|c| c.thumbnail(dark, pixels).is_none());
-        if missing && self.thumbs_making != Some((dark, pixels)) {
-            self.thumbs_making = Some((dark, pixels));
+            .any(|c| c.thumbnail(pixels).is_none());
+        if missing && self.thumbs_making != Some(pixels) {
+            self.thumbs_making = Some(pixels);
             cx.spawn(async move |this, cx| {
-                cx.background_spawn(async move { crate::app_icon::make_thumbnails(dark, pixels) })
+                cx.background_spawn(async move { crate::app_icon::make_thumbnails(pixels) })
                     .await;
                 this.update(cx, |_, cx| cx.notify()).ok();
             })
@@ -4494,7 +4493,7 @@ impl SettingsWindow {
         let mut tile = |at: usize, choice: &'static crate::app_icon::Choice| {
             let on = choice.key == current;
             // Its room stays empty for the moment its thumbnail is being made.
-            let picture = match choice.thumbnail(dark, pixels) {
+            let picture = match choice.thumbnail(pixels) {
                 Some(thumb) => gpui::img(thumb)
                     .size(dp(crate::app_icon::THUMB))
                     .into_any_element(),

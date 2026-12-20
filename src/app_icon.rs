@@ -1,8 +1,8 @@
 //! The app's icon in the Dock: the default (the bundle's own, from `assets/AppIcon.icon`)
 //! or one of the alternates picked in Settings › Appearance. An alternate is the Dock icon
 //! while Nimbra runs, and the Dock tile plug-in (macos/DockTile) keeps it there while it is
-//! closed; Finder shows the bundle's own (changing that would mean writing into the signed
-//! app). The choice is kept next to the window's frame and put back at launch.
+//! closed, and Finder shows it as the app's custom icon (as it shows one set in Get Info).
+//! The choice is kept next to the window's frame and put back at launch.
 //!
 //! The alternates are designed in Figma (🎨 Brand · App icon › Alternate app icons). Each
 //! is a picture from there, rendered through Icon Composer to a 512 px PNG with the Dock's
@@ -14,7 +14,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 /// An icon to choose: its key (kept in `app-icon.json`, and naming its message
 /// `settings-app-icon-<key>`, its name in Settings) and its picture for the Dock (none for
-/// the default, the bundle's own), which Settings shows too.
+/// the default, the bundle's own), which Settings shows too (the default's light picture,
+/// as macOS shows it unless its icons are set to dark).
 pub struct Choice {
     pub key: &'static str,
     png: Option<&'static [u8]>,
@@ -34,11 +35,12 @@ macro_rules! alternate {
 }
 
 /// Every icon, the default first, in the order Settings shows them.
-pub const CHOICES: [Choice; 15] = [
+pub const CHOICES: [Choice; 16] = [
     Choice {
         key: DEFAULT,
         png: None,
     },
+    alternate!("nimbra-dark"),
     alternate!("daybreak"),
     alternate!("borealis"),
     alternate!("ember"),
@@ -60,37 +62,35 @@ pub const DEFAULT: &str = "nimbra";
 /// The size Settings shows an icon at, in points.
 pub const THUMB: f32 = 64.;
 
-/// The default icon in each appearance, as the alternates are made (`scripts/app-icons.py`).
+/// The default icon's light look, as the alternates are made (`scripts/app-icons.py`).
 const DEFAULT_LIGHT: &[u8] = include_bytes!("../assets/app-icons/nimbra.png");
-const DEFAULT_DARK: &[u8] = include_bytes!("../assets/app-icons/nimbra-dark.png");
 
-/// Thumbnails by icon, appearance (the default's) and pixels.
-type Thumbs = std::collections::HashMap<(&'static str, bool, u32), Arc<gpui::Image>>;
+/// Thumbnails by icon and pixels.
+type Thumbs = std::collections::HashMap<(&'static str, u32), Arc<gpui::Image>>;
 
 /// Thumbnails made so far (`make_thumbnails`).
 static THUMBS: LazyLock<Mutex<Thumbs>> = LazyLock::new(Default::default);
 
 impl Choice {
-    /// What Settings shows, `pixels` wide: the default in the appearance in use (`dark`), as
-    /// the Dock does. `None` until `make_thumbnails` has made it.
-    pub fn thumbnail(&self, dark: bool, pixels: u32) -> Option<Arc<gpui::Image>> {
+    /// What Settings shows, `pixels` wide. `None` until `make_thumbnails` has made it.
+    pub fn thumbnail(&self, pixels: u32) -> Option<Arc<gpui::Image>> {
         let thumbs = THUMBS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        thumbs.get(&self.thumb_key(dark, pixels)).cloned()
+        thumbs.get(&self.thumb_key(pixels)).cloned()
     }
 
-    fn thumb_key(&self, dark: bool, pixels: u32) -> (&'static str, bool, u32) {
-        (self.key, dark && self.png.is_none(), pixels.clamp(16, 512))
+    fn thumb_key(&self, pixels: u32) -> (&'static str, u32) {
+        (self.key, pixels.clamp(16, 512))
     }
 }
 
 /// Makes every icon's thumbnail `pixels` wide that isn't made yet, from its 512 px picture
 /// at exactly the pixels it is drawn at: the GPU draws a picture shrunk or grown with jagged
 /// or soft edges. Blocking (a few tens of milliseconds): call it off the main thread.
-pub fn make_thumbnails(dark: bool, pixels: u32) {
+pub fn make_thumbnails(pixels: u32) {
     for choice in &CHOICES {
-        let key = choice.thumb_key(dark, pixels);
+        let key = choice.thumb_key(pixels);
         let made = THUMBS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -98,14 +98,10 @@ pub fn make_thumbnails(dark: bool, pixels: u32) {
         if made {
             continue;
         }
-        let source = match choice.png {
-            Some(png) => png,
-            None if key.1 => DEFAULT_DARK,
-            None => DEFAULT_LIGHT,
-        };
+        let source = choice.png.unwrap_or(DEFAULT_LIGHT);
         let image = Arc::new(gpui::Image::from_bytes(
             gpui::ImageFormat::Png,
-            shrunk(source, key.2).unwrap_or_else(|| source.to_vec()),
+            shrunk(source, key.1).unwrap_or_else(|| source.to_vec()),
         ));
         THUMBS
             .lock()
@@ -142,6 +138,10 @@ pub fn restore() {
         show(choice);
         // For the Dock tile plug-in, also when the choice was kept before it came.
         tell_dock(choice.key);
+        // Again after an update, which puts back a bundle without it.
+        if choice.png.is_some() {
+            tell_finder(choice);
+        }
     }
 }
 
@@ -156,6 +156,7 @@ pub fn choose(key: &str) {
     CURRENT.with(|current| current.set(choice.key));
     show(choice);
     tell_dock(choice.key);
+    tell_finder(choice);
     if crate::window_frame::kept() {
         SAVING.set(choice.key);
         std::thread::spawn(save);
@@ -200,6 +201,49 @@ fn tell_dock(key: &str) {
 #[cfg(not(target_os = "macos"))]
 fn tell_dock(_: &str) {}
 
+/// Finder (the Applications folder, Launchpad, Spotlight) shows the choice as the app's
+/// custom icon, the default as the bundle's own. Only for a kept choice, and only from an
+/// app bundle: a binary run from a build folder has no icon of its own to change.
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)]
+fn tell_finder(choice: &Choice) {
+    use objc::runtime::{BOOL, Object, YES};
+    use objc::{class, msg_send, sel, sel_impl};
+    if !crate::window_frame::kept() {
+        return;
+    }
+    // SAFETY: main thread. The bundle and workspace are the shared ones, checked for nil;
+    // the NSImage made here is released after use, nil clears the custom icon.
+    unsafe {
+        let bundle: *mut Object = msg_send![class!(NSBundle), mainBundle];
+        let path: *mut Object = if bundle.is_null() {
+            std::ptr::null_mut()
+        } else {
+            msg_send![bundle, bundlePath]
+        };
+        let suffix: *mut Object =
+            msg_send![class!(NSString), stringWithUTF8String: c".app".as_ptr()];
+        if path.is_null() {
+            return;
+        }
+        let app: BOOL = msg_send![path, hasSuffix: suffix];
+        if app != YES {
+            return;
+        }
+        let image = ns_image(choice);
+        let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+        if !workspace.is_null() && (choice.png.is_none() || !image.is_null()) {
+            let _: BOOL = msg_send![workspace, setIcon: image forFile: path options: 0usize];
+        }
+        if !image.is_null() {
+            let _: () = msg_send![image, release];
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tell_finder(_: &Choice) {}
+
 fn find(key: &str) -> Option<&'static Choice> {
     CHOICES.iter().find(|choice| choice.key == key)
 }
@@ -216,15 +260,7 @@ fn show(choice: &Choice) {
         if app.is_null() {
             return;
         }
-        let image: *mut Object = match choice.png {
-            Some(png) => {
-                let data: *mut Object =
-                    msg_send![class!(NSData), dataWithBytes: png.as_ptr() length: png.len()];
-                let image: *mut Object = msg_send![class!(NSImage), alloc];
-                msg_send![image, initWithData: data]
-            }
-            None => std::ptr::null_mut(),
-        };
+        let image = ns_image(choice);
         if choice.png.is_some() && image.is_null() {
             return;
         }
@@ -237,6 +273,28 @@ fn show(choice: &Choice) {
 
 #[cfg(not(target_os = "macos"))]
 fn show(_: &Choice) {}
+
+/// The choice's picture as a retained NSImage (the caller releases it), or nil for the
+/// default or a picture that can't be read.
+///
+/// # Safety
+/// Main thread.
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)]
+unsafe fn ns_image(choice: &Choice) -> *mut objc::runtime::Object {
+    use objc::runtime::Object;
+    use objc::{class, msg_send, sel, sel_impl};
+    let Some(png) = choice.png else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: the NSData copies the bytes; the NSImage made from it is returned retained.
+    unsafe {
+        let data: *mut Object =
+            msg_send![class!(NSData), dataWithBytes: png.as_ptr() length: png.len()];
+        let image: *mut Object = msg_send![class!(NSImage), alloc];
+        msg_send![image, initWithData: data]
+    }
+}
 
 fn path() -> Option<PathBuf> {
     crate::folders::data_file("app-icon.json")
@@ -300,11 +358,7 @@ mod tests {
 
     #[test]
     fn thumbnails_are_made_at_the_pixels_they_are_drawn_at() {
-        for source in CHOICES
-            .iter()
-            .filter_map(|c| c.png)
-            .chain([DEFAULT_LIGHT, DEFAULT_DARK])
-        {
+        for source in CHOICES.iter().filter_map(|c| c.png).chain([DEFAULT_LIGHT]) {
             for pixels in [58, 64, 128, 160] {
                 let png = shrunk(source, pixels).unwrap();
                 let made = image::load_from_memory(&png).unwrap();

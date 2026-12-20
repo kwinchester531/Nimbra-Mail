@@ -233,6 +233,7 @@ settings-text-size-back-to-default = Terug naar standaard
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra donker
 settings-app-icon-daybreak = Dageraad
 settings-app-icon-borealis = Borealis
 settings-app-icon-ember = Gloed

@@ -233,6 +233,7 @@ settings-text-size-back-to-default = デフォルトに戻す
 
 # The app icons' names (Settings › Appearance › App Icon).
 settings-app-icon-nimbra = Nimbra
+settings-app-icon-nimbra-dark = Nimbra ダーク
 settings-app-icon-daybreak = 夜明け
 settings-app-icon-borealis = オーロラ
 settings-app-icon-ember = 残り火
