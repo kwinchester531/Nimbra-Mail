@@ -555,6 +555,8 @@ impl Nimbra {
                 cx.notify();
             }
             Event::Woke | Event::Online => self.check_when_settled(cx),
+            // The fills say so now, not at their next step.
+            Event::Offline => self.wake_fills(),
             Event::DisplayOptions => cx.refresh_windows(),
             Event::Appearance => self.apply_theme(cx),
             // Settings says when macOS has turned these off.
@@ -853,7 +855,11 @@ impl Nimbra {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             if SETTLING.with(|n| n.get()) == turn {
-                this.update(cx, |this, _| this.reset_watches()).ok();
+                this.update(cx, |this, _| {
+                    this.reset_watches();
+                    this.wake_fills();
+                })
+                .ok();
                 crate::integration::end_pauses();
             }
         })

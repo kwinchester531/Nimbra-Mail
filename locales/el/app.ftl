@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Φυλάσσονται έως: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Συμπλήρωση: { $count } συζήτηση μέχρι στιγμής
-       *[other] Συμπλήρωση: { $count } συζητήσεις μέχρι στιγμής
+        [one] Καταμέτρηση αλληλογραφίας: { $count } συζήτηση μέχρι στιγμής
+       *[other] Καταμέτρηση αλληλογραφίας: { $count } συζητήσεις μέχρι στιγμής
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Λήψη μηνυμάτων: απομένει { $count } συζήτηση
-       *[other] Λήψη μηνυμάτων: απομένουν { $count } συζητήσεις
+        [one] Λήψη αλληλογραφίας: απομένει { $count } συζήτηση
+       *[other] Λήψη αλληλογραφίας: απομένουν { $count } συζητήσεις
     }
+app-kept-paused-offline = Σε παύση: εκτός σύνδεσης
+app-kept-paused-signed-out = Σε παύση: έγινε αποσύνδεση
+app-kept-paused-slow-down = Σε παύση: ο διακομιστής ζήτησε επιβράδυνση
+app-kept-paused-no-answer = Σε παύση: ο διακομιστής δεν απαντά
+app-kept-paused-daily-limit = Σε παύση: ημερήσιο όριο λήψης
+app-kept-paused-retry = { $why }. Νέα προσπάθεια στις { $time }
 
 ## Where saved attachments go.
 

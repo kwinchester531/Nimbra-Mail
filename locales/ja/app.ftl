@@ -213,7 +213,7 @@ app-contacts-count = { $n ->
 app-kept-through = { $date }まで保存済み
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-       *[other] 取得中：これまでに{ $count }件の会話
+       *[other] メールを数えています：これまでに{ $count }件の会話
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -224,8 +224,14 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-       *[other] メッセージをダウンロード中：残り{ $count }件の会話
+       *[other] メールをダウンロード中：残り{ $count }件の会話
     }
+app-kept-paused-offline = 一時停止：オフライン
+app-kept-paused-signed-out = 一時停止：サインアウト
+app-kept-paused-slow-down = 一時停止：サーバーから速度を落とすよう求められました
+app-kept-paused-no-answer = 一時停止：サーバーが応答しません
+app-kept-paused-daily-limit = 一時停止：1日のダウンロード上限
+app-kept-paused-retry = { $why }。{ $time }に再試行
 
 ## Where saved attachments go.
 

@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Guardado hasta { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Completando: { $count } conversación hasta ahora
-       *[other] Completando: { $count } conversaciones hasta ahora
+        [one] Contando correo: { $count } conversación hasta ahora
+       *[other] Contando correo: { $count } conversaciones hasta ahora
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Descargando mensajes: queda { $count } conversación
-       *[other] Descargando mensajes: quedan { $count } conversaciones
+        [one] Descargando correo: queda { $count } conversación
+       *[other] Descargando correo: quedan { $count } conversaciones
     }
+app-kept-paused-offline = En pausa: sin conexión
+app-kept-paused-signed-out = En pausa: sesión cerrada
+app-kept-paused-slow-down = En pausa: el servidor pidió ir más despacio
+app-kept-paused-no-answer = En pausa: el servidor no responde
+app-kept-paused-daily-limit = En pausa: límite diario de descarga
+app-kept-paused-retry = { $why }. Se reintenta a las { $time }
 
 ## Where saved attachments go.
 

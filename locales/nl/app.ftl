@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = Bewaard tot en met { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Aanvullen: tot nu toe { $count } gesprek
-       *[other] Aanvullen: tot nu toe { $count } gesprekken
+        [one] E-mail tellen: tot nu toe { $count } gesprek
+       *[other] E-mail tellen: tot nu toe { $count } gesprekken
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Berichten downloaden: nog { $count } gesprek
-       *[other] Berichten downloaden: nog { $count } gesprekken
+        [one] E-mail downloaden: nog { $count } gesprek
+       *[other] E-mail downloaden: nog { $count } gesprekken
     }
+app-kept-paused-offline = Gepauzeerd: offline
+app-kept-paused-signed-out = Gepauzeerd: afgemeld
+app-kept-paused-slow-down = Gepauzeerd: de server vroeg om rustiger aan te doen
+app-kept-paused-no-answer = Gepauzeerd: de server reageert niet
+app-kept-paused-daily-limit = Gepauzeerd: dagelijkse downloadlimiet
+app-kept-paused-retry = { $why }. Nieuwe poging om { $time }
 
 ## Where saved attachments go.
 

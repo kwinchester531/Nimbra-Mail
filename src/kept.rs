@@ -9,8 +9,8 @@ mod refresh;
 
 use super::*;
 use nimbra_core::listing;
-use nimbra_core::mailstore::{self, Backfill, MailStore, Pace, Window};
-use std::time::Instant;
+use nimbra_core::mailstore::{self, Backfill, MailStore, Pace, Stalled, Window};
+use std::time::{Instant, SystemTime};
 
 /// How often what is kept is trimmed to the window and the budget while Nimbra runs.
 const UPKEEP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -262,10 +262,54 @@ pub(super) fn fill_fraction(progress: &mailstore::Progress) -> Option<f32> {
         .then(|| progress.with_messages as f32 / total as f32)
 }
 
+/// Why a fill waits, and when it tries again, for under its bar: the mail service holding
+/// the account back (`cooling`, the app's own wait, which pauses it), else why its last step
+/// failed (`Progress::stalled`). `None` while it goes, and once done.
+pub(super) fn paused_note(
+    progress: &mailstore::Progress,
+    cooling: Option<Duration>,
+) -> Option<String> {
+    if progress.done {
+        return None;
+    }
+    let (why, at) = match cooling.filter(|_| progress.paused) {
+        Some(left) => (Stalled::SlowDown, Some(SystemTime::now() + left)),
+        None => (progress.stalled?, progress.retry_at),
+    };
+    let why = match why {
+        Stalled::Offline => t!("app-kept-paused-offline"),
+        Stalled::SignedOut => t!("app-kept-paused-signed-out"),
+        Stalled::SlowDown => t!("app-kept-paused-slow-down"),
+        Stalled::NoAnswer => t!("app-kept-paused-no-answer"),
+        Stalled::DailyLimit => t!("app-kept-paused-daily-limit"),
+    };
+    // Once that time has come it is trying again: only why.
+    Some(match at.filter(|at| *at > SystemTime::now()) {
+        Some(at) => {
+            let time = crate::when::local(at.into(), crate::when::TIME);
+            t!("app-kept-paused-retry", why = why, time = time).to_string()
+        }
+        None => why.to_string(),
+    })
+}
+
 /// Every row the fill lists is listed (the conversations', and the messages' one by one
 /// where they are kept): what is left is downloading their messages.
 fn listed(progress: &mailstore::Progress) -> bool {
     progress.listed && progress.messages_listed
+}
+
+/// What Settings says of kept mail.
+#[derive(Default)]
+pub(super) struct KeptHint {
+    /// How far (`fill_hint`).
+    pub hint: String,
+    /// The bar's marks while messages download.
+    pub bar: Option<(f32, f32)>,
+    /// Why it waits (`paused_note`).
+    pub paused: Option<String>,
+    /// Every message in the window is kept.
+    pub done: bool,
 }
 
 /// The fills under way, every account's together, for the sidebar.
@@ -743,9 +787,13 @@ impl Nimbra {
                     .timer(Duration::from_secs(wait))
                     .await;
                 let threads = (THREADS * step / 24).max(1);
+                // Before the hold: why, and when it goes on.
+                let held = step == 11;
                 let progress = mailstore::Progress {
                     threads,
                     without_messages: threads,
+                    stalled: held.then_some(Stalled::SlowDown),
+                    retry_at: held.then(|| SystemTime::now() + Duration::from_secs(12)),
                     ..going.clone()
                 };
                 if !set(Some(progress), &this, cx) {
@@ -854,6 +902,13 @@ impl Nimbra {
         self.fail(error, cx);
     }
 
+    /// Every fill takes its next step now (`Backfill::wake`): the network went or came back.
+    pub(super) fn wake_fills(&self) {
+        for fill in self.fills.values() {
+            fill.wake();
+        }
+    }
+
     /// Holds every fill after the page under way (a page of the list is wanted).
     pub(super) fn pause_fills(&mut self) {
         for fill in self.fills.values() {
@@ -945,16 +1000,35 @@ impl Nimbra {
 
     /// What Settings says of an account's kept mail (`fill_hint`), and its bar while its
     /// messages download (`fill_fraction`).
-    pub(super) fn kept_hint(&self, account: &str) -> (String, Option<(f32, f32)>) {
+    pub(super) fn kept_hint(&self, account: &str) -> KeptHint {
         let progress = self.fills.get(account).map(|fill| fill.progress());
         let hint = progress.as_ref().and_then(fill_hint).unwrap_or_default();
         let bar = progress.as_ref().and_then(fill_fraction);
-        (hint, bar.map(|to| self.bar(Some(account), to)))
+        KeptHint {
+            hint,
+            bar: bar.map(|to| self.bar(Some(account), to)),
+            paused: progress
+                .as_ref()
+                .and_then(|p| paused_note(p, self.cooling_left(account))),
+            done: progress.is_some_and(|p| p.done),
+        }
+    }
+
+    /// Why every fill under way waits (`paused_note`), when they all do: the first's. For
+    /// the sidebar's note, and Privacy's while several download.
+    pub(super) fn fills_paused(&self) -> Option<String> {
+        let notes: Option<Vec<String>> = self
+            .fill_progresses()
+            .iter()
+            .filter(|(_, p)| p.running && !p.done)
+            .map(|(account, p)| paused_note(p, self.cooling_left(account)))
+            .collect();
+        notes?.into_iter().next()
     }
 
     /// `kept_hint` for every account, for Privacy: one account's own; while several
     /// download, how many conversations they all have left, with the sidebar's bar.
-    pub(super) fn kept_hint_all(&self) -> (String, Option<(f32, f32)>) {
+    pub(super) fn kept_hint_all(&self) -> KeptHint {
         match self.downloading().map(|d| (d.fraction, d.only)) {
             Some((_, Some(only))) => self.kept_hint(&only),
             Some((fraction, None)) => {
@@ -975,10 +1049,15 @@ impl Nimbra {
                 } else {
                     String::new()
                 };
-                (hint, fraction.map(|f| self.bar(None, f)))
+                KeptHint {
+                    hint,
+                    bar: fraction.map(|f| self.bar(None, f)),
+                    paused: self.fills_paused(),
+                    done: false,
+                }
             }
             None if self.settings.accounts.len() == 1 => self.kept_hint(&self.account_id),
-            None => (String::new(), None),
+            None => KeptHint::default(),
         }
     }
 
@@ -1683,7 +1762,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&filling).as_deref(),
-            Some("Filling in: 4,120 conversations so far")
+            Some("Counting mail: 4,120 conversations so far")
         );
         assert_eq!(fill_fraction(&filling), None);
         // With conversations off, the messages one by one are listed next: how many so
@@ -1712,7 +1791,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&downloading).as_deref(),
-            Some("Downloading messages: 1,250 conversations left")
+            Some("Downloading mail: 1,250 conversations left")
         );
         assert_eq!(fill_fraction(&downloading), Some(7750. / 9000.));
         let done = mailstore::Progress {
@@ -1724,6 +1803,46 @@ mod tests {
         };
         assert_eq!(fill_hint(&done).as_deref(), Some("Kept through March 2025"));
         assert_eq!(fill_hint(&mailstore::Progress::default()), None);
+    }
+
+    #[test]
+    fn a_waiting_fill_says_why_and_when_it_goes_on() {
+        let going = mailstore::Progress {
+            running: true,
+            ..Default::default()
+        };
+        assert_eq!(paused_note(&going, None), None);
+        let offline = mailstore::Progress {
+            stalled: Some(Stalled::Offline),
+            ..going.clone()
+        };
+        assert_eq!(
+            paused_note(&offline, None).as_deref(),
+            Some("Paused: offline")
+        );
+        // With when it tries again, while that is still ahead.
+        let later = mailstore::Progress {
+            retry_at: Some(SystemTime::now() + Duration::from_secs(300)),
+            ..offline.clone()
+        };
+        let note = paused_note(&later, None).unwrap_or_default();
+        assert!(note.starts_with("Paused: offline. Retrying at "), "{note}");
+        // The account held back by its mail service pauses the fill: that is why.
+        let held = mailstore::Progress {
+            paused: true,
+            ..going.clone()
+        };
+        let note = paused_note(&held, Some(Duration::from_secs(60))).unwrap_or_default();
+        assert!(
+            note.starts_with("Paused: the server asked to slow down. Retrying at "),
+            "{note}"
+        );
+        // Not once done.
+        let done = mailstore::Progress {
+            done: true,
+            ..offline
+        };
+        assert_eq!(paused_note(&done, None), None);
     }
 
     #[test]

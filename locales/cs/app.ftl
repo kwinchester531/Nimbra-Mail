@@ -247,10 +247,10 @@ app-contacts-count = { $n ->
 app-kept-through = Uloženo až do: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Doplňování: zatím { $count } konverzace
-        [few] Doplňování: zatím { $count } konverzace
-        [many] Doplňování: zatím { $count } konverzace
-       *[other] Doplňování: zatím { $count } konverzací
+        [one] Počítání pošty: zatím { $count } konverzace
+        [few] Počítání pošty: zatím { $count } konverzace
+        [many] Počítání pošty: zatím { $count } konverzace
+       *[other] Počítání pošty: zatím { $count } konverzací
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -264,11 +264,17 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Stahování zpráv: zbývá { $count } konverzace
-        [few] Stahování zpráv: zbývají { $count } konverzace
-        [many] Stahování zpráv: zbývá { $count } konverzace
-       *[other] Stahování zpráv: zbývá { $count } konverzací
+        [one] Stahování pošty: zbývá { $count } konverzace
+        [few] Stahování pošty: zbývají { $count } konverzace
+        [many] Stahování pošty: zbývá { $count } konverzace
+       *[other] Stahování pošty: zbývá { $count } konverzací
     }
+app-kept-paused-offline = Pozastaveno: offline
+app-kept-paused-signed-out = Pozastaveno: odhlášeno
+app-kept-paused-slow-down = Pozastaveno: server požádal o zpomalení
+app-kept-paused-no-answer = Pozastaveno: server neodpovídá
+app-kept-paused-daily-limit = Pozastaveno: denní limit stahování
+app-kept-paused-retry = { $why }. Další pokus v { $time }
 
 ## Where saved attachments go.
 
