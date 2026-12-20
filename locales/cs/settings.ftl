@@ -677,6 +677,8 @@ settings-account-nickname = Název
 settings-account-nickname-detail = Zobrazuje se v postranním panelu místo adresy. Nikdy se neodesílá.
 settings-account-color = Barva
 settings-account-color-detail = Obarví výběr v postranním panelu, když je zobrazen tento účet.
+settings-account-avatar-color = Barva avataru
+settings-account-avatar-color-detail = Za vašimi iniciálami všude, kde chybí fotka, i u vaší pošty.
 # The group title above signing in again.
 settings-account-sign-in = Přihlášení
 settings-account-change-servers = Změnit servery

@@ -639,6 +639,8 @@ settings-account-nickname = Назва
 settings-account-nickname-detail = Показується на бічній панелі замість адреси. Ніколи не надсилається.
 settings-account-color = Колір
 settings-account-color-detail = Забарвлює виділення на бічній панелі, поки показано цей обліковий запис.
+settings-account-avatar-color = Колір аватара
+settings-account-avatar-color-detail = Фон ваших ініціалів усюди, де немає фото, і у ваших листах теж.
 # The group title above signing in again.
 settings-account-sign-in = Вхід
 settings-account-change-servers = Змінити сервери

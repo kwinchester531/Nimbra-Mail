@@ -615,6 +615,8 @@ settings-account-nickname = Name
 settings-account-nickname-detail = Wird in der Seitenleiste statt der Adresse angezeigt. Wird nie gesendet.
 settings-account-color = Farbe
 settings-account-color-detail = Färbt die Auswahl in der Seitenleiste, solange dieses Konto angezeigt wird.
+settings-account-avatar-color = Avatarfarbe
+settings-account-avatar-color-detail = Hinter deinen Initialen überall, wo kein Foto ist, auch bei deinen E-Mails.
 # The group title above signing in again.
 settings-account-sign-in = Anmeldung
 settings-account-change-servers = Server ändern

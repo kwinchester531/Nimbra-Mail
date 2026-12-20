@@ -615,6 +615,8 @@ settings-account-nickname = Név
 settings-account-nickname-detail = A címe helyett ez látszik az oldalsávon. Soha nem kerül elküldésre.
 settings-account-color = Szín
 settings-account-color-detail = Ezzel a színnel jelöli a kijelölést az oldalsávon, amíg ez a fiók látható.
+settings-account-avatar-color = Avatar színe
+settings-account-avatar-color-detail = A monogramod mögött mindenhol, ahol nincs fénykép, a saját leveleiden is.
 # The group title above signing in again.
 settings-account-sign-in = Bejelentkezés
 settings-account-change-servers = Szerverek módosítása

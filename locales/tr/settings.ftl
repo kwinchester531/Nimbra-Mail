@@ -615,6 +615,8 @@ settings-account-nickname = Ad
 settings-account-nickname-detail = Kenar çubuğunda adres yerine görünür. Asla gönderilmez.
 settings-account-color = Renk
 settings-account-color-detail = Bu hesap gösterilirken kenar çubuğundaki seçimi renklendirir.
+settings-account-avatar-color = Avatar rengi
+settings-account-avatar-color-detail = Fotoğraf olmayan her yerde baş harflerinizin arkasında, kendi e-postalarınızda da.
 # The group title above signing in again.
 settings-account-sign-in = Oturum açma
 settings-account-change-servers = Sunucuları değiştir

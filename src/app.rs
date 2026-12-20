@@ -1971,6 +1971,7 @@ impl Nimbra {
         }
         crate::ui::set_zoom_to_fit(settings.zoom(), cx);
         crate::usage::opened(settings.usage_counts);
+        crate::data::note_picked_tones(&settings);
         // Screenshots show the sample account with signatures of its own.
         if !screen.is_empty() && settings.accounts.is_empty() && settings.signatures.is_empty() {
             sample_signatures(&mut settings);
@@ -3818,6 +3819,7 @@ impl Nimbra {
     fn save_settings(&self, cx: &mut Context<Self>) {
         // ⌃1 to ⌃9 bound only while there are Spaces.
         spaces::sync_space_keys(self.spaces_shown(), cx);
+        crate::data::note_picked_tones(&self.settings);
         // Written on the settings thread, newest last; quitting waits for it.
         if crate::settings::save(&self.settings).is_err() {
             eprintln!("nimbra: could not save settings");

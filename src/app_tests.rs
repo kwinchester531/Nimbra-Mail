@@ -3749,3 +3749,41 @@ fn a_reply_with_no_one_else_to_add_has_no_switch() {
         n.compose.as_ref().is_some_and(|c| c.answer.is_none())
     }));
 }
+
+#[test]
+fn a_colour_picked_for_a_senders_avatar_colours_their_initials_until_taken_back() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = open(&mut app);
+    cx.simulate_keystrokes("j");
+    let blue = nimbra_core::label_colors::PALETTE[6].1;
+    let address = nimbra
+        .read_with(cx, |nimbra, _| nimbra.avatar_address_at(0))
+        .expect("the sample sender shows as initials");
+    let tone = |nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |nimbra, _| {
+            let mail = &nimbra.mails[nimbra.selected];
+            nimbra.sender_face(mail, false).1.stops()
+        })
+    };
+    let automatic = tone(&nimbra, cx);
+    nimbra.update(cx, |nimbra, cx| nimbra.set_avatar_color(0, Some(blue), cx));
+    assert_eq!(
+        nimbra.read_with(cx, |nimbra, _| nimbra.avatar_color_at(0)),
+        Some(blue.to_string())
+    );
+    assert_eq!(
+        tone(&nimbra, cx),
+        crate::theme::Tone::Picked(0x4a86e8).stops()
+    );
+    // Every message from them, by their address in any case.
+    assert_eq!(
+        crate::data::tone_of(&address.to_uppercase(), "Anyone").stops(),
+        crate::theme::Tone::Picked(0x4a86e8).stops()
+    );
+    nimbra.update(cx, |nimbra, cx| nimbra.set_avatar_color(0, None, cx));
+    assert_eq!(
+        nimbra.read_with(cx, |nimbra, _| nimbra.avatar_color_at(0)),
+        None
+    );
+    assert_eq!(tone(&nimbra, cx), automatic);
+}

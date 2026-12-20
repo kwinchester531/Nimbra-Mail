@@ -615,6 +615,8 @@ settings-account-nickname = Όνομα
 settings-account-nickname-detail = Εμφανίζεται στην πλαϊνή στήλη αντί για τη διεύθυνση. Δεν αποστέλλεται ποτέ.
 settings-account-color = Χρώμα
 settings-account-color-detail = Χρωματίζει την επιλογή στην πλαϊνή στήλη όσο εμφανίζεται αυτός ο λογαριασμός.
+settings-account-avatar-color = Χρώμα avatar
+settings-account-avatar-color-detail = Πίσω από τα αρχικά σας όπου δεν υπάρχει φωτογραφία, και στα δικά σας μηνύματα.
 # The group title above signing in again.
 settings-account-sign-in = Σύνδεση
 settings-account-change-servers = Αλλαγή διακομιστών

@@ -640,6 +640,8 @@ settings-account-nickname = Nazwa
 settings-account-nickname-detail = Wyświetlana na pasku bocznym zamiast adresu. Nigdy nie jest wysyłana.
 settings-account-color = Kolor
 settings-account-color-detail = Barwi zaznaczenie na pasku bocznym, gdy wyświetlane jest to konto.
+settings-account-avatar-color = Kolor awatara
+settings-account-avatar-color-detail = Za Twoimi inicjałami wszędzie tam, gdzie nie ma zdjęcia, także w Twojej poczcie.
 # The group title above signing in again.
 settings-account-sign-in = Logowanie
 settings-account-change-servers = Zmień serwery

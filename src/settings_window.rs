@@ -5400,6 +5400,32 @@ impl SettingsWindow {
             &t!("settings-account-color-detail"),
             swatches,
         );
+        // The colour behind its initials wherever it shows without a photo (its mail
+        // included), as a sender's from a click on their avatar.
+        let face_swatches = {
+            let email = account.email.clone();
+            let picked = self
+                .owner
+                .read(cx)
+                .settings
+                .avatar_color(&email)
+                .map(str::to_string);
+            crate::ui::color_swatches(t, "account-face-color", picked.as_deref(), |color| {
+                let email = email.clone();
+                Box::new(cx.listener(move |this, _, _, cx| {
+                    let email = email.clone();
+                    this.set(cx, move |n| {
+                        n.settings.set_avatar_color(&email, color);
+                    });
+                }))
+            })
+        };
+        let face_row = stacked_row(
+            t,
+            &t!("settings-account-avatar-color"),
+            &t!("settings-account-avatar-color-detail"),
+            face_swatches,
+        );
         // Signing in again: the provider's sign-in, its servers and password, or a token.
         let (provider, provider_name) = provider_of(&account);
         let microsoft = provider == Provider::Microsoft && account.oauth.is_some();
@@ -5461,6 +5487,7 @@ impl SettingsWindow {
         let mut first = vec![
             name_row,
             color_row,
+            face_row,
             row(
                 t,
                 &t!("settings-mute-new-mail"),

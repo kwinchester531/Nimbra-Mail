@@ -629,6 +629,8 @@ settings-account-nickname = Name
 settings-account-nickname-detail = Shown in the sidebar instead of the address. Never sent.
 settings-account-color = Color
 settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
+settings-account-avatar-color = Avatar color
+settings-account-avatar-color-detail = Behind your initials wherever there is no photo, on your mail too.
 # The group title above signing in again.
 settings-account-sign-in = Sign-in
 settings-account-change-servers = Change servers

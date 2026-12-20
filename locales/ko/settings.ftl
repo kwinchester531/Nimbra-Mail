@@ -605,6 +605,8 @@ settings-account-nickname = 이름
 settings-account-nickname-detail = 사이드바에 주소 대신 표시됩니다. 보내지지 않습니다.
 settings-account-color = 색상
 settings-account-color-detail = 이 계정을 보는 동안 사이드바의 선택 항목을 이 색으로 표시합니다.
+settings-account-avatar-color = 아바타 색상
+settings-account-avatar-color-detail = 사진이 없는 곳에서 이니셜 뒤에 표시됩니다. 내 메일에도 적용됩니다.
 # The group title above signing in again.
 settings-account-sign-in = 로그인
 settings-account-change-servers = 서버 변경

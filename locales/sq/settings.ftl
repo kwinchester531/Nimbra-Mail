@@ -618,6 +618,8 @@ settings-account-nickname = Emri
 settings-account-nickname-detail = Shfaqet në shiritin anësor në vend të adresës. Nuk dërgohet kurrë.
 settings-account-color = Ngjyra
 settings-account-color-detail = Ngjyros përzgjedhjen në shiritin anësor sa kohë shfaqet kjo llogari.
+settings-account-avatar-color = Ngjyra e avatarit
+settings-account-avatar-color-detail = Pas inicialeve tuaja kudo ku nuk ka foto, edhe në postën tuaj.
 # The group title above signing in again.
 settings-account-sign-in = Hyrja
 settings-account-change-servers = Ndrysho serverat

@@ -615,6 +615,8 @@ settings-account-nickname = Navn
 settings-account-nickname-detail = Vises i sidebjælken i stedet for adressen. Sendes aldrig.
 settings-account-color = Farve
 settings-account-color-detail = Farver det valgte i sidebjælken, mens denne konto vises.
+settings-account-avatar-color = Avatarfarve
+settings-account-avatar-color-detail = Bag dine initialer overalt, hvor der ikke er et foto, også på din mail.
 # The group title above signing in again.
 settings-account-sign-in = Log ind
 settings-account-change-servers = Skift servere

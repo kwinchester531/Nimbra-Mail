@@ -1609,7 +1609,7 @@ impl Nimbra {
         let initials = crate::data::initials(person);
         let (tone, initials) = self
             .own_look(person, held, &initials)
-            .unwrap_or((crate::data::tone_for(person), initials));
+            .unwrap_or((crate::data::tone_of(person, person), initials));
         let shown = self.picture_held(person, held);
         move || super::pictures::face_of(shown.clone(), tone, &initials, 16.)
     }

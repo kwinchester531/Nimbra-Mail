@@ -615,6 +615,8 @@ settings-account-nickname = Nimi
 settings-account-nickname-detail = Näkyy sivupalkissa osoitteen sijaan. Ei lähde koskaan viestien mukana.
 settings-account-color = Väri
 settings-account-color-detail = Värittää sivupalkin valinnan, kun tämä tili on näkyvissä.
+settings-account-avatar-color = Avatarin väri
+settings-account-avatar-color-detail = Nimikirjaintesi taustalla aina, kun kuvaa ei ole, myös omissa viesteissäsi.
 # The group title above signing in again.
 settings-account-sign-in = Kirjautuminen
 settings-account-change-servers = Vaihda palvelimet

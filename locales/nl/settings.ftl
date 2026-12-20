@@ -615,6 +615,8 @@ settings-account-nickname = Naam
 settings-account-nickname-detail = Staat in de zijbalk in plaats van het adres. Wordt nooit verstuurd.
 settings-account-color = Kleur
 settings-account-color-detail = Kleurt de selectie in de zijbalk zolang dit account getoond wordt.
+settings-account-avatar-color = Avatarkleur
+settings-account-avatar-color-detail = Achter je initialen overal waar geen foto is, ook bij je eigen e-mail.
 # The group title above signing in again.
 settings-account-sign-in = Inloggen
 settings-account-change-servers = Servers wijzigen

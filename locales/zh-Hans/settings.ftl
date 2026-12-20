@@ -609,6 +609,8 @@ settings-account-nickname = 名称
 settings-account-nickname-detail = 在侧边栏中代替地址显示。不会被发送。
 settings-account-color = 颜色
 settings-account-color-detail = 显示此账户时，用此颜色标示侧边栏中的选中项。
+settings-account-avatar-color = 头像颜色
+settings-account-avatar-color-detail = 没有照片时显示在你的姓名首字母后面，你的邮件中也是如此。
 # The group title above signing in again.
 settings-account-sign-in = 登录
 settings-account-change-servers = 更改服务器
