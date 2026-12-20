@@ -5501,10 +5501,9 @@ impl SettingsWindow {
     ) -> Option<AnyElement> {
         use nimbra_core::mail::{Proton, Role};
         use nimbra_core::settings::Mailboxes;
-        let gmail = account.kind() == AccountKind::Gmail;
-        if account.servers.as_ref().is_some_and(|s| s.is_gmail()) {
-            return None;
-        }
+        // Gmail, signed in with Google or over IMAP: a folder is a label, so only Archive.
+        let gmail = account.kind() == AccountKind::Gmail
+            || account.servers.as_ref().is_some_and(|s| s.is_gmail());
         let n = self.owner.read(cx);
         let client = n.client_for(Some(&account.id));
         let doing = client
@@ -5517,7 +5516,7 @@ impl SettingsWindow {
             let now = client
                 .as_ref()
                 .map_or(0, |c| Arc::as_ptr(c) as *const () as usize);
-            now == *was || doing.is_empty()
+            now == *was || (!gmail && doing.is_empty())
         });
         // Not listed on this connection yet: list them once, and draw again.
         if let Some(client) = client.clone().filter(|_| doing.is_empty())
