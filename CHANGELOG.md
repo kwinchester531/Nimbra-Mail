@@ -11,6 +11,7 @@
 - **Opening Nimbra with a large mailbox is smoother.** Downloading older mail now starts in the background, so the window no longer stalls while it gets ready. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Fewer disk writes while Nimbra sits idle.** A check that finds nothing new no longer saves your Inbox to disk again. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Smoother scrolling in long conversations.** Where a message starts its quoted history, and the start shown of a very long message, are now worked out once instead of on every frame while you scroll. Thanks, [nils-fl](https://github.com/nils-fl).
+- **Switches slide.** Turning a setting on or off in Settings now slides its switch across and fades its colour, instead of jumping. With Reduce motion on, it changes at once. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 - Moving up through the email list with the arrow keys now stops each email right under the day heading pinned at the top, where the first email sits, instead of sliding it under the heading or its fade. Moving down leaves a small gap below it at the bottom, as the search results and Settings search do.
