@@ -923,7 +923,7 @@ impl Render for MessageWindow {
             let here = Some(window.window_handle());
             let content = self.owner.update(cx, |n, cx| {
                 under.splice(0..0, n.ai_card_view(&t, &m, here, cx));
-                n.conversation(&t, &conversation, under, cx)
+                n.conversation(&t, &conversation, under, None, cx)
             });
             let scroll = div()
                 .id("message-window-scroll")
