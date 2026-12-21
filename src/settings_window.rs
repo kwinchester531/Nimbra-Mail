@@ -2271,28 +2271,22 @@ const ROW_TEXT_MIN: f32 = 240.;
 /// An on/off switch whose knob slides across, and whose colour fades, as it flips. `id`
 /// names it for its whole life.
 ///
-/// The slide is timed by the clock from when the switch is first drawn the other way, not by
-/// an animation element: one keyed by the change would also play each time the switch
-/// first shows (opening Settings, a new page), as if it had just been flipped.
+/// The slide starts when the switch is clicked (or pressed from the keyboard, which GPUI
+/// turns into a click), not when it is drawn the other way: a switch whose setting changed
+/// while it wasn't shown, or one first drawn on opening Settings or a page, never slides.
+/// Nothing is kept once a slide is over, and the window redraws only while one moves.
 pub(super) fn switch(t: &Theme, id: impl Into<gpui::ElementId>, on: bool) -> Stateful<Div> {
     let id = id.into();
-    let (at, sliding) = SLIDES.with_borrow_mut(|slides| {
-        let slide = slides.entry(id.clone()).or_insert(Slide {
-            on,
-            from: f32::from(u8::from(on)),
-            since: None,
+    let (at, sliding) = knob(&id, on, Instant::now());
+    let clicked = id.clone();
+    let track = switch_at(t, at)
+        .id(id)
+        // Added before the caller's own click handler, which flips the setting.
+        .on_click(move |_, _, _| {
+            if !crate::system::reduces_motion() {
+                flipped(clicked.clone(), on, Instant::now());
+            }
         });
-        if slide.on != on {
-            let from = slide.at().0;
-            *slide = Slide {
-                on,
-                from,
-                since: (!crate::system::reduces_motion()).then(Instant::now),
-            };
-        }
-        slide.at()
-    });
-    let track = switch_at(t, at).id(id);
     if !sliding {
         return track;
     }
@@ -2344,28 +2338,67 @@ fn switch_at(t: &Theme, at: f32) -> Div {
         )
 }
 
-/// Where a switch's knob is: on or off, and since when (none for one drawn that way from
-/// the start, or with Reduce motion on), from where it was then.
+/// A switch's knob on its way from `from` (0 off, 1 on) to `to`, since it was clicked.
 struct Slide {
-    on: bool,
     from: f32,
-    since: Option<Instant>,
+    to: bool,
+    since: Instant,
 }
 
 impl Slide {
-    /// Where the knob is now, 0 (off) to 1 (on), and whether it is still sliding.
-    fn at(&self) -> (f32, bool) {
-        let to = f32::from(u8::from(self.on));
-        let Some(since) = self.since else {
-            return (to, false);
-        };
-        let done = (since.elapsed().as_secs_f32() / SLIDE_TIME.as_secs_f32()).min(1.);
-        let eased = gpui::ease_in_out(done);
-        (self.from + (to - self.from) * eased, done < 1.)
+    fn progress(&self, now: Instant) -> f32 {
+        (now.saturating_duration_since(self.since).as_secs_f32() / SLIDE_TIME.as_secs_f32()).min(1.)
+    }
+
+    fn done(&self, now: Instant) -> bool {
+        self.progress(now) >= 1.
+    }
+
+    /// Where the knob is at `now`.
+    fn at(&self, now: Instant) -> f32 {
+        let to = f32::from(u8::from(self.to));
+        self.from + (to - self.from) * gpui::ease_in_out(self.progress(now))
     }
 }
 
+/// A switch drawn `on` at `now`: where its knob is, 0 (off) to 1 (on), and whether it is
+/// still sliding. Slides that are over are dropped, so only those of the last
+/// `SLIDE_TIME` are ever kept.
+fn knob(id: &gpui::ElementId, on: bool, now: Instant) -> (f32, bool) {
+    let rest = f32::from(u8::from(on));
+    SLIDES.with_borrow_mut(|slides| {
+        slides.retain(|_, slide| !slide.done(now));
+        match slides.get(id) {
+            // Clicked, and the setting has flipped: on its way there.
+            Some(slide) if slide.to == on => (slide.at(now), true),
+            // None, or the click hasn't flipped it (yet, or at all): where it is.
+            _ => (rest, false),
+        }
+    })
+}
+
+/// The switch `id`, drawn `on`, was clicked at `now`: its knob heads the other way from
+/// where it is, mid-slide included.
+fn flipped(id: gpui::ElementId, on: bool, now: Instant) {
+    SLIDES.with_borrow_mut(|slides| {
+        slides.retain(|_, slide| !slide.done(now));
+        let from = match slides.get(&id) {
+            Some(slide) if slide.to == on => slide.at(now),
+            _ => f32::from(u8::from(on)),
+        };
+        slides.insert(
+            id,
+            Slide {
+                from,
+                to: !on,
+                since: now,
+            },
+        );
+    });
+}
+
 thread_local! {
+    /// The switches sliding now, by id.
     static SLIDES: std::cell::RefCell<HashMap<gpui::ElementId, Slide>> = Default::default();
 }
 
@@ -11711,6 +11744,64 @@ fn preview_block(t: &Theme, block: &Block) -> AnyElement {
 #[cfg(test)]
 #[path = "settings_window_tests.rs"]
 mod window_tests;
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+
+    fn kept() -> usize {
+        SLIDES.with_borrow(|slides| slides.len())
+    }
+
+    #[test]
+    fn a_switch_first_drawn_rests_and_keeps_nothing() {
+        let now = Instant::now();
+        let id = gpui::ElementId::from("first");
+        assert_eq!(knob(&id, true, now), (1., false));
+        assert_eq!(knob(&id, false, now), (0., false));
+        assert_eq!(kept(), 0);
+    }
+
+    #[test]
+    fn a_clicked_switch_slides_and_is_dropped_when_done() {
+        let now = Instant::now();
+        let id = gpui::ElementId::from("clicked");
+        flipped(id.clone(), false, now);
+        // Drawn before the setting flips: still where it was.
+        assert_eq!(knob(&id, false, now), (0., false));
+        assert_eq!(knob(&id, true, now), (0., true));
+        let (half, sliding) = knob(&id, true, now + SLIDE_TIME / 2);
+        assert!(sliding);
+        assert!((half - 0.5).abs() < 0.01, "{half}");
+        assert_eq!(knob(&id, true, now + SLIDE_TIME), (1., false));
+        assert_eq!(kept(), 0);
+    }
+
+    #[test]
+    fn a_click_that_flips_nothing_is_dropped_too() {
+        let now = Instant::now();
+        let id = gpui::ElementId::from("refused");
+        flipped(id.clone(), true, now);
+        assert_eq!(knob(&id, true, now), (1., false));
+        assert_eq!(kept(), 1);
+        assert_eq!(knob(&id, true, now + SLIDE_TIME), (1., false));
+        assert_eq!(kept(), 0);
+    }
+
+    #[test]
+    fn a_second_click_mid_slide_turns_back_from_where_the_knob_is() {
+        let now = Instant::now();
+        let id = gpui::ElementId::from("twice");
+        flipped(id.clone(), false, now);
+        let mid = now + SLIDE_TIME / 2;
+        let (at, _) = knob(&id, true, mid);
+        flipped(id.clone(), true, mid);
+        let (back, sliding) = knob(&id, false, mid);
+        assert!(sliding);
+        assert!((back - at).abs() < 0.001);
+        assert_eq!(knob(&id, false, mid + SLIDE_TIME), (0., false));
+    }
+}
 
 #[cfg(test)]
 mod provider_tests {
