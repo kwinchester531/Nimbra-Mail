@@ -1639,7 +1639,7 @@ impl Nimbra {
             }
             let result = within(cx.background_executor(), move || {
                 let bytes = match client {
-                    Some(client) => client.download(&att.message_id, &att.attachment_id)?,
+                    Some(client) => download_attachment(&*client, &att)?,
                     None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
                         .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
                 };
@@ -5237,7 +5237,7 @@ impl Nimbra {
             // Read off the main thread: the file is anyone's.
             let events = within(cx.background_executor(), move || {
                 let bytes = match client {
-                    Some(client) => client.download(&att.message_id, &att.attachment_id)?,
+                    Some(client) => download_attachment(&*client, &att)?,
                     None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
                         .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
                 };
@@ -6777,6 +6777,44 @@ pub(super) fn own_part(blocks: &[Block]) -> &[Block] {
 
 fn no_content_line(t: &Theme) -> Div {
     div().text_color(t.text3).child(t!("reading-no-content"))
+}
+
+/// A message's file (`attachment_id`, or `mail::ORIGINAL` for the whole message) at `key`,
+/// or, when the message is not there any more (moved, or renumbered by the server since it
+/// was read and kept), where its Message-ID (`message_id`) finds it now.
+pub(super) fn download_found(
+    client: &mail::Client,
+    key: &str,
+    message_id: &str,
+    attachment_id: &str,
+) -> anyhow::Result<Vec<u8>> {
+    match client.download(key, attachment_id) {
+        Err(error) if mail::is_gone(&error) && !message_id.is_empty() => {
+            let now = client
+                .find_message(message_id)?
+                .map(|thread| client.thread(&thread))
+                .transpose()?
+                .and_then(|messages| {
+                    messages
+                        .into_iter()
+                        .find(|m| m.message_id == message_id && m.key != key)
+                });
+            match now {
+                Some(message) => client.download(&message.key, attachment_id),
+                None => Err(error),
+            }
+        }
+        read => read,
+    }
+}
+
+/// A file of a message, found where the message is now (`download_found`).
+pub(super) fn download_attachment(
+    client: &mail::Client,
+    att: &mail::Attachment,
+) -> anyhow::Result<Vec<u8>> {
+    let message_id = att.rfc_message_id.as_deref().unwrap_or_default();
+    download_found(client, &att.message_id, message_id, &att.attachment_id)
 }
 
 #[cfg(test)]
