@@ -58,6 +58,9 @@ pub(super) struct Composer {
     /// Finished addresses in To, Cc and Bcc, shown as pills; the fields hold only what is
     /// still being typed.
     pub(super) chips: [Vec<String>; 3],
+    /// Where a recipient's pill dragged over another's would go: that pill's slot and
+    /// place, and the place before which it goes in that slot.
+    pub(super) recipient_mark: Option<(usize, usize, usize)>,
     /// Address suggestions under a recipient field.
     pub(super) suggest: Option<Suggest>,
     /// Files picked or dropped in.
@@ -298,21 +301,37 @@ fn recipient_pill(t: &Theme, face: AnyElement, address: &str) -> Div {
         .child(short(address, 34))
 }
 
-/// Moves `address` from recipient slot `from` to `to` (0 To, 1 Cc, 2 Bcc), at the end,
-/// unless it is there already. False when it is no longer in `from`.
-fn move_chip(chips: &mut [Vec<String>; 3], from: usize, address: &str, to: usize) -> bool {
-    if from == to || from > 2 || to > 2 {
+/// Moves `address` from recipient slot `from` to `to` (0 To, 1 Cc, 2 Bcc), before the
+/// pill at `at` there (counted before the move) or at the end, unless another slot has it
+/// already. False when nothing changes.
+fn move_chip(
+    chips: &mut [Vec<String>; 3],
+    from: usize,
+    address: &str,
+    to: usize,
+    at: Option<usize>,
+) -> bool {
+    if from > 2 || to > 2 {
         return false;
     }
-    let Some(at) = chips[from]
+    let Some(was) = chips[from]
         .iter()
         .position(|c| c.eq_ignore_ascii_case(address))
     else {
         return false;
     };
-    let chip = chips[from].remove(at);
-    if !chips[to].iter().any(|c| c.eq_ignore_ascii_case(&chip)) {
-        chips[to].push(chip);
+    let mut at = at.map_or(chips[to].len(), |at| at.min(chips[to].len()));
+    if from == to {
+        if at == was || at == was + 1 {
+            return false;
+        }
+        if at > was {
+            at -= 1;
+        }
+    }
+    let chip = chips[from].remove(was);
+    if from == to || !chips[to].iter().any(|c| c.eq_ignore_ascii_case(&chip)) {
+        chips[to].insert(at, chip);
     }
     true
 }
@@ -963,6 +982,7 @@ impl Nimbra {
             answer_anchor: Default::default(),
             from_focus: cx.focus_handle(),
             chips: Default::default(),
+            recipient_mark: None,
             suggest: None,
             files: Vec::new(),
             protection: Default::default(),
@@ -1614,13 +1634,19 @@ impl Nimbra {
         move || super::pictures::face_of(shown.clone(), tone, &initials, 16.)
     }
 
-    /// A recipient dragged from one of To, Cc and Bcc dropped on another (slot `to`): it
-    /// moves there, and Cc and Bcc show if it went to one of them.
+    /// A recipient's pill dragged within To, Cc and Bcc dropped on one of them (slot `to`):
+    /// it moves where its mark shows, or to the end, and Cc and Bcc show if it went to one
+    /// of them.
     fn move_recipient(&mut self, dragged: &DraggedRecipient, to: usize, cx: &mut Context<Self>) {
         let Some(composer) = &mut self.compose else {
             return;
         };
-        if !move_chip(&mut composer.chips, dragged.from, &dragged.address, to) {
+        let at = composer
+            .recipient_mark
+            .take()
+            .filter(|m| m.0 == to)
+            .map(|m| m.2);
+        if !move_chip(&mut composer.chips, dragged.from, &dragged.address, to, at) {
             return;
         }
         if to > 0 {
@@ -4938,16 +4964,15 @@ impl Nimbra {
                         .children(below),
                 )
         };
-        // To, Cc and Bcc each take a recipient dragged from another of them, tinted while
-        // one is over it.
+        // To, Cc and Bcc each take a recipient's pill dragged among them, tinted while one
+        // from another is over it.
         let takes = |row: Div, to: usize, cx: &mut Context<Self>| {
             let tint = t.hover;
-            row.can_drop(move |value, _, _| {
-                value
-                    .downcast_ref::<DraggedRecipient>()
-                    .is_none_or(|d| d.from != to)
-            })
-            .drag_over::<DraggedRecipient>(move |s, _, _, _| s.bg(tint))
+            row.drag_over::<DraggedRecipient>(
+                move |s, d, _, _| {
+                    if d.from == to { s } else { s.bg(tint) }
+                },
+            )
             .on_drop(cx.listener(move |this, dragged: &DraggedRecipient, _, cx| {
                 crate::glide::landed();
                 this.move_recipient(dragged, to, cx);
@@ -4978,13 +5003,67 @@ impl Nimbra {
                         dark: t.dark,
                     };
                     let face = self.recipient_face(&mail::address_of(address));
-                    // Dragged onto another of To, Cc and Bcc, it moves there
-                    // (`move_recipient`). A click on its × still takes it off: a drag
-                    // starts as it moves.
+                    // Dragged among To, Cc and Bcc, it moves where it is dropped
+                    // (`move_recipient`): over another pill, before or after it, as a line
+                    // shows. A click on its × still takes it off: a drag starts as it moves.
+                    let mark = composer
+                        .recipient_mark
+                        .filter(|m| m.0 == slot && m.1 == i && cx.has_active_drag());
+                    let accent = t.violet;
                     recipient_pill(t, face(), address)
                         .id(("recipient", slot * 1000 + i))
+                        .relative()
                         .on_drag(dragged, |dragged, grab, window, cx| {
                             crate::glide::start(dragged, grab, window, cx)
+                        })
+                        .on_drag_move(cx.listener(
+                            move |this, e: &gpui::DragMoveEvent<DraggedRecipient>, _, cx| {
+                                let Some(composer) = &mut this.compose else {
+                                    return;
+                                };
+                                let (b, p) = (e.bounds, e.event.position);
+                                // Over it, or over half the gap beside it.
+                                let over = p.y >= b.top()
+                                    && p.y < b.bottom()
+                                    && p.x >= b.left() - gpui::px(3.)
+                                    && p.x < b.right() + gpui::px(3.);
+                                let mark = if over {
+                                    let at = if p.x < b.center().x { i } else { i + 1 };
+                                    let d = e.drag(cx);
+                                    // Where the pill is already: no move, so no line.
+                                    let stays = d.from == slot
+                                        && composer.chips[slot]
+                                            .iter()
+                                            .position(|c| c.eq_ignore_ascii_case(&d.address))
+                                            .is_some_and(|w| at == w || at == w + 1);
+                                    (!stays).then_some((slot, i, at))
+                                } else if composer
+                                    .recipient_mark
+                                    .is_some_and(|m| m.0 == slot && m.1 == i)
+                                {
+                                    None
+                                } else {
+                                    return;
+                                };
+                                if composer.recipient_mark != mark {
+                                    composer.recipient_mark = mark;
+                                    cx.notify();
+                                }
+                            },
+                        ))
+                        .when_some(mark, |pill, m| {
+                            let line = div()
+                                .absolute()
+                                .top(dp(1.))
+                                .bottom(dp(1.))
+                                .w(dp(2.))
+                                .rounded_full()
+                                .bg(accent);
+                            pill.child(if m.2 == i {
+                                line.left(dp(-4.))
+                            } else {
+                                line.right(dp(-4.))
+                            })
                         })
                         .child(
                             div()
@@ -7172,19 +7251,40 @@ mod tests {
             Vec::new(),
         ];
         // To → Bcc: gone from To, last in Bcc.
-        assert!(move_chip(&mut chips, 0, "ben@example.com", 2));
+        assert!(move_chip(&mut chips, 0, "ben@example.com", 2, None));
         assert_eq!(chips[0], ["ana@example.com"]);
         assert_eq!(chips[2], ["ben@example.com"]);
         // Already in the field it goes to: it is there once, and leaves where it was.
         chips[1].push(chip("ana@example.com"));
-        assert!(move_chip(&mut chips, 0, "ANA@example.com", 1));
+        assert!(move_chip(&mut chips, 0, "ANA@example.com", 1, None));
         assert!(chips[0].is_empty());
         assert_eq!(chips[1], ["Cy@example.com", "ana@example.com"]);
         // Dropped where it is, gone meanwhile, or nowhere: nothing changes.
-        assert!(!move_chip(&mut chips, 1, "cy@example.com", 1));
-        assert!(!move_chip(&mut chips, 0, "cy@example.com", 1));
-        assert!(!move_chip(&mut chips, 1, "cy@example.com", 3));
+        assert!(!move_chip(&mut chips, 1, "ana@example.com", 1, None));
+        assert!(!move_chip(&mut chips, 1, "cy@example.com", 1, Some(1)));
+        assert!(!move_chip(&mut chips, 0, "cy@example.com", 1, None));
+        assert!(!move_chip(&mut chips, 1, "cy@example.com", 3, None));
         assert_eq!(chips[1].len(), 2);
+        // Before a pill in another field.
+        assert!(move_chip(&mut chips, 2, "ben@example.com", 1, Some(1)));
+        assert_eq!(
+            chips[1],
+            ["Cy@example.com", "ben@example.com", "ana@example.com"]
+        );
+        assert!(chips[2].is_empty());
+    }
+
+    #[test]
+    fn a_dragged_recipient_reorders_within_its_field() {
+        let mut to = ["a@x.com", "b@x.com", "c@x.com"].map(String::from).to_vec();
+        let mut chips = [std::mem::take(&mut to), Vec::new(), Vec::new()];
+        // First to before the last, then to the end, then back to the front.
+        assert!(move_chip(&mut chips, 0, "a@x.com", 0, Some(2)));
+        assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
+        assert!(move_chip(&mut chips, 0, "b@x.com", 0, None));
+        assert_eq!(chips[0], ["a@x.com", "c@x.com", "b@x.com"]);
+        assert!(move_chip(&mut chips, 0, "b@x.com", 0, Some(0)));
+        assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
     }
 
     #[test]
