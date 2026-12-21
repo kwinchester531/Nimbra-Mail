@@ -137,7 +137,7 @@ pub(super) enum Menu {
     Hidden(&'static str),
     /// The From account's signatures, from the handle above the composer's signature.
     Signature,
-    /// Reply or Reply all, from the composer's switch on a reply (`switch_reply`).
+    /// Reply, Reply all or Forward, from the composer's switch on an answer (`switch_answer`).
     Answer,
     /// Right-click on the reader's text: Copy (`copy_from` says which reader).
     Copy,
@@ -2624,22 +2624,20 @@ impl Nimbra {
             Menu::Email => self.email_menu_items(&t),
             // The one it is has a tick.
             Menu::Answer => {
-                let to_all = self
-                    .compose
-                    .as_ref()
-                    .and_then(|c| c.answer.as_ref())
-                    .is_some_and(|a| a.to_all);
-                let item = |icon: &'static str, label: SharedString, now: bool| {
-                    if now {
-                        ("done", label, t.text)
-                    } else {
-                        (icon, label, t.text2)
-                    }
-                };
-                vec![
-                    item("reply", t!("compose-answer-reply"), !to_all),
-                    item("reply-all", t!("compose-answer-reply-all"), to_all),
-                ]
+                let now = self.compose.as_ref().and_then(|c| c.answer_kind());
+                let kinds = self.compose.as_ref().map(|c| c.answer_kinds());
+                kinds
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|kind| {
+                        let (icon, label) = super::composer::answer_label(kind);
+                        if now == Some(kind) {
+                            ("done", label, t.text)
+                        } else {
+                            (icon, label, t.text2)
+                        }
+                    })
+                    .collect()
             }
             Menu::Signature => {
                 let from = self.compose_from().unwrap_or_default();
@@ -4007,7 +4005,12 @@ impl Nimbra {
             #[cfg(not(target_os = "linux"))]
             (Menu::Email, _) => {}
             (Menu::Ai(_), index) => self.ai_menu_choice(index, cx),
-            (Menu::Answer, index) => self.switch_reply(index == 1, cx),
+            (Menu::Answer, index) => {
+                let kinds = self.compose.as_ref().map(|c| c.answer_kinds());
+                if let Some(kind) = kinds.and_then(|k| k.get(index).copied()) {
+                    self.switch_answer(kind, cx);
+                }
+            }
             (Menu::Signature, index) => match self.signature_choices.get(index).cloned() {
                 Some(SignatureChoice::Use(id) | SignatureChoice::Reset(id)) => {
                     self.set_compose_signature(Some(id), cx)

@@ -3482,7 +3482,7 @@ fn an_answer_to_another_message_takes_the_place_of_the_open_reply() {
     wait(cx, Duration::from_secs(1));
     assert_eq!(draft_subjects(&fake), ["Re: Subject t1"]);
 
-    // F on the message being answered: the reply goes to Drafts, the forward opens.
+    // F on the message being answered: the same draft, made a forward.
     cx.simulate_input("About t2");
     cx.run_until_parked();
     nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Forward, cx));
@@ -3491,8 +3491,8 @@ fn an_answer_to_another_message_takes_the_place_of_the_open_reply() {
         writing(&nimbra, cx).map(|w| w.1),
         Some("Fwd: Subject t2".into())
     );
-    wait(cx, Duration::from_secs(1));
-    assert_eq!(draft_subjects(&fake), ["Re: Subject t1", "Re: Subject t2"]);
+    wait(cx, Duration::from_secs(5));
+    assert_eq!(draft_subjects(&fake), ["Fwd: Subject t2", "Re: Subject t1"]);
 }
 
 #[test]
@@ -3741,7 +3741,7 @@ fn a_and_r_on_the_message_being_answered_switch_its_reply_in_place() {
 }
 
 #[test]
-fn a_reply_with_no_one_else_to_add_has_no_switch() {
+fn a_reply_with_no_one_else_to_add_switches_to_forward_only() {
     let fake = inbox();
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = signed_in(&mut app, fake);
@@ -3752,9 +3752,66 @@ fn a_reply_with_no_one_else_to_add_has_no_switch() {
     wait(cx, Duration::from_secs(1));
     nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
     cx.run_until_parked();
+    assert!(
+        nimbra.read_with(cx, |n, _| n.compose.as_ref().map(|c| c.answer_kinds()))
+            == Some(vec![ComposeKind::Reply, ComposeKind::Forward])
+    );
+}
+
+#[test]
+fn forward_in_the_switch_keeps_what_was_written_and_reply_all_brings_everyone_back() {
+    let fake = inbox();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    t1_to_several(&nimbra, cx);
+    nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+    cx.run_until_parked();
+    cx.simulate_input("Have a look");
+    cx.run_until_parked();
+    let serial = nimbra.read_with(cx, |n, _| n.compose.as_ref().map(|c| c.serial));
+
+    // Forward: to no one yet, its subject a forward's, the reply headers gone.
+    nimbra.update(cx, |n, cx| n.switch_answer(ComposeKind::Forward, cx));
+    cx.run_until_parked();
+    assert_eq!(pills(&nimbra, cx), <[Vec<String>; 3]>::default());
+    let (to, subject, text) = writing(&nimbra, cx).expect("a forward");
+    assert_eq!((to.as_str(), subject.as_str()), ("", "Fwd: Subject t1"));
+    assert!(text.starts_with("Have a look"), "{text}");
     assert!(nimbra.read_with(cx, |n, _| {
-        n.compose.as_ref().is_some_and(|c| c.answer.is_none())
+        n.compose.as_ref().is_some_and(|c| {
+            c.serial == serial.unwrap_or_default()
+                && c.reply.is_none()
+                && c.answer_kind() == Some(ComposeKind::Forward)
+                && c.answer_kinds().len() == 3
+        })
     }));
+
+    // Reply all: everyone again, as a reply.
+    nimbra.update(cx, |n, cx| n.switch_answer(ComposeKind::ReplyAll, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        pills(&nimbra, cx),
+        [
+            vec!["t1@example.com".to_string(), "ana@example.com".to_string()],
+            vec!["bo@example.com".to_string()],
+            vec![]
+        ]
+    );
+    let (_, subject, text) = writing(&nimbra, cx).expect("a reply");
+    assert_eq!(subject, "Re: Subject t1");
+    assert!(text.starts_with("Have a look"), "{text}");
+    assert!(nimbra.read_with(cx, |n, _| {
+        n.compose.as_ref().is_some_and(|c| c.reply.is_some())
+    }));
+    // Reply from there takes out the others, as from any reply to all.
+    nimbra.update(cx, |n, cx| n.switch_answer(ComposeKind::Reply, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        pills(&nimbra, cx),
+        [vec!["t1@example.com".to_string()], vec![], vec![]]
+    );
+    wait(cx, Duration::from_secs(5));
+    assert_eq!(draft_subjects(&fake), ["Re: Subject t1"], "one draft");
 }
 
 #[test]
