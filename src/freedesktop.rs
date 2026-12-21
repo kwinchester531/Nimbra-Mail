@@ -300,15 +300,14 @@ fn watch_system() {
                 return;
             };
             while let Some(message) = messages.next().await {
-                match message
-                    .ok()
-                    .and_then(|m| m.body().deserialize::<u32>().ok())
-                {
-                    // NM_STATE_CONNECTED_GLOBAL
-                    Some(70) => post(Event::Online),
-                    // NM_STATE_DISCONNECTED
-                    Some(20) => post(Event::Offline),
-                    _ => {}
+                // NM_STATE_CONNECTED_GLOBAL
+                if message.is_ok_and(|message| {
+                    message
+                        .body()
+                        .deserialize::<u32>()
+                        .is_ok_and(|state| state == 70)
+                }) {
+                    post(Event::Online);
                 }
             }
         });

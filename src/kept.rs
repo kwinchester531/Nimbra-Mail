@@ -902,7 +902,8 @@ impl Nimbra {
         self.fail(error, cx);
     }
 
-    /// Every fill takes its next step now (`Backfill::wake`): the network went or came back.
+    /// Every fill takes its next step now (`Backfill::wake`): the network came back, or the
+    /// computer woke.
     pub(super) fn wake_fills(&self) {
         for fill in self.fills.values() {
             fill.wake();
