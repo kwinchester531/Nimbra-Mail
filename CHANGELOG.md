@@ -7,6 +7,7 @@
 - **Switch a reply between Reply and Reply all.** A reply to an email with others on it has a Reply / Reply all switch in the composer, beside Cc Bcc. Switching keeps what you wrote and only adds or takes out the recipients Reply all brings, never ones you typed. Thanks, [MDrueke](https://github.com/MDrueke).
 
 ### Changed
+- **The sidebar says why your mail download is paused.** When downloading your mail for offline use stops, the sidebar and Settings now say why: you're offline, the account is signed out, it reached the daily download limit, or the server asked Nimbra to slow down or isn't answering. They also say when it goes on again, instead of showing a percentage that doesn't move. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Gmail over IMAP downloads your mail much faster.** A Gmail account connected over IMAP used to download its mail for offline use one step a minute. It now fetches many conversations at a time, and stops for the day before it reaches Gmail's own daily download limit, so your account is never locked out of IMAP. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - Two tests can no longer hang or fail on their own: the loopback HTTPS test gives up after 10 seconds if no request comes, and the loading-screen test no longer trips on a computer that has just started. Thanks, [pincetgore](https://github.com/pincetgore).
 
