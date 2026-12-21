@@ -145,4 +145,5 @@ compose-send-anyway = Küldés mégis
 compose-attachment-words = csatolva, csatolom, csatolt, csatolmány, csatolmányban, mellékelem, mellékelve
 compose-answer-reply = Válasz
 compose-answer-reply-all = Válasz mindenkinek
-compose-answer-tip = Válasz vagy válasz mindenkinek
+compose-answer-forward = Továbbítás
+compose-answer-tip = Válasz, válasz mindenkinek vagy továbbítás

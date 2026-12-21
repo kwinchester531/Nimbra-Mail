@@ -146,4 +146,5 @@ compose-send-anyway = Trimite oricum
 compose-attachment-words = atașat, atașată, atașez, atașament, atașamentul, în atașament
 compose-answer-reply = Răspunde
 compose-answer-reply-all = Răspunde tuturor
-compose-answer-tip = Răspunde sau răspunde tuturor
+compose-answer-forward = Redirecționează
+compose-answer-tip = Răspunde, răspunde tuturor sau redirecționează

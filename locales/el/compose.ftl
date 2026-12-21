@@ -145,4 +145,5 @@ compose-send-anyway = Αποστολή ούτως ή άλλως
 compose-attachment-words = συνημμένο, συνημμένα, επισυνάπτω, επισυνάπτεται, επισυνάπτονται
 compose-answer-reply = Απάντηση
 compose-answer-reply-all = Απάντηση σε όλους
-compose-answer-tip = Απάντηση ή απάντηση σε όλους
+compose-answer-forward = Προώθηση
+compose-answer-tip = Απάντηση, απάντηση σε όλους ή προώθηση

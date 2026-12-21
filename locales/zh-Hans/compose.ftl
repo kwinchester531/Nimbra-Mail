@@ -144,4 +144,5 @@ compose-send-anyway = 仍然发送
 compose-attachment-words = 附件, 附上, 见附件, 已附上
 compose-answer-reply = 回复
 compose-answer-reply-all = 全部回复
-compose-answer-tip = 回复或全部回复
+compose-answer-forward = 转发
+compose-answer-tip = 回复、全部回复或转发

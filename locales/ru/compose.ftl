@@ -147,4 +147,5 @@ compose-send-anyway = Всё равно отправить
 compose-attachment-words = во вложении, вложение, вложения, прикрепил, прикрепила, прикрепляю, прилагаю
 compose-answer-reply = Ответить
 compose-answer-reply-all = Ответить всем
-compose-answer-tip = Ответить или ответить всем
+compose-answer-forward = Переслать
+compose-answer-tip = Ответить, ответить всем или переслать
