@@ -232,7 +232,7 @@ app-kept-paused-slow-down = 服务器要求放慢速度
 app-kept-paused-no-answer = 服务器无响应
 app-kept-paused-daily-limit = 已达每日下载上限
 app-kept-paused-retry = { $why }。将于 { $time } 重试
-app-kept-paused-retry-day = { $why }。将于{ $when }重试
+app-kept-paused-retry-day = { $why }。将于 { $when } 重试
 
 ## Where saved attachments go.
 

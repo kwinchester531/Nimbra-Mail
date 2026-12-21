@@ -269,8 +269,8 @@ app-kept-downloading = { $n ->
         [many] Stahování pošty: zbývá { $count } konverzace
        *[other] Stahování pošty: zbývá { $count } konverzací
     }
-app-kept-paused-offline = Jste offline
-app-kept-paused-signed-out = Odhlášeno. Pro pokračování se znovu přihlaste
+app-kept-paused-offline = Jsi offline
+app-kept-paused-signed-out = Odhlášeno. Pro pokračování se znovu přihlas
 app-kept-paused-slow-down = Server požádal o zpomalení
 app-kept-paused-no-answer = Server neodpovídá
 app-kept-paused-daily-limit = Dosažen denní limit stahování

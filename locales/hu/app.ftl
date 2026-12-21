@@ -234,10 +234,10 @@ app-kept-downloading = { $n ->
        *[other] Levelek letöltése: { $count } beszélgetés van hátra
     }
 app-kept-paused-offline = Nincs internetkapcsolat
-app-kept-paused-signed-out = Kijelentkezve. A folytatáshoz jelentkezz be újra
+app-kept-paused-signed-out = Kijelentkezve. A folytatáshoz jelentkezzen be újra
 app-kept-paused-slow-down = A szerver lassítást kért
 app-kept-paused-no-answer = A szerver nem válaszol
-app-kept-paused-daily-limit = Elérted a napi letöltési korlátot
+app-kept-paused-daily-limit = Elérte a napi letöltési korlátot
 app-kept-paused-retry = { $why }. Újrapróbálás: { $time }
 app-kept-paused-retry-day = { $why }. Újrapróbálás: { $when }
 
