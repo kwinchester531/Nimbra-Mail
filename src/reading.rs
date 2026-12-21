@@ -6183,21 +6183,67 @@ fn hidden(m: &Mail, revealed: bool) -> std::ops::Range<usize> {
     start..end
 }
 
-impl Nimbra {
-    /// Where in `mail`'s stack (`stack_order`) a docked reply is written: under the message
-    /// it answers, when that is shown and not the one the stack ends with (under which it
-    /// docks below the conversation anyway).
-    pub(super) fn reply_place(&self, mail: &Mail) -> Option<usize> {
-        let composer = self.compose.as_ref().filter(|_| self.compose_docked())?;
-        let place = mail.earlier.len().checked_sub(composer.answers_at?)?;
-        let last = if self.settings.newest_first {
-            mail.earlier.len()
-        } else {
-            0
+/// The message a reply answers (`Composer::answers_at`), to write the reply under it
+/// (`Nimbra::reply_place`): its place in the conversation counted from the oldest, which
+/// stays as newer messages come, and its provider id and Message-ID, which find it again
+/// when one before it goes. Sample mail has neither: its place alone says.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Answered {
+    pub(super) nth: usize,
+    pub(super) key: String,
+    pub(super) message_id: String,
+}
+
+impl Answered {
+    /// Its place in `mail`'s stack (`stack_order`), while it is still in the conversation.
+    fn place(&self, mail: &Mail) -> Option<usize> {
+        let len = mail.earlier.len();
+        if self.key.is_empty() && self.message_id.is_empty() {
+            return len.checked_sub(self.nth);
+        }
+        let is = |header: &Header| {
+            (!self.key.is_empty() && header.key == self.key)
+                || (!self.message_id.is_empty() && header.message_id == self.message_id)
         };
-        let shown = place == 0
-            || !hidden(mail, self.revealed.contains(&self.thread_key(mail))).contains(&(place - 1));
-        (place != last && shown).then_some(place)
+        (0..=len).find(|&place| match place {
+            0 => is(&mail.header),
+            k => is(&mail.earlier[k - 1].header),
+        })
+    }
+}
+
+/// Where in `mail`'s stack (`stack_order`) a reply to `answered` is written: under that
+/// message when it is an earlier one, open and shown (not folded, nor behind the hidden
+/// messages' line), and not the one the stack ends with. `None` docks it under the
+/// conversation, as a reply to the latest message always is, and one to a message that
+/// has gone from it.
+fn reply_place_in(
+    mail: &Mail,
+    answered: &Answered,
+    newest_first: bool,
+    revealed: bool,
+) -> Option<usize> {
+    let place = answered.place(mail)?;
+    let earlier = mail.earlier.get(place.checked_sub(1)?)?;
+    let last = if newest_first { mail.earlier.len() } else { 0 };
+    let shown = earlier.expanded && !hidden(mail, revealed).contains(&(place - 1));
+    (place != last && shown).then_some(place)
+}
+
+impl Nimbra {
+    /// Where in `mail`'s stack (`stack_order`) the reply docked in the main window's reading
+    /// pane is written (`reply_place_in`); `None` docks it under the conversation.
+    pub(super) fn reply_place(&self, mail: &Mail) -> Option<usize> {
+        if self.compose_host.is_some() {
+            return None;
+        }
+        let composer = self.compose.as_ref().filter(|_| self.compose_docked())?;
+        reply_place_in(
+            mail,
+            composer.answers_at.as_ref()?,
+            self.settings.newest_first,
+            self.revealed.contains(&self.thread_key(mail)),
+        )
     }
 }
 
@@ -7367,6 +7413,98 @@ mod tests {
         assert_eq!(hidden(&m, false), 3..5);
         m.earlier[3].expanded = true;
         assert_eq!(hidden(&m, false), 0..0);
+    }
+
+    #[test]
+    fn a_reply_is_written_under_the_earlier_message_it_answers() {
+        // The sample's first conversation: the latest and two earlier messages (`earlier` is
+        // newest first), none of which has a provider id or a Message-ID.
+        let mut m = crate::data::inbox().remove(0);
+        assert_eq!(m.earlier.len(), 2);
+        let at = |nth: usize| Answered {
+            nth,
+            ..Default::default()
+        };
+        let latest = at(2);
+        let middle = at(1);
+        let oldest = at(0);
+        // A reply to the latest docks under the conversation, as it always has, in either
+        // order.
+        assert_eq!(reply_place_in(&m, &latest, false, false), None);
+        assert_eq!(reply_place_in(&m, &latest, true, false), None);
+        // A folded one keeps it there too.
+        assert_eq!(reply_place_in(&m, &middle, false, false), None);
+        // Opened, it is written under it.
+        for e in m.earlier.iter_mut() {
+            e.expanded = true;
+        }
+        assert_eq!(reply_place_in(&m, &middle, false, false), Some(1));
+        assert_eq!(reply_place_in(&m, &middle, true, false), Some(1));
+        assert_eq!(reply_place_in(&m, &oldest, false, false), Some(2));
+        // The latest first, the stack ends with the oldest: under it is under the
+        // conversation.
+        assert_eq!(reply_place_in(&m, &oldest, true, false), None);
+        // Its place counts from the oldest: a newer message coming leaves it under the same.
+        let newer = m.earlier[0].clone();
+        m.earlier.insert(0, newer);
+        assert_eq!(reply_place_in(&m, &middle, false, false), Some(2));
+        assert_eq!(reply_place_in(&m, &latest, false, false), Some(1));
+
+        // Real mail is found by its provider id or its Message-ID, wherever it is now.
+        let mut m = crate::data::inbox().remove(0);
+        m.header.key = "c".into();
+        m.earlier[0].header.key = "b".into();
+        m.earlier[1].header.message_id = "<a@example.com>".into();
+        for e in m.earlier.iter_mut() {
+            e.expanded = true;
+        }
+        let b = Answered {
+            nth: 1,
+            key: "b".into(),
+            ..Default::default()
+        };
+        let a = Answered {
+            nth: 0,
+            message_id: "<a@example.com>".into(),
+            ..Default::default()
+        };
+        let c = Answered {
+            nth: 2,
+            key: "c".into(),
+            ..Default::default()
+        };
+        assert_eq!(reply_place_in(&m, &b, false, false), Some(1));
+        assert_eq!(reply_place_in(&m, &a, false, false), Some(2));
+        assert_eq!(reply_place_in(&m, &c, false, false), None);
+        // The oldest deleted, the one answered is still found, now the oldest.
+        m.earlier.remove(1);
+        assert_eq!(reply_place_in(&m, &b, false, false), Some(1));
+        // The one answered deleted, or never in this conversation: under the conversation.
+        assert_eq!(reply_place_in(&m, &a, false, false), None);
+        m.earlier.remove(0);
+        assert_eq!(reply_place_in(&m, &b, false, false), None);
+
+        // Behind the line of hidden messages, under the conversation until they are shown.
+        let mut m = crate::data::inbox().remove(0);
+        m.earlier = m
+            .earlier
+            .iter()
+            .cycle()
+            .take(6)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        assert_eq!(hidden(&m, false), 1..5);
+        let third = at(2);
+        assert_eq!(reply_place_in(&m, &third, false, false), None);
+        // Shown, it is still folded until opened.
+        assert_eq!(reply_place_in(&m, &third, false, true), None);
+        m.earlier[3].expanded = true;
+        assert_eq!(reply_place_in(&m, &third, false, true), Some(4));
+        m.earlier[0].expanded = true;
+        // The one before the latest is never hidden.
+        let before_latest = at(5);
+        assert_eq!(reply_place_in(&m, &before_latest, false, false), Some(1));
     }
 
     #[test]

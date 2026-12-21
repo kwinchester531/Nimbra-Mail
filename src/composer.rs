@@ -185,9 +185,8 @@ pub(super) struct Composer {
     /// there, not floating (the pop-out button).
     pub(super) dock_on: Option<ThreadKey>,
     pub(super) docked: bool,
-    /// The message it answers, by its place in the conversation counted from the oldest:
-    /// docked, it is written under it (`Nimbra::reply_place`).
-    pub(super) answers_at: Option<usize>,
+    /// The message it answers: docked, it is written under it (`Nimbra::reply_place`).
+    pub(super) answers_at: Option<reading::Answered>,
     /// Written there, it is to be scrolled into view once drawn (`reveal_in`).
     pub(super) reveal: std::rc::Rc<std::cell::Cell<bool>>,
     /// Where the docked composer was last drawn, for the Send later menu to open by its
@@ -1151,7 +1150,11 @@ impl Nimbra {
         if kind != ComposeKind::New
             && let Some(source) = source
         {
-            composer.answers_at = Some(source.nth);
+            composer.answers_at = Some(reading::Answered {
+                nth: source.nth,
+                key: source.header.key.clone(),
+                message_id: source.header.message_id.clone(),
+            });
             composer.answers = source.thread.clone().map(|thread| {
                 let account = source
                     .account
@@ -2135,12 +2138,17 @@ impl Nimbra {
     }
 
     /// How far up the reading pane the link pill sits: 8 px over its bottom, or over a reply
-    /// docked there, so the pill never covers the composer's buttons and status.
+    /// docked there, so the pill never covers the composer's buttons and status. One written
+    /// in the conversation (`reply_place`) scrolls with it, leaving the bottom free.
     pub(super) fn link_peek_bottom(&self) -> f32 {
+        let inline = self
+            .mails
+            .get(self.selected)
+            .is_some_and(|m| self.reply_place(m).is_some());
         let docked = self
             .compose
             .as_ref()
-            .filter(|_| self.compose_docked())
+            .filter(|_| self.compose_docked() && !inline)
             .map_or(0., |composer| {
                 dock_height(composer.size.1, self.compose_window_height())
             });
@@ -6398,12 +6406,17 @@ impl Nimbra {
                                         // the line under it.
                                         let top = f32::from(bounds.origin.y).ceil();
                                         let bottom = f32::from(bounds.bottom()).floor();
-                                        // Kept inside a conversation it is written in.
+                                        // Kept inside a conversation it is written in;
+                                        // anywhere else, placed as it always was.
                                         let clip = window.content_mask().bounds;
-                                        editor.set_clip(
-                                            f32::from(clip.origin.y).floor(),
-                                            f32::from(clip.bottom()).floor(),
-                                        );
+                                        if inline {
+                                            editor.set_clip(
+                                                f32::from(clip.origin.y).floor(),
+                                                f32::from(clip.bottom()).floor(),
+                                            );
+                                        } else {
+                                            editor.set_clip(f32::MIN, f32::MAX);
+                                        }
                                         editor.set_bounds(
                                             f32::from(bounds.origin.x) + inset,
                                             top,
