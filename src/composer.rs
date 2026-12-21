@@ -157,6 +157,9 @@ pub(super) struct Composer {
     /// The alias of that account it is sent from, with its name (`settings::Alias`);
     /// `None` for the account's own address.
     pub(super) from: Option<mail::Person>,
+    /// From was picked by hand in this composer (`set_compose_account`): a switch to a
+    /// reply keeps it, instead of the address the message was sent to (`reply_from`).
+    pub(super) from_picked: bool,
     /// The earlier message a draft quotes or forwards. Kept out of the editor behind a
     /// "…" toggle and added back when the message is saved or sent.
     pub(super) quoted: Option<String>,
@@ -1062,6 +1065,7 @@ impl Nimbra {
                 source.as_ref().and_then(|s| s.account.clone())
             },
             from: None,
+            from_picked: false,
             quoted: None,
             quoted_html: None,
             show_quoted: false,
@@ -1092,18 +1096,7 @@ impl Nimbra {
             });
             self.fill_answer(&mut composer, kind, &source, cx);
             if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll) {
-                // A reply goes out from the address its message was sent to, when that is
-                // one of the account's aliases; when it was sent to none of the account's
-                // addresses, from the one Gmail starts new mail from.
-                let account = source
-                    .account
-                    .clone()
-                    .unwrap_or_else(|| self.account_id.clone());
-                let own = self.own_addresses(&account);
-                composer.from = match nimbra_core::composing::sent_to(&source.header, &own) {
-                    Some(address) => self.alias_from(&account, &address),
-                    None => self.new_message_from(&account),
-                };
+                composer.from = self.reply_from(&source);
                 focus = composer.lines[0].read(cx).focus_handle(cx);
             }
             if kind != ComposeKind::ForwardAsAttachment {
@@ -1551,6 +1544,21 @@ impl Nimbra {
     /// `None` for the account's own address.
     pub(super) fn new_message_from(&self, account: &str) -> Option<mail::Person> {
         self.account_ref(account)?.default_from()
+    }
+
+    /// Who a reply to `source` is from: the address its message was sent to, when that is
+    /// one of the account's aliases; when it was sent to none of the account's addresses,
+    /// the one Gmail starts new mail from.
+    fn reply_from(&self, source: &Source) -> Option<mail::Person> {
+        let account = source
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let own = self.own_addresses(&account);
+        match nimbra_core::composing::sent_to(&source.header, &own) {
+            Some(address) => self.alias_from(&account, &address),
+            None => self.new_message_from(&account),
+        }
     }
 
     /// A recipient's face in their pill: typed here by the user, so their own address
@@ -3729,6 +3737,10 @@ impl Nimbra {
             self.compose = Some(composer);
             return;
         };
+        // A reply is from the address its message was sent to, as one opened as a reply is,
+        // unless From was picked in this composer. A forward keeps its From.
+        let from = (kind != ComposeKind::Forward && !composer.from_picked)
+            .then(|| self.reply_from(&source));
         let fields = [Field::To, Field::Cc, Field::Bcc];
         for field in fields {
             if let Some(input) = composer.input(field) {
@@ -3748,6 +3760,15 @@ impl Nimbra {
             composer.sync_placeholder(field, cx);
         }
         self.compose = Some(composer);
+        // With the signature of the address it is now from, as when From changes.
+        if let Some(from) = from
+            && let Some(composer) = &mut self.compose
+            && composer.from != from
+        {
+            composer.from = from;
+            let account = self.compose_from().unwrap_or_default();
+            self.change_signature_to_from(&account);
+        }
         self.composer_changed(cx);
         cx.notify();
     }
@@ -4709,6 +4730,7 @@ impl Nimbra {
         let Some(composer) = &mut self.compose else {
             return;
         };
+        composer.from_picked = true;
         if from.as_deref() == Some(id.as_str()) {
             // Back to the account it is in: a change under way is called off.
             let called_off = composer.moving_to.take().is_some();
