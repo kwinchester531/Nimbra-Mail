@@ -304,8 +304,8 @@ fn recipient_pill(t: &Theme, face: AnyElement, address: &str) -> Div {
 }
 
 /// Moves `address` from recipient slot `from` to `to` (0 To, 1 Cc, 2 Bcc), before the
-/// pill at `at` there (counted before the move) or at the end, unless another slot has it
-/// already. False when nothing changes.
+/// pill at `at` there (counted before the move) or, from another slot, at the end, unless
+/// that slot has it already. False when nothing changes.
 fn move_chip(
     chips: &mut [Vec<String>; 3],
     from: usize,
@@ -322,7 +322,12 @@ fn move_chip(
     else {
         return false;
     };
-    let mut at = at.map_or(chips[to].len(), |at| at.min(chips[to].len()));
+    let mut at = match at {
+        Some(at) => at.min(chips[to].len()),
+        // Dropped in its own field on no place: it stays where it is.
+        None if from == to => return false,
+        None => chips[to].len(),
+    };
     if from == to {
         if at == was || at == was + 1 {
             return false;
@@ -7283,10 +7288,30 @@ mod tests {
         // First to before the last, then to the end, then back to the front.
         assert!(move_chip(&mut chips, 0, "a@x.com", 0, Some(2)));
         assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
-        assert!(move_chip(&mut chips, 0, "b@x.com", 0, None));
+        assert!(move_chip(&mut chips, 0, "b@x.com", 0, Some(3)));
         assert_eq!(chips[0], ["a@x.com", "c@x.com", "b@x.com"]);
         assert!(move_chip(&mut chips, 0, "b@x.com", 0, Some(0)));
         assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
+    }
+
+    #[test]
+    fn a_recipient_dropped_on_itself_or_beside_its_place_keeps_the_order() {
+        let mut chips = [
+            ["a@x.com", "b@x.com", "c@x.com"].map(String::from).to_vec(),
+            Vec::new(),
+            Vec::new(),
+        ];
+        // On no place in its own field (its own pill, or the half of a neighbour next
+        // to it, shows no line), or just before or after itself: nothing moves.
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, None));
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, Some(0)));
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, Some(1)));
+        assert!(!move_chip(&mut chips, 0, "b@x.com", 0, None));
+        assert_eq!(chips[0], ["a@x.com", "b@x.com", "c@x.com"]);
+        // On no place in another field: at its end.
+        assert!(move_chip(&mut chips, 0, "a@x.com", 1, None));
+        assert_eq!(chips[0], ["b@x.com", "c@x.com"]);
+        assert_eq!(chips[1], ["a@x.com"]);
     }
 
     #[test]
