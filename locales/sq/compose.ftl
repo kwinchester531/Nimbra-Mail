@@ -145,4 +145,5 @@ compose-send-anyway = Dërgo gjithsesi
 compose-attachment-words = bashkëngjitur, bashkëngjitje, bashkëngjitjen, bashkëngjis
 compose-answer-reply = Përgjigju
 compose-answer-reply-all = Përgjigju të gjithëve
-compose-answer-tip = Përgjigju ose përgjigju të gjithëve
+compose-answer-forward = Përcill
+compose-answer-tip = Përgjigju, përgjigju të gjithëve ose përcill

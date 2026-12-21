@@ -145,4 +145,5 @@ compose-send-anyway = Send alligevel
 compose-attachment-words = vedhæftet, vedhæftede, vedhæfter, vedhæftning, vedhæftningen, se vedhæftede
 compose-answer-reply = Svar
 compose-answer-reply-all = Svar alle
-compose-answer-tip = Svar eller svar alle
+compose-answer-forward = Videresend
+compose-answer-tip = Svar, svar alle eller videresend

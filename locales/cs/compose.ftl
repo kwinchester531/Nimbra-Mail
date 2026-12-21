@@ -155,4 +155,5 @@ compose-send-anyway = Přesto odeslat
 compose-attachment-words = v příloze, přiložen*, přikládám, příloha, přílohu, přílohy, attached, attachment
 compose-answer-reply = Odpovědět
 compose-answer-reply-all = Odpovědět všem
-compose-answer-tip = Odpovědět, nebo odpovědět všem
+compose-answer-forward = Přeposlat
+compose-answer-tip = Odpovědět, odpovědět všem, nebo přeposlat

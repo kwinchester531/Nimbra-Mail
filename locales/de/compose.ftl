@@ -145,4 +145,5 @@ compose-send-anyway = Trotzdem senden
 compose-attachment-words = angehängt, anbei, Anhang, im Anhang, angehängte, hänge ich an
 compose-answer-reply = Antworten
 compose-answer-reply-all = Allen antworten
-compose-answer-tip = Antworten oder allen antworten
+compose-answer-forward = Weiterleiten
+compose-answer-tip = Antworten, allen antworten oder weiterleiten

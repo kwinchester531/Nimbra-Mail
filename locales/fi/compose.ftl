@@ -145,4 +145,5 @@ compose-send-anyway = Lähetä silti
 compose-attachment-words = liitteenä, liite, liitteet, liitteessä, liitin
 compose-answer-reply = Vastaa
 compose-answer-reply-all = Vastaa kaikille
-compose-answer-tip = Vastaa tai vastaa kaikille
+compose-answer-forward = Välitä
+compose-answer-tip = Vastaa, vastaa kaikille tai välitä

@@ -144,4 +144,5 @@ compose-send-anyway = 그래도 보내기
 compose-attachment-words = 첨부, 첨부파일, 첨부 파일, 첨부합니다, 첨부했습니다
 compose-answer-reply = 답장
 compose-answer-reply-all = 전체 답장
-compose-answer-tip = 답장 또는 전체 답장
+compose-answer-forward = 전달
+compose-answer-tip = 답장, 전체 답장 또는 전달

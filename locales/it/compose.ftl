@@ -145,4 +145,5 @@ compose-send-anyway = Invia comunque
 compose-attachment-words = allegato, allegati, allegata, allego, in allegato, vedi allegato
 compose-answer-reply = Rispondi
 compose-answer-reply-all = Rispondi a tutti
-compose-answer-tip = Rispondi o rispondi a tutti
+compose-answer-forward = Inoltra
+compose-answer-tip = Rispondi, rispondi a tutti o inoltra

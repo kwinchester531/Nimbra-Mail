@@ -147,4 +147,5 @@ compose-send-anyway = このまま送信
 compose-attachment-words = 添付, 添付ファイル, 添付しました, 添付します
 compose-answer-reply = 返信
 compose-answer-reply-all = 全員に返信
-compose-answer-tip = 返信または全員に返信
+compose-answer-forward = 転送
+compose-answer-tip = 返信、全員に返信、または転送
