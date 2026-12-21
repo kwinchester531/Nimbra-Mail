@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### New
+- **Pick the colour of a sender's initials.** Click the initials of someone with no photo in an open email to choose the colour behind them, from the same colours as Spaces, or go back to Automatic. Every email from them shows it. Your own account's initials have an Avatar color setting in Settings › Accounts. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A new message or answer takes the place of the one you're writing.** Pressing ⌘N (Ctrl+N on Windows and Linux) or Compose, or R, A or F on another message, while you're writing one used to do nothing. Now what you were writing is saved to Drafts and the new one opens in its place, with Undo to bring it back. R and A on the email your reply already answers make it a Reply or a Reply all, keeping what you wrote. Thanks, [MDrueke](https://github.com/MDrueke).
 - **Switch a reply between Reply and Reply all.** A reply to an email with others on it has a Reply / Reply all switch in the composer, beside Cc Bcc. Switching keeps what you wrote and only adds or takes out the recipients Reply all brings, never ones you typed. Thanks, [MDrueke](https://github.com/MDrueke).
 
