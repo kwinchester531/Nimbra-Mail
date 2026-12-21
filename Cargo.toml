@@ -195,3 +195,6 @@ gpui_renderer_d3d11 = { path = "third_party/gpui/gpui_renderer_d3d11" }
 # vendor/imap-proto/NIMBRA.md). Keep its rev on nimbra-core's tag's commit. Drop it once the
 # imap crate uses an imap-proto that does all three.
 imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "65450e73a10fe7302cf89eb907a6801e54747aa2" }
+
+[patch."https://github.com/nimbra-mail/core"]
+nimbra-core = { git = "https://github.com/kwinchester531/core", branch = "feat/compose-in-window" }
