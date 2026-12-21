@@ -296,6 +296,8 @@ fn recipient_pill(t: &Theme, face: AnyElement, address: &str) -> Div {
         .bg(t.hover)
         .border_1()
         .border_color(t.border_strong)
+        // Its own colour: its card, dragged over everything, has no field to take it from.
+        .text_color(t.text)
         .text_size(dp(13.))
         .child(div().mr(dp(1.)).child(face))
         .child(short(address, 34))
