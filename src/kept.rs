@@ -17,9 +17,9 @@ const UPKEEP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The fill's pace for Gmail over IMAP, which has no quota of Nimbra's own to space it (the
 /// Gmail API's has): Gmail allows an account about 2,500 MB of IMAP downloads a day and
-/// holds it back for hours past that, so the fill downloads at most 2,000 MB in any 24
-/// hours (`Pace::daily_bytes`, kept in the account's store), leaving room for the mail you
-/// open and other apps. Under it, the usual pace.
+/// holds it back for hours past that, so the fill downloads at most 2,000 MiB (about
+/// 2,100 MB) in any 24 hours (`Pace::daily_bytes`, kept in the account's store), leaving
+/// room for the mail you open and other apps. Under it, the usual pace.
 const GMAIL_IMAP_PACE: Pace = Pace {
     daily_bytes: Some(2_000 * 1024 * 1024),
     ..Pace::DEFAULT
