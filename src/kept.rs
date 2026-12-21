@@ -286,7 +286,14 @@ pub(super) fn paused_note(
     // Once that time has come it is trying again: only why.
     Some(match at.filter(|at| *at > SystemTime::now()) {
         Some(at) => {
-            let time = crate::when::local(at.into(), crate::when::TIME);
+            let at: chrono::DateTime<chrono::Local> = at.into();
+            // Past midnight (a daily limit's wait, say), with the day: "Tue 9:41 AM".
+            let pattern = if at.date_naive() == chrono::Local::now().date_naive() {
+                crate::when::TIME
+            } else {
+                crate::when::WEEKDAY_TIME
+            };
+            let time = crate::when::local(at, pattern);
             t!("app-kept-paused-retry", why = why, time = time).to_string()
         }
         None => why.to_string(),

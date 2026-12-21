@@ -244,7 +244,7 @@ app-kept-paused-no-answer = Paused: the server isn’t answering
 # Gmail limits how much an account downloads a day: Nimbra waits for room again.
 app-kept-paused-daily-limit = Paused: daily download limit
 # One of those, and when it tries again. { $why } is one of them; { $time } is a time of
-# day ("12:10 PM").
+# day ("12:10 PM"), with the day when it isn't today ("Tue 12:10 PM").
 app-kept-paused-retry = { $why }. Retrying at { $time }
 
 ## Where saved attachments go.
