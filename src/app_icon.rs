@@ -14,8 +14,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 /// An icon to choose: its key (kept in `app-icon.json`, and naming its message
 /// `settings-app-icon-<key>`, its name in Settings) and its picture for the Dock (none for
-/// the default, the bundle's own), which Settings shows too (the default's light picture,
-/// as macOS shows it unless its icons are set to dark).
+/// the default, the bundle's own, which follows the system's icon style), which Settings
+/// shows too (the default as its light and dark pictures side by side).
 pub struct Choice {
     pub key: &'static str,
     png: Option<&'static [u8]>,
