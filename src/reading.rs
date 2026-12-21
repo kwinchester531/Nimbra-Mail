@@ -3668,6 +3668,8 @@ impl Nimbra {
                             .child(face)
                             .when(self.avatar_address_at(index).is_some(), |d| {
                                 d.cursor_pointer()
+                                    .role(gpui::Role::Button)
+                                    .aria_label(t!("actions-menu-avatar-color"))
                                     .child(menus::anchor_for(&self.menu_anchors, menu))
                                     .tooltip(tip(t.dark, t!("actions-menu-avatar-color"), ""))
                                     .on_click(cx.listener(move |this, _, window, cx| {
