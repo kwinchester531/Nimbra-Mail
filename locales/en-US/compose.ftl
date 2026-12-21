@@ -162,7 +162,9 @@ compose-send-anyway = Send anyway
 # else asks for nothing. End a word with * to match it as a stem (anhäng* for angehängt is
 # not a stem: write the forms people use). English is always checked too.
 compose-attachment-words = attached, attachment, attachments, attach, see attached, I've attached, included the file
-# The composer's switch on a reply: who it goes to, the sender alone or everyone on the message.
+# The composer's switch on a reply or forward: the sender alone, everyone on the message, or
+# the message passed on to someone new.
 compose-answer-reply = Reply
 compose-answer-reply-all = Reply all
-compose-answer-tip = Reply or reply all
+compose-answer-forward = Forward
+compose-answer-tip = Reply, reply all or forward

@@ -48,7 +48,7 @@ pub(super) struct Composer {
     pub(super) show_cc: bool,
     /// The "Cc Bcc" button, which Tab stops on.
     pub(super) cc_pill: FocusHandle,
-    /// A reply's Reply / Reply all switch (`answer`), which Tab stops on too.
+    /// A reply's or forward's Reply / Reply all / Forward switch, which Tab stops on too.
     pub(super) answer_pill: FocusHandle,
     /// Where that switch is, in its window: left and bottom, for its menu opened from the
     /// keyboard.
@@ -110,8 +110,13 @@ pub(super) struct Composer {
     /// it is. None for a forward.
     pub(super) answering: Option<MessageKey>,
     /// A reply's recipients as Reply and as Reply all fill them in, where the two differ:
-    /// the switch between them (`switch_reply`).
+    /// the switch between them (`switch_reply`). A forward has it too, for its switch to
+    /// offer Reply all.
     pub(super) answer: Option<ReplyChoice>,
+    /// The message a reply or forward from the reader answers, which its switch fills it in
+    /// from again as another kind of answer (`switch_answer`). None for a new message, a
+    /// draft and a forward as an attachment.
+    pub(super) answered: Option<Source>,
     /// The conversation a reply or forward answers, by account then thread id: marked done
     /// once it is sent when Settings › Composing says so.
     pub(super) answers: Option<(String, String)>,
@@ -459,6 +464,15 @@ impl ReplyChoice {
     }
 }
 
+/// The icon and name of a kind of answer, on the composer's switch and in its menu.
+pub(super) fn answer_label(kind: ComposeKind) -> (&'static str, SharedString) {
+    match kind {
+        ComposeKind::ReplyAll => ("reply-all", t!("compose-answer-reply-all")),
+        ComposeKind::Forward => ("forward", t!("compose-answer-forward")),
+        _ => ("reply", t!("compose-answer-reply")),
+    }
+}
+
 /// A message put away for another one opened in its window (`replace_compose`).
 pub(super) struct Replaced {
     serial: u64,
@@ -663,6 +677,29 @@ impl Composer {
         // (a disclaimer) must not ask on every send.
         self.forgot = mentions_attachment(&self.typed(cx)).map(|word| (word, at));
         self.forgot.is_some()
+    }
+
+    /// Which answer it is, for its switch: Reply, Reply all or Forward. None for one with
+    /// no switch (`answered`).
+    pub(super) fn answer_kind(&self) -> Option<ComposeKind> {
+        self.answered.as_ref()?;
+        Some(if self.answering.is_none() {
+            ComposeKind::Forward
+        } else if self.answer.as_ref().is_some_and(|a| a.to_all) {
+            ComposeKind::ReplyAll
+        } else {
+            ComposeKind::Reply
+        })
+    }
+
+    /// What its switch offers: Reply all only where it goes to more people than Reply.
+    pub(super) fn answer_kinds(&self) -> Vec<ComposeKind> {
+        let mut kinds = vec![ComposeKind::Reply];
+        if self.answer.is_some() {
+            kinds.push(ComposeKind::ReplyAll);
+        }
+        kinds.push(ComposeKind::Forward);
+        kinds
     }
 
     /// The quote block as it is sent (`outgoing`), which the editor shows and edits.
@@ -935,13 +972,16 @@ impl Nimbra {
             return;
         }
         if let Some(open) = &self.compose {
-            // The message the open reply already answers: it stays, as a reply or a reply to
-            // all (`switch_reply`).
-            let answering = |source: &Source| open.answering.as_ref() == Some(&source.key());
-            if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll)
-                && source.as_ref().is_some_and(answering)
+            // The message the open reply or forward already answers: it stays, as the
+            // answer asked for (`switch_answer`).
+            let answering =
+                |source: &Source| open.answered.as_ref().map(Source::key) == Some(source.key());
+            if matches!(
+                kind,
+                ComposeKind::Reply | ComposeKind::ReplyAll | ComposeKind::Forward
+            ) && source.as_ref().is_some_and(answering)
             {
-                self.switch_reply(kind == ComposeKind::ReplyAll, cx);
+                self.switch_answer(kind, cx);
                 return;
             }
             self.replace_compose(cx);
@@ -989,6 +1029,7 @@ impl Nimbra {
             reply: None,
             answering: None,
             answer: None,
+            answered: None,
             answers: None,
             reply_home: None,
             full: false,
@@ -1042,8 +1083,6 @@ impl Nimbra {
         if kind != ComposeKind::New
             && let Some(source) = source
         {
-            composer.answering =
-                matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll).then(|| source.key());
             composer.answers = source.thread.clone().map(|thread| {
                 let account = source
                     .account
@@ -1051,112 +1090,24 @@ impl Nimbra {
                     .unwrap_or_else(|| self.account_id.clone());
                 (account, thread)
             });
-            use nimbra_core::composing;
-            // Who "me" is: every address of the account the message is in (in All inboxes,
-            // not necessarily the one shown), its own and its aliases.
-            let account = source
-                .account
-                .clone()
-                .unwrap_or_else(|| self.account_id.clone());
-            let own = self.own_addresses(&account);
-            let answered = composing::answer(
-                kind.answer(),
-                &composing::Source {
-                    subject: &source.subject,
-                    sender: &source.sender,
-                    header: &source.header,
-                    body: &source.body,
-                    html: source.html.as_deref(),
-                    reply_to: source.reply_to.clone(),
-                    fallback_to: source.fallback_to.clone(),
-                    fallback_all: &source.fallback_all,
-                },
-                &own,
-                &long_date(source.header.date_ms),
-                self.settings.quote_replies,
-            );
-            composer
-                .subject
-                .update(cx, |input, cx| input.set(answered.subject, usize::MAX, cx));
-            if matches!(
-                kind,
-                ComposeKind::Forward | ComposeKind::ForwardAsAttachment
-            ) {
-                // The forwarded message is folded behind "•••" and added when sent. Its
-                // files go along: read from Gmail when it is saved or sent, and shown as
-                // chips, each with a button to leave it out. With HTML it goes as it was
-                // (`message_html_quoting`); the text is the plain version and the preview.
-                // Forwarded as an attachment, nothing is quoted: its one file is the
-                // message as it arrived (`.eml`), read the same way.
-                composer.quoted = answered.quoted;
-                composer.quoted_html = answered.quoted_html;
-                composer.kept = answered.kept;
-            } else {
-                // Each address in the field it was in (reply-all keeps Cc on Cc, and on my
-                // own message Bcc on Bcc), with the Cc and Bcc row open when either has one.
-                composer.show_cc = !answered.cc.is_empty() || !answered.bcc.is_empty();
-                for (field, list) in [
-                    (Field::To, &answered.to),
-                    (Field::Cc, &answered.cc),
-                    (Field::Bcc, &answered.bcc),
-                ] {
-                    if list.is_empty() {
-                        continue;
-                    }
-                    let text = list.join(", ");
-                    if let Some(input) = composer.input(field) {
-                        input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
-                    }
-                    composer.chipify(field, true, cx);
-                }
-                // The other of Reply and Reply all, for the composer's switch between them:
-                // only its recipients are wanted, so nothing of the message goes in.
-                if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll) {
-                    let to_all = kind == ComposeKind::ReplyAll;
-                    let other = if to_all {
-                        ComposeKind::Reply
-                    } else {
-                        ComposeKind::ReplyAll
-                    };
-                    let other = composing::answer(
-                        other.answer(),
-                        &composing::Source {
-                            subject: &source.subject,
-                            sender: &source.sender,
-                            header: &source.header,
-                            body: &[],
-                            html: None,
-                            reply_to: source.reply_to.clone(),
-                            fallback_to: source.fallback_to.clone(),
-                            fallback_all: &source.fallback_all,
-                        },
-                        &own,
-                        "",
-                        false,
-                    );
-                    let bare = |list: &[String]| -> Vec<String> {
-                        list.iter()
-                            .flat_map(|a| mail::addresses(a).unwrap_or_default())
-                            .collect()
-                    };
-                    let this = [&answered.to, &answered.cc, &answered.bcc].map(|l| bare(l));
-                    let other = [&other.to, &other.cc, &other.bcc].map(|l| bare(l));
-                    let (reply, all) = if to_all { (other, this) } else { (this, other) };
-                    composer.answer = ReplyChoice::new(reply, all, to_all);
-                }
-                composer.reply = answered.reply;
+            self.fill_answer(&mut composer, kind, &source, cx);
+            if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll) {
                 // A reply goes out from the address its message was sent to, when that is
                 // one of the account's aliases; when it was sent to none of the account's
                 // addresses, from the one Gmail starts new mail from.
-                composer.from = match composing::sent_to(&source.header, &own) {
+                let account = source
+                    .account
+                    .clone()
+                    .unwrap_or_else(|| self.account_id.clone());
+                let own = self.own_addresses(&account);
+                composer.from = match nimbra_core::composing::sent_to(&source.header, &own) {
                     Some(address) => self.alias_from(&account, &address),
                     None => self.new_message_from(&account),
                 };
-                // The message being answered is quoted below, folded behind "•••": as its
-                // HTML when it has some (`message_html_quoting`), else as text.
-                composer.quoted = answered.quoted;
-                composer.quoted_html = answered.quoted_html;
                 focus = composer.lines[0].read(cx).focus_handle(cx);
+            }
+            if kind != ComposeKind::ForwardAsAttachment {
+                composer.answered = Some(source);
             }
         }
         // The editor starts empty; the signature of the address it is from is shown under
@@ -3662,6 +3613,145 @@ impl Nimbra {
         cx.notify();
     }
 
+    /// Fills `composer` in as a `kind` answer to `source`: its subject, and a reply's
+    /// recipients and reply headers or a forward's files, with the message quoted under it.
+    fn fill_answer(
+        &self,
+        composer: &mut Composer,
+        kind: ComposeKind,
+        source: &Source,
+        cx: &mut Context<Self>,
+    ) {
+        use nimbra_core::composing;
+        let reply = matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll);
+        composer.answering = reply.then(|| source.key());
+        // Who "me" is: every address of the account the message is in (in All inboxes,
+        // not necessarily the one shown), its own and its aliases.
+        let account = source
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let own = self.own_addresses(&account);
+        let answer = |answer, quoting: bool| {
+            composing::answer(
+                answer,
+                &composing::Source {
+                    subject: &source.subject,
+                    sender: &source.sender,
+                    header: &source.header,
+                    body: if quoting { &source.body } else { &[] },
+                    html: source.html.as_deref().filter(|_| quoting),
+                    reply_to: source.reply_to.clone(),
+                    fallback_to: source.fallback_to.clone(),
+                    fallback_all: &source.fallback_all,
+                },
+                &own,
+                &long_date(source.header.date_ms),
+                quoting && self.settings.quote_replies,
+            )
+        };
+        let answered = answer(kind.answer(), true);
+        composer
+            .subject
+            .update(cx, |input, cx| input.set(answered.subject, usize::MAX, cx));
+        // The message is quoted below, folded behind "•••": as its HTML when it has some
+        // (`message_html_quoting`), else as text. A forward's goes as it was, and its files
+        // go along: read from Gmail when it is saved or sent, and shown as chips, each with
+        // a button to leave it out. Forwarded as an attachment, nothing is quoted: its one
+        // file is the message as it arrived (`.eml`), read the same way.
+        composer.quoted = answered.quoted;
+        composer.quoted_html = answered.quoted_html;
+        if kind == ComposeKind::ForwardAsAttachment {
+            composer.kept = answered.kept;
+            return;
+        }
+        // Who Reply and Reply all fill in, for the switch between them: only the
+        // recipients are wanted, so nothing of the message goes in.
+        let bare = |list: &[String]| -> Vec<String> {
+            list.iter()
+                .flat_map(|a| mail::addresses(a).unwrap_or_default())
+                .collect()
+        };
+        let recipients = |kind: ComposeKind| {
+            let other = answer(kind.answer(), false);
+            [&other.to, &other.cc, &other.bcc].map(|l| bare(l))
+        };
+        composer.answer = ReplyChoice::new(
+            recipients(ComposeKind::Reply),
+            recipients(ComposeKind::ReplyAll),
+            kind == ComposeKind::ReplyAll,
+        );
+        if !reply {
+            composer.kept = answered.kept;
+            return;
+        }
+        // Each address in the field it was in (reply-all keeps Cc on Cc, and on my own
+        // message Bcc on Bcc), with the Cc and Bcc row open when either has one.
+        composer.show_cc |= !answered.cc.is_empty() || !answered.bcc.is_empty();
+        for (field, list) in [
+            (Field::To, &answered.to),
+            (Field::Cc, &answered.cc),
+            (Field::Bcc, &answered.bcc),
+        ] {
+            if list.is_empty() {
+                continue;
+            }
+            let text = list.join(", ");
+            if let Some(input) = composer.input(field) {
+                input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
+            }
+            composer.chipify(field, true, cx);
+        }
+        composer.reply = answered.reply;
+    }
+
+    /// Makes the reply or forward being written the `kind` of answer its switch picked, or
+    /// Reply, Reply all or Forward on the message it answers. What was written, the files
+    /// added and the signature stay. Between Reply and Reply all only recipients change
+    /// (`switch_reply`); to or from Forward it is filled in again as that answer
+    /// (`fill_answer`): a forward goes to no one yet and takes the message's files, a reply
+    /// leaves them and goes to whom it answers.
+    pub(super) fn switch_answer(&mut self, kind: ComposeKind, cx: &mut Context<Self>) {
+        let Some(now) = self.compose.as_ref().and_then(Composer::answer_kind) else {
+            return;
+        };
+        if now == kind {
+            return;
+        }
+        if now != ComposeKind::Forward && kind != ComposeKind::Forward {
+            self.switch_reply(kind == ComposeKind::ReplyAll, cx);
+            return;
+        }
+        let Some(mut composer) = self.compose.take() else {
+            return;
+        };
+        let Some(source) = composer.answered.take() else {
+            self.compose = Some(composer);
+            return;
+        };
+        let fields = [Field::To, Field::Cc, Field::Bcc];
+        for field in fields {
+            if let Some(input) = composer.input(field) {
+                input.update(cx, |input, cx| input.set(String::new(), 0, cx));
+            }
+        }
+        composer.chips = Default::default();
+        composer.show_cc = false;
+        composer.kept.clear();
+        composer.reply = None;
+        composer.answer = None;
+        self.fill_answer(&mut composer, kind, &source, cx);
+        composer.answered = Some(source);
+        // The editor shows the new quote under what was written.
+        composer.load = Some(composer.html.clone());
+        for field in fields {
+            composer.sync_placeholder(field, cx);
+        }
+        self.compose = Some(composer);
+        self.composer_changed(cx);
+        cx.notify();
+    }
+
     /// Makes the reply being written a reply to all (`to_all`) or a reply again, from its
     /// switch or from Reply all and Reply on the message it answers. The message stays as it
     /// is: Reply all adds who it fills in that the message is not to yet, each in its field;
@@ -4395,7 +4485,7 @@ impl Nimbra {
         let places = Places {
             from: self.can_change_from(),
             cc: composer.show_cc,
-            answer: composer.answer.is_some(),
+            answer: composer.answered.is_some(),
         };
         self.focus_stop(from.step(places, buttons, by), cx)
     }
@@ -5054,17 +5144,13 @@ impl Nimbra {
                 }))
                 .into_any_element()
         });
-        // A reply's switch to Reply all and back (`switch_reply`): which it is, with its menu,
-        // a pill as "Cc Bcc" is.
-        let answer_pill = composer.answer.as_ref().map(|choice| {
+        // A reply's or forward's switch between Reply, Reply all and Forward
+        // (`switch_answer`): which it is, with its menu, a pill as "Cc Bcc" is.
+        let answer_pill = composer.answer_kind().map(|kind| {
             let (hover, ring, bright, held) = (t.hover, t.border_strong, t.text, t.selected);
             let accent = t.violet;
             let anchor = composer.answer_anchor.clone();
-            let (name, label) = if choice.to_all {
-                ("reply-all", t!("compose-answer-reply-all"))
-            } else {
-                ("reply", t!("compose-answer-reply"))
-            };
+            let (name, label) = answer_label(kind);
             div()
                 .id("reply-kind")
                 // A Tab stop, as "Cc Bcc" is: Space or Return opens its menu.
