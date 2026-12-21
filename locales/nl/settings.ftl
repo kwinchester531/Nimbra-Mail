@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Alle e-mail
 settings-mailbox-gmail-detail = Archiveren kan ook een label toevoegen. Gmail houdt zijn eigen Prullenbak, Spam, Verzonden en Concepten.
 settings-mailbox-missing = De gekozen map staat niet meer op de server, dus de standaard wordt gebruikt.
 settings-mailbox-emptied = Legen verwijdert alles in deze map voorgoed.
+settings-mailbox-trash-title = “{ $folder }” als Prullenmand gebruiken?
+settings-mailbox-spam-title = “{ $folder }” als Spam gebruiken?
+settings-mailbox-use-trash = Gebruik als Prullenmand
+settings-mailbox-use-spam = Gebruik als Spam
 # The group title above signing in again.
 settings-account-sign-in = Inloggen
 settings-account-change-servers = Servers wijzigen

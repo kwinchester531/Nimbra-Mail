@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Alle E-Mails
 settings-mailbox-gmail-detail = Beim Archivieren kann auch ein Label hinzugefügt werden. Gmail behält seinen eigenen Papierkorb, Spam, Gesendet und Entwürfe.
 settings-mailbox-missing = Der gewählte Ordner ist nicht mehr auf dem Server, daher wird der Standard verwendet.
 settings-mailbox-emptied = Leeren löscht alles in diesem Ordner endgültig.
+settings-mailbox-trash-title = „{ $folder }“ als Papierkorb verwenden?
+settings-mailbox-spam-title = „{ $folder }“ als Spam verwenden?
+settings-mailbox-use-trash = Als Papierkorb verwenden
+settings-mailbox-use-spam = Als Spam verwenden
 # The group title above signing in again.
 settings-account-sign-in = Anmeldung
 settings-account-change-servers = Server ändern

@@ -620,6 +620,10 @@ settings-mailbox-all-mail = 전체 메일
 settings-mailbox-gmail-detail = 보관할 때 라벨도 추가할 수 있습니다. 휴지통, 스팸, 보낸편지함, 임시보관함은 Gmail의 것을 사용합니다.
 settings-mailbox-missing = 선택한 폴더가 서버에 없어 기본값을 사용합니다.
 settings-mailbox-emptied = 비우면 이 폴더의 모든 메일이 영구 삭제됩니다.
+settings-mailbox-trash-title = “{ $folder }”을(를) 휴지통으로 사용하겠습니까?
+settings-mailbox-spam-title = “{ $folder }”을(를) 스팸으로 사용하겠습니까?
+settings-mailbox-use-trash = 휴지통으로 사용
+settings-mailbox-use-spam = 스팸으로 사용
 # The group title above signing in again.
 settings-account-sign-in = 로그인
 settings-account-change-servers = 서버 변경

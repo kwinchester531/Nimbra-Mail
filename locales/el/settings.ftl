@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Όλα τα μηνύματα
 settings-mailbox-gmail-detail = Η αρχειοθέτηση μπορεί να προσθέσει και ετικέτα. Το Gmail κρατά τα δικά του Κάδο, Ανεπιθύμητα, Απεσταλμένα και Πρόχειρα.
 settings-mailbox-missing = Ο φάκελος που επιλέχθηκε δεν υπάρχει πια στον διακομιστή, οπότε χρησιμοποιείται η προεπιλογή.
 settings-mailbox-emptied = Το άδειασμα διαγράφει οριστικά ό,τι υπάρχει σε αυτόν τον φάκελο.
+settings-mailbox-trash-title = Να χρησιμοποιηθεί το «{ $folder }» ως Κάδος;
+settings-mailbox-spam-title = Να χρησιμοποιηθεί το «{ $folder }» για Ανεπιθύμητα;
+settings-mailbox-use-trash = Χρήση ως Κάδος
+settings-mailbox-use-spam = Χρήση για Ανεπιθύμητα
 # The group title above signing in again.
 settings-account-sign-in = Σύνδεση
 settings-account-change-servers = Αλλαγή διακομιστών

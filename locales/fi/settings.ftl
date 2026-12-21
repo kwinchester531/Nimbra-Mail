@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Kaikki viestit
 settings-mailbox-gmail-detail = Arkistointi voi myös lisätä tunnisteen. Gmail pitää omat Roskakorin, Roskapostin, Lähetetyt ja Luonnokset.
 settings-mailbox-missing = Valittua kansiota ei enää ole palvelimella, joten käytetään oletusta.
 settings-mailbox-emptied = Tyhjentäminen poistaa kaiken tästä kansiosta pysyvästi.
+settings-mailbox-trash-title = Käytetäänkö ”{ $folder }” Roskakorina?
+settings-mailbox-spam-title = Käytetäänkö ”{ $folder }” Roskapostina?
+settings-mailbox-use-trash = Käytä Roskakorina
+settings-mailbox-use-spam = Käytä Roskapostina
 # The group title above signing in again.
 settings-account-sign-in = Kirjautuminen
 settings-account-change-servers = Vaihda palvelimet

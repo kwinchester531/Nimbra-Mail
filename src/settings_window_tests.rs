@@ -1351,3 +1351,209 @@ fn a_mailbox_picked_on_the_account_page_is_saved() {
         (None, Some("f4f6c64"))
     );
 }
+
+/// The folder chosen for `role` by `account`, as saved on disk.
+fn saved_mailbox(account: &str, role: nimbra_core::mail::Role) -> Option<String> {
+    saved()
+        .accounts
+        .iter()
+        .find(|a| a.id == account)
+        .and_then(|a| a.mailboxes.get(role).map(str::to_string))
+}
+
+/// `label` picked for `role` in its list on the account page of `account`.
+fn pick_mailbox(
+    settings: WindowHandle<SettingsWindow>,
+    cx: &mut VisualTestContext,
+    account: &str,
+    role: nimbra_core::mail::Role,
+    label: Option<&str>,
+) {
+    let pick = MailboxPick {
+        account: account.to_string(),
+        role,
+        label: label.map(str::to_string),
+        name: label.unwrap_or_default().to_string(),
+        stop: "mailbox-trash",
+    };
+    settings
+        .update(cx, |settings, _, cx| settings.pick_mailbox(pick, cx))
+        .expect("the Settings window is open");
+    cx.run_until_parked();
+}
+
+/// Whether the dialog asking before a folder becomes Trash or Spam is open.
+fn mailbox_asked(settings: WindowHandle<SettingsWindow>, cx: &mut VisualTestContext) -> bool {
+    settings
+        .read_with(cx, |settings, _| settings.confirm_mailbox.is_some())
+        .expect("the Settings window is open")
+}
+
+#[test]
+fn a_folder_picked_for_trash_asks_first_and_cancel_keeps_the_one_before() {
+    use nimbra_core::mail::Role;
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = account_page(&nimbra, cx);
+    let id = ids[0].clone();
+    // Trash asks first, and nothing changes until it is answered.
+    pick_mailbox(settings, cx, &id, Role::Trash, Some("Old mail"));
+    assert!(mailbox_asked(settings, cx));
+    assert_eq!(saved_mailbox(&id, Role::Trash), None);
+    // Cancel: the server's own Trash still.
+    settings
+        .update(cx, |settings, _, cx| settings.cancel_mailbox(cx))
+        .expect("the Settings window is open");
+    cx.run_until_parked();
+    assert!(!mailbox_asked(settings, cx));
+    assert_eq!(saved_mailbox(&id, Role::Trash), None);
+    // Asked again, and confirmed: saved.
+    pick_mailbox(settings, cx, &id, Role::Trash, Some("Old mail"));
+    settings
+        .update(cx, |settings, _, cx| settings.confirm_mailbox(cx))
+        .expect("the Settings window is open");
+    cx.run_until_parked();
+    assert!(!mailbox_asked(settings, cx));
+    assert_eq!(saved_mailbox(&id, Role::Trash).as_deref(), Some("Old mail"));
+    // Spam asks too, and Cancel keeps the Trash picked before as it was.
+    pick_mailbox(settings, cx, &id, Role::Spam, Some("Old mail"));
+    assert!(mailbox_asked(settings, cx));
+    settings
+        .update(cx, |settings, _, cx| settings.cancel_mailbox(cx))
+        .expect("the Settings window is open");
+    cx.run_until_parked();
+    assert_eq!(saved_mailbox(&id, Role::Spam), None);
+    assert_eq!(saved_mailbox(&id, Role::Trash).as_deref(), Some("Old mail"));
+    // Back to the server's own Trash, and a folder for Archive: neither asks.
+    pick_mailbox(settings, cx, &id, Role::Trash, None);
+    assert!(!mailbox_asked(settings, cx));
+    assert_eq!(saved_mailbox(&id, Role::Trash), None);
+    pick_mailbox(settings, cx, &id, Role::Archive, Some("Old mail"));
+    assert!(!mailbox_asked(settings, cx));
+    assert_eq!(
+        saved_mailbox(&id, Role::Archive).as_deref(),
+        Some("Old mail")
+    );
+}
+
+#[test]
+fn tags_and_folders_with_a_job_of_the_servers_are_not_offered() {
+    use nimbra_core::mail::Role;
+    let labels = vec![
+        mail::Label::new("work", "Work"),
+        mail::Label::tag("urgent", "Urgent"),
+        // The server's own Trash, a label while another folder does its job.
+        mail::Label::new("deleted", "Deleted Items"),
+        mail::Label::new("archive-2024", "Archive 2024"),
+    ];
+    let doing = vec![
+        (Role::Trash, mail::Label::new("bin", "Bin")),
+        (Role::Sent, mail::Label::new("sent", "Sent Items")),
+    ];
+    let mut chosen = nimbra_core::settings::Mailboxes::default();
+    chosen.set(Role::Trash, Some("bin"));
+    let server = vec!["deleted".to_string(), "sent".to_string()];
+    let offered = |role| -> Vec<String> {
+        offered_folders(&labels, &doing, &server, &chosen, role)
+            .into_iter()
+            .map(|l| l.id)
+            .collect()
+    };
+    // Not the tag, nor the server's Trash or Sent; the one picked for Trash only there.
+    assert_eq!(offered(Role::Archive), ["archive-2024", "work"]);
+    assert_eq!(offered(Role::Trash), ["archive-2024", "bin", "work"]);
+    assert_eq!(offered(Role::Spam), ["archive-2024", "work"]);
+}
+
+#[test]
+fn a_choice_for_an_account_not_shown_builds_its_connection_again() {
+    use nimbra_core::mail::Role;
+    let (work, home) = (
+        server_with("me@work.example", "w1"),
+        server_with("me@home.example", "h1"),
+    );
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[work, home.clone()]);
+    let connected = |cx: &mut VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            n.others
+                .get(&ids[1])
+                .map(|c| Arc::as_ptr(c) as *const () as usize)
+        })
+    };
+    for _ in 0..50 {
+        if connected(cx).is_some() {
+            break;
+        }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    }
+    let was = Arc::as_ptr(&home) as *const () as usize;
+    assert_eq!(connected(cx), Some(was));
+    // Its saved sign-in now reads a connection of its own, to tell the two apart.
+    let again = server_with("me@home.example", "h1");
+    let now = Arc::as_ptr(&again) as *const () as usize;
+    crate::app::app_tests::sign_in_anew(&ids[1], again);
+    nimbra.update(cx, |n, cx| {
+        n.set_mailbox(&ids[1], Role::Archive, Some("Old mail".into()), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(connected(cx), Some(now));
+    // The account shown kept its own.
+    let shown = nimbra.read_with(cx, |n, _| n.account_id.clone());
+    assert_eq!(shown, ids[0]);
+    assert_eq!(
+        saved_mailbox(&ids[1], Role::Archive).as_deref(),
+        Some("Old mail")
+    );
+}
+
+#[test]
+fn a_folder_picked_comes_back_with_a_backup_and_a_launch() {
+    use nimbra_core::mail::Role;
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let id = ids[0].clone();
+    let chosen = |cx: &mut VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            n.settings
+                .accounts
+                .iter()
+                .find(|a| a.id == id)
+                .and_then(|a| a.mailboxes.get(Role::Archive).map(str::to_string))
+        })
+    };
+    nimbra.update(cx, |n, cx| {
+        n.set_mailbox(&id, Role::Archive, Some("Old mail".into()), cx)
+    });
+    cx.run_until_parked();
+    // Saved, as the next launch reads it.
+    assert_eq!(
+        saved_mailbox(&id, Role::Archive).as_deref(),
+        Some("Old mail")
+    );
+    // Exported, then the server's own picked again, then imported: back.
+    let settings = open_settings(&nimbra, cx);
+    let file = crate::folders::data()
+        .expect("the tests' folder")
+        .join(nimbra_core::backup::FILE_NAME);
+    press(settings, cx, "backup-export", "space");
+    let saved_to = file.clone();
+    cx.simulate_new_path_selection(move |_| Some(saved_to));
+    cx.run_until_parked();
+    assert!(file.exists());
+    nimbra.update(cx, |n, cx| n.set_mailbox(&id, Role::Archive, None, cx));
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), None);
+    press(settings, cx, "backup-import", "space");
+    let picked = file.clone();
+    cx.simulate_path_prompt_response(move |_| Some(vec![picked]));
+    cx.run_until_parked();
+    keys(settings, cx, "enter");
+    assert_eq!(chosen(cx).as_deref(), Some("Old mail"));
+    assert_eq!(
+        saved_mailbox(&id, Role::Archive).as_deref(),
+        Some("Old mail")
+    );
+}

@@ -637,6 +637,10 @@ settings-mailbox-all-mail = Tutti i messaggi
 settings-mailbox-gmail-detail = L’archiviazione può anche aggiungere un’etichetta. Gmail mantiene i propri Cestino, Spam, Inviati e Bozze.
 settings-mailbox-missing = La cartella scelta non è più sul server, quindi si usa quella predefinita.
 settings-mailbox-emptied = Svuotarla elimina definitivamente tutto ciò che contiene.
+settings-mailbox-trash-title = Usare «{ $folder }» come Cestino?
+settings-mailbox-spam-title = Usare «{ $folder }» come Spam?
+settings-mailbox-use-trash = Usa come Cestino
+settings-mailbox-use-spam = Usa come Spam
 # The group title above signing in again.
 settings-account-sign-in = Accesso
 settings-account-change-servers = Cambia server

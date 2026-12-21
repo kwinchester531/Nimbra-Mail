@@ -655,6 +655,10 @@ settings-mailbox-all-mail = Wszystkie
 settings-mailbox-gmail-detail = Archiwizowanie może też dodać etykietę. Gmail zachowuje własny Kosz, Spam, Wysłane i Wersje robocze.
 settings-mailbox-missing = Wybranego folderu nie ma już na serwerze, więc używany jest domyślny.
 settings-mailbox-emptied = Opróżnienie trwale usuwa wszystko w tym folderze.
+settings-mailbox-trash-title = Użyć „{ $folder }” jako Kosz?
+settings-mailbox-spam-title = Użyć „{ $folder }” jako Spam?
+settings-mailbox-use-trash = Użyj jako Kosz
+settings-mailbox-use-spam = Użyj jako Spam
 # The group title above signing in again.
 settings-account-sign-in = Logowanie
 settings-account-change-servers = Zmień serwery

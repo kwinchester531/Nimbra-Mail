@@ -620,6 +620,10 @@ settings-mailbox-all-mail = すべてのメール
 settings-mailbox-gmail-detail = アーカイブ時にラベルを付けることもできます。ゴミ箱、迷惑メール、送信済み、下書きは Gmail のものが使われます。
 settings-mailbox-missing = 選んだフォルダがサーバーにないため、既定のものが使われます。
 settings-mailbox-emptied = 空にすると、このフォルダ内のすべてが完全に削除されます。
+settings-mailbox-trash-title = 「{ $folder }」をゴミ箱として使いますか？
+settings-mailbox-spam-title = 「{ $folder }」を迷惑メールとして使いますか？
+settings-mailbox-use-trash = ゴミ箱として使う
+settings-mailbox-use-spam = 迷惑メールとして使う
 # The group title above signing in again.
 settings-account-sign-in = サインイン
 settings-account-change-servers = サーバを変更

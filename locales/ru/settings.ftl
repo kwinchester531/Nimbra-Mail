@@ -651,6 +651,10 @@ settings-mailbox-all-mail = Вся почта
 settings-mailbox-gmail-detail = При архивации можно также добавлять ярлык. Корзина, Спам, Отправленные и Черновики остаются от Gmail.
 settings-mailbox-missing = Выбранной папки больше нет на сервере, поэтому используется папка по умолчанию.
 settings-mailbox-emptied = Очистка навсегда удаляет всё в этой папке.
+settings-mailbox-trash-title = Использовать «{ $folder }» как Корзину?
+settings-mailbox-spam-title = Использовать «{ $folder }» как Спам?
+settings-mailbox-use-trash = Использовать как Корзину
+settings-mailbox-use-spam = Использовать как Спам
 # The group title above signing in again.
 settings-account-sign-in = Вход
 settings-account-change-servers = Изменить серверы

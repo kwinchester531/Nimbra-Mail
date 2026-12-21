@@ -624,6 +624,10 @@ settings-mailbox-all-mail = 所有邮件
 settings-mailbox-gmail-detail = 归档时还可以添加标签。Gmail 保留自己的废纸篓、垃圾邮件、已发送和草稿。
 settings-mailbox-missing = 所选文件夹已不在服务器上，因此使用默认文件夹。
 settings-mailbox-emptied = 清空会永久删除此文件夹中的所有邮件。
+settings-mailbox-trash-title = 要将“{ $folder }”用作废纸篓吗？
+settings-mailbox-spam-title = 要将“{ $folder }”用作垃圾邮件吗？
+settings-mailbox-use-trash = 用作废纸篓
+settings-mailbox-use-spam = 用作垃圾邮件
 # The group title above signing in again.
 settings-account-sign-in = 登录
 settings-account-change-servers = 更改服务器

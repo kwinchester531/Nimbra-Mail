@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Tous les messages
 settings-mailbox-gmail-detail = L’archivage peut aussi ajouter un libellé. Gmail garde ses propres Corbeille, Spam, Envoyés et Brouillons.
 settings-mailbox-missing = Le dossier choisi n’est plus sur le serveur, celui par défaut est donc utilisé.
 settings-mailbox-emptied = Le vider supprime définitivement tout ce qu’il contient.
+settings-mailbox-trash-title = Utiliser « { $folder } » comme Corbeille ?
+settings-mailbox-spam-title = Utiliser « { $folder } » comme Spam ?
+settings-mailbox-use-trash = Utiliser comme Corbeille
+settings-mailbox-use-spam = Utiliser comme Spam
 # The group title above signing in again.
 settings-account-sign-in = Connexion
 settings-account-change-servers = Modifier les serveurs

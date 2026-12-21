@@ -692,6 +692,10 @@ settings-mailbox-all-mail = Všechny zprávy
 settings-mailbox-gmail-detail = Archivace může přidat i štítek. Gmail si ponechává vlastní Koš, Spam, Odeslané a Koncepty.
 settings-mailbox-missing = Vybraná složka už na serveru není, proto se použije výchozí.
 settings-mailbox-emptied = Vysypáním se vše v této složce trvale smaže.
+settings-mailbox-trash-title = Použít „{ $folder }“ jako Koš?
+settings-mailbox-spam-title = Použít „{ $folder }“ jako Spam?
+settings-mailbox-use-trash = Použít jako Koš
+settings-mailbox-use-spam = Použít jako Spam
 # The group title above signing in again.
 settings-account-sign-in = Přihlášení
 settings-account-change-servers = Změnit servery

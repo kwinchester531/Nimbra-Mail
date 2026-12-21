@@ -50,6 +50,13 @@ pub(super) fn forget_sign_ins_but(account: &str) {
     sign_ins().retain(|(id, _)| id == account);
 }
 
+/// `account`'s saved sign-in now `client`: what a connection built again reads.
+pub(super) fn sign_in_anew(account: &str, client: Arc<mail::Client>) {
+    let mut sign_ins = sign_ins();
+    sign_ins.retain(|(id, _)| id != account);
+    sign_ins.push((account.to_string(), client));
+}
+
 /// `account`'s saved sign-in, if a test saved one.
 pub(super) fn sign_in_of(account: &str) -> Option<Arc<mail::Client>> {
     let sign_ins = sign_ins();

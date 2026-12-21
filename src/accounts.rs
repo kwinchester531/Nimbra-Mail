@@ -692,17 +692,21 @@ impl Nimbra {
                             .filter_map(|(account, microsoft)| {
                                 let connection =
                                     stored_connection(&account, microsoft.as_ref()).ok()??;
-                                Some((connection, account.id))
+                                Some((connection, account))
                             })
                             .collect::<Vec<_>>()
                     })
                     .await;
                 this.update(cx, |this, cx| {
-                    for (connection, id) in found {
+                    for (connection, account) in found {
+                        let id = account.id.clone();
+                        // Built from settings changed since: the connection asked for after
+                        // the change takes its place (`reconnect`).
                         if id != this.account_id
                             && !this.others.contains_key(&id)
                             && this.not_gmail(&id)
                             && !this.settings.is_off(&id)
+                            && this.reads_as(&account)
                         {
                             this.others.insert(id.clone(), connection);
                             this.open_other_store(id, cx);
@@ -2140,22 +2144,65 @@ impl Nimbra {
         cx.notify();
     }
 
+    /// `account`'s labels as a new connection listed them (Settings, after its Mailboxes
+    /// changed), while it is not shown: a folder given a job is no label any more, and the
+    /// server's own one is again. The account shown lists its own (`reconnect`).
+    pub(super) fn relisted_elsewhere(
+        &mut self,
+        account: &str,
+        listed: Vec<mail::Label>,
+        cx: &mut Context<Self>,
+    ) {
+        if account == self.account_id || !self.others.contains_key(account) {
+            return;
+        }
+        if let Some(store) = self.other_stores.get(account)
+            && let Some(mut saved) = store.load::<Saved>("meta")
+        {
+            saved.labels = listed.clone();
+            store.save_soon("meta", saved);
+        }
+        self.account_labels.insert(account.to_string(), listed);
+        self.labels_whole.insert(account.to_string());
+        self.merge_every_labels();
+        cx.notify();
+    }
+
+    /// Whether a connection built from `account` (as the settings were) reads what the
+    /// settings say now: its shared mailboxes, and the folders doing Archive and the rest.
+    fn reads_as(&self, account: &AccountRef) -> bool {
+        self.settings.accounts.iter().any(|a| {
+            a.id == account.id
+                && a.mailboxes == account.mailboxes
+                && a.shared_mailboxes == account.shared_mailboxes
+        })
+    }
+
     /// Builds `account`'s connection anew from its settings and saved sign-in, as at launch
     /// (`reader`): after a change to what it reads (its shared mailboxes, the folders it
-    /// uses for Archive and the rest). One
-    /// not shown is dropped and connected again (`connect_others`); the one shown has its
-    /// new connection take up its store, then its labels and mailbox are listed again. One
-    /// not connected yet is left alone: it is built from the settings when it is.
+    /// uses for Archive and the rest). One not shown is dropped and connected again
+    /// (`connect_others`), and one being connected from the settings before the change is
+    /// not kept; the one shown has its new connection take up its store, then its labels and
+    /// mailbox are listed again. One not connected yet is built from the settings when it
+    /// is. One left while its new connection was being built is connected again.
     pub(super) fn reconnect(&mut self, account: &str, cx: &mut Context<Self>) {
         if account != self.account_id {
-            if self.others.remove(account).is_some() {
-                self.connect_others(cx);
-            }
+            self.others.remove(account);
+            self.connect_others(cx);
             return;
         }
         if self.connection.is_none() {
             return;
         }
+        let Some(entry) = self
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == account)
+            .cloned()
+        else {
+            return;
+        };
         let Some(Ok(read)) = self.reader(account) else {
             return;
         };
@@ -2177,9 +2224,15 @@ impl Nimbra {
                 let Some((connection, kept_in)) = built else {
                     return;
                 };
+                // Left meanwhile, its old connection kept for it: that one is built again.
+                if this.account_id != id {
+                    this.reconnect(&id, cx);
+                    return;
+                }
+                // Changed again meanwhile: the connection built for that takes its place.
                 if this.account_gen != generation
-                    || this.account_id != id
                     || this.connection.is_none()
+                    || !this.reads_as(&entry)
                 {
                     return;
                 }

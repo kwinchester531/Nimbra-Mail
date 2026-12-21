@@ -644,6 +644,11 @@ settings-mailbox-all-mail = All Mail
 settings-mailbox-gmail-detail = Archiving can also add a label. Gmail keeps its own Trash, Spam, Sent and Drafts.
 settings-mailbox-missing = The folder picked is gone from the server, so its default is used.
 settings-mailbox-emptied = Emptying it deletes everything in this folder for good.
+# Asked before a folder picked on an account's page becomes Trash or Spam.
+settings-mailbox-trash-title = Use “{ $folder }” as Trash?
+settings-mailbox-spam-title = Use “{ $folder }” as Spam?
+settings-mailbox-use-trash = Use as Trash
+settings-mailbox-use-spam = Use as Spam
 # The group title above signing in again.
 settings-account-sign-in = Sign-in
 settings-account-change-servers = Change servers

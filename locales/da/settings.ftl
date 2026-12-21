@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Alle mails
 settings-mailbox-gmail-detail = Arkivering kan også tilføje en etiket. Gmail beholder sin egen Papirkurv, Spam, Sendt og Kladder.
 settings-mailbox-missing = Den valgte mappe findes ikke længere på serveren, så standarden bruges.
 settings-mailbox-emptied = Tømning sletter alt i denne mappe for altid.
+settings-mailbox-trash-title = Brug “{ $folder }” som Papirkurv?
+settings-mailbox-spam-title = Brug “{ $folder }” som Spam?
+settings-mailbox-use-trash = Brug som Papirkurv
+settings-mailbox-use-spam = Brug som Spam
 # The group title above signing in again.
 settings-account-sign-in = Log ind
 settings-account-change-servers = Skift servere

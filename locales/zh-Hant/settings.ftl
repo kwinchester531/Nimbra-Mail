@@ -626,6 +626,10 @@ settings-mailbox-all-mail = 所有郵件
 settings-mailbox-gmail-detail = 封存時也可以加上標籤。Gmail 保留自己的垃圾桶、垃圾郵件、寄件備份和草稿。
 settings-mailbox-missing = 所選資料夾已不在伺服器上，因此使用預設資料夾。
 settings-mailbox-emptied = 清空會永久刪除此資料夾中的所有郵件。
+settings-mailbox-trash-title = 要將「{ $folder }」用作垃圾桶嗎？
+settings-mailbox-spam-title = 要將「{ $folder }」用作垃圾郵件嗎？
+settings-mailbox-use-trash = 用作垃圾桶
+settings-mailbox-use-spam = 用作垃圾郵件
 # The group title above signing in again.
 settings-account-sign-in = 登入
 settings-account-change-servers = 變更伺服器

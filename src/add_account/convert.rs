@@ -55,6 +55,8 @@ fn replace_imap(
     entry.servers = None;
     entry.oauth = None;
     entry.jmap = Some(server);
+    // Its folders for Archive and the rest were the IMAP server's, by their ids there.
+    entry.mailboxes = Default::default();
     if settings.active == *old {
         settings.active = id.to_owned();
     }

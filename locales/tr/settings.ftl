@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Tüm Postalar
 settings-mailbox-gmail-detail = Arşivleme bir etiket de ekleyebilir. Gmail kendi Çöp Kutusu, Spam, Gönderilenler ve Taslaklar klasörlerini kullanır.
 settings-mailbox-missing = Seçilen klasör artık sunucuda yok, bu yüzden varsayılan kullanılıyor.
 settings-mailbox-emptied = Boşaltmak bu klasördeki her şeyi kalıcı olarak siler.
+settings-mailbox-trash-title = “{ $folder }” Çöp Kutusu olarak kullanılsın mı?
+settings-mailbox-spam-title = “{ $folder }” Spam olarak kullanılsın mı?
+settings-mailbox-use-trash = Çöp Kutusu olarak kullan
+settings-mailbox-use-spam = Spam olarak kullan
 # The group title above signing in again.
 settings-account-sign-in = Oturum açma
 settings-account-change-servers = Sunucuları değiştir

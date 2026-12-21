@@ -654,6 +654,10 @@ settings-mailbox-all-mail = Уся пошта
 settings-mailbox-gmail-detail = Під час архівування можна також додавати мітку. Кошик, Спам, Надіслані й Чернетки залишаються від Gmail.
 settings-mailbox-missing = Вибраної папки більше немає на сервері, тому використовується типова.
 settings-mailbox-emptied = Очищення назавжди видаляє все в цій папці.
+settings-mailbox-trash-title = Використовувати «{ $folder }» як Кошик?
+settings-mailbox-spam-title = Використовувати «{ $folder }» як Спам?
+settings-mailbox-use-trash = Використовувати як Кошик
+settings-mailbox-use-spam = Використовувати як Спам
 # The group title above signing in again.
 settings-account-sign-in = Вхід
 settings-account-change-servers = Змінити сервери

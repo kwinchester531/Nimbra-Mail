@@ -633,6 +633,10 @@ settings-mailbox-all-mail = E gjithë posta
 settings-mailbox-gmail-detail = Arkivimi mund të shtojë edhe një etiketë. Gmail mban Koshin, Të padëshiruarat, Të dërguarat dhe Draftet e veta.
 settings-mailbox-missing = Dosja e zgjedhur nuk është më në server, ndaj përdoret parazgjedhja.
 settings-mailbox-emptied = Zbrazja fshin përgjithmonë gjithçka në këtë dosje.
+settings-mailbox-trash-title = Të përdoret “{ $folder }” si Koshi?
+settings-mailbox-spam-title = Të përdoret “{ $folder }” si Spam?
+settings-mailbox-use-trash = Përdore si Koshi
+settings-mailbox-use-spam = Përdore si Spam
 # The group title above signing in again.
 settings-account-sign-in = Hyrja
 settings-account-change-servers = Ndrysho serverat

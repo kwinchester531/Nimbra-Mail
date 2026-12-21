@@ -251,8 +251,11 @@ pub(super) struct SettingsWindow {
     mailboxes_listed: std::cell::RefCell<std::collections::HashSet<usize>>,
     /// The server's own folder for each job, by account and job, as last seen: named still
     /// while a change settles, so the row does not blink to "Server default".
-    mailbox_defaults:
-        std::cell::RefCell<std::collections::HashMap<(String, nimbra_core::mail::Role), String>>,
+    mailbox_defaults: std::cell::RefCell<
+        std::collections::HashMap<(String, nimbra_core::mail::Role), mail::Label>,
+    >,
+    /// Account › Mailboxes: a folder picked for Trash or Spam, asking first in a dialog.
+    confirm_mailbox: Option<MailboxPick>,
     /// The language the window's title is in: picking another in General retitles it.
     titled_in: crate::i18n::Language,
     tab: Tab,
@@ -620,6 +623,7 @@ impl SettingsWindow {
             jmap_checks: Default::default(),
             mailboxes_listed: Default::default(),
             mailbox_defaults: Default::default(),
+            confirm_mailbox: None,
             // A screenshot state opens on its own section (`SCREENS`); otherwise General.
             tab: screen_tab(&screen).unwrap_or(Tab::General),
             // The screenshot of a key being typed holds the keyboard, as a click would.
@@ -1522,6 +1526,7 @@ impl Render for SettingsWindow {
             .remove_dialog(&t, cx)
             .or_else(|| self.delete_dialog(&t, cx))
             .or_else(|| self.space_delete_dialog(&t, cx))
+            .or_else(|| self.mailbox_dialog(&t, cx))
             .or_else(|| self.space_sheet_view(&t, cx))
             .or_else(|| self.reset_shortcuts_dialog(&t, cx))
             .or_else(|| self.import_dialog(&t, cx));
@@ -2781,6 +2786,7 @@ impl SettingsWindow {
         self.confirm_remove.is_some()
             || self.confirm_delete.is_some()
             || self.confirm_space_delete.is_some()
+            || self.confirm_mailbox.is_some()
             || self.confirm_reset_shortcuts
             || self.confirm_import.is_some()
     }
@@ -5551,14 +5557,14 @@ impl SettingsWindow {
 
     /// An account's page › Mailboxes: the folder each of Archive, Trash, Spam, Sent and
     /// Drafts uses, the server's own unless another is picked (`settings::Mailboxes`).
-    /// Gmail picks only a label Archive adds; a Gmail server over IMAP keeps them all.
+    /// Gmail, signed in with Google or over IMAP, picks only a label Archive adds.
     fn mailboxes_group(
         &self,
         t: &Theme,
         account: &crate::settings::AccountRef,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        use nimbra_core::mail::{Proton, Role};
+        use nimbra_core::mail::Role;
         use nimbra_core::settings::Mailboxes;
         // Gmail, signed in with Google or over IMAP: a folder is a label, so only Archive.
         let gmail = account.kind() == AccountKind::Gmail
@@ -5577,37 +5583,47 @@ impl SettingsWindow {
                 .map_or(0, |c| Arc::as_ptr(c) as *const () as usize);
             now == *was || (!gmail && doing.is_empty())
         });
-        // Not listed on this connection yet: list them once, and draw again.
+        // Not listed on this connection yet: list them once, and draw again. An account not
+        // shown has its labels as listed now (a folder given a job is no label any more).
         if let Some(client) = client.clone().filter(|_| doing.is_empty())
             && self
                 .mailboxes_listed
                 .borrow_mut()
                 .insert(Arc::as_ptr(&client) as *const () as usize)
         {
+            let id = account.id.clone();
             cx.spawn(async move |this, cx| {
-                cx.background_spawn(async move { client.labels().ok() })
+                let listed = cx
+                    .background_spawn(async move { client.labels().ok() })
                     .await;
-                this.update(cx, |_, cx| cx.notify()).ok();
+                this.update(cx, |this, cx| {
+                    if let Some(listed) = listed {
+                        this.owner
+                            .update(cx, |n, cx| n.relisted_elsewhere(&id, listed, cx));
+                    }
+                    cx.notify()
+                })
+                .ok();
             })
             .detach();
         }
-        // The user's own folders, those doing a job (a picked one is no label now) too.
-        let mut folders: Vec<(String, String)> = n
-            .labels_of(&account.id)
-            .iter()
-            .filter(|l| l.shared.is_none() && !l.fixed && l.proton != Some(Proton::Labels))
-            .map(|l| (l.id.clone(), l.name.clone()))
-            .collect();
-        for (_, label) in &doing {
-            if Mailboxes::ROLES
-                .iter()
-                .any(|r| account.mailboxes.get(*r) == Some(label.id.as_str()))
-            {
-                folders.push((label.id.clone(), label.name.clone()));
+        // The server's own folder for each job, as last seen doing it: neither offered for
+        // a job (core gives a job only to a folder the server gives none), and named in
+        // the first option.
+        let mut defaults = self.mailbox_defaults.borrow_mut();
+        if !settling {
+            for (role, folder) in &doing {
+                if account.mailboxes.get(*role) != Some(folder.id.as_str()) {
+                    defaults.insert((account.id.clone(), *role), folder.clone());
+                }
             }
         }
-        folders.sort_by_key(|(_, name)| name.to_lowercase());
-        folders.dedup_by(|a, b| a.0 == b.0);
+        let own: Vec<String> = defaults
+            .iter()
+            .filter(|((id, _), _)| *id == account.id)
+            .map(|(_, folder)| folder.id.clone())
+            .collect();
+        let labels = n.labels_of(&account.id).to_vec();
         let roles: &[Role] = if gmail {
             &[Role::Archive]
         } else {
@@ -5623,43 +5639,26 @@ impl SettingsWindow {
                     Role::Sent => ("mailbox-sent", t!("settings-mailbox-sent")),
                     _ => ("mailbox-drafts", t!("settings-mailbox-drafts")),
                 };
+                let free = offered_folders(&labels, &doing, &own, &account.mailboxes, role);
                 let chosen = account.mailboxes.get(role);
                 // Known to be gone: the server's own does the job (`chosen_roles`).
                 let missing = !settling
                     && chosen.is_some_and(|chosen| {
                         if gmail {
-                            !folders.is_empty() && !folders.iter().any(|(id, _)| id == chosen)
+                            !free.is_empty() && !free.iter().any(|l| l.id == chosen)
                         } else {
                             !doing.is_empty()
                                 && !doing.iter().any(|(r, l)| *r == role && l.id == chosen)
                         }
                     });
-                // The server's own by name while it does the job.
-                let key = (account.id.clone(), role);
-                let mut defaults = self.mailbox_defaults.borrow_mut();
-                let known = match doing.iter().find(|(r, _)| *r == role) {
-                    Some((_, folder)) if !settling && (chosen.is_none() || missing) => {
-                        defaults.insert(key, folder.name.clone());
-                        Some(folder.name.clone())
-                    }
-                    _ if settling && chosen.is_none() => defaults.get(&key).cloned(),
-                    _ => None,
-                };
-                let server = match known {
+                // The server's own by name, once seen doing the job.
+                let server = match defaults.get(&(account.id.clone(), role)) {
                     _ if gmail => t!("settings-mailbox-all-mail").to_string(),
-                    Some(name) => t!("settings-mailbox-default", name = name.as_str()).to_string(),
+                    Some(folder) => {
+                        t!("settings-mailbox-default", name = folder.name.as_str()).to_string()
+                    }
                     None => t!("settings-mailbox-server").to_string(),
                 };
-                // Not one doing another job: one folder does one.
-                let free: Vec<mail::Label> = folders
-                    .iter()
-                    .filter(|(id, _)| {
-                        !Mailboxes::ROLES
-                            .iter()
-                            .any(|r| *r != role && account.mailboxes.get(*r) == Some(id.as_str()))
-                    })
-                    .map(|(id, name)| mail::Label::new(id.clone(), name.clone()))
-                    .collect();
                 // As a tree, as Move to lays the folders out; the server's own first.
                 let picks = super::labels::pick_tree(&free, &t!("app-view-inbox"));
                 let mut options: Vec<String> = vec![server];
@@ -5698,6 +5697,7 @@ impl SettingsWindow {
                 } else {
                     String::new()
                 };
+                let names = options.clone();
                 let options: Vec<&str> = options.iter().map(String::as_str).collect();
                 let account_id = account.id.clone();
                 row(
@@ -5712,11 +5712,14 @@ impl SettingsWindow {
                         selected,
                         cx,
                         move |this, i, cx| {
-                            let picked = ids.get(i).cloned().flatten();
-                            let account = account_id.clone();
-                            this.owner
-                                .update(cx, |n, cx| n.set_mailbox(&account, role, picked, cx));
-                            cx.notify();
+                            let pick = MailboxPick {
+                                account: account_id.clone(),
+                                role,
+                                label: ids.get(i).cloned().flatten(),
+                                name: names.get(i).cloned().unwrap_or_default(),
+                                stop: id,
+                            };
+                            this.pick_mailbox(pick, cx);
                         },
                     ),
                 )
@@ -5729,6 +5732,164 @@ impl SettingsWindow {
             t!("settings-mailbox-behaviors")
         };
         Some(group(t, Some(&title), rows))
+    }
+
+    /// A folder picked for a job on an account's page: saved, and the account's connection
+    /// built again to use it (`Nimbra::set_mailbox`). Another folder for Trash or Spam asks
+    /// first, in a dialog: emptying either deletes everything in it for good.
+    fn pick_mailbox(&mut self, pick: MailboxPick, cx: &mut Context<Self>) {
+        use nimbra_core::mail::Role;
+        let now = self
+            .owner
+            .read(cx)
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == pick.account)
+            .and_then(|a| a.mailboxes.get(pick.role).map(str::to_string));
+        if pick.label.is_some()
+            && pick.label != now
+            && matches!(pick.role, Role::Trash | Role::Spam)
+        {
+            self.dialog_return = Some(self.stops.handle(pick.stop, cx));
+            self.confirm_mailbox = Some(pick);
+            self.pending_focus = Some(self.dialog_focus.clone());
+            cx.notify();
+            return;
+        }
+        self.owner.update(cx, |n, cx| {
+            n.set_mailbox(&pick.account, pick.role, pick.label, cx)
+        });
+        cx.notify();
+    }
+
+    fn cancel_mailbox(&mut self, cx: &mut Context<Self>) {
+        self.confirm_mailbox = None;
+        self.dialog_closed();
+        cx.notify();
+    }
+
+    fn confirm_mailbox(&mut self, cx: &mut Context<Self>) {
+        if let Some(pick) = self.confirm_mailbox.take() {
+            self.owner.update(cx, |n, cx| {
+                n.set_mailbox(&pick.account, pick.role, pick.label, cx)
+            });
+        }
+        self.dialog_closed();
+        cx.notify();
+    }
+
+    /// "Use “Old mail” as Trash?": the dialog a folder picked for Trash or Spam asks first.
+    fn mailbox_dialog(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pick = self.confirm_mailbox.as_ref()?;
+        let folder = pick.name.as_str();
+        let (title, action) = if pick.role == nimbra_core::mail::Role::Spam {
+            (
+                t!("settings-mailbox-spam-title", folder = folder),
+                t!("settings-mailbox-use-spam"),
+            )
+        } else {
+            (
+                t!("settings-mailbox-trash-title", folder = folder),
+                t!("settings-mailbox-use-trash"),
+            )
+        };
+        let danger = div()
+            .id("confirm-mailbox")
+            .flex()
+            .flex_none()
+            .items_center()
+            .px(dp(14.))
+            .py(dp(6.))
+            .rounded(dp(9.))
+            .bg(t.rose)
+            .text_color(gpui::white())
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.9))
+            .child(action)
+            .on_click(cx.listener(|this, _, _, cx| this.confirm_mailbox(cx)));
+        Some(
+            div()
+                .id("mailbox-dialog-scrim")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.scrim)
+                .occlude()
+                .track_focus(&self.dialog_focus)
+                // Escape is the app's Dismiss (bound before the keys get here): the dialog
+                // takes it first, being deeper than the window's own.
+                .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.cancel_mailbox(cx)))
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    match event.keystroke.key.as_str() {
+                        // Return does the button with the focus: Cancel, or the other.
+                        "enter" if this.dialog_buttons[0].is_focused(window) => {
+                            this.cancel_mailbox(cx)
+                        }
+                        "enter" => this.confirm_mailbox(cx),
+                        _ => {}
+                    }
+                }))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.cancel_mailbox(cx)),
+                )
+                .child(
+                    div()
+                        .id("mailbox-dialog")
+                        .role(gpui::Role::AlertDialog)
+                        .w(dp(400.))
+                        .max_w(gpui::relative(0.9))
+                        .flex()
+                        .flex_col()
+                        .gap(dp(10.))
+                        .p(dp(24.))
+                        .rounded(dp(16.))
+                        .bg(t.raised)
+                        .border_1()
+                        .border_color(t.border_strong)
+                        .shadow(vec![shadow(
+                            c(0x000000, if t.dark { 0.6 } else { 0.2 }),
+                            24.,
+                            60.,
+                            -10.,
+                        )])
+                        .own_press()
+                        .child(
+                            div()
+                                .text_size(dp(15.))
+                                .line_height(dp(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_color(t.text2)
+                                .child(t!("settings-mailbox-emptied")),
+                        )
+                        .child(
+                            crate::ui::dialog_buttons(
+                                None,
+                                [
+                                    button(t, ButtonKind::Secondary, &t!("settings-cancel"), None)
+                                        .id("cancel-mailbox")
+                                        .map(|b| self.dialog_button(b, 0, t))
+                                        .press_soft()
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.cancel_mailbox(cx)),
+                                        )
+                                        .into_any_element(),
+                                    self.dialog_button(danger, 1, t).into_any_element(),
+                                ],
+                            )
+                            .pt(dp(10.)),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The address field is for the account shown, with a placeholder at its domain; what
@@ -10005,6 +10166,64 @@ const MAX_OPTION_ROWS: f32 = 11.5;
 enum ListPick {
     Account(AccountPick),
     Option(OptionPick),
+}
+
+/// A folder picked for a job on an account's page (`SettingsWindow::pick_mailbox`).
+#[derive(Clone, Debug, PartialEq)]
+struct MailboxPick {
+    account: String,
+    role: nimbra_core::mail::Role,
+    /// Its label id; `None` for the server's own.
+    label: Option<String>,
+    /// As the list shows it, for the dialog.
+    name: String,
+    /// The list's stop, which has the keyboard again once the dialog closes.
+    stop: &'static str,
+}
+
+/// The folders Settings offers for `role` on an account's page (`mailboxes_group`): its
+/// own folders, and the ones picked for a job, which are no labels while they do it. Not a
+/// tag, a shared mailbox's folder, NetEase's fixed ones or Proton Mail Bridge's labels, nor
+/// a folder the server gives a job (`server`, as last seen; the inbox is never listed):
+/// core gives none of those a job. Not one picked for another job either: one folder does
+/// one job. By name.
+fn offered_folders(
+    labels: &[mail::Label],
+    doing: &[(nimbra_core::mail::Role, mail::Label)],
+    server: &[String],
+    chosen: &nimbra_core::settings::Mailboxes,
+    role: nimbra_core::mail::Role,
+) -> Vec<mail::Label> {
+    use nimbra_core::mail::Proton;
+    use nimbra_core::settings::Mailboxes;
+    let picked = |id: &str| {
+        Mailboxes::ROLES
+            .iter()
+            .find(|r| chosen.get(**r) == Some(id))
+            .copied()
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut offered: Vec<mail::Label> = labels
+        .iter()
+        .chain(
+            doing
+                .iter()
+                .filter(|(r, l)| chosen.get(*r) == Some(l.id.as_str()))
+                .map(|(_, l)| l),
+        )
+        .filter(|l| {
+            l.shared.is_none()
+                && !l.fixed
+                && !l.is_tag()
+                && l.proton != Some(Proton::Labels)
+                && !server.contains(&l.id)
+                && picked(l.id.as_str()).is_none_or(|r| r == role)
+        })
+        .filter(|l| seen.insert(l.id.clone()))
+        .cloned()
+        .collect();
+    offered.sort_by_key(|l| l.name.to_lowercase());
+    offered
 }
 
 /// An option's place in a tree of folders (`SettingsWindow::choice_tree`).

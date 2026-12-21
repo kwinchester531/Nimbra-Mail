@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Todo o correio
 settings-mailbox-gmail-detail = Arquivar também pode adicionar uma etiqueta. O Gmail mantém o seu próprio Lixo, Spam, Enviados e Rascunhos.
 settings-mailbox-missing = A pasta escolhida já não está no servidor, por isso é usada a predefinição.
 settings-mailbox-emptied = Esvaziar elimina para sempre tudo nesta pasta.
+settings-mailbox-trash-title = Usar “{ $folder }” como Lixo?
+settings-mailbox-spam-title = Usar “{ $folder }” como Spam?
+settings-mailbox-use-trash = Usar como Lixo
+settings-mailbox-use-spam = Usar como Spam
 # The group title above signing in again.
 settings-account-sign-in = Início de sessão
 settings-account-change-servers = Alterar servidores

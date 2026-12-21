@@ -630,6 +630,10 @@ settings-mailbox-all-mail = All post
 settings-mailbox-gmail-detail = Arkivering kan också lägga till en etikett. Gmail behåller sin egen Papperskorg, Skräppost, Skickat och Utkast.
 settings-mailbox-missing = Den valda mappen finns inte längre på servern, så standarden används.
 settings-mailbox-emptied = Att tömma raderar allt i den här mappen för gott.
+settings-mailbox-trash-title = Använda ”{ $folder }” som Papperskorg?
+settings-mailbox-spam-title = Använda ”{ $folder }” som Skräppost?
+settings-mailbox-use-trash = Använd som Papperskorg
+settings-mailbox-use-spam = Använd som Skräppost
 # The group title above signing in again.
 settings-account-sign-in = Inloggning
 settings-account-change-servers = Ändra servrar

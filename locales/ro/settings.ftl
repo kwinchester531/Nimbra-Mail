@@ -640,6 +640,10 @@ settings-mailbox-all-mail = Toate mesajele
 settings-mailbox-gmail-detail = Arhivarea poate adăuga și o etichetă. Gmail își păstrează propriile Coș, Spam, Trimise și Ciorne.
 settings-mailbox-missing = Dosarul ales nu mai este pe server, așa că se folosește cel implicit.
 settings-mailbox-emptied = Golirea șterge definitiv tot ce este în acest dosar.
+settings-mailbox-trash-title = Folosiți „{ $folder }” ca Coș de gunoi?
+settings-mailbox-spam-title = Folosiți „{ $folder }” ca Spam?
+settings-mailbox-use-trash = Folosiți ca Coș de gunoi
+settings-mailbox-use-spam = Folosiți ca Spam
 # The group title above signing in again.
 settings-account-sign-in = Conectare
 settings-account-change-servers = Schimbați serverele

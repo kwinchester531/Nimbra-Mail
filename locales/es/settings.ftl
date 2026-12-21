@@ -630,6 +630,10 @@ settings-mailbox-all-mail = Todos
 settings-mailbox-gmail-detail = Al archivar también se puede añadir una etiqueta. Gmail mantiene su propia Papelera, Spam, Enviados y Borradores.
 settings-mailbox-missing = La carpeta elegida ya no está en el servidor, así que se usa la predeterminada.
 settings-mailbox-emptied = Vaciarla elimina para siempre todo lo que hay en esta carpeta.
+settings-mailbox-trash-title = ¿Usar «{ $folder }» como Papelera?
+settings-mailbox-spam-title = ¿Usar «{ $folder }» como Spam?
+settings-mailbox-use-trash = Usar como Papelera
+settings-mailbox-use-spam = Usar como Spam
 # The group title above signing in again.
 settings-account-sign-in = Inicio de sesión
 settings-account-change-servers = Cambiar servidores
