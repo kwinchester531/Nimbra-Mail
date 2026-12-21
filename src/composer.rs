@@ -3033,6 +3033,7 @@ impl Nimbra {
             has_attachments: Some(calendars.contains(&false)),
             has_invite: Some(calendars.contains(&true)),
             people: Vec::new(),
+            shapes: Vec::new(),
         };
         let mut row: Mail = nimbra_core::listing::Row::from_summary(summary).into();
         row.account = (account != shown).then(|| account.clone());

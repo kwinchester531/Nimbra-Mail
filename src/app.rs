@@ -2326,7 +2326,7 @@ impl Nimbra {
                 Status::SignedOut
             },
             // NIMBRA_MAILBOX=sent (or starred, snoozed, scheduled, drafts, done, all, important, spam, trash,
-            // or a Split Inbox tab: primary, updates, promotions, social) opens that mailbox first.
+            // or an inbox category: primary, updates, promotions, social, priority, other) opens that mailbox first.
             mailbox: match std::env::var("NIMBRA_MAILBOX").as_deref() {
                 Ok("starred") => View::Starred,
                 Ok("snoozed") => View::Snoozed,
@@ -2343,6 +2343,8 @@ impl Nimbra {
                 Ok("updates") => View::Updates,
                 Ok("promotions") => View::Promotions,
                 Ok("social") => View::Social,
+                Ok("priority") => View::Priority,
+                Ok("other") => View::Other,
                 _ => View::Inbox,
             },
             cache: HashMap::new(),
@@ -3438,9 +3440,11 @@ impl Nimbra {
             View::Inbox if self.is_demo() => t!("app-view-important"),
             View::Inbox => t!("app-view-inbox"),
             View::Primary => t!("app-view-primary"),
+            View::Priority => t!("app-view-important"),
             View::Updates => t!("app-view-updates"),
             View::Promotions => t!("app-view-promotions"),
             View::Social => t!("app-view-social"),
+            View::Other => t!("app-view-other"),
             View::Starred => t!("app-view-starred"),
             View::Snoozed => t!("app-view-snoozed"),
             View::Reminders => t!("app-view-reminders"),
@@ -4333,10 +4337,10 @@ impl Nimbra {
         }
         let id = match view.base() {
             View::Inbox => return Some(self.inbox_unread()),
-            View::Primary => "CATEGORY_PERSONAL",
-            View::Updates => "CATEGORY_UPDATES",
-            View::Promotions => "CATEGORY_PROMOTIONS",
             View::Social => "CATEGORY_SOCIAL",
+            base if mailbox::in_split(base) => {
+                return sidebar::category_unread(base, &self.counts);
+            }
             View::Spam => "SPAM",
             View::Label(index) => return self.counts.get(&self.labels.get(index)?.id).map(|c| c.0),
             _ => return None,

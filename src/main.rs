@@ -215,6 +215,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "map-pin",
     "phone",
     "news",
+    "mails",
+    "circle-ellipsis",
     "zap",
     "file",
     "image",

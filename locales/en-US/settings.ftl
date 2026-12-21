@@ -263,6 +263,10 @@ settings-scrollbars = Show scroll bars
 settings-scrollbars-detail = A bar beside every list and email that scrolls, to see where you are and drag to move.
 settings-app-icon = App Icon
 settings-inbox-type = Inbox Type
+# An account's inbox categories (Accounts › an account): none, People / Notifications / Newsletters, or Important / Other.
+settings-inbox-categories-off = Off
+settings-inbox-categories-categories = Categories
+settings-inbox-categories-important-other = Important & Other
 settings-inbox-default = Default
 settings-inbox-starred-first = Starred first
 settings-reading-pane = Reading Pane
@@ -726,6 +730,13 @@ settings-account-color = Color
 settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
 settings-account-avatar-color = Avatar color
 settings-account-avatar-color-detail = Behind your initials wherever there is no photo, on your mail too.
+# A picker on each account's page. Gmail's categories are its own; another account's inbox is sorted on this device.
+settings-inbox-categories = Inbox categories
+settings-inbox-categories-detail = Categories (People, Notifications, Newsletters) or Important and Other.
+# A switch on an account's page, shown while its inbox categories are on. Its detail line names the categories that still notify.
+settings-important-only = Notify only for important mail
+settings-important-only-categories = Only People and Notifications.
+settings-important-only-important = Only Important.
 settings-mailbox-behaviors = Mailbox behaviors
 settings-mailbox-behavior = Mailbox behavior
 settings-mailbox-archive = Archive

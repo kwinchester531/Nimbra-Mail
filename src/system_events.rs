@@ -47,7 +47,7 @@ pub(super) fn flipped(shown_dark: bool, mac_dark: bool) -> ThemeChoice {
 
 // The Dock badge's number: the engine's (both apps count the same).
 use nimbra_core::notifying::badge;
-use nimbra_core::settings::{BadgeCount, NotifyAbout};
+use nimbra_core::settings::{BadgeCount, CategoryStyle, NotifyAbout};
 
 thread_local! {
     /// What counting each account's own folders gave last (`log_elsewhere`), so the log says
@@ -1014,6 +1014,15 @@ impl Nimbra {
     /// Whether new mail filed in the user's own folders notifies (Notify about: All folders).
     pub(super) fn notifies_filed(&self) -> bool {
         self.settings.notifications && self.settings.notify_about == NotifyAbout::AllFolders
+    }
+
+    /// Which of this account's inbox mail notifies (`Settings::notifies_only`).
+    pub(super) fn notifies_only(&self, account: &str) -> CategoryStyle {
+        self.settings
+            .accounts
+            .iter()
+            .find(|a| a.id == account)
+            .map_or(CategoryStyle::Off, |a| self.settings.notifies_only(a))
     }
 
     /// Whether new mail filed in the user's own folders is screened for blocked senders:

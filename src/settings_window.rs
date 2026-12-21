@@ -11,7 +11,7 @@ use super::settings_keys::{
 use super::*;
 use crate::list_look::{Density, ListLook, Separation, ZeroLook};
 use crate::settings::{
-    BadgeCount, MarkRead, NotificationAction, NotifyAbout, TextSize, ThemeChoice,
+    BadgeCount, CategoryStyle, MarkRead, NotificationAction, NotifyAbout, TextSize, ThemeChoice,
 };
 use crate::theme::Colors;
 use gpui::Role;
@@ -6642,6 +6642,30 @@ impl SettingsWindow {
         });
     }
 
+    /// An account's "Notify only for important mail" (`Settings::important_only`).
+    fn important_switch(
+        &self,
+        t: &Theme,
+        account: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = self
+            .owner
+            .read(cx)
+            .settings
+            .important_only
+            .contains(&account);
+        switch(t, "important-only", on)
+            .stop(self.stops.get("important-only", cx).round(10.5), t)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set(cx, |n| {
+                    if !n.settings.important_only.remove(&account) {
+                        n.settings.important_only.insert(account.clone());
+                    }
+                });
+            }))
+    }
+
     /// Both Settings pages edit the same account, even if the inbox on screen changes.
     fn mute_switch(
         &self,
@@ -6668,6 +6692,64 @@ impl SettingsWindow {
                     }
                 });
             }))
+    }
+
+    /// How the account's inbox is divided (`Settings::inbox_categories`): not, into People,
+    /// Notifications and Newsletters, or into Important and Other. Told to its connection,
+    /// which sorts it on this device when the server has no categories. With a mailbox open
+    /// that goes, its inbox opens.
+    fn categories_choice(
+        &self,
+        t: &Theme,
+        account: &crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = t!("settings-inbox-categories");
+        let options = [
+            t!("settings-inbox-categories-off"),
+            t!("settings-inbox-categories-categories"),
+            t!("settings-inbox-categories-important-other"),
+        ];
+        let options: Vec<&str> = options.iter().map(|o| o.as_ref()).collect();
+        const STYLES: [CategoryStyle; 3] = [
+            CategoryStyle::Off,
+            CategoryStyle::Categories,
+            CategoryStyle::ImportantOther,
+        ];
+        let now = self.owner.read(cx).settings.categories(account);
+        let id = account.id.clone();
+        self.choice_with(
+            t,
+            "inbox-categories",
+            &label,
+            &options,
+            STYLES.iter().position(|s| *s == now).unwrap_or(0),
+            cx,
+            move |this, i, cx| {
+                let style = STYLES[i];
+                let id = id.clone();
+                this.owner.update(cx, |n, cx| {
+                    n.settings.inbox_categories.insert(id.clone(), style);
+                    n.save_settings(cx);
+                    if let Some(client) = n.client_for(Some(&id)) {
+                        client.sort_inbox(style != CategoryStyle::Off);
+                    }
+                    let open = n.mailbox;
+                    if super::mailbox::in_split(open.base())
+                        && open.base() != View::Inbox
+                        && !n.shown_split().contains(&open.base())
+                    {
+                        let inbox = if open.is_every() {
+                            View::ALL_INBOXES
+                        } else {
+                            View::Inbox
+                        };
+                        n.select_mailbox(inbox, cx);
+                    }
+                    cx.notify();
+                });
+            },
+        )
     }
 
     /// Accounts › an account (its pencil): what it is called in the sidebar, its colour,
@@ -6857,6 +6939,49 @@ impl SettingsWindow {
                     .spoken(t!("settings-mute-new-mail"), ""),
             ),
         ];
+        first.push(row(
+            t,
+            &setting!(
+                Accounts,
+                "inbox-categories",
+                "settings-inbox-categories",
+                "settings-inbox-categories-detail",
+                keywords = [
+                    "categories",
+                    "people",
+                    "notifications",
+                    "newsletters",
+                    "important"
+                ],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
+            &t!("settings-inbox-categories-detail"),
+            self.categories_choice(t, &account, cx),
+        ));
+        let style = self.owner.read(cx).settings.categories(&account);
+        if style != CategoryStyle::Off {
+            let detail = if style == CategoryStyle::Categories {
+                t!("settings-important-only-categories")
+            } else {
+                t!("settings-important-only-important")
+            };
+            first.push(row(
+                t,
+                &setting!(
+                    Accounts,
+                    "important-only",
+                    "settings-important-only",
+                    keywords = ["notifications", "important"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
+                &detail,
+                self.important_switch(t, account.id.clone(), cx),
+            ));
+        }
         // With Spaces, the one it is in.
         first.extend(self.account_space_row(t, &account.id, cx));
         let mut out = vec![

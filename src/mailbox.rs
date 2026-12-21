@@ -33,8 +33,20 @@ impl Wanted {
 /// count catches up within seconds; the second ask is for one slower than that.
 const DRAFTS_SETTLE: [Duration; 2] = [Duration::from_secs(6), Duration::from_secs(30)];
 
-/// Gmail's inbox tabs (Split Inbox), each of which takes a thread by its labels.
-const SPLIT_TABS: [View; 4] = [View::Primary, View::Updates, View::Promotions, View::Social];
+/// The inbox categories, each of which takes a thread by its labels.
+const SPLIT_TABS: [View; 6] = [
+    View::Primary,
+    View::Updates,
+    View::Promotions,
+    View::Social,
+    View::Priority,
+    View::Other,
+];
+
+/// Whether a mailbox is one of the inbox categories' section: the inbox, or a part of it.
+pub(crate) fn in_split(view: View) -> bool {
+    view == View::Inbox || SPLIT_TABS.contains(&view)
+}
 
 /// Where a notification's thread (of `account`, with these labels) opens from `current`,
 /// with `shown` the account on screen: `None` to stay, when `current` is an inbox that
@@ -486,7 +498,13 @@ impl Nimbra {
         }
         self.settings
             .space_accounts()
-            .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
+            .filter(|account| {
+                listing::takes_part(
+                    view,
+                    account.kind() != AccountKind::Gmail,
+                    self.settings.has_split(account),
+                )
+            })
             .filter_map(|account| {
                 let store = if account.id == self.account_id {
                     self.store.clone()
@@ -1096,6 +1114,7 @@ impl Nimbra {
                 .restore_place
                 .as_ref()
                 .and_then(|place| first_view(place, &self.account_id))
+                .filter(|view| !in_split(*view) || self.shown_split().contains(view))
         {
             self.restore_place = None;
             if view != self.mailbox {
@@ -1409,7 +1428,10 @@ impl Nimbra {
         } else {
             None
         };
-        if let Some(view) = view.filter(|view| *view != self.mailbox) {
+        // An inbox category the account no longer lists (`shown_split`): not opened.
+        let listed =
+            |view: &View| view.is_every() || !in_split(*view) || self.shown_split().contains(view);
+        if let Some(view) = view.filter(|view| *view != self.mailbox && listed(view)) {
             self.select_mailbox(view, cx);
         }
     }
@@ -2042,9 +2064,9 @@ impl Nimbra {
                     continue; // offline, timed out or signed out: try again next time
                 };
                 first = false;
-                let (fresh, filed, store, notify_filed) = this
+                let (fresh, filed, store, (notify_filed, only)) = this
                     .update(cx, |this, cx| {
-                        let notify_filed = this.notifies_filed();
+                        let notify_filed = (this.notifies_filed(), this.notifies_only(&account));
                         // Account removed or signed out meanwhile: nothing to update.
                         if this.client_for(Some(&account)).is_none() {
                             return (Vec::new(), Vec::new(), None, notify_filed);
@@ -2094,7 +2116,12 @@ impl Nimbra {
                         };
                         (changes.new_unread_inbox, filed, store, notify_filed)
                     })
-                    .unwrap_or_default();
+                    .unwrap_or((
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        (false, nimbra_core::settings::CategoryStyle::Off),
+                    ));
                 if fresh.is_empty() && filed.is_empty() {
                     continue;
                 }
@@ -2109,7 +2136,14 @@ impl Nimbra {
                 // Blocked senders' mail is moved away first, and never notifies.
                 let Ok((rows, alerts)) = within(cx.background_executor(), move || {
                     // Sender and subject for the first few; the rest are summed up.
-                    let news = news_of(&*client, store.as_deref(), &fresh, filed, notify_filed);
+                    let news = news_of(
+                        &*client,
+                        store.as_deref(),
+                        &fresh,
+                        filed,
+                        notify_filed,
+                        only,
+                    );
                     let rows = arrivals(&*client, &news, &fresh);
                     let alerts = pictures.map(|pictures| {
                         let faces = faces_of(&news.named, pictures.as_ref());
@@ -2246,6 +2280,7 @@ impl Nimbra {
                         .then(|| this.notification_pictures()),
                     this.screens_filed(),
                     this.notifies_filed(),
+                    this.notifies_only(&id),
                 )
             })
         });
@@ -2260,6 +2295,7 @@ impl Nimbra {
             pictures,
             screen_filed,
             notify_filed,
+            only,
         ))) = setup
         else {
             return;
@@ -2307,7 +2343,14 @@ impl Nimbra {
             if swept && let Some(store) = &store {
                 crate::blocking::sweep(&*client, store);
             }
-            let news = news_of(&*client, store.as_deref(), &fresh, filed, notify_filed);
+            let news = news_of(
+                &*client,
+                store.as_deref(),
+                &fresh,
+                filed,
+                notify_filed,
+                only,
+            );
             let rows = arrivals(&*client, &news, &fresh);
             // The inbox's, from the counts when they were just asked (not
             // when blocked mail was just swept out of it).
@@ -2690,7 +2733,13 @@ impl Nimbra {
     ) -> Vec<(String, Arc<mail::Client>, Option<String>)> {
         self.settings
             .space_accounts()
-            .filter(|account| listing::takes_part(view, account.kind() != AccountKind::Gmail))
+            .filter(|account| {
+                listing::takes_part(
+                    view,
+                    account.kind() != AccountKind::Gmail,
+                    self.settings.has_split(account),
+                )
+            })
             // A search of one account (not the one shown) asks only it.
             .filter(|account| {
                 view.base() != View::Search
@@ -3997,6 +4046,16 @@ impl Nimbra {
         for &view in into {
             pending.add(view, account, &now);
         }
+        // Back in the inbox: in its category too, when its labels already say which.
+        if into.contains(&View::Inbox) {
+            let mut labels = now.labels.clone();
+            labels.push("INBOX".into());
+            for split in SPLIT_TABS {
+                if split.holds(&labels, None) == Some(true) {
+                    pending.add(split, account, &now);
+                }
+            }
+        }
         for &view in out_of {
             pending.remove(view, account, &thread);
         }
@@ -4886,6 +4945,8 @@ fn reflected(change: mail::Change) -> (&'static [View], &'static [View]) {
         View::Updates,
         View::Promotions,
         View::Social,
+        View::Priority,
+        View::Other,
         View::Starred,
         View::Important,
         View::Drafts,
@@ -4893,10 +4954,20 @@ fn reflected(change: mail::Change) -> (&'static [View], &'static [View]) {
         View::Done,
         View::AllMail,
     ];
+    // Archived, it leaves the inbox and each of its categories.
+    const INBOXES: &[View] = &[
+        View::Inbox,
+        View::Primary,
+        View::Updates,
+        View::Promotions,
+        View::Social,
+        View::Priority,
+        View::Other,
+    ];
     match change {
         Star => (&[View::Starred], &[]),
         Unstar => (&[], &[View::Starred]),
-        Archive => (&[View::Done], &[View::Inbox]),
+        Archive => (&[View::Done], INBOXES),
         Unarchive => (&[View::Inbox], &[View::Done]),
         Trash => (&[View::Trash], LEFT),
         Untrash => (&[], &[View::Trash]),
@@ -5191,7 +5262,8 @@ pub(super) fn faces_of(
 /// New mail to tell about (`notifying::new_mail`): the inbox's (`inbox`), and with
 /// `notify_filed` the mail filed in the account's own folders (`filed`,
 /// `Changes::new_unread_elsewhere`). Blocked senders' are put away wherever they came, so
-/// filed mail is screened even when it does not notify (the badge may count it). Blocking
+/// filed mail is screened even when it does not notify (the badge may count it). `only`:
+/// the inbox's important mail alone is told (`notifying::new_important_mail`). Blocking
 /// (network).
 fn news_of(
     client: &mail::Client,
@@ -5199,18 +5271,19 @@ fn news_of(
     inbox: &[String],
     filed: Vec<String>,
     notify_filed: bool,
+    only: nimbra_core::settings::CategoryStyle,
 ) -> nimbra_core::notifying::NewMail {
     let filed: Vec<String> = filed.into_iter().filter(|t| !inbox.contains(t)).collect();
     if notify_filed {
         let all = inbox.iter().cloned().chain(filed).collect();
-        return nimbra_core::notifying::new_mail(client, store, all);
+        return nimbra_core::notifying::new_important_mail(client, store, all, only);
     }
     if let Some(store) = store
         && !filed.is_empty()
     {
         crate::blocking::screen(client, store, filed);
     }
-    nimbra_core::notifying::new_mail(client, store, inbox.to_vec())
+    nimbra_core::notifying::new_important_mail(client, store, inbox.to_vec(), only)
 }
 
 /// Elapsed wait time using both monotonic and wall-clock time: macOS pauses `Instant`
@@ -5822,6 +5895,7 @@ fn opening_the_store_reports_incomplete_send_recovery() {
 #[cfg(test)]
 mod filed_mail_tests {
     use super::*;
+    use nimbra_core::settings::CategoryStyle::Off;
     use nimbra_core::testing::Fake;
 
     fn ids(list: &[String]) -> Vec<&str> {
@@ -5843,6 +5917,7 @@ mod filed_mail_tests {
             &inbox,
             vec!["a".into(), "filed".into()],
             true,
+            Off,
         );
         let rows = arrivals(&*client, &news, &inbox);
         let faces = faces_of(&news.named, None);
@@ -5900,10 +5975,10 @@ mod filed_mail_tests {
         let filed = || vec!["filed".to_string()];
 
         // Notify about: Inbox. The filed thread is screened but never told about.
-        let news = news_of(&*client, Some(&store), &inbox, filed(), false);
+        let news = news_of(&*client, Some(&store), &inbox, filed(), false, Off);
         assert_eq!(ids(&news.fresh), ["in"]);
         // All folders: both are told about, but only the inbox's goes in the lists.
-        let news = news_of(&*client, Some(&store), &inbox, filed(), true);
+        let news = news_of(&*client, Some(&store), &inbox, filed(), true, Off);
         assert_eq!(ids(&news.fresh), ["in", "filed"]);
         let rows = arrivals(&*client, &news, &inbox);
         let listed: Vec<String> = rows.iter().filter_map(|m| m.id.clone()).collect();
@@ -5926,6 +6001,7 @@ mod filed_mail_tests {
                 &[],
                 vec!["filed".into()],
                 notify_filed,
+                Off,
             );
             assert!(news.fresh.is_empty(), "{notify_filed}");
             assert!(news.named.is_empty());
@@ -5947,6 +6023,20 @@ mod paging_tests {
         // Undone, it only leaves Trash: what Trash took it out of is forgotten instead.
         assert_eq!(reflected(mail::Change::Untrash).1, &[View::Trash]);
         assert!(reflected(mail::Change::MarkRead).1.is_empty());
+    }
+
+    #[test]
+    fn trashed_spammed_or_archived_mail_leaves_every_inbox_category() {
+        for change in [
+            mail::Change::Trash,
+            mail::Change::Spam,
+            mail::Change::Archive,
+        ] {
+            let left = reflected(change).1;
+            for view in std::iter::once(View::Inbox).chain(SPLIT_TABS) {
+                assert!(left.contains(&view), "{change:?} {view:?}");
+            }
+        }
     }
 
     fn row(id: &str, sender: &str) -> crate::data::Row {

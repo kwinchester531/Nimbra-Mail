@@ -104,6 +104,23 @@ pub struct LabelIn {
     pub change: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+pub struct CategoryIn {
+    /// The account's email address.
+    pub account: String,
+    /// The sender's email address.
+    pub sender: String,
+    /// people, notifications or newsletters; important or other (in the Important & Other
+    /// style); or automatic, back to what their mail says.
+    pub category: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CategoryOut {
+    pub sender: String,
+    pub category: String,
+}
+
 #[derive(Serialize, JsonSchema)]
 pub struct ChangeOut {
     pub changed: Vec<String>,
@@ -678,6 +695,55 @@ impl Tools {
         }
         .await;
         self.logged("label_threads", &input.account, detail, result)
+    }
+
+    #[tool(
+        description = "Puts a sender's mail in an inbox category from now on (as \"Always show in…\" does in Nimbra), or back to automatic. Only on an account with inbox categories on (list_mailboxes lists them); on Gmail the sender's inbox mail moves there on Gmail too. Needs the account's triage level.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn set_sender_category(
+        &self,
+        Parameters(input): Parameters<CategoryIn>,
+    ) -> Result<Json<CategoryOut>, String> {
+        use nimbra_core::sorting::Category;
+        let detail = format!("{} {}", input.sender, input.category);
+        let result = async {
+            let category = match input.category.trim().to_ascii_lowercase().as_str() {
+                "automatic" => None,
+                "people" => Some(Category::Primary),
+                "notifications" | "other" => Some(Category::Forums),
+                "newsletters" => Some(Category::Promotions),
+                "important" => Some(Category::Updates),
+                other => return Err(format!("no category {other}")),
+            };
+            let linked = self.account(&input.account, Level::Triage).await?;
+            if !linked.settings.has_split(&linked.account) {
+                return Err("This account's inbox categories are off".into());
+            }
+            let sender = input.sender.trim().to_ascii_lowercase();
+            if !mail::is_address(&sender) {
+                return Err(format!("{sender} is not an email address"));
+            }
+            within_limit(&linked.email, "change", 30)?;
+            let client = linked.client.clone();
+            let chosen = sender.clone();
+            blocking(move || {
+                client.choose_category(&chosen, category);
+                Ok(())
+            })
+            .await?;
+            Ok(Json(CategoryOut {
+                sender,
+                category: input.category.trim().to_ascii_lowercase(),
+            }))
+        }
+        .await;
+        self.logged("set_sender_category", &input.account, detail, result)
     }
 
     #[tool(
