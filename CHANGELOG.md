@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### New
+- **Reply right under the message you're answering.** When you reply to an earlier message in a conversation, the reply opens just below that message instead of at the bottom, so it's clear which one you're answering. Replies to the latest message open where they always have, and popping a reply out and docking it back works as before. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Changed
 - **Lighter while mail loads.** Waiting for a loading line to show or go, Nimbra redrew the whole window on every frame; it now draws it again only at the moment the line changes, which saves power. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Opening Nimbra with a large mailbox is smoother.** Downloading older mail now starts in the background, so the window no longer stalls while it gets ready. Thanks, [nils-fl](https://github.com/nils-fl).
