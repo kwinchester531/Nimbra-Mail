@@ -2708,16 +2708,38 @@ fn reply_waiting_to_go(
     (account, draft)
 }
 
-/// The keys of t1's messages, as its conversation shows them.
+/// The keys of t1's messages, as its conversation shows them (a reply on its way, which
+/// has none, by its Message-ID).
 fn shown_in_t1(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
     nimbra.read_with(cx, |n, _| {
         let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
         n.mails[row]
             .messages()
             .into_iter()
-            .map(|m| m.header.key)
+            .map(|m| {
+                if m.header.key.is_empty() {
+                    m.header.message_id
+                } else {
+                    m.header.key
+                }
+            })
             .collect()
     })
+}
+
+/// Whether a reply on its way shows among `shown` (`shown_in_t1`).
+fn on_its_way(shown: &[String]) -> bool {
+    shown.iter().any(|k| k.starts_with("on-its-way:"))
+}
+
+/// Takes `draft`'s message out of t1 on the server, as a provider that files the message
+/// sent elsewhere than its draft was.
+fn without_draft(fake: &Fake, draft: &str) {
+    let in_t1 = format!(":{draft}");
+    fake.messages
+        .lock()
+        .unwrap()
+        .retain(|m| !m.id.ends_with(&in_t1));
 }
 
 #[test]
@@ -2745,7 +2767,6 @@ fn a_reply_shows_in_its_conversation_from_send_and_goes_again_on_undo() {
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
     let (account, _) = reply_waiting_to_go(&fake, &nimbra, cx);
-    let on_its_way = |shown: &[String]| shown.iter().any(|k| k.starts_with("on-its-way:"));
     let shown = shown_in_t1(&nimbra, cx);
     assert!(on_its_way(&shown), "shown from Send: {shown:?}");
     // Read again meanwhile, it stays.
@@ -2777,6 +2798,105 @@ fn a_reply_s_conversation_shows_the_message_as_it_went_once_it_is_sent() {
         shown.len(),
         2,
         "in place of the one shown from Send: {shown:?}"
+    );
+    assert!(!on_its_way(&shown), "{shown:?}");
+    // Nor is it kept on this Mac: only this run shows it.
+    nimbra.read_with(cx, |n, _| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        assert!(matches!(
+            super::outgoing::kept_row(&n.mails[row].row),
+            std::borrow::Cow::Borrowed(_)
+        ));
+    });
+}
+
+#[test]
+fn a_reply_sent_gives_way_to_its_copy_from_the_address_it_went_from() {
+    // Microsoft says nothing of the account's own copies: the one listed in the
+    // conversation is known by its From.
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let (_, draft) = reply_waiting_to_go(&fake, &nimbra, cx);
+    without_draft(&fake, &draft);
+    fake.add_message("t1", "me", &["INBOX"], 2_000);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert_eq!(sent(&fake).len(), 1);
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1", "me"]);
+}
+
+#[test]
+fn a_reply_whose_copy_is_never_listed_in_its_conversation_goes_after_a_while() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let (_, draft) = reply_waiting_to_go(&fake, &nimbra, cx);
+    without_draft(&fake, &draft);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert_eq!(sent(&fake).len(), 1);
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(
+        on_its_way(&shown),
+        "sent, until its copy is listed: {shown:?}"
+    );
+    // Shown, it is never kept on this Mac.
+    nimbra.read_with(cx, |n, _| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        let kept = super::outgoing::kept_row(&n.mails[row].row);
+        let kept: Vec<String> = kept.messages().into_iter().map(|m| m.header.key).collect();
+        assert_eq!(kept, ["m1"]);
+    });
+    wait(cx, super::outgoing::ON_ITS_WAY_FOR);
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1"]);
+}
+
+#[test]
+fn a_reply_that_is_not_sent_goes_from_its_conversation() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    reply_waiting_to_go(&fake, &nimbra, cx);
+    assert!(on_its_way(&shown_in_t1(&nimbra, cx)));
+    // Its draft deleted elsewhere: the server refuses it, and it comes back to be sent again.
+    fake.drafts.lock().unwrap().clear();
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert!(sent(&fake).is_empty());
+    assert!(
+        nimbra.read_with(cx, |n, _| n.compose.is_some()),
+        "back to be sent again"
+    );
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(
+        shown.contains(&"m1".to_string()) && !on_its_way(&shown),
+        "{shown:?}"
+    );
+}
+
+#[test]
+fn a_reply_left_waiting_offline_goes_from_its_conversation() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    reply_waiting_to_go(&fake, &nimbra, cx);
+    fake.offline
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert!(sent(&fake).is_empty());
+    assert_eq!(nimbra.read_with(cx, |n, _| n.queue.len()), 1, "it waits");
+    // It goes out with the outbox, which says nothing of it to the conversation: it shows
+    // once its own copy is read, as any other message.
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(
+        shown.contains(&"m1".to_string()) && !on_its_way(&shown),
+        "{shown:?}"
     );
 }
 

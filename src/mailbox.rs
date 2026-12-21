@@ -1399,14 +1399,16 @@ impl Nimbra {
         }
         // Keep the store small: the newest threads of a mailbox, and the full text of the
         // newest of those (`listing::kept`).
-        let rows = listing::kept(
-            self.mails
-                .iter()
-                .zip(&self.done)
-                .filter(|(_, done)| !**done)
-                .filter(|(mail, _)| !mail.id.as_deref().is_some_and(super::composer::made_up))
-                .map(|(mail, _)| &mail.row),
-        );
+        // Never with a reply on its way shown in its conversation (`outgoing::kept_row`).
+        let keepable: Vec<_> = self
+            .mails
+            .iter()
+            .zip(&self.done)
+            .filter(|(_, done)| !**done)
+            .filter(|(mail, _)| !mail.id.as_deref().is_some_and(super::composer::made_up))
+            .map(|(mail, _)| super::outgoing::kept_row(&mail.row))
+            .collect();
+        let rows = listing::kept(keepable.iter().map(|row| &**row));
         if self.mailbox == View::Inbox {
             self.inbox_saved_empty = rows.is_empty();
             self.inboxes_saved_empty
@@ -4983,7 +4985,10 @@ fn arrivals(
 }
 
 pub(super) fn stored(mails: &[Mail]) -> Vec<crate::data::Row> {
-    mails.iter().map(|mail| mail.row.clone()).collect()
+    mails
+        .iter()
+        .map(|mail| super::outgoing::kept_row(&mail.row).into_owned())
+        .collect()
 }
 
 /// The mailbox to open first at launch, from where the window was left (`place`), when

@@ -1109,10 +1109,14 @@ impl Nimbra {
     }
 
     /// Keeps the messages of a thread just loaded, so it opens at once later, offline
-    /// too. Without waiting.
+    /// too. Without waiting. Never a reply on its way shown there (`outgoing::kept_row`).
     pub(super) fn keep_loaded(&self, account: &str, row: crate::data::Row) {
         if let Some(db) = self.db_of(account) {
-            db.keep_content_soon(row);
+            let kept = match super::outgoing::kept_row(&row) {
+                std::borrow::Cow::Owned(kept) => Some(kept),
+                std::borrow::Cow::Borrowed(_) => None,
+            };
+            db.keep_content_soon(kept.unwrap_or(row));
         }
     }
 
