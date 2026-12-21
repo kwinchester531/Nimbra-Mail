@@ -35,10 +35,14 @@ macro_rules! alternate {
 }
 
 /// Every icon, the default first, in the order Settings shows them.
-pub const CHOICES: [Choice; 16] = [
+pub const CHOICES: [Choice; 17] = [
     Choice {
         key: DEFAULT,
         png: None,
+    },
+    Choice {
+        key: "nimbra-light",
+        png: Some(DEFAULT_LIGHT),
     },
     alternate!("nimbra-dark"),
     alternate!("daybreak"),
@@ -99,15 +103,42 @@ pub fn make_thumbnails(pixels: u32) {
             continue;
         }
         let source = choice.png.unwrap_or(DEFAULT_LIGHT);
+        let bytes = match choice.png {
+            Some(png) => shrunk(png, key.1),
+            None => automatic(key.1),
+        };
         let image = Arc::new(gpui::Image::from_bytes(
             gpui::ImageFormat::Png,
-            shrunk(source, key.1).unwrap_or_else(|| source.to_vec()),
+            bytes.unwrap_or_else(|| source.to_vec()),
         ));
         THUMBS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(key, image);
     }
+}
+
+/// The default's tile, `pixels` wide: the light icon's left half beside the dark icon's right
+/// half, as it follows the system's icon style.
+fn automatic(pixels: u32) -> Option<Vec<u8>> {
+    let read = |png| image::load_from_memory_with_format(png, image::ImageFormat::Png).ok();
+    let size = |picture: image::DynamicImage| {
+        picture
+            .resize_exact(pixels, pixels, image::imageops::FilterType::Lanczos3)
+            .to_rgba8()
+    };
+    let mut tile = size(read(DEFAULT_LIGHT)?);
+    let dark = size(read(include_bytes!("../assets/app-icons/nimbra-dark.png"))?);
+    for (x, y, pixel) in tile.enumerate_pixels_mut() {
+        if x >= pixels / 2 {
+            *pixel = *dark.get_pixel(x, y);
+        }
+    }
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(tile)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .ok()?;
+    Some(out)
 }
 
 /// `png` as a PNG `pixels` wide, smoothed (Lanczos), or `None` if it can't be read.
