@@ -1185,6 +1185,10 @@ impl Nimbra {
                 self.reader_to_latest.set(true);
             }
         }
+        // Settings › Composing: in a window of its own from the start.
+        if self.settings.compose_in_window {
+            self.detach_compose(cx);
+        }
         cx.notify();
     }
 
@@ -2021,8 +2025,14 @@ impl Nimbra {
                         n.compose_detached = true;
                         let home = n.compose_home;
                         n.move_desk(Some(handle));
-                        if let Some(composer) = &n.compose {
-                            n.pending_focus = Some(composer.to.read(cx).focus_handle(cx));
+                        // With someone to write to (a reply, a draft), on in its text; else in To.
+                        if let Some(composer) = &mut n.compose {
+                            if composer.rich && !composer.recipients(Field::To, cx).is_empty() {
+                                composer.focus_body = true;
+                                n.pending_focus = Some(n.editor_focus.clone());
+                            } else {
+                                n.pending_focus = Some(composer.to.read(cx).focus_handle(cx));
+                            }
                         }
                         // The main window it left gives the keyboard back to its own view: its
                         // focus was in the composer's fields, which live on (a closed draft
