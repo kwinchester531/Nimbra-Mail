@@ -5139,8 +5139,9 @@ impl SettingsWindow {
             div()
                 .id(("app-icon", at))
                 .stop(self.stops.get(("app-icon", at), cx), t)
-                .flex_1()
-                .min_w(dp(0.))
+                // A fixed width, so a short last row lines up with the full ones.
+                .flex_none()
+                .w(dp(name_width))
                 .flex()
                 .flex_col()
                 .items_center()
