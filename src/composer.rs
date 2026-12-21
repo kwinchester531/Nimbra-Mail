@@ -4338,7 +4338,7 @@ impl Nimbra {
                 .spawn(async move {
                     kept.into_iter()
                         .map(|att| {
-                            let bytes = client.download(&att.message_id, &att.attachment_id)?;
+                            let bytes = super::reading::download_attachment(&*client, &att)?;
                             let file = mail::OutgoingFile {
                                 name: att.name.clone(),
                                 mime: att.mime.clone(),
