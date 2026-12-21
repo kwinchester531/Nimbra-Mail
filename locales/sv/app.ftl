@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Hämtar e-post: { $count } konversation kvar
        *[other] Hämtar e-post: { $count } konversationer kvar
     }
-app-kept-paused-offline = Pausad: offline
-app-kept-paused-signed-out = Pausad: utloggad
-app-kept-paused-slow-down = Pausad: servern bad om att sakta ner
-app-kept-paused-no-answer = Pausad: servern svarar inte
-app-kept-paused-daily-limit = Pausad: daglig nedladdningsgräns
+app-kept-paused-offline = Du är offline
+app-kept-paused-signed-out = Utloggad. Logga in igen för att fortsätta
+app-kept-paused-slow-down = Servern bad om att sakta ner
+app-kept-paused-no-answer = Servern svarar inte
+app-kept-paused-daily-limit = Daglig nedladdningsgräns nådd
 app-kept-paused-retry = { $why }. Försöker igen kl. { $time }
+app-kept-paused-retry-day = { $why }. Försöker igen { $when }
 
 ## Where saved attachments go.
 

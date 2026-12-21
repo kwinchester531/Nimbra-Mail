@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] A transferir e-mail: falta { $count } conversa
        *[other] A transferir e-mail: faltam { $count } conversas
     }
-app-kept-paused-offline = Em pausa: offline
-app-kept-paused-signed-out = Em pausa: sessão terminada
-app-kept-paused-slow-down = Em pausa: o servidor pediu para abrandar
-app-kept-paused-no-answer = Em pausa: o servidor não está a responder
-app-kept-paused-daily-limit = Em pausa: limite diário de transferência
+app-kept-paused-offline = Está offline
+app-kept-paused-signed-out = Sessão terminada. Inicie sessão novamente para continuar
+app-kept-paused-slow-down = O servidor pediu para abrandar
+app-kept-paused-no-answer = O servidor não está a responder
+app-kept-paused-daily-limit = Limite diário de transferência atingido
 app-kept-paused-retry = { $why }. Nova tentativa às { $time }
+app-kept-paused-retry-day = { $why }. Nova tentativa { $when }
 
 ## Where saved attachments go.
 

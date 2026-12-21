@@ -247,12 +247,13 @@ app-kept-downloading = { $n ->
         [many] Завантаження пошти: залишилося { $count } розмов
        *[other] Завантаження пошти: залишилося { $count } розмови
     }
-app-kept-paused-offline = Призупинено: немає мережі
-app-kept-paused-signed-out = Призупинено: виконано вихід
-app-kept-paused-slow-down = Призупинено: сервер попросив сповільнитися
-app-kept-paused-no-answer = Призупинено: сервер не відповідає
-app-kept-paused-daily-limit = Призупинено: денний ліміт завантаження
+app-kept-paused-offline = Немає підключення до мережі
+app-kept-paused-signed-out = Виконано вихід. Увійдіть знову, щоб продовжити
+app-kept-paused-slow-down = Сервер попросив сповільнитися
+app-kept-paused-no-answer = Сервер не відповідає
+app-kept-paused-daily-limit = Досягнуто денного ліміту завантаження
 app-kept-paused-retry = { $why }. Повтор о { $time }
+app-kept-paused-retry-day = { $why }. Повтор { $when }
 
 ## Where saved attachments go.
 

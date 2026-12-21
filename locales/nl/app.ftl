@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] E-mail downloaden: nog { $count } gesprek
        *[other] E-mail downloaden: nog { $count } gesprekken
     }
-app-kept-paused-offline = Gepauzeerd: offline
-app-kept-paused-signed-out = Gepauzeerd: afgemeld
-app-kept-paused-slow-down = Gepauzeerd: de server vroeg om rustiger aan te doen
-app-kept-paused-no-answer = Gepauzeerd: de server reageert niet
-app-kept-paused-daily-limit = Gepauzeerd: dagelijkse downloadlimiet
+app-kept-paused-offline = Je bent offline
+app-kept-paused-signed-out = Afgemeld. Meld je opnieuw aan om verder te gaan
+app-kept-paused-slow-down = De server vroeg om rustiger aan te doen
+app-kept-paused-no-answer = De server reageert niet
+app-kept-paused-daily-limit = Dagelijkse downloadlimiet bereikt
 app-kept-paused-retry = { $why }. Nieuwe poging om { $time }
+app-kept-paused-retry-day = { $why }. Nieuwe poging { $when }
 
 ## Where saved attachments go.
 

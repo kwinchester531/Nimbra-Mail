@@ -269,12 +269,13 @@ app-kept-downloading = { $n ->
         [many] Stahování pošty: zbývá { $count } konverzace
        *[other] Stahování pošty: zbývá { $count } konverzací
     }
-app-kept-paused-offline = Pozastaveno: offline
-app-kept-paused-signed-out = Pozastaveno: odhlášeno
-app-kept-paused-slow-down = Pozastaveno: server požádal o zpomalení
-app-kept-paused-no-answer = Pozastaveno: server neodpovídá
-app-kept-paused-daily-limit = Pozastaveno: denní limit stahování
+app-kept-paused-offline = Jste offline
+app-kept-paused-signed-out = Odhlášeno. Pro pokračování se znovu přihlaste
+app-kept-paused-slow-down = Server požádal o zpomalení
+app-kept-paused-no-answer = Server neodpovídá
+app-kept-paused-daily-limit = Dosažen denní limit stahování
 app-kept-paused-retry = { $why }. Další pokus v { $time }
+app-kept-paused-retry-day = { $why }. Další pokus { $when }
 
 ## Where saved attachments go.
 

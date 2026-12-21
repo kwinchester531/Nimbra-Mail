@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Henter mail: { $count } samtale tilbage
        *[other] Henter mail: { $count } samtaler tilbage
     }
-app-kept-paused-offline = Sat på pause: offline
-app-kept-paused-signed-out = Sat på pause: logget ud
-app-kept-paused-slow-down = Sat på pause: serveren bad om at sætte farten ned
-app-kept-paused-no-answer = Sat på pause: serveren svarer ikke
-app-kept-paused-daily-limit = Sat på pause: daglig downloadgrænse
+app-kept-paused-offline = Du er offline
+app-kept-paused-signed-out = Logget ud. Log ind igen for at fortsætte
+app-kept-paused-slow-down = Serveren bad om at sætte farten ned
+app-kept-paused-no-answer = Serveren svarer ikke
+app-kept-paused-daily-limit = Daglig downloadgrænse nået
 app-kept-paused-retry = { $why }. Prøver igen kl. { $time }
+app-kept-paused-retry-day = { $why }. Prøver igen { $when }
 
 ## Where saved attachments go.
 

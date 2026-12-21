@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] E-Mails werden geladen: noch { $count } Konversation
        *[other] E-Mails werden geladen: noch { $count } Konversationen
     }
-app-kept-paused-offline = Pausiert: offline
-app-kept-paused-signed-out = Pausiert: abgemeldet
-app-kept-paused-slow-down = Pausiert: der Server bat, langsamer zu machen
-app-kept-paused-no-answer = Pausiert: der Server antwortet nicht
-app-kept-paused-daily-limit = Pausiert: tägliches Download-Limit
+app-kept-paused-offline = Du bist offline
+app-kept-paused-signed-out = Abgemeldet. Melde dich wieder an, um fortzufahren
+app-kept-paused-slow-down = Der Server bat, langsamer zu machen
+app-kept-paused-no-answer = Der Server antwortet nicht
+app-kept-paused-daily-limit = Tägliches Download-Limit erreicht
 app-kept-paused-retry = { $why }. Neuer Versuch um { $time }
+app-kept-paused-retry-day = { $why }. Neuer Versuch { $when }
 
 ## Where saved attachments go.
 

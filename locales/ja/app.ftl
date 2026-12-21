@@ -226,12 +226,13 @@ app-kept-listing-messages = { $n ->
 app-kept-downloading = { $n ->
        *[other] メールをダウンロード中：残り{ $count }件の会話
     }
-app-kept-paused-offline = 一時停止：オフライン
-app-kept-paused-signed-out = 一時停止：サインアウト
-app-kept-paused-slow-down = 一時停止：サーバーから速度を落とすよう求められました
-app-kept-paused-no-answer = 一時停止：サーバーが応答しません
-app-kept-paused-daily-limit = 一時停止：1日のダウンロード上限
+app-kept-paused-offline = オフラインです
+app-kept-paused-signed-out = サインアウトしました。続けるには再度サインインしてください
+app-kept-paused-slow-down = サーバーから速度を落とすよう求められました
+app-kept-paused-no-answer = サーバーが応答しません
+app-kept-paused-daily-limit = 1日のダウンロード上限に達しました
 app-kept-paused-retry = { $why }。{ $time }に再試行
+app-kept-paused-retry-day = { $why }。{ $when }に再試行
 
 ## Where saved attachments go.
 

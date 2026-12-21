@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Λήψη αλληλογραφίας: απομένει { $count } συζήτηση
        *[other] Λήψη αλληλογραφίας: απομένουν { $count } συζητήσεις
     }
-app-kept-paused-offline = Σε παύση: εκτός σύνδεσης
-app-kept-paused-signed-out = Σε παύση: έγινε αποσύνδεση
-app-kept-paused-slow-down = Σε παύση: ο διακομιστής ζήτησε επιβράδυνση
-app-kept-paused-no-answer = Σε παύση: ο διακομιστής δεν απαντά
-app-kept-paused-daily-limit = Σε παύση: ημερήσιο όριο λήψης
+app-kept-paused-offline = Είστε εκτός σύνδεσης
+app-kept-paused-signed-out = Έγινε αποσύνδεση. Συνδεθείτε ξανά για να συνεχίσετε
+app-kept-paused-slow-down = Ο διακομιστής ζήτησε επιβράδυνση
+app-kept-paused-no-answer = Ο διακομιστής δεν απαντά
+app-kept-paused-daily-limit = Συμπληρώθηκε το ημερήσιο όριο λήψης
 app-kept-paused-retry = { $why }. Νέα προσπάθεια στις { $time }
+app-kept-paused-retry-day = { $why }. Νέα προσπάθεια { $when }
 
 ## Where saved attachments go.
 

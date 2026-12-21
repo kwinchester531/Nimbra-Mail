@@ -287,14 +287,15 @@ pub(super) fn paused_note(
     Some(match at.filter(|at| *at > SystemTime::now()) {
         Some(at) => {
             let at: chrono::DateTime<chrono::Local> = at.into();
-            // Past midnight (a daily limit's wait, say), with the day: "Tue 9:41 AM".
-            let pattern = if at.date_naive() == chrono::Local::now().date_naive() {
-                crate::when::TIME
+            let now = chrono::Local::now();
+            // Past midnight (a daily limit's wait, say), with the day: "tomorrow at 9:41 AM".
+            if crate::when::Ahead::of(at, now) == crate::when::Ahead::Today {
+                let time = crate::when::local(at, crate::when::TIME);
+                t!("app-kept-paused-retry", why = why, time = time).to_string()
             } else {
-                crate::when::WEEKDAY_TIME
-            };
-            let time = crate::when::local(at, pattern);
-            t!("app-kept-paused-retry", why = why, time = time).to_string()
+                let when = crate::when::soon(at, now);
+                t!("app-kept-paused-retry-day", why = why, when = when).to_string()
+            }
         }
         None => why.to_string(),
     })
@@ -1826,7 +1827,7 @@ mod tests {
         };
         assert_eq!(
             paused_note(&offline, None).as_deref(),
-            Some("Paused: offline")
+            Some("You’re offline")
         );
         // With when it tries again, while that is still ahead.
         let later = mailstore::Progress {
@@ -1834,7 +1835,18 @@ mod tests {
             ..offline.clone()
         };
         let note = paused_note(&later, None).unwrap_or_default();
-        assert!(note.starts_with("Paused: offline. Retrying at "), "{note}");
+        assert!(note.starts_with("You’re offline. Retrying "), "{note}");
+        // A daily limit's wait runs past midnight: the day says so.
+        let limit = mailstore::Progress {
+            stalled: Some(Stalled::DailyLimit),
+            retry_at: Some(SystemTime::now() + Duration::from_secs(24 * 3600)),
+            ..going.clone()
+        };
+        let note = paused_note(&limit, None).unwrap_or_default();
+        assert!(
+            note.starts_with("Daily download limit reached. Retrying tomorrow at "),
+            "{note}"
+        );
         // The account held back by its mail service pauses the fill: that is why.
         let held = mailstore::Progress {
             paused: true,
@@ -1842,7 +1854,7 @@ mod tests {
         };
         let note = paused_note(&held, Some(Duration::from_secs(60))).unwrap_or_default();
         assert!(
-            note.starts_with("Paused: the server asked to slow down. Retrying at "),
+            note.starts_with("The server asked to slow down. Retrying at "),
             "{note}"
         );
         // Not once done.

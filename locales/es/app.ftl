@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Descargando correo: queda { $count } conversación
        *[other] Descargando correo: quedan { $count } conversaciones
     }
-app-kept-paused-offline = En pausa: sin conexión
-app-kept-paused-signed-out = En pausa: sesión cerrada
-app-kept-paused-slow-down = En pausa: el servidor pidió ir más despacio
-app-kept-paused-no-answer = En pausa: el servidor no responde
-app-kept-paused-daily-limit = En pausa: límite diario de descarga
+app-kept-paused-offline = Sin conexión
+app-kept-paused-signed-out = Sesión cerrada. Vuelve a iniciar sesión para continuar
+app-kept-paused-slow-down = El servidor pidió ir más despacio
+app-kept-paused-no-answer = El servidor no responde
+app-kept-paused-daily-limit = Límite diario de descarga alcanzado
 app-kept-paused-retry = { $why }. Se reintenta a las { $time }
+app-kept-paused-retry-day = { $why }. Se reintenta { $when }
 
 ## Where saved attachments go.
 

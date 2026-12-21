@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Posta indiriliyor: { $count } görüşme kaldı
        *[other] Posta indiriliyor: { $count } görüşme kaldı
     }
-app-kept-paused-offline = Duraklatıldı: çevrimdışı
-app-kept-paused-signed-out = Duraklatıldı: oturum kapatıldı
-app-kept-paused-slow-down = Duraklatıldı: sunucu yavaşlamayı istedi
-app-kept-paused-no-answer = Duraklatıldı: sunucu yanıt vermiyor
-app-kept-paused-daily-limit = Duraklatıldı: günlük indirme sınırı
+app-kept-paused-offline = Çevrimdışısınız
+app-kept-paused-signed-out = Oturum kapatıldı. Devam etmek için yeniden oturum açın
+app-kept-paused-slow-down = Sunucu yavaşlamayı istedi
+app-kept-paused-no-answer = Sunucu yanıt vermiyor
+app-kept-paused-daily-limit = Günlük indirme sınırına ulaşıldı
 app-kept-paused-retry = { $why }. { $time } itibarıyla yeniden denenecek
+app-kept-paused-retry-day = { $why }. { $when } yeniden denenecek
 
 ## Where saved attachments go.
 

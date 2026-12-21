@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Ladataan postia: { $count } keskustelu jäljellä
        *[other] Ladataan postia: { $count } keskustelua jäljellä
     }
-app-kept-paused-offline = Keskeytetty: ei yhteyttä
-app-kept-paused-signed-out = Keskeytetty: kirjauduttu ulos
-app-kept-paused-slow-down = Keskeytetty: palvelin pyysi hidastamaan
-app-kept-paused-no-answer = Keskeytetty: palvelin ei vastaa
-app-kept-paused-daily-limit = Keskeytetty: päivittäinen latausraja
+app-kept-paused-offline = Ei yhteyttä
+app-kept-paused-signed-out = Kirjauduttu ulos. Jatka kirjautumalla uudelleen
+app-kept-paused-slow-down = Palvelin pyysi hidastamaan
+app-kept-paused-no-answer = Palvelin ei vastaa
+app-kept-paused-daily-limit = Päivittäinen latausraja täynnä
 app-kept-paused-retry = { $why }. Uusi yritys klo { $time }
+app-kept-paused-retry-day = { $why }. Uusi yritys { $when }
 
 ## Where saved attachments go.
 

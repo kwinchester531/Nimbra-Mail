@@ -257,12 +257,13 @@ app-kept-downloading = { $n ->
         [many] Загрузка почты: осталось { $count } цепочек
        *[other] Загрузка почты: осталось { $count } цепочки
     }
-app-kept-paused-offline = Пауза: нет сети
-app-kept-paused-signed-out = Пауза: выполнен выход
-app-kept-paused-slow-down = Пауза: сервер попросил снизить скорость
-app-kept-paused-no-answer = Пауза: сервер не отвечает
-app-kept-paused-daily-limit = Пауза: дневной лимит загрузки
+app-kept-paused-offline = Нет подключения к сети
+app-kept-paused-signed-out = Выполнен выход. Войдите снова, чтобы продолжить
+app-kept-paused-slow-down = Сервер попросил снизить скорость
+app-kept-paused-no-answer = Сервер не отвечает
+app-kept-paused-daily-limit = Достигнут дневной лимит загрузки
 app-kept-paused-retry = { $why }. Повтор в { $time }
+app-kept-paused-retry-day = { $why }. Повтор { $when }
 
 ## Where saved attachments go.
 

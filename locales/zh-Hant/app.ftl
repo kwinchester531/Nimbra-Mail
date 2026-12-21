@@ -227,12 +227,13 @@ app-kept-listing-messages = { $n ->
 app-kept-downloading = { $n ->
        *[other] 正在下載郵件：還剩 { $count } 個對話
     }
-app-kept-paused-offline = 已暫停：離線
-app-kept-paused-signed-out = 已暫停：已登出
-app-kept-paused-slow-down = 已暫停：伺服器要求放慢速度
-app-kept-paused-no-answer = 已暫停：伺服器沒有回應
-app-kept-paused-daily-limit = 已暫停：已達每日下載上限
+app-kept-paused-offline = 您已離線
+app-kept-paused-signed-out = 已登出。請重新登入以繼續
+app-kept-paused-slow-down = 伺服器要求放慢速度
+app-kept-paused-no-answer = 伺服器沒有回應
+app-kept-paused-daily-limit = 已達每日下載上限
 app-kept-paused-retry = { $why }。將於 { $time } 重試
+app-kept-paused-retry-day = { $why }。將於{ $when }重試
 
 ## Where saved attachments go.
 

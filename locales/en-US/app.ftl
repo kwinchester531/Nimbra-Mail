@@ -237,15 +237,18 @@ app-kept-downloading = { $n ->
        *[other] Downloading mail: { $count } conversations left
     }
 # Under the bar while the download waits: why. Also above Settings in the sidebar.
-app-kept-paused-offline = Paused: offline
-app-kept-paused-signed-out = Paused: signed out
-app-kept-paused-slow-down = Paused: the server asked to slow down
-app-kept-paused-no-answer = Paused: the server isn’t answering
+app-kept-paused-offline = You’re offline
+app-kept-paused-signed-out = Signed out. Sign in again to continue
+app-kept-paused-slow-down = The server asked to slow down
+app-kept-paused-no-answer = The server isn’t responding
 # Gmail limits how much an account downloads a day: Nimbra waits for room again.
-app-kept-paused-daily-limit = Paused: daily download limit
-# One of those, and when it tries again. { $why } is one of them; { $time } is a time of
-# day ("12:10 PM"), with the day when it isn't today ("Tue 12:10 PM").
+app-kept-paused-daily-limit = Daily download limit reached
+# One of those, and when it tries again today. { $why } is one of them; { $time } is a
+# time of day ("12:10 PM").
 app-kept-paused-retry = { $why }. Retrying at { $time }
+# The same when it tries again on another day. { $when } is a day and time, like
+# "tomorrow at 12:10 PM" or "Tue 12:10 PM".
+app-kept-paused-retry-day = { $why }. Retrying { $when }
 
 ## Where saved attachments go.
 

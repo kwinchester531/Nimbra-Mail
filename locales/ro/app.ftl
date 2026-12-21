@@ -243,12 +243,13 @@ app-kept-downloading = { $n ->
         [few] Se descarcă e-mailurile: au mai rămas { $count } conversații
        *[other] Se descarcă e-mailurile: au mai rămas { $count } de conversații
     }
-app-kept-paused-offline = Întrerupt: offline
-app-kept-paused-signed-out = Întrerupt: deconectat
-app-kept-paused-slow-down = Întrerupt: serverul a cerut încetinirea
-app-kept-paused-no-answer = Întrerupt: serverul nu răspunde
-app-kept-paused-daily-limit = Întrerupt: limita zilnică de descărcare
+app-kept-paused-offline = Sunteți offline
+app-kept-paused-signed-out = Deconectat. Conectați-vă din nou pentru a continua
+app-kept-paused-slow-down = Serverul a cerut încetinirea
+app-kept-paused-no-answer = Serverul nu răspunde
+app-kept-paused-daily-limit = Limita zilnică de descărcare a fost atinsă
 app-kept-paused-retry = { $why }. Nouă încercare la { $time }
+app-kept-paused-retry-day = { $why }. Nouă încercare { $when }
 
 ## Where saved attachments go.
 

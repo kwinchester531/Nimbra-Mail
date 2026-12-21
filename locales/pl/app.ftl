@@ -253,12 +253,13 @@ app-kept-downloading = { $n ->
         [many] Pobieranie poczty: zostało { $count } wątków
        *[other] Pobieranie poczty: zostało { $count } wątku
     }
-app-kept-paused-offline = Wstrzymano: offline
-app-kept-paused-signed-out = Wstrzymano: wylogowano
-app-kept-paused-slow-down = Wstrzymano: serwer poprosił o zwolnienie
-app-kept-paused-no-answer = Wstrzymano: serwer nie odpowiada
-app-kept-paused-daily-limit = Wstrzymano: dzienny limit pobierania
+app-kept-paused-offline = Jesteś offline
+app-kept-paused-signed-out = Wylogowano. Zaloguj się ponownie, aby kontynuować
+app-kept-paused-slow-down = Serwer poprosił o zwolnienie
+app-kept-paused-no-answer = Serwer nie odpowiada
+app-kept-paused-daily-limit = Osiągnięto dzienny limit pobierania
 app-kept-paused-retry = { $why }. Ponowna próba o { $time }
+app-kept-paused-retry-day = { $why }. Ponowna próba { $when }
 
 ## Where saved attachments go.
 

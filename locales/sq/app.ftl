@@ -233,12 +233,13 @@ app-kept-downloading = { $n ->
         [one] Po shkarkohet posta: mbetet { $count } bisedë
        *[other] Po shkarkohet posta: mbeten { $count } biseda
     }
-app-kept-paused-offline = Në pauzë: jashtë linje
-app-kept-paused-signed-out = Në pauzë: i dalë nga llogaria
-app-kept-paused-slow-down = Në pauzë: serveri kërkoi të ngadalësohet
-app-kept-paused-no-answer = Në pauzë: serveri nuk përgjigjet
-app-kept-paused-daily-limit = Në pauzë: kufiri ditor i shkarkimit
+app-kept-paused-offline = Jeni jashtë linje
+app-kept-paused-signed-out = Dolët nga llogaria. Hyni përsëri për të vazhduar
+app-kept-paused-slow-down = Serveri kërkoi të ngadalësohet
+app-kept-paused-no-answer = Serveri nuk përgjigjet
+app-kept-paused-daily-limit = U arrit kufiri ditor i shkarkimit
 app-kept-paused-retry = { $why }. Riprovim në { $time }
+app-kept-paused-retry-day = { $why }. Riprovim { $when }
 
 ## Where saved attachments go.
 
