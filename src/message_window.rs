@@ -95,7 +95,12 @@ impl MessageWindow {
             use futures::StreamExt as _;
             while let Some(event) = events.next().await {
                 let changed = this
-                    .update(cx, |this, _| this.mail_views.handle(event))
+                    .update(cx, |this, cx| {
+                        if matches!(event, crate::mail_views::Event::Pressed) {
+                            this.owner.update(cx, |n, cx| n.clear_reader_selection(cx));
+                        }
+                        this.mail_views.handle(event)
+                    })
                     .unwrap_or(false);
                 if changed {
                     this.update(cx, |_, cx| cx.notify()).ok();

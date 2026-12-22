@@ -386,6 +386,13 @@ impl Nimbra {
         }
     }
 
+    /// A press off the reader's text (or in an email's page) lets go of what was picked.
+    pub(super) fn clear_reader_selection(&mut self, cx: &mut Context<Self>) {
+        if self.reader_selection.take().is_some() {
+            cx.notify();
+        }
+    }
+
     pub(super) fn end_selecting(&mut self) {
         if let Some(selection) = &mut self.reader_selection {
             selection.dragging = false;
@@ -420,8 +427,8 @@ impl Nimbra {
                         return;
                     }
                     cleared.update(cx, |this, cx| {
-                        if !this.menu_open() && this.reader_selection.take().is_some() {
-                            cx.notify();
+                        if !this.menu_open() {
+                            this.clear_reader_selection(cx);
                         }
                     });
                 });
