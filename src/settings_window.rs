@@ -5994,12 +5994,13 @@ impl SettingsWindow {
 
     fn reading(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (mark, original, images, reader_images, space_next_unread) = (
+        let (mark, original, images, reader_images, space_next_unread, files_above) = (
             n.settings.mark_read,
             n.settings.original_view,
             n.settings.load_images,
             n.settings.reader_images,
             n.settings.space_next_unread,
+            n.settings.attachments_above,
         );
         let mark_label = setting!(
             Reading,
@@ -6029,6 +6030,33 @@ impl SettingsWindow {
                 },
                 cx,
                 |n, i| n.settings.mark_read = [MarkRead::Open, MarkRead::Delay, MarkRead::Never][i],
+            ),
+        );
+        // Where a message's attachments show: under its text, or between its sender and
+        // its text.
+        let files_label = setting!(
+            Reading,
+            "attachments",
+            "settings-attachments",
+            keywords = ["files", "top", "bottom", "position"]
+        );
+        let files_options = [
+            t!("settings-attachments-below"),
+            t!("settings-attachments-above"),
+        ];
+        let files_options: Vec<&str> = files_options.iter().map(|o| o.as_ref()).collect();
+        let files_row = row(
+            t,
+            &files_label.label(),
+            "",
+            self.choice(
+                t,
+                files_label.id,
+                &files_label.label(),
+                &files_options,
+                usize::from(files_above),
+                cx,
+                |n, i| n.settings.attachments_above = i == 1,
             ),
         );
         let rows = vec![
@@ -6090,6 +6118,7 @@ impl SettingsWindow {
                     n.reader_images_in = None;
                 },
             ),
+            files_row,
         ];
         let mut out = vec![group(t, None, rows)];
         out.extend(self.images_from(t, cx));

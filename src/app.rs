@@ -1133,6 +1133,9 @@ pub struct Nimbra {
     opened_elsewhere: HashMap<(ThreadKey, usize), bool>,
     /// Conversations whose middle messages were shown (`reading::hidden`), by thread.
     revealed: std::collections::HashSet<ThreadKey>,
+    /// Messages whose attachments over their text all show (`reading::message_files`), by
+    /// thread and the message's row base.
+    all_files: std::collections::HashSet<(ThreadKey, usize)>,
     /// The conversation open in the reader, put back as it first shows once another is
     /// (`first_look`).
     opened: Option<ThreadKey>,
@@ -2585,6 +2588,7 @@ impl Nimbra {
             fold_lead: Default::default(),
             opened_elsewhere: HashMap::new(),
             revealed: Default::default(),
+            all_files: Default::default(),
             opened: None,
             display: None,
             pending: Default::default(),

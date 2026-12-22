@@ -781,6 +781,89 @@ const BUTTONS_GAP: f32 = 2.;
 /// each) and the one between the buttons.
 const CARD_FIXED: f32 = 2. + 8. + 6. + 3. * 30. + 2. * 10. + BUTTONS_GAP;
 
+/// The room between a message's attachment cards, across and down.
+const FILES_GAP: f32 = 10.;
+/// The padding at the sides of "+N more", after the attachments over a message's text.
+const MORE_PAD: f32 = 14.;
+
+/// An attachment's kind (its extension, in capitals, or "File") and size, as its card
+/// says them.
+fn kind_and_size(att: &mail::Attachment) -> (String, String) {
+    let kind = att
+        .name
+        .rsplit('.')
+        .next()
+        .filter(|e| *e != att.name)
+        .map_or_else(
+            || t!("reading-attachment-kind-file").to_string(),
+            |e| e.to_uppercase(),
+        );
+    (kind, file_size(att.size))
+}
+
+/// How wide an attachment's card is drawn in a row `width` wide: its fixed parts and the
+/// wider of its cut name and its kind and size, at most the card's widest.
+fn card_width(att: &mail::Attachment, width: f32, cx: &App) -> f32 {
+    let room = width.min(CARD_MAX) - CARD_FIXED;
+    let (kind, size) = kind_and_size(att);
+    let name = text_width_in(
+        &fit_name(&att.name, room, cx),
+        13.,
+        crate::theme::SANS,
+        FontWeight::MEDIUM,
+        cx,
+    );
+    let about = text_width_in(
+        &format!("{kind} · {size}"),
+        12.,
+        crate::theme::SANS,
+        FontWeight::NORMAL,
+        cx,
+    );
+    // A point to spare, so rounding never moves a card to another line.
+    (CARD_FIXED + name.max(about)).min(width.min(CARD_MAX)) + 1.
+}
+
+/// How wide "+N more" is drawn, `says` being its words: its padding and border.
+fn more_width(says: &str, cx: &App) -> f32 {
+    2. * MORE_PAD + 2. + text_width_in(says, 13., crate::theme::SANS, FontWeight::MEDIUM, cx) + 1.
+}
+
+/// How many of the cards (their widths, in order) two lines `width` wide hold, `gap` apart
+/// as a wrapping row lays them out: all when they fit, else as many as leave room on the
+/// second line for the button showing the rest, `more(rest)` wide.
+fn two_lines(cards: &[f32], width: f32, gap: f32, more: impl Fn(usize) -> f32) -> usize {
+    let fits = |items: &mut dyn Iterator<Item = f32>| {
+        let (mut lines, mut x) = (1, None::<f32>);
+        for w in items {
+            x = match x {
+                Some(x) if x + gap + w <= width => Some(x + gap + w),
+                Some(_) => {
+                    lines += 1;
+                    Some(w)
+                }
+                None => Some(w),
+            };
+        }
+        lines <= 2
+    };
+    if fits(&mut cards.iter().copied()) {
+        return cards.len();
+    }
+    (0..cards.len())
+        .rev()
+        .find(|&n| {
+            let button = more(cards.len() - n);
+            fits(&mut cards[..n].iter().copied().chain([button]))
+        })
+        .unwrap_or(0)
+}
+
+/// A message's attachments placed over its text or under it (`above`).
+fn placed<T>(files: Option<T>, above: bool) -> (Option<T>, Option<T>) {
+    if above { (files, None) } else { (None, files) }
+}
+
 /// An attachment's name cut with "…" to fit `room`, measured as it is drawn: 13 pt, in the
 /// medium weight.
 fn fit_name(name: &str, room: f32, cx: &App) -> String {
@@ -3251,9 +3334,12 @@ impl Nimbra {
         // The width the messages' text has, as the subject's: the column less its sides. A
         // row of attachments has it, less its indent.
         let content_width = column - 2. * if original { ORIGINAL_SIDE } else { READER_SIDE };
+        // Attachments between a message's sender and its text (Settings › Reading), else
+        // under its text.
+        let above = self.settings.attachments_above;
         // In the original view the latest email runs to the bottom of the pane unless
         // something follows it (its attachments, the sample's extras).
-        let trailing = !m.header.attachments.is_empty() || m.rich;
+        let trailing = !above && (!m.header.attachments.is_empty() || m.rich);
         let email_last = original && !trailing;
         let divider = || div().h(dp(1.)).bg(t.border);
         // The conversation's order (Settings › Appearance), and whether the message the
@@ -3321,7 +3407,9 @@ impl Nimbra {
                 .aria_label(t!("reading-attachments-a11y"))
                 .flex()
                 .gap(dp(10.))
-                .pl(dp(attachments_indent(original && m.html.is_some())))
+                .pl(dp(attachments_indent(
+                    original && m.html.is_some() && !above,
+                )))
                 .child(attachment(
                     "Q4-Launch-Plan.pdf",
                     "PDF · 4.2 MB",
@@ -3437,6 +3525,18 @@ impl Nimbra {
                                                 .into_any_element(),
                                         );
                                     }
+                                    let (files_over, files_under) = placed(
+                                        self.message_files(
+                                            t,
+                                            m,
+                                            &e.header.attachments,
+                                            (k + 1) * 100,
+                                            content_width,
+                                            original && e.html.is_some(),
+                                            cx,
+                                        ),
+                                        above,
+                                    );
                                     let body = div()
                                         // An open message: an article, folding again from
                                         // its header (`message_header`).
@@ -3462,6 +3562,7 @@ impl Nimbra {
                                             conv.selectable,
                                             cx,
                                         ))
+                                        .children(files_over)
                                         .child(self.message_text(
                                             t,
                                             conv,
@@ -3470,7 +3571,7 @@ impl Nimbra {
                                             // under it.
                                             (
                                                 12.,
-                                                if e.header.attachments.is_empty() {
+                                                if files_under.is_none() {
                                                     14.
                                                 } else {
                                                     12. - ORIGINAL_SIDE
@@ -3478,24 +3579,7 @@ impl Nimbra {
                                             ),
                                             cx,
                                         ))
-                                        .when(!e.header.attachments.is_empty(), |d| {
-                                            d.child(
-                                                self.attachment_row(
-                                                    t,
-                                                    &e.header.attachments,
-                                                    (k + 1) * 100,
-                                                    content_width
-                                                        - attachments_indent(
-                                                            original && e.html.is_some(),
-                                                        ),
-                                                    m.account.as_deref(),
-                                                    cx,
-                                                )
-                                                .pl(dp(attachments_indent(
-                                                    original && e.html.is_some(),
-                                                ))),
-                                            )
-                                        });
+                                        .children(files_under);
                                     Some(self.fold_block(
                                         (self.thread_key(m), k),
                                         body,
@@ -3505,6 +3589,18 @@ impl Nimbra {
                                 })
                                 .collect();
                             // The latest, always open, laid out as the earlier ones are.
+                            let (files_over, files_under) = placed(
+                                self.message_files(
+                                    t,
+                                    m,
+                                    &m.header.attachments,
+                                    0,
+                                    content_width,
+                                    original && m.html.is_some(),
+                                    cx,
+                                ),
+                                above,
+                            );
                             let latest_entry = div()
                                 .id(("message", 0usize))
                                 .role(gpui::Role::Article)
@@ -3518,6 +3614,8 @@ impl Nimbra {
                                 .border_t_1()
                                 .border_color(t.border)
                                 .child(self.message_header(t, m, 0, original, conv.selectable, cx))
+                                .children(files_over)
+                                .when(m.rich && above, |d| d.child(sample_files()))
                                 .child(
                                     self.message_text(
                                         t,
@@ -3536,21 +3634,8 @@ impl Nimbra {
                                     })
                                     .when(no_content(m), |d| d.child(no_content_line(t))),
                                 )
-                                .when(!m.header.attachments.is_empty(), |d| {
-                                    d.child(
-                                        self.attachment_row(
-                                            t,
-                                            &m.header.attachments,
-                                            0,
-                                            content_width
-                                                - attachments_indent(original && m.html.is_some()),
-                                            m.account.as_deref(),
-                                            cx,
-                                        )
-                                        .pl(dp(attachments_indent(original && m.html.is_some()))),
-                                    )
-                                })
-                                .when(m.rich, |d| d.child(sample_files()))
+                                .children(files_under)
+                                .when(m.rich && !above, |d| d.child(sample_files()))
                                 .when(mark_latest, |d| {
                                     d.relative().child(latest_mark(scroll, to_latest))
                                 })
@@ -3583,6 +3668,18 @@ impl Nimbra {
             })
             .when(m.earlier.is_empty() && !original, |d| d.child(divider()))
             .when(m.earlier.is_empty(), |d| {
+                let (files_over, files_under) = placed(
+                    self.message_files(
+                        t,
+                        m,
+                        &m.header.attachments,
+                        0,
+                        content_width,
+                        original && m.html.is_some(),
+                        cx,
+                    ),
+                    above,
+                );
                 let body = div()
                     .id(("message", 0usize))
                     .role(gpui::Role::Article)
@@ -3591,6 +3688,8 @@ impl Nimbra {
                     .flex_col()
                     .gap(dp(if original { ORIGINAL_GAP } else { 22. }))
                     .child(self.message_header(t, m, 0, original, conv.selectable, cx))
+                    .children(files_over)
+                    .when(m.rich && above, |d| d.child(sample_files()))
                     .child(
                         self.message_text(
                             t,
@@ -3618,20 +3717,8 @@ impl Nimbra {
                         })
                         .when(no_content(m), |d| d.child(no_content_line(t))),
                     )
-                    .when(!m.header.attachments.is_empty(), |d| {
-                        d.child(
-                            self.attachment_row(
-                                t,
-                                &m.header.attachments,
-                                0,
-                                content_width - attachments_indent(original && m.html.is_some()),
-                                m.account.as_deref(),
-                                cx,
-                            )
-                            .pl(dp(attachments_indent(original && m.html.is_some()))),
-                        )
-                    })
-                    .when(m.rich, |d| d.child(sample_files()));
+                    .children(files_under)
+                    .when(m.rich && !above, |d| d.child(sample_files()));
                 // A single message does not fold.
                 d.child(body)
             })
@@ -4953,7 +5040,7 @@ impl Nimbra {
             .aria_label(t!("reading-attachments-a11y"))
             .flex()
             .flex_wrap()
-            .gap(dp(10.))
+            .gap(dp(FILES_GAP))
             .children(attachments.iter().enumerate().map(|(i, att)| {
                 let (preview, save) = (att.clone(), att.clone());
                 let from = account.map(str::to_string);
@@ -4969,16 +5056,7 @@ impl Nimbra {
                 let key = attachment_key(att);
                 let opening = opens && self.attachment_busy.get(&key) == Some(&Fetch::Open);
                 let (glyph, tint) = file_look(&att.name, &att.mime);
-                let kind = att
-                    .name
-                    .rsplit('.')
-                    .next()
-                    .filter(|e| *e != att.name)
-                    .map_or_else(
-                        || t!("reading-attachment-kind-file").to_string(),
-                        |e| e.to_uppercase(),
-                    );
-                let size = file_size(att.size);
+                let (kind, size) = kind_and_size(att);
                 // Its kind and size for a screen reader, in its language's words.
                 let said = listening().then(|| crate::a11y::spoken_join([&kind, &size]));
                 let about = [kind, size]
@@ -5156,6 +5234,73 @@ impl Nimbra {
                             }),
                     )
             }))
+    }
+
+    /// A message's attachments (`base` as `attachment_row` takes it), indented as
+    /// `attachments_indent` says in a column `width` wide: all of them under its text, or
+    /// over it (Settings › Reading) as many as two lines hold, the rest behind "+N more"
+    /// until it is pressed. `None` when it has none.
+    #[allow(clippy::too_many_arguments)]
+    fn message_files(
+        &self,
+        t: &Theme,
+        m: &Mail,
+        attachments: &[mail::Attachment],
+        base: usize,
+        width: f32,
+        under_email: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        if attachments.is_empty() {
+            return None;
+        }
+        let above = self.settings.attachments_above;
+        let indent = attachments_indent(under_email && !above);
+        let width = width - indent;
+        let all = (self.thread_key(m), base);
+        let shown = if above && !self.all_files.contains(&all) {
+            let cards: Vec<f32> = attachments
+                .iter()
+                .map(|att| card_width(att, width, cx))
+                .collect();
+            two_lines(&cards, width, FILES_GAP, |n| {
+                more_width(&t!("reading-more-files", n = n), cx)
+            })
+        } else {
+            attachments.len()
+        };
+        let rest = attachments.len() - shown;
+        let row = self.attachment_row(
+            t,
+            &attachments[..shown],
+            base,
+            width,
+            m.account.as_deref(),
+            cx,
+        );
+        Some(row.pl(dp(indent)).when(rest > 0, |d| {
+            let id = ("more-files", base);
+            d.child(
+                card(t)
+                    .id(id)
+                    .reader_stop(self.key_stop(id, cx), 8., t.violet)
+                    .role(gpui::Role::Button)
+                    .aria_label(t!("reading-more-files-a11y", n = rest))
+                    .aria_expanded(false)
+                    .flex()
+                    .items_center()
+                    .px(dp(MORE_PAD))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(t.text2)
+                    .cursor_pointer()
+                    .press(t)
+                    .child(t!("reading-more-files", n = rest))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.all_files.insert(all.clone());
+                        cx.notify();
+                    })),
+            )
+        }))
     }
 
     /// The thread's labels, and the Trash and Spam notes, when they apply.
@@ -8413,6 +8558,21 @@ mod tests {
         // One wider than the room still gets a line of its own.
         assert_eq!(chip_lines(&[500., 10.], 100.), [1, 1]);
         assert!(chip_lines(&[], 100.).is_empty());
+    }
+
+    #[test]
+    fn attachments_over_the_text_take_two_lines_and_the_button_the_rest() {
+        let more = |_| 60.;
+        // Three 100-wide cards a line in 330: six fit, all of them.
+        assert_eq!(two_lines(&[100.; 6], 330., 10., more), 6);
+        assert_eq!(two_lines(&[100.; 2], 330., 10., more), 2);
+        // Seven: the button takes the last card's place on the second line.
+        assert_eq!(two_lines(&[100.; 7], 330., 10., more), 5);
+        // A narrow pane, one card a line: one card, then the button under it.
+        assert_eq!(two_lines(&[100.; 4], 150., 10., more), 1);
+        // A wider button than the room left pushes one more card out.
+        assert_eq!(two_lines(&[100.; 7], 330., 10., |_| 150.), 4);
+        assert_eq!(two_lines(&[], 330., 10., more), 0);
     }
 
     #[test]
