@@ -486,12 +486,19 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   const blank = () => editor.classList.toggle('blank', !editor.textContent.trim() && !editor.querySelector('img, li, hr, table'));
   // Steps the page made itself (see `beginStep`), done, to undo, and undone, to redo: each
   // is taken back only while the field is as it left it, so the browser's own steps around
-  // it are undone in order.
+  // it are undone in order. One that holds an editing command (`runCommand`) hands that
+  // command back to the browser's Undo, so it is taken back only while the browser's
+  // history is where the step left it (`edits`): with a newer edit there, anywhere on
+  // the page, the browser's Undo has the say first.
   const [undos, redos] = [[], []];
+  // The browser's own edits on the page, less those it undid: where its history stands.
+  let edits = 0;
   const stepToUndo = (redo) => {
+    if (step) return null;
     const stack = redo ? redos : undos;
     const last = stack[stack.length - 1];
-    return last && bare(last.into) === (redo ? last.beforeHtml : last.afterHtml) ? last : null;
+    return last && (!last.parts.includes(NATIVE) || last.history === edits)
+      && bare(last.into) === (redo ? last.beforeHtml : last.afterHtml) ? last : null;
   };
   const state = () => post({
     t: 'state',
@@ -798,15 +805,33 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     return done;
   }
   function endStep() {
+    if (!step) return;
     const last = changes();
     if (last.length) step.parts.push(last);
     watcher.disconnect();
-    // Only the browser's own commands changed it: its Undo has it all.
-    if (step.parts.some((part) => part !== NATIVE)) {
-      undos.push({ ...step, afterHtml: bare(step.into), afterEnds: selected(step.into) });
+    // Only the browser's own commands changed it: its Undo has it all. Or the page alone
+    // changed nothing (alt text closed as it was): no step, and Redo keeps its own.
+    const afterHtml = bare(step.into);
+    const native = step.parts.includes(NATIVE);
+    if (step.parts.some((part) => part !== NATIVE) && (native || afterHtml !== step.beforeHtml)) {
+      undos.push({ ...step, afterHtml, afterEnds: selected(step.into), history: edits });
+      // Each keeps the field twice, pictures and all: the oldest go.
+      if (undos.length > 50) undos.shift();
       redos.length = 0;
     }
     step = null;
+  }
+  // Another draft, or a field shown anew (`into`, else all): the steps were of what it held.
+  function forgetSteps(into) {
+    if (step && (!into || step.into === into)) {
+      watcher.disconnect();
+      records();
+      step = null;
+    }
+    for (const stack of [undos, redos]) {
+      const kept = into ? stack.filter((done) => done.into !== into) : [];
+      stack.splice(0, stack.length, ...kept);
+    }
   }
   // Takes back (or, `redo`, does again) a part's changes: last first when undoing.
   function swap(part, redo) {
@@ -836,15 +861,25 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       if (part === NATIVE) document.execCommand(redo ? 'redo' : 'undo');
       else swap(part, redo);
     }
+    // Where the browser's history now stands, for the way back.
+    done.history = edits;
     const ends = redo ? done.afterEnds : done.beforeEnds;
     if (ends && ends[0].isConnected && ends[2].isConnected) select(ends);
     readable(done.into);
     if (picked) pick(picked);
     return true;
   };
-  for (const field of [editor, sig, quote]) {
-    field.addEventListener('input', (event) => { if (!/^history/.test(event.inputType)) redos.length = 0; });
-  }
+  // Every edit of the browser's own on the page (the fields, and the alt text and link
+  // boxes, which share its history) moves its history on; a new one leaves Redo nothing.
+  document.addEventListener('input', (event) => {
+    if (event.inputType === 'historyUndo') edits -= 1;
+    else if (event.inputType === 'historyRedo') edits += 1;
+    else {
+      edits += 1;
+      if (event.target === editor || event.target === sig || event.target === quote
+        || editor.contains(event.target) || sig.contains(event.target) || quote.contains(event.target)) redos.length = 0;
+    }
+  }, true);
   const lineOf = (nodes) => {
     const line = document.createElement('div');
     line.append(...nodes);
@@ -1699,6 +1734,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       }
     }
     sig.replaceChildren(...Array.from(doc.body.childNodes).map((node) => document.importNode(node, true)));
+    forgetSteps(sig);
     const empty = !sig.textContent.trim() && !sig.querySelector('img');
     sigbox.style.display = empty ? 'none' : 'block';
     readable(sig);
@@ -1844,6 +1880,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     load(id, html, quoted, focus) {
       // A picture picked in the text editor lets go: its frame and bar are the page's own.
       pick(null);
+      forgetSteps();
       session = id;
       saved = null;
       field = null;
@@ -1886,6 +1923,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     preview(html) {
       // A picture picked in the text editor lets go: its frame and bar are the page's own.
       pick(null);
+      forgetSteps();
       session += 1;
       saved = null;
       field = null;
@@ -1904,6 +1942,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     source(id, text) {
       // A picture picked in the text editor lets go: its frame and bar are the page's own.
       pick(null);
+      forgetSteps();
       leavePreview();
       session = id;
       saved = null;
@@ -2232,9 +2271,11 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     else if (mod && event.shiftKey && pressed(event) === '7') run('insertOrderedList');
     else if (mod && event.shiftKey && pressed(event) === '8') run('insertUnorderedList');
     else if (lineBreak(event)) return;
-    else if (mod && key === 'z') {
+    else if (mod && (key === 'z' || (!MAC && key === 'y'))) {
+      // Off the Mac, Ctrl+Y redoes too.
+      const redo = event.shiftKey || key === 'y';
       event.preventDefault();
-      if (!undoStep(event.shiftKey)) document.execCommand(event.shiftKey ? 'redo' : 'undo');
+      if (!undoStep(redo)) document.execCommand(redo ? 'redo' : 'undo');
       changed();
       state();
     } else if (event.key === 'Tab') {
