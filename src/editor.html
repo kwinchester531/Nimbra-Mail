@@ -720,7 +720,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const walk = (node, pre) => {
       for (const child of Array.from(node.childNodes)) {
         if (child.nodeType === 3) {
-          const text = pre ? child.data : child.data.replace(/\s+/g, ' ');
+          const text = pre ? child.data : child.data.replace(/[ \t\n\r\f]+/g, ' ');
           if (text.trim() || (text && last().length)) last().push(text);
         } else if (child.nodeType !== 1) {
           continue;
