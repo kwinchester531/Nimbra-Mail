@@ -718,7 +718,16 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const selection = window.getSelection();
     if (!selection.rangeCount || selection.isCollapsed) return;
     document.execCommand('removeFormat', false, null);
-    const range = selection.getRangeAt(0);
+    // Marks at the selection's ends, which move with the text as lines are rebuilt, so the
+    // same text is selected afterwards.
+    const [from, to] = [document.createComment(''), document.createComment('')];
+    const picked = selection.getRangeAt(0);
+    const end = picked.cloneRange();
+    end.collapse(false);
+    end.insertNode(to);
+    picked.insertNode(from);
+    const range = document.createRange();
+    const span = () => { range.setStartBefore(from); range.setEndAfter(to); };
     const into = target();
     const inside = (el) => {
       const whole = document.createRange();
@@ -727,6 +736,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
         && range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
     };
     for (const el of Array.from(into.querySelectorAll('*')).reverse()) {
+      span();
       if (!range.intersectsNode(el)) continue;
       const style = el.getAttribute('style') || '';
       if (INLINE.has(el.tagName)) {
@@ -734,8 +744,10 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       } else if (el.tagName === 'A' || (el.tagName === 'BLOCKQUOTE' && /margin/.test(style) && !/border-left/.test(style))) {
         el.replaceWith(...el.childNodes);
       } else if (el.tagName === 'BLOCKQUOTE') {
-        const lines = el.innerText.replace(/\n+$/, '').split('\n');
-        el.replaceWith(...lines.map((text) => lineOf([text ? `> ${text}` : '>'])));
+        const lines = el.innerText.replace(/\n+$/, '').split('\n').map((text) => lineOf([text ? `> ${text}` : '>']));
+        if (el.contains(from)) lines[0].prepend(from);
+        if (el.contains(to)) lines[lines.length - 1].append(to);
+        el.replaceWith(...lines);
       } else if (el.tagName === 'LI' && /^[OU]L$/.test(el.parentElement?.tagName)) {
         // The item leaves its list, which goes on after it.
         const list = el.parentElement;
@@ -750,6 +762,11 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
         el.removeAttribute('style');
       }
     }
+    span();
+    from.remove();
+    to.remove();
+    selection.removeAllRanges();
+    selection.addRange(range);
     readable(into);
   }
 
