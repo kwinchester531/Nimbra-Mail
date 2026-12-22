@@ -480,9 +480,10 @@ impl SettingsWindow {
             &t!("settings-assistants-claude-code"),
             connect::claude_code(),
             "mcp-copy-claude-code",
+            self.copy_label("mcp-copy-claude-code", t!("settings-assistants-copy")),
             cx.listener(|this, _, _, cx| {
                 if let Some(command) = connect::claude_code() {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(command));
+                    this.copy_text("mcp-copy-claude-code", command, cx);
                     let said = t!("settings-assistants-copied");
                     this.reload_assistants(Some(said), cx);
                 }
@@ -574,9 +575,10 @@ impl SettingsWindow {
             &t!("settings-assistants-other-detail"),
             connect::command_line(),
             "mcp-copy-command",
+            self.copy_label("mcp-copy-command", t!("settings-assistants-copy")),
             cx.listener(|this, _, _, cx| {
                 if let Some(command) = connect::command_line() {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(command));
+                    this.copy_text("mcp-copy-command", command, cx);
                     let said = t!("settings-assistants-copied");
                     this.reload_assistants(Some(said), cx);
                 }
@@ -907,6 +909,7 @@ fn command_row(
     detail: &str,
     command: Option<String>,
     id: &'static str,
+    copy_label: SharedString,
     copy: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let command = command.unwrap_or_default();
@@ -966,18 +969,13 @@ fn command_row(
                         .child(command),
                 )
                 .child(
-                    button(
-                        t,
-                        ButtonKind::Secondary,
-                        &t!("settings-assistants-copy"),
-                        None,
-                    )
-                    .id(id)
-                    .role(Role::Button)
-                    .aria_label(t!("settings-assistants-copy"))
-                    .aria_description(label.to_string())
-                    .press_soft()
-                    .on_click(copy),
+                    button(t, ButtonKind::Secondary, &copy_label, None)
+                        .id(id)
+                        .role(Role::Button)
+                        .aria_label(copy_label)
+                        .aria_description(label.to_string())
+                        .press_soft()
+                        .on_click(copy),
                 ),
         )
         .into_any_element()

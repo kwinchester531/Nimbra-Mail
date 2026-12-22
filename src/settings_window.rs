@@ -464,6 +464,8 @@ pub(super) struct SettingsWindow {
     diagnostics_log_scroll: gpui::ScrollHandle,
     /// Diagnostics: what the last button did ("Copied"), or why it could not.
     diagnostics_note: Option<SharedString>,
+    /// The Copy button just used (its id), which reads "Copied" for a moment.
+    copied: Option<&'static str>,
     /// Backup: what Export or Import did last, or why it could not.
     backup_note: Option<SharedString>,
     #[cfg(target_os = "macos")]
@@ -585,6 +587,35 @@ fn can_import_signature(n: &Nimbra, account: &str, html: &str) -> bool {
 }
 
 impl SettingsWindow {
+    /// Puts `text` on the clipboard, and has the Copy button `id` read "Copied" for a moment.
+    fn copy_text(&mut self, id: &'static str, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.copied = Some(id);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1400))
+                .await;
+            this.update(cx, |this, cx| {
+                if this.copied == Some(id) {
+                    this.copied = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A Copy button's words: "Copied" for a moment after it was used.
+    fn copy_label(&self, id: &str, label: SharedString) -> SharedString {
+        if self.copied == Some(id) {
+            t!("reading-copied")
+        } else {
+            label
+        }
+    }
+
     /// `dark` comes from the app (which is busy opening this window, so it cannot be read
     /// here). The window opens on General; `show` moves it to another section.
     pub(super) fn new(owner: Entity<Nimbra>, dark: bool, cx: &mut Context<Self>) -> Self {
@@ -889,6 +920,7 @@ impl SettingsWindow {
             diagnostics_wrap: settings_diagnostics::kept_look().0,
             diagnostics_log_scroll: gpui::ScrollHandle::new(),
             diagnostics_note: None,
+            copied: None,
             backup_note: None,
             #[cfg(target_os = "macos")]
             guide: Default::default(),
