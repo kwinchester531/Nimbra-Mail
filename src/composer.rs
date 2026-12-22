@@ -212,6 +212,9 @@ pub(super) struct Composer {
     pub(super) grab: Option<(Grab, Xy, Xy, Xy)>,
     pub(super) sending: bool,
     pub(super) error: Option<SharedString>,
+    /// OpenPGP: the recipients `error` says have no key to encrypt to, and how far finding
+    /// theirs went (`openpgp_keys`'s Find key).
+    pub(super) missing_keys: WantedKeys,
     /// The message window it was discarded in, for Undo to bring it back there.
     pub(super) discarded_in: Option<gpui::AnyWindowHandle>,
     /// Writing help on it: the selection, and the card above the message (`ai_compose.rs`).
@@ -954,6 +957,14 @@ impl Bars {
         self.handles.borrow().get(&(bar, key)).cloned()
     }
 
+    /// Whether one of `bar`'s buttons has the focus.
+    fn holds(&self, bar: Bar, window: &Window) -> bool {
+        self.handles
+            .borrow()
+            .iter()
+            .any(|((b, _), handle)| *b == bar && handle.is_focused(window))
+    }
+
     /// The focus handle of `bar`'s button `key`, once drawn.
     #[cfg(test)]
     pub(super) fn handle_of(&self, bar: Bar, key: usize) -> Option<FocusHandle> {
@@ -1135,10 +1146,9 @@ impl Nimbra {
         }
         self.leave_sidebar(cx);
         let source = self
-            .mails
-            .get(self.selected)
+            .open_mail()
             .filter(|_| !self.visible().is_empty())
-            .map(Source::latest);
+            .map(|mail| Source::latest(&mail));
         self.open_compose_from(kind, source, cx);
     }
 
@@ -1270,6 +1280,7 @@ impl Nimbra {
             saved: false,
             sending: false,
             error: None,
+            missing_keys: WantedKeys::default(),
             discarded_in: None,
             ai: Default::default(),
             bars: Bars::default(),
@@ -1277,10 +1288,13 @@ impl Nimbra {
         };
         let mut focus = composer.to.read(cx).focus_handle(cx);
         // An answer to mail that came encrypted goes encrypted, as it came.
-        let answers_encrypted = kind != ComposeKind::New
-            && source.as_ref().is_some_and(|source| {
+        let answers_encrypted = (kind != ComposeKind::New)
+            .then_some(source.as_ref())
+            .flatten()
+            .filter(|source| {
                 source.header.security.encryption == crate::smime::Encryption::Decrypted
-            });
+            })
+            .map(|source| source.header.security.scheme);
         if kind != ComposeKind::New
             && let Some(source) = source
         {
@@ -1331,7 +1345,14 @@ impl Nimbra {
             .clone()
             .unwrap_or_else(|| self.account_id.clone());
         composer.protection = self.new_protection(&home);
-        if answers_encrypted && self.certificate_of(&home).is_some() {
+        // In the standard it came in, when the account has it here.
+        if let Some(scheme) = answers_encrypted.filter(|scheme| self.has_scheme(&home, *scheme)) {
+            if composer.protection.scheme != scheme {
+                composer.protection = crate::smime::Protection {
+                    scheme,
+                    ..Default::default()
+                };
+            }
             composer.protection.encrypt = true;
         }
         self.compose = Some(composer);
@@ -1360,9 +1381,8 @@ impl Nimbra {
     /// it, or written in it, scrolled to (`reply_place`).
     fn show_docked(&mut self) {
         let inline = self
-            .mails
-            .get(self.selected)
-            .and_then(|m| self.reply_place(m))
+            .open_mail()
+            .and_then(|m| self.reply_place(&m))
             .is_some();
         match &self.compose {
             Some(composer) if inline => composer.reveal.set(true),
@@ -1476,7 +1496,16 @@ impl Nimbra {
         }
         // Focus moved from the editor to one of the app's own fields (a click, Tab, ↑):
         // the web view must also give up the keyboard, or typing would still go there.
-        let focused = self.editor_focus.is_focused(window);
+        // Not to a formatting button pressed with the mouse: the press gives it the focus,
+        // and the web view would lose its cursor with the keyboard (a Mac's does), so the
+        // button's command would act at the message's start. Tab into the toolbar takes
+        // the keyboard itself (`focus_stop`).
+        let focused = self.editor_focus.is_focused(window)
+            || (self.editor_keys
+                && self
+                    .compose
+                    .as_ref()
+                    .is_some_and(|c| c.bars.holds(Bar::Toolbar, window)));
         if self.editor_keys && !focused {
             editor.blur();
         }
@@ -4765,6 +4794,8 @@ impl Nimbra {
                 if let Some(editor) = &self.editor {
                     editor.blur();
                 }
+                // Given up here, not kept for a button pressed with the mouse (`sync_editor`).
+                self.editor_keys = false;
                 let Some(composer) = &mut self.compose else {
                     return;
                 };
@@ -7413,8 +7444,10 @@ impl Nimbra {
                     )
                 },
             )
-            // What went wrong, across the composer above its buttons.
+            // What went wrong, across the composer above its buttons; with Find key when
+            // recipients have no OpenPGP key.
             .when_some(composer.error.clone(), |d, error| {
+                let after = self.missing_keys_buttons(t, &composer.missing_keys, cx);
                 d.child(
                     div()
                         .flex()
@@ -7429,7 +7462,7 @@ impl Nimbra {
                                 .aria_label(error.clone())
                                 .px(dp(icons))
                                 .pt(dp(12.))
-                                .child(crate::ui::error_callout(t, &error, None)),
+                                .child(crate::ui::error_callout(t, &error, after)),
                         ),
                 )
             })
