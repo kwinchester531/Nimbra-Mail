@@ -872,7 +872,7 @@ settings-smime-keychain = Varmennetta ei voitu tallentaa { $os ->
     }.
 settings-notes = Muistiinpanot
 settings-row-notes = Näytä muistiinpanot luettelossa
-settings-row-notes-detail = Näyttää kunkin muistiinpanon ensimmäisen rivin sen sähköpostin alla luettelossa.
+settings-row-notes-detail = Näyttää kunkin muistiinpanon sen sähköpostin alla luettelossa.
 settings-note-color = Muistiinpanojen väri
 settings-note-color-detail = Luettelon ja avattujen sähköpostien muistiinpanoille.
 settings-attachment-reminder = Liitemuistutus

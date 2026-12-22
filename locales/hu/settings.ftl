@@ -872,7 +872,7 @@ settings-smime-keychain = A tanúsítványt nem sikerült menteni { $os ->
     }.
 settings-notes = Jegyzetek
 settings-row-notes = Jegyzetek megjelenítése a listában
-settings-row-notes-detail = A listában minden levél alatt megmutatja a jegyzete első sorát.
+settings-row-notes-detail = A listában minden levél alatt megmutatja a jegyzetét.
 settings-note-color = Jegyzetek színe
 settings-note-color-detail = A listában és a megnyitott levelekben lévő jegyzetekhez.
 settings-attachment-reminder = Csatolmány-emlékeztető

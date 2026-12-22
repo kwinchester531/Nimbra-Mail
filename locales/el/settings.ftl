@@ -872,7 +872,7 @@ settings-smime-keychain = Δεν ήταν δυνατή η αποθήκευση �
     }.
 settings-notes = Σημειώσεις
 settings-row-notes = Εμφάνιση σημειώσεων στη λίστα
-settings-row-notes-detail = Δείχνει την πρώτη γραμμή κάθε σημείωσης κάτω από το email της στη λίστα.
+settings-row-notes-detail = Δείχνει κάθε σημείωση κάτω από το email της στη λίστα.
 settings-note-color = Χρώμα σημειώσεων
 settings-note-color-detail = Για τις σημειώσεις στη λίστα και στα ανοιχτά email.
 settings-attachment-reminder = Υπενθύμιση συνημμένου

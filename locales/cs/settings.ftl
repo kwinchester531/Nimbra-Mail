@@ -956,7 +956,7 @@ settings-smime-keychain = Certifikát se nepodařilo uložit { $os ->
     }.
 settings-notes = Poznámky
 settings-row-notes = Zobrazovat poznámky v seznamu
-settings-row-notes-detail = Pod každým e-mailem v seznamu ukazuje první řádek jeho poznámky.
+settings-row-notes-detail = Pod každým e-mailem v seznamu ukazuje jeho poznámku.
 settings-note-color = Barva poznámek
 settings-note-color-detail = Pro poznámky v seznamu i v otevřených e-mailech.
 settings-attachment-reminder = Připomínka přílohy

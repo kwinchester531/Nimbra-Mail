@@ -2424,7 +2424,7 @@ impl Nimbra {
                                         .split_whitespace()
                                         .map(str::to_lowercase)
                                         .collect();
-                                    let line = note.text.lines().next().unwrap_or_default();
+                                    let line = crate::notes::one_line(&note.text);
                                     d.child(
                                         div()
                                             .flex()
@@ -2437,7 +2437,7 @@ impl Nimbra {
                                             .child(icon("sticky-note", 12., t.text3).flex_none())
                                             .child(div().min_w(dp(0.)).truncate().child(lit(
                                                 t,
-                                                fit_at(line, hit_text(panel_w) - 18., 12., cx),
+                                                fit_at(&line, hit_text(panel_w) - 18., 12., cx),
                                                 &words,
                                             ))),
                                     )

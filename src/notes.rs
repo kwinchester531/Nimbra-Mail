@@ -103,6 +103,17 @@ impl Notes {
     }
 }
 
+/// A note on one line, as a list row and a search result show it: its lines run on, a dot
+/// between them so a list's items stay apart, blank ones left out.
+pub fn one_line(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    lines.join(" · ")
+}
+
 /// Whether `text` has every word of `words`, in any case.
 pub fn has_words(text: &str, words: &str) -> bool {
     let text = text.to_lowercase();
@@ -302,6 +313,14 @@ pub fn forget_account(account: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_on_one_line_runs_its_lines_on() {
+        assert_eq!(
+            one_line("A test.\nA checklist:\n\n1. Task 1\n"),
+            "A test. · A checklist: · 1. Task 1"
+        );
+    }
 
     #[test]
     fn a_search_asks_the_notes_for_its_plain_words() {

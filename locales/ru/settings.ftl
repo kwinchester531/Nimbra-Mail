@@ -903,7 +903,7 @@ settings-smime-keychain = Не удалось сохранить сертифи�
     }.
 settings-notes = Заметки
 settings-row-notes = Показывать заметки в списке
-settings-row-notes-detail = Показывает первую строку каждой заметки под её письмом в списке.
+settings-row-notes-detail = Показывает каждую заметку под её письмом в списке.
 settings-note-color = Цвет заметок
 settings-note-color-detail = Для заметок в списке и в открытых письмах.
 settings-attachment-reminder = Напоминание о вложении

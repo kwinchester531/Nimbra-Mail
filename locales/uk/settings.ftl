@@ -906,7 +906,7 @@ settings-smime-keychain = Не вдалося зберегти сертифік�
     }.
 settings-notes = Нотатки
 settings-row-notes = Показувати нотатки в списку
-settings-row-notes-detail = Показує перший рядок кожної нотатки під її листом у списку.
+settings-row-notes-detail = Показує кожну нотатку під її листом у списку.
 settings-note-color = Колір нотаток
 settings-note-color-detail = Для нотаток у списку й у відкритих листах.
 settings-attachment-reminder = Нагадування про вкладення

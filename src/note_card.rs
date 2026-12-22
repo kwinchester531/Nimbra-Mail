@@ -126,7 +126,7 @@ impl Nimbra {
     ) -> Stateful<Div> {
         let line = self
             .note_of(&self.mails[i])
-            .and_then(|n| n.text.lines().next().map(|line| short(line, most)))
+            .map(|n| short(&notes::one_line(&n.text), most))
             .unwrap_or_default();
         let (bg, edge) = notes::colors(t, self.look.note_color);
         let text = self.row_text();
