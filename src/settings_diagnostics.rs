@@ -169,20 +169,21 @@ impl SettingsWindow {
                 })),
             )
             .child(
-                button(
-                    t,
-                    ButtonKind::Secondary,
-                    &self.copy_label(
-                        "diagnostics-copy",
-                        setting!(
+                copied_mark(
+                    button(
+                        t,
+                        ButtonKind::Secondary,
+                        &setting!(
                             Diagnostics,
                             "diagnostics-copy",
                             "settings-diagnostics-copy",
                             keywords = ["diagnostics", "report"]
                         )
                         .label(),
+                        None,
                     ),
-                    None,
+                    self.just_copied("diagnostics-copy"),
+                    t,
                 )
                 .id("diagnostics-copy")
                 .debug_selector(|| "diagnostics-copy".into())

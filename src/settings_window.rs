@@ -607,13 +607,9 @@ impl SettingsWindow {
         .detach();
     }
 
-    /// A Copy button's words: "Copied" for a moment after it was used.
-    fn copy_label(&self, id: &str, label: SharedString) -> SharedString {
-        if self.copied == Some(id) {
-            t!("reading-copied")
-        } else {
-            label
-        }
+    /// Whether the Copy button `id` was just used (`copy_text`).
+    fn just_copied(&self, id: &str) -> bool {
+        self.copied == Some(id)
     }
 
     /// `dark` comes from the app (which is busy opening this window, so it cannot be read
@@ -12804,4 +12800,24 @@ struct Ask {
     keys: Vec<String>,
     losers: Vec<&'static str>,
     reset: bool,
+}
+
+/// A Copy button (`ui::button`) showing a check in place of its words while `copied`, at
+/// the same size.
+fn copied_mark(button: Div, copied: bool, t: &Theme) -> Div {
+    if !copied {
+        return button;
+    }
+    button
+        .relative()
+        .text_color(gpui::transparent_black())
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("done", 16., t.text)),
+        )
 }

@@ -5658,11 +5658,18 @@ impl Nimbra {
                             .rounded(dp(6.))
                             .hover(move |s| s.bg(hover))
                             .role(gpui::Role::Button)
-                            .labelled_tip(t.dark, t!("reading-event-copy-phone"), "")
+                            .labelled_tip(
+                                t.dark,
+                                if copied {
+                                    t!("reading-copied")
+                                } else {
+                                    t!("reading-event-copy-phone")
+                                },
+                                "",
+                            )
                             .aria_description(number.clone())
-                            .children(self.copied_tip(&key))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.copy_with_tip(key.clone(), number.clone(), window, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text(key.clone(), number.clone(), cx)
                             }))
                     }))
                     .when(!event.cancelled, |d| {
