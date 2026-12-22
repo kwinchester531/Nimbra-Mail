@@ -484,13 +484,14 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   const changed = () => post({ t: 'change', s: session, html: written(), text: editor.innerText });
   // No text and no picture: its hint shows.
   const blank = () => editor.classList.toggle('blank', !editor.textContent.trim() && !editor.querySelector('img, li, hr, table'));
-  // Clears done, to undo, and undone, to redo: each is taken back only while the field is
-  // as that clear left it, so the browser's own steps around it are undone in order.
+  // Steps the page made itself (see `beginStep`), done, to undo, and undone, to redo: each
+  // is taken back only while the field is as it left it, so the browser's own steps around
+  // it are undone in order.
   const [undos, redos] = [[], []];
-  const clearToUndo = (redo) => {
+  const stepToUndo = (redo) => {
     const stack = redo ? redos : undos;
-    const step = stack[stack.length - 1];
-    return step && bare(step.into) === (redo ? step.beforeHtml : step.afterHtml) ? step : null;
+    const last = stack[stack.length - 1];
+    return last && bare(last.into) === (redo ? last.beforeHtml : last.afterHtml) ? last : null;
   };
   const state = () => post({
     t: 'state',
@@ -501,8 +502,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     ul: document.queryCommandState('insertUnorderedList'),
     ol: document.queryCommandState('insertOrderedList'),
     st: document.queryCommandState('strikeThrough'),
-    un: document.queryCommandEnabled('undo') || !!clearToUndo(false),
-    re: document.queryCommandEnabled('redo') || !!clearToUndo(true),
+    un: document.queryCommandEnabled('undo') || !!stepToUndo(false),
+    re: document.queryCommandEnabled('redo') || !!stepToUndo(true),
   });
 
   // Back from Settings' Preview: the signature can be edited again, and the Preview's
@@ -763,14 +764,82 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     selection.removeAllRanges();
     selection.addRange(range);
   };
-  const undoClear = (redo) => {
-    const step = clearToUndo(redo);
-    if (!step) return false;
+  // The browser's Undo sees only its own editing commands. A change the page makes to a
+  // field itself (a clear, a picture's size, the tidying after a command) is recorded from
+  // `beginStep` to `endStep` as one step, which `undoStep` takes back or does again on the
+  // same nodes, so the browser's own steps before and after it still apply. Commands run
+  // within a step go through `runCommand`: the step keeps the page's changes either side of
+  // them, and Undo hands the command itself back to the browser. Records the watcher hands
+  // over between events (a picture resized by dragging) wait in `seen`.
+  const seen = [];
+  const watcher = new MutationObserver((records) => seen.push(...records));
+  const records = () => seen.splice(0).concat(watcher.takeRecords());
+  const NATIVE = 'native';
+  let step = null;
+  const selected = (into) => {
+    const selection = window.getSelection();
+    const range = selection.rangeCount && selection.getRangeAt(0);
+    return range && into.contains(range.commonAncestorContainer) ? endsOf(range) : null;
+  };
+  // What changed since the last look, as `swap` replays it; `readable`'s marks left out.
+  const changes = () => records()
+    .filter((r) => r.type !== 'attributes' || (r.attributeName !== DIM && r.attributeName !== CLEAR))
+    .map((r) => ({ type: r.type, at: r.target, name: r.attributeName, value: r.oldValue, added: Array.from(r.addedNodes), removed: Array.from(r.removedNodes), next: r.nextSibling, previous: r.previousSibling }));
+  function beginStep(into) {
+    step = { into, parts: [], beforeHtml: bare(into), beforeEnds: selected(into) };
+    watcher.observe(into, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true });
+  }
+  function runCommand(...args) {
+    if (!step) return document.execCommand(...args);
+    const before = changes();
+    if (before.length) step.parts.push(before);
+    const done = document.execCommand(...args);
+    if (records().length) step.parts.push(NATIVE);
+    return done;
+  }
+  function endStep() {
+    const last = changes();
+    if (last.length) step.parts.push(last);
+    watcher.disconnect();
+    // Only the browser's own commands changed it: its Undo has it all.
+    if (step.parts.some((part) => part !== NATIVE)) {
+      undos.push({ ...step, afterHtml: bare(step.into), afterEnds: selected(step.into) });
+      redos.length = 0;
+    }
+    step = null;
+  }
+  // Takes back (or, `redo`, does again) a part's changes: last first when undoing.
+  function swap(part, redo) {
+    for (const change of redo ? part : [...part].reverse()) {
+      if (change.type === 'attributes') {
+        const now = change.at.getAttribute(change.name);
+        if (change.value === null) change.at.removeAttribute(change.name);
+        else change.at.setAttribute(change.name, change.value);
+        change.value = now;
+      } else if (change.type === 'characterData') {
+        [change.at.data, change.value] = [change.value, change.at.data];
+      } else {
+        const [out, back] = redo ? [change.removed, change.added] : [change.added, change.removed];
+        out.forEach((node) => node.remove());
+        if (change.next) change.next.before(...back);
+        else if (change.previous) change.previous.after(...back);
+        else change.at.append(...back);
+      }
+    }
+  }
+  const undoStep = (redo) => {
+    const done = stepToUndo(redo);
+    if (!done) return false;
     (redo ? redos : undos).pop();
-    (redo ? undos : redos).push(step);
-    step.into.replaceChildren(...(redo ? step.after : step.before));
-    select(redo ? step.afterEnds : step.beforeEnds);
-    readable(step.into);
+    (redo ? undos : redos).push(done);
+    for (const part of redo ? done.parts : [...done.parts].reverse()) {
+      if (part === NATIVE) document.execCommand(redo ? 'redo' : 'undo');
+      else swap(part, redo);
+    }
+    const ends = redo ? done.afterEnds : done.beforeEnds;
+    if (ends && ends[0].isConnected && ends[2].isConnected) select(ends);
+    readable(done.into);
+    if (picked) pick(picked);
     return true;
   };
   for (const field of [editor, sig, quote]) {
@@ -787,7 +856,6 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const into = target();
     const picked = selection.getRangeAt(0);
     if (!into.contains(picked.commonAncestorContainer)) return;
-    const beforeEnds = endsOf(picked);
     // The selection's ends, found again in a copy of the field.
     const path = (node) => {
       const steps = [];
@@ -875,17 +943,15 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       if (LAYOUT.has(el.tagName) || ['BR', 'IMG'].includes(el.tagName) || el.contains(start) || el.contains(end)) continue;
       if (!el.textContent && !el.querySelector('br, img')) el.remove();
     }
-    const [before, beforeHtml] = [Array.from(into.childNodes), bare(into)];
+    beginStep(into);
     into.replaceChildren(...copy.childNodes);
     const again = document.createRange();
     again.setStartAfter(start);
     again.setEndBefore(end);
     start.remove();
     end.remove();
-    const afterEnds = endsOf(again);
-    select(afterEnds);
-    undos.push({ into, before, beforeEnds, beforeHtml, after: Array.from(into.childNodes), afterEnds, afterHtml: bare(into) });
-    redos.length = 0;
+    select(endsOf(again));
+    endStep();
     readable(into);
   }
 
@@ -1268,7 +1334,9 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const button = event.target.closest('button');
     if (!button || !picked) return;
     if (button.dataset.size) {
+      beginStep(editor);
       sizeTo(picked, widths(picked)[button.dataset.size]);
+      endStep();
       changed();
       place();
     } else if (button.closest('#imgplace')) {
@@ -1302,8 +1370,10 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     if (!picked) return;
     if (apply) {
       const text = alt.value.trim();
+      beginStep(editor);
       if (text) picked.setAttribute('alt', text);
       else picked.removeAttribute('alt');
+      endStep();
       changed();
     }
     editor.focus();
@@ -1328,6 +1398,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const ratio = rect.width / Math.max(rect.height, 1);
     const most = Math.max(editor.clientWidth, picked.naturalWidth || 0);
     const [x0, y0] = [event.clientX, event.clientY];
+    beginStep(editor);
     const move = (e) => {
       const dx = (e.clientX - x0) * (left ? -1 : 1);
       const dy = (e.clientY - y0) * (up ? -1 : 1) * ratio;
@@ -1338,6 +1409,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', done);
       handle.removeEventListener('pointercancel', done);
+      endStep();
       changed();
     };
     handle.addEventListener('pointermove', move);
@@ -1546,7 +1618,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   function styled(command, value) {
     restore();
     document.execCommand('styleWithCSS', false, true);
-    document.execCommand(command, false, value);
+    runCommand(command, false, value);
     document.execCommand('styleWithCSS', false, false);
   }
   for (const id of Object.values(MENUS)) {
@@ -1556,6 +1628,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       const button = event.target.closest('button');
       if (!button) return;
       const into = target();
+      beginStep(into);
       if (button.dataset.reset) {
         // The message's own colour: a mark colour put on, then taken off with what it
         // replaced.
@@ -1587,6 +1660,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
         }
         lineSizes(into, size);
       }
+      endStep();
       closeMenus();
       edited();
       state();
@@ -1931,7 +2005,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       closeMenus();
       if (command === 'undo' || command === 'redo') {
         restore();
-        if (!undoClear(command === 'redo')) document.execCommand(command);
+        if (!undoStep(command === 'redo')) document.execCommand(command);
         edited();
         state();
         return;
@@ -2148,7 +2222,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     else if (mod && event.shiftKey && pressed(event) === '8') run('insertUnorderedList');
     else if (mod && key === 'z') {
       event.preventDefault();
-      if (!undoClear(event.shiftKey)) document.execCommand(event.shiftKey ? 'redo' : 'undo');
+      if (!undoStep(event.shiftKey)) document.execCommand(event.shiftKey ? 'redo' : 'undo');
       changed();
       state();
     } else if (event.key === 'Tab') {
