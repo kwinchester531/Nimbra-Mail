@@ -16,16 +16,49 @@ pub(super) const SUBJECT: usize = usize::MAX;
 /// plain-text one has one per paragraph).
 pub(super) const BLOCK_IDS: usize = 1 << 32;
 
-/// Where block `block` is on screen: the subject (`SUBJECT`) first, then the earlier
-/// messages, and the latest last.
-fn order(block: usize) -> usize {
-    if block == SUBJECT {
-        0
-    } else if block < BLOCK_IDS {
-        usize::MAX / 2 + block
-    } else {
-        block
+/// Room for a run of blocks drawn ahead of other text: a writing-help card's paragraphs.
+const LEAD: usize = 1 << 16;
+
+/// Blocks of the writing-help card about the whole conversation, from here up to
+/// `SUBJECT`: under the subject, over the messages.
+const THREAD_CARD: usize = SUBJECT - LEAD;
+
+/// The last `LEAD` ids of each message's range: blocks drawn over its text, its sender's
+/// name first, then the paragraphs of a writing-help card about it.
+const MESSAGE_LEAD: usize = BLOCK_IDS - LEAD;
+
+/// The block of the sender's name over the message whose blocks start at `base`.
+pub(super) fn sender_block(base: usize) -> usize {
+    base + MESSAGE_LEAD
+}
+
+/// The first block of a writing-help card's paragraphs: over the message whose blocks
+/// start at `base`, or the whole conversation's (`None`).
+pub(super) fn card_block(message: Option<usize>) -> usize {
+    match message {
+        Some(base) => base + MESSAGE_LEAD + 1,
+        None => THREAD_CARD,
     }
+}
+
+/// Where block `block` is on screen: the subject (`SUBJECT`) first, then the
+/// conversation's card, then the earlier messages, and the latest last; in a message, what
+/// is over its text first.
+fn order(block: usize) -> (usize, usize, usize) {
+    if block == SUBJECT {
+        return (0, 0, 0);
+    }
+    if block >= THREAD_CARD {
+        return (1, 0, block - THREAD_CARD);
+    }
+    let (message, i) = (block / BLOCK_IDS, block % BLOCK_IDS);
+    let rank = if message == 0 { usize::MAX } else { message };
+    let at = if i >= MESSAGE_LEAD {
+        i - MESSAGE_LEAD
+    } else {
+        LEAD + i
+    };
+    (2, rank, at)
 }
 
 /// The word around byte `offset` of `text` (letters, digits, and the marks inside a word
@@ -53,7 +86,7 @@ pub(super) struct Point {
 }
 
 impl Point {
-    fn key(self) -> (usize, usize) {
+    fn key(self) -> ((usize, usize, usize), usize) {
         (order(self.block), self.offset)
     }
 }
@@ -394,16 +427,32 @@ impl Nimbra {
             return;
         };
         // Every block with its id, in the order they are on screen: the subject first
-        // (as written, without the breaks `balance_title` puts in it; same offsets).
-        let subject = mail.shown_subject();
-        let mut blocks: Vec<(usize, &str)> = vec![(SUBJECT, subject.as_ref())];
+        // (as written, without the breaks `balance_title` puts in it; same offsets), the
+        // conversation's card, then each message's sender, card and text.
+        let mut blocks: Vec<(usize, String)> = vec![(SUBJECT, mail.shown_subject().to_string())];
+        let card = |blocks: &mut Vec<(usize, String)>, message: Option<usize>| {
+            let first = card_block(message.map(|at| at * BLOCK_IDS));
+            let paragraphs = self.ai_card_paragraphs(mail, place, message);
+            blocks.extend(
+                paragraphs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, p)| (first + n, p)),
+            );
+        };
+        card(&mut blocks, None);
         for (k, earlier) in mail.earlier.iter().enumerate() {
+            let base = (k + 1) * BLOCK_IDS;
+            blocks.push((sender_block(base), earlier.sender.clone()));
+            card(&mut blocks, Some(k + 1));
             for (i, block) in earlier.blocks.iter().enumerate() {
-                blocks.push(((k + 1) * BLOCK_IDS + i, block.text.as_str()));
+                blocks.push((base + i, block.text.clone()));
             }
         }
+        blocks.push((sender_block(0), self.latest_from(mail).to_string()));
+        card(&mut blocks, Some(0));
         for (i, block) in self.latest_blocks(mail).iter().enumerate() {
-            blocks.push((i, block.text.as_str()));
+            blocks.push((i, block.text.clone()));
         }
         let parts: Vec<&str> = blocks
             .iter()
@@ -484,6 +533,37 @@ mod tests {
         assert_eq!(selection.in_block(1, 9), Some(0..3));
         assert_eq!(selection.in_block(2, 9), None);
         assert_eq!(selection.in_block(BLOCK_IDS + 1, 9), None);
+    }
+
+    #[test]
+    fn names_and_cards_sit_where_they_show() {
+        let selection = ReaderSelection {
+            place: Place::Window("t".into()),
+            // From the conversation's card down into the latest message's first block.
+            anchor: Point {
+                block: card_block(None) + 1,
+                offset: 4,
+            },
+            head: Point {
+                block: 0,
+                offset: 3,
+            },
+            dragging: false,
+        };
+        assert_eq!(selection.in_block(SUBJECT, 10), None);
+        assert_eq!(selection.in_block(card_block(None), 10), None);
+        assert_eq!(selection.in_block(card_block(None) + 1, 10), Some(4..10));
+        // An earlier message, its sender, card and text, then the latest's sender and card.
+        assert_eq!(selection.in_block(sender_block(BLOCK_IDS), 5), Some(0..5));
+        assert_eq!(
+            selection.in_block(card_block(Some(BLOCK_IDS)), 5),
+            Some(0..5)
+        );
+        assert_eq!(selection.in_block(BLOCK_IDS + 7, 5), Some(0..5));
+        assert_eq!(selection.in_block(sender_block(0), 5), Some(0..5));
+        assert_eq!(selection.in_block(card_block(Some(0)) + 2, 5), Some(0..5));
+        assert_eq!(selection.in_block(0, 9), Some(0..3));
+        assert_eq!(selection.in_block(1, 9), None);
     }
 
     #[test]
