@@ -892,6 +892,11 @@ settings-smime-keychain = Не удалось сохранить сертифи�
         [windows] в диспетчере учетных данных Windows
        *[linux] в связке ключей входа
     }.
+settings-notes = Заметки
+settings-row-notes = Показывать заметки в списке
+settings-row-notes-detail = Показывает первую строку каждой заметки под её письмом в списке.
+settings-note-color = Цвет заметок
+settings-note-color-detail = Для заметок в списке и в открытых письмах.
 settings-attachment-reminder = Напоминание о вложении
 settings-attachment-reminder-detail = Перед отправкой спрашивает, если письмо упоминает вложение, но его нет.
 settings-compose-in-window = Открывать новые письма и ответы в новом окне

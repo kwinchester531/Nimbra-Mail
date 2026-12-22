@@ -945,6 +945,11 @@ settings-smime-keychain = Certifikát se nepodařilo uložit { $os ->
         [windows] ve Správci pověření Windows
        *[linux] v přihlašovací klíčence
     }.
+settings-notes = Poznámky
+settings-row-notes = Zobrazovat poznámky v seznamu
+settings-row-notes-detail = Pod každým e-mailem v seznamu ukazuje první řádek jeho poznámky.
+settings-note-color = Barva poznámek
+settings-note-color-detail = Pro poznámky v seznamu i v otevřených e-mailech.
 settings-attachment-reminder = Připomínka přílohy
 settings-attachment-reminder-detail = Před odesláním se zeptá, když zpráva zmiňuje přílohu, ale žádnou nemá.
 settings-compose-in-window = Otevírat nové zprávy a odpovědi v novém okně

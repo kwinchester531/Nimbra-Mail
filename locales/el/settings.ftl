@@ -861,6 +861,11 @@ settings-smime-keychain = Δεν ήταν δυνατή η αποθήκευση �
         [windows] στη Διαχείριση διαπιστευτηρίων των Windows
        *[linux] στην κλειδοθήκη σύνδεσης
     }.
+settings-notes = Σημειώσεις
+settings-row-notes = Εμφάνιση σημειώσεων στη λίστα
+settings-row-notes-detail = Δείχνει την πρώτη γραμμή κάθε σημείωσης κάτω από το email της στη λίστα.
+settings-note-color = Χρώμα σημειώσεων
+settings-note-color-detail = Για τις σημειώσεις στη λίστα και στα ανοιχτά email.
 settings-attachment-reminder = Υπενθύμιση συνημμένου
 settings-attachment-reminder-detail = Πριν την αποστολή, ρωτά όταν το μήνυμα αναφέρει συνημμένο αλλά δεν έχει.
 settings-compose-in-window = Άνοιγμα νέων μηνυμάτων και απαντήσεων σε νέο παράθυρο

@@ -868,6 +868,11 @@ settings-smime-keychain = Impossibile salvare il certificato { $os ->
         [windows] in Gestione credenziali di Windows
        *[linux] nel portachiavi di accesso
     }.
+settings-notes = Note
+settings-row-notes = Mostra le note nell’elenco
+settings-row-notes-detail = Mostra la prima riga di ogni nota sotto la sua email nell’elenco.
+settings-note-color = Colore delle note
+settings-note-color-detail = Per le note nell’elenco e nelle email aperte.
 settings-attachment-reminder = Promemoria allegati
 settings-attachment-reminder-detail = Prima dell’invio, chiede conferma se il messaggio cita un allegato ma non ne ha.
 settings-compose-in-window = Apri i nuovi messaggi e le risposte in una nuova finestra

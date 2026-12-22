@@ -268,10 +268,8 @@ reading-source-copied = Source copied
 reading-source-saved = Saved { $name }
 
 ## A conversation's note (`note_card.rs`).
-notes-title = Note
 notes-add = Add note
 notes-edit = Edit note
 notes-placeholder = Write a note to yourself…
 notes-save = Save note
-notes-cancel = Cancel
 notes-delete = Delete note

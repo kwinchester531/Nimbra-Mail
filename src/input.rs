@@ -118,7 +118,7 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::shortcuts::fixed("secondary-delete", DeleteToEnd, context),
         crate::shortcuts::fixed("ctrl-secondary-space", ShowCharacterPalette, context),
         KeyBinding::new("enter", Enter, context),
-        crate::shortcuts::fixed("secondary-enter", Submit, context),
+        crate::shortcuts::fixed("secondary-enter", Submit, Some("TextInput && multiline")),
         KeyBinding::new("up", Up, context),
         KeyBinding::new("down", Down, context),
         KeyBinding::new("tab", Tab, context),
@@ -399,14 +399,9 @@ impl TextInput {
         cx.emit(InputEvent::Enter);
     }
 
-    /// ⌘Return in a field of several lines: done, as Return is in one of one line. Others
-    /// leave it to their parent (a draft's fields send it).
+    /// ⌘Return in a field of several lines: done, as Return is in one of one line.
     fn submit(&mut self, _: &Submit, _: &mut Window, cx: &mut Context<Self>) {
-        if self.multiline {
-            cx.emit(InputEvent::Enter);
-        } else {
-            cx.propagate();
-        }
+        cx.emit(InputEvent::Enter);
     }
 
     fn up(&mut self, _: &Up, window: &mut Window, cx: &mut Context<Self>) {
@@ -1384,7 +1379,11 @@ impl Render for TextInput {
         }
         div()
             .flex()
-            .key_context("TextInput")
+            .key_context(if self.multiline {
+                "TextInput multiline"
+            } else {
+                "TextInput"
+            })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))

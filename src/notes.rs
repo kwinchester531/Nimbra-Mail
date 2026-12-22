@@ -70,24 +70,45 @@ impl Notes {
         true
     }
 
+    /// Adds `from`'s notes (a backup's): on a conversation with a note in both, the newer
+    /// one stays. Whether any changed.
+    pub fn merge(&mut self, from: Notes) -> bool {
+        let mut changed = false;
+        for (account, threads) in from.0 {
+            let here = self.0.entry(account).or_default();
+            for (thread, note) in threads {
+                if here.get(&thread).is_none_or(|was| was.at_ms < note.at_ms) {
+                    here.insert(thread, note);
+                    changed = true;
+                }
+            }
+        }
+        self.0.retain(|_, threads| !threads.is_empty());
+        changed
+    }
+
     /// The account's notes whose text or subject has every word of `query` (any case),
     /// newest first. All of them for a blank query.
     pub fn search(&self, account: &str, query: &str) -> Vec<(String, Note)> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let mut found: Vec<(String, Note)> = self
             .0
             .get(account)
             .into_iter()
             .flatten()
-            .filter(|(_, note)| {
-                let hay = format!("{} {}", note.text, note.subject).to_lowercase();
-                words.iter().all(|w| hay.contains(w))
-            })
+            .filter(|(_, note)| has_words(&format!("{} {}", note.text, note.subject), query))
             .map(|(thread, note)| (thread.clone(), note.clone()))
             .collect();
         found.sort_by(|a, b| b.1.at_ms.cmp(&a.1.at_ms).then_with(|| a.0.cmp(&b.0)));
         found
     }
+}
+
+/// Whether `text` has every word of `words`, in any case.
+pub fn has_words(text: &str, words: &str) -> bool {
+    let text = text.to_lowercase();
+    words
+        .split_whitespace()
+        .all(|word| text.contains(&word.to_lowercase()))
 }
 
 struct Kept {
@@ -146,11 +167,24 @@ pub fn get(account: &str, thread: &str) -> Option<Note> {
 /// shows it. Whether it changed: never before the notes are read.
 pub fn set(account: &str, thread: &str, text: &str, subject: &str) -> bool {
     let at_ms = chrono::Utc::now().timestamp_millis();
+    change(|notes| notes.set(account, thread, text, subject, at_ms))
+}
+
+/// Every note, for a backup; None before they are read.
+pub fn all() -> Option<Notes> {
+    read(Notes::clone)
+}
+
+/// A backup's notes, added to these (`Notes::merge`).
+pub fn restore(from: Notes) {
+    change(|notes| notes.merge(from));
+}
+
+/// Changes the notes with `f` and, if it did, keeps them and shows them in every window.
+fn change(f: impl FnOnce(&mut Notes) -> bool) -> bool {
     let changed = kept(|k| {
         let k = k.as_mut()?;
-        k.notes
-            .set(account, thread, text, subject, at_ms)
-            .then(|| (k.store.clone(), k.notes.clone()))
+        f(&mut k.notes).then(|| (k.store.clone(), k.notes.clone()))
     });
     let Some((store, notes)) = changed else {
         return false;
@@ -171,6 +205,88 @@ pub fn search(account: &str, query: &str) -> Vec<(String, Note)> {
     })
 }
 
+/// The search word for conversations with a note.
+pub const HAS_NOTE: &str = "has:note";
+
+/// What a search asks of the notes: `has:note` alone or with words (only conversations
+/// with a note, whose note or subject has the words), plain words (also conversations whose
+/// note has them, besides what the server finds), or nothing (a search with other search
+/// words, which notes can't answer). `in:` words don't count: a note is in no folder.
+#[derive(Debug, PartialEq)]
+pub enum Asks {
+    Only(String),
+    Also(String),
+    Nothing,
+}
+
+impl Asks {
+    pub fn of(query: &str) -> Asks {
+        let mut only = false;
+        let mut words = Vec::new();
+        for word in query.split_whitespace() {
+            if word.eq_ignore_ascii_case(HAS_NOTE) {
+                only = true;
+            } else if !word.to_ascii_lowercase().starts_with("in:") {
+                words.push(word);
+            }
+        }
+        let other = |w: &&str| w.contains(':') || w.starts_with(['-', '"', '(']);
+        let plain = words.iter().filter(|w| !other(w)).copied();
+        let plain = plain.collect::<Vec<_>>().join(" ");
+        if only {
+            Asks::Only(plain)
+        } else if plain.is_empty() || words.iter().any(other) {
+            Asks::Nothing
+        } else {
+            Asks::Also(plain)
+        }
+    }
+
+    /// The words of the search the notes are searched for.
+    pub fn words(&self) -> Option<&str> {
+        match self {
+            Asks::Only(words) | Asks::Also(words) => Some(words),
+            Asks::Nothing => None,
+        }
+    }
+}
+
+/// The conversations of `account` a search finds by their notes (`Asks`), newest note
+/// first. Blocking: reads them from the account.
+pub fn found(
+    client: &crate::mail::Client,
+    account: &str,
+    asks: &Asks,
+) -> Vec<crate::mail::Summary> {
+    let Some(words) = asks.words() else {
+        return Vec::new();
+    };
+    let ids: Vec<String> = search(account, words)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    client
+        .summaries(&ids, false)
+        .map(|found| found.into_iter().flatten().collect())
+        .unwrap_or_default()
+}
+
+/// A search's results with those found by notes (`found`) among them, newest first.
+pub fn add_found(threads: &mut Vec<crate::mail::Summary>, found: Vec<crate::mail::Summary>) {
+    if found.is_empty() {
+        return;
+    }
+    for summary in found {
+        if !threads.iter().any(|t| t.id == summary.id) {
+            threads.push(summary);
+        }
+    }
+    threads.sort_by_key(|t| std::cmp::Reverse(t.timestamp_ms));
+}
+
 /// Lets go of a removed account's notes.
 pub fn forget_account(account: &str) {
     let changed = kept(|k| {
@@ -186,6 +302,40 @@ pub fn forget_account(account: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_asks_the_notes_for_its_plain_words() {
+        assert_eq!(Asks::of("has:note"), Asks::Only(String::new()));
+        assert_eq!(
+            Asks::of("Airport HAS:NOTE in:anywhere"),
+            Asks::Only("Airport".into())
+        );
+        assert_eq!(
+            Asks::of("airport in:anywhere"),
+            Asks::Also("airport".into())
+        );
+        // Words a note can't answer: the server's alone.
+        assert_eq!(Asks::of("from:ana airport"), Asks::Nothing);
+        assert_eq!(Asks::of("-airport"), Asks::Nothing);
+        assert_eq!(Asks::of("in:inbox"), Asks::Nothing);
+        assert_eq!(Asks::of("has:note from:ana"), Asks::Only(String::new()));
+    }
+
+    #[test]
+    fn a_backups_notes_are_added_and_the_newer_of_two_stays() {
+        let mut here = Notes::default();
+        here.set("a", "t1", "kept: newer here", "", 5);
+        here.set("a", "t2", "older here", "", 1);
+        let mut file = Notes::default();
+        file.set("a", "t1", "older in the file", "", 2);
+        file.set("a", "t2", "newer in the file", "", 3);
+        file.set("b", "t3", "only in the file", "", 4);
+        assert!(here.merge(file.clone()));
+        assert_eq!(here.get("a", "t1").unwrap().text, "kept: newer here");
+        assert_eq!(here.get("a", "t2").unwrap().text, "newer in the file");
+        assert_eq!(here.get("b", "t3").unwrap().text, "only in the file");
+        assert!(!here.merge(file), "nothing new the second time");
+    }
 
     #[test]
     fn a_note_is_one_per_conversation_and_blank_removes_it() {

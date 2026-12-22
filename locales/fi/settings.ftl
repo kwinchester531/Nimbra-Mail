@@ -861,6 +861,11 @@ settings-smime-keychain = Varmennetta ei voitu tallentaa { $os ->
         [windows] Windowsin Tunnistetietojen hallinnassa
        *[linux] kirjautumisavainnipussa
     }.
+settings-notes = Muistiinpanot
+settings-row-notes = Näytä muistiinpanot luettelossa
+settings-row-notes-detail = Näyttää kunkin muistiinpanon ensimmäisen rivin sen sähköpostin alla luettelossa.
+settings-note-color = Muistiinpanojen väri
+settings-note-color-detail = Luettelon ja avattujen sähköpostien muistiinpanoille.
 settings-attachment-reminder = Liitemuistutus
 settings-attachment-reminder-detail = Kysyy ennen lähettämistä, jos viesti mainitsee liitteen mutta siinä ei ole sitä.
 settings-compose-in-window = Avaa uudet viestit ja vastaukset uudessa ikkunassa

@@ -28,6 +28,16 @@ impl Nimbra {
         notes::get(self.account_of(mail), &message_window::key_of(mail))
     }
 
+    /// Whether a search finds `mail` by its note (`notes::Asks`): its note or subject has
+    /// the words, and with has:note it has a note at all.
+    pub(super) fn note_found(&self, mail: &Mail, asks: &notes::Asks) -> bool {
+        asks.words().is_some_and(|words| {
+            self.note_of(mail).is_some_and(|note| {
+                notes::has_words(&format!("{} {}", note.text, note.subject), words)
+            })
+        })
+    }
+
     /// The card at the top of the open conversation: its note, or the field it is written
     /// in, in the same place. Nothing for a conversation with neither.
     pub(super) fn note_card(
@@ -62,7 +72,7 @@ impl Nimbra {
                         .on_click(cx.listener(|this, _, _, cx| this.save_note(cx))),
                 )
                 .child(
-                    button(t, ButtonKind::Ghost, &t!("notes-cancel"), Some("esc"))
+                    button(t, ButtonKind::Ghost, &t!("app-cancel"), Some("esc"))
                         .id("note-cancel")
                         .on_click(cx.listener(|this, _, _, cx| this.close_note(cx))),
                 )

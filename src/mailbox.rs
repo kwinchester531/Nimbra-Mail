@@ -2420,9 +2420,24 @@ impl Nimbra {
         let stamp = self.tally.stamp();
         let store = self.store.clone();
         let stop = self.checks.stop_for(check);
+        // A search finds conversations by their notes too, or with has:note only those.
+        let notes = (view == View::Search)
+            .then(|| crate::notes::Asks::of(&self.query))
+            .map(|asks| (self.account_id.clone(), asks));
         cx.spawn(async move |this, cx| {
             let result = within_unless(cx.background_executor(), stop, move || {
                 let mut page = crate::checking::interactive_if(interactive, || {
+                    if let Some((account, asks @ crate::notes::Asks::Only(_))) = &notes {
+                        let (email, history_id) = client.profile()?;
+                        return anyhow::Ok(listing::FirstPage {
+                            email,
+                            history_id,
+                            threads: crate::notes::found(&*client, account, asks),
+                            labels: None,
+                            counts: HashMap::new(),
+                            next_page: None,
+                        });
+                    }
                     let first = if messages {
                         first_messages_page
                     } else {
@@ -2438,6 +2453,14 @@ impl Nimbra {
                         count,
                     )
                 })?;
+                if let Some((account, asks)) = &notes
+                    && matches!(asks, crate::notes::Asks::Also(_))
+                {
+                    crate::notes::add_found(
+                        &mut page.threads,
+                        crate::notes::found(&*client, account, asks),
+                    );
+                }
                 if let Some(store) = &store {
                     crate::blocking::Screen::load(store).drop_threads(view, &mut page.threads);
                 }
@@ -2707,7 +2730,21 @@ impl Nimbra {
                     // From the server, only so far.
                     let count = listing::all_inboxes_count(listed);
                     let listing = within_unless(&executor, stop, move || {
+                        // A search finds conversations by their notes too, or with
+                        // has:note only those.
+                        let asks = label
+                            .as_deref()
+                            .filter(|_| view.base() == View::Search)
+                            .map_or(crate::notes::Asks::Nothing, crate::notes::Asks::of);
+                        let noted = || {
+                            crate::notes::found(&*client, &account, &asks)
+                                .into_iter()
+                                .map(|summary| listing::of_account::<Mail>(summary, &account))
+                        };
                         let (mut part, refills) = match db {
+                            _ if matches!(asks, crate::notes::Asks::Only(_)) => {
+                                ((noted().collect(), None, 0), false)
+                            }
                             // Kept: the account's feed applied, then its kept rows.
                             Some(db)
                                 if nimbra_core::mailstore::stored_name(
@@ -2741,6 +2778,13 @@ impl Nimbra {
                                 .map(|part| (part, false))
                             })?,
                         };
+                        if matches!(asks, crate::notes::Asks::Also(_)) {
+                            for mail in noted() {
+                                if !part.0.iter().any(|m| m.id == mail.id) {
+                                    part.0.push(mail);
+                                }
+                            }
+                        }
                         screened(store.as_deref(), view, &mut part.0);
                         // The sidebar's counts of every account's mailboxes, while here.
                         Ok((part, client.counts(&ids), refills))

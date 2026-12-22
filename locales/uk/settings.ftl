@@ -895,6 +895,11 @@ settings-smime-keychain = Не вдалося зберегти сертифік�
         [windows] у Диспетчері облікових даних Windows
        *[linux] у в’язці ключів входу
     }.
+settings-notes = Нотатки
+settings-row-notes = Показувати нотатки в списку
+settings-row-notes-detail = Показує перший рядок кожної нотатки під її листом у списку.
+settings-note-color = Колір нотаток
+settings-note-color-detail = Для нотаток у списку й у відкритих листах.
 settings-attachment-reminder = Нагадування про вкладення
 settings-attachment-reminder-detail = Перед надсиланням питає, якщо лист згадує вкладення, але його немає.
 settings-compose-in-window = Відкривати нові листи й відповіді в новому вікні

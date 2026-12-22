@@ -27,6 +27,7 @@ const SCROLLBARS: &str = "scrollbars";
 const TRAY: &str = "tray";
 const SAVING: &str = "saving";
 const AI: &str = "ai";
+const NOTES: &str = "notes";
 
 impl Nimbra {
     /// This Mac's backup file, as bytes.
@@ -43,6 +44,7 @@ impl Nimbra {
             tray: Some(crate::tray::prefs()),
             saving: Some(self.save_to.clone()),
             ai: Some(crate::ai::settings::load().for_backup()),
+            notes: crate::notes::all(),
         })?;
         backup::export(&self.settings, app)
     }
@@ -123,6 +125,9 @@ impl Nimbra {
         }
         if let Some(ai) = part.ai {
             crate::ai::settings::change(|here| *here = ai.restored_over(here));
+        }
+        if let Some(notes) = part.notes {
+            crate::notes::restore(notes);
         }
         // The Dock's and the menu bar's counts, with what they count, as the file has them.
         self.badge_changed(cx);
@@ -413,6 +418,8 @@ struct AppPart {
     saving: Option<crate::saving::SaveTo>,
     /// AI without this computer's own parts (`ai::settings::Settings::for_backup`).
     ai: Option<crate::ai::settings::Settings>,
+    /// Notes on conversations, added to those here (`notes::restore`).
+    notes: Option<crate::notes::Notes>,
 }
 
 /// The app's part of a backup, as `backup_file` writes it: each part that is set.
@@ -432,6 +439,7 @@ fn app_values(
         (TRAY, json(&part.tray)?),
         (SAVING, json(&part.saving)?),
         (AI, json(&part.ai)?),
+        (NOTES, json(&part.notes)?),
     ];
     Ok(parts
         .into_iter()
@@ -461,6 +469,7 @@ fn app_part(app: &std::collections::BTreeMap<String, serde_json::Value>) -> AppP
         tray: read(app, TRAY),
         saving: read(app, SAVING),
         ai: read(app, AI),
+        notes: read(app, NOTES),
     }
 }
 
@@ -765,6 +774,11 @@ mod tests {
                 on: true,
                 limit: 50_000,
                 ..Default::default()
+            }),
+            notes: Some({
+                let mut notes = crate::notes::Notes::default();
+                notes.set("acc", "t1", "Call back Friday", "Lunch", 1);
+                notes
             }),
         }
     }

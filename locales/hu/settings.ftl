@@ -861,6 +861,11 @@ settings-smime-keychain = A tanúsítványt nem sikerült menteni { $os ->
         [windows] a Windows Hitelesítőadat-kezelőben
        *[linux] a bejelentkezési kulcstartóban
     }.
+settings-notes = Jegyzetek
+settings-row-notes = Jegyzetek megjelenítése a listában
+settings-row-notes-detail = A listában minden levél alatt megmutatja a jegyzete első sorát.
+settings-note-color = Jegyzetek színe
+settings-note-color-detail = A listában és a megnyitott levelekben lévő jegyzetekhez.
 settings-attachment-reminder = Csatolmány-emlékeztető
 settings-attachment-reminder-detail = Küldés előtt rákérdez, ha az üzenet csatolmányt említ, de nincs benne.
 settings-compose-in-window = Új üzenetek és válaszok megnyitása új ablakban

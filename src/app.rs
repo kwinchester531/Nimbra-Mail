@@ -4221,7 +4221,12 @@ impl Nimbra {
         match (self.is_demo(), self.mailbox) {
             (true, View::Done) => self.done[i] && !self.mails[i].is_sample_draft(),
             (true, View::Search) => {
-                !self.done[i] && finder::sample_found(&self.mails[i], demo_query)
+                let asks = crate::notes::Asks::of(demo_query);
+                let found = match asks {
+                    crate::notes::Asks::Only(_) => false,
+                    _ => finder::sample_found(&self.mails[i], demo_query),
+                };
+                !self.done[i] && (found || self.note_found(&self.mails[i], &asks))
             }
             (true, View::Drafts) => self.mails[i].is_sample_draft(),
             (true, View::Inbox | View::ALL_INBOXES) if self.mails[i].is_sample_draft() => false,
