@@ -1548,8 +1548,7 @@ pub struct Nimbra {
     _new_label_subscription: Option<gpui::Subscription>,
     /// The note being written in the reader: its conversation, and the field
     /// (`note_card.rs`).
-    note_edit: Option<(ThreadKey, Entity<TextInput>)>,
-    _note_subscription: Option<gpui::Subscription>,
+    note_edit: Option<note_card::NoteEdit>,
     /// What each item of the open Move to menu does.
     move_targets: Vec<MoveTarget>,
     /// A thread to open once it appears in the list (from a clicked notification or a
@@ -2381,7 +2380,6 @@ impl Nimbra {
             label_account: None,
             _new_label_subscription: None,
             note_edit: None,
-            _note_subscription: None,
             move_targets: Vec::new(),
             editor: None,
             editor_failed: false,
@@ -4366,7 +4364,6 @@ impl Nimbra {
         if i != self.selected {
             // A note being written in the reader goes with its conversation, unsaved.
             self.note_edit = None;
-            self._note_subscription = None;
             self.back.push(self.selected);
             self.forward.clear();
             self.selected = i;

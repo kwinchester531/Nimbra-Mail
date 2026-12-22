@@ -875,7 +875,7 @@ settings-smime-keychain = The certificate couldn’t be saved in { -secrets }.
 
 ## Conversations' notes (Appearance).
 settings-notes = Notes
-settings-row-notes = Show notes in the list
-settings-row-notes-detail = A conversation’s note shows under its preview, as well as at the top of the conversation.
+settings-row-notes = Show notes in list view
+settings-row-notes-detail = Shows the first line of each note under its email in the list.
 settings-note-color = Note color
-settings-note-color-detail = The color of notes in the list and the reader.
+settings-note-color-detail = Used for notes in the list and in open emails.

@@ -1,13 +1,26 @@
 //! A conversation's note in the reader and the list (`crate::notes`): a card in the notes'
 //! colour under the subject, which a click (or N, or Add note in a ⋯ or row menu) turns
-//! into a field to write it in; and one line of it under its row's preview.
+//! into a field to write it in, in place; and its first line under its row's preview.
 
 use super::*;
 use crate::notes;
 
-/// A row's note under its preview: the pill and the room under it.
-pub(super) const NOTE_H: f32 = 28.;
-const PILL_H: f32 = 24.;
+/// A row's note pill: a line of the row's text, and a little room around it.
+fn pill_h(text: &RowText) -> f32 {
+    text.second + 6.
+}
+
+/// The room a note adds under its row (its slot holds this less the gap between slots).
+pub(super) fn noted_h(text: &RowText) -> f32 {
+    LINE_GAP + pill_h(text) + 3.
+}
+
+/// The note being written: whose, and its field, where ⌘Return saves it.
+pub(super) struct NoteEdit {
+    key: ThreadKey,
+    input: Entity<TextInput>,
+    _saves: gpui::Subscription,
+}
 
 impl Nimbra {
     /// The note on `mail`'s conversation, if it has one.
@@ -16,7 +29,7 @@ impl Nimbra {
     }
 
     /// The card at the top of the open conversation: its note, or the field it is written
-    /// in. Nothing for a conversation with neither.
+    /// in, in the same place. Nothing for a conversation with neither.
     pub(super) fn note_card(
         &self,
         t: &Theme,
@@ -27,80 +40,58 @@ impl Nimbra {
         let (bg, edge) = notes::colors(t, self.look.note_color);
         let card = div()
             .flex()
+            .items_start()
             .gap(dp(10.))
             .px(dp(14.))
             .py(dp(10.))
             .rounded(dp(12.))
             .bg(bg)
             .border_1()
-            .border_color(edge);
-        if let Some((editing, input)) = &self.note_edit
-            && *editing == key
-        {
+            .border_color(edge)
+            .text_color(t.text)
+            .child(icon("sticky-note", 16., t.text2).flex_none().mt(dp(2.)));
+        if let Some(edit) = self.note_edit.as_ref().filter(|e| e.key == key) {
             let had = self.note_of(m).is_some();
+            let actions = div()
+                .flex()
+                .items_center()
+                .gap(dp(8.))
+                .child(
+                    button(t, ButtonKind::Primary, &t!("notes-save"), None)
+                        .id("note-save")
+                        .on_click(cx.listener(|this, _, _, cx| this.save_note(cx))),
+                )
+                .child(
+                    button(t, ButtonKind::Secondary, &t!("notes-cancel"), None)
+                        .id("note-cancel")
+                        .on_click(cx.listener(|this, _, _, cx| this.close_note(cx))),
+                )
+                .when(had, |d| {
+                    d.child(div().flex_1()).child(
+                        button(t, ButtonKind::Ghost, &t!("notes-delete"), None)
+                            .id("note-delete")
+                            .on_click(cx.listener(|this, _, _, cx| this.delete_note(cx))),
+                    )
+                });
             return Some(
-                card.flex_col()
-                    .child(meta(t!("notes-title"), t.text2))
-                    .child(
-                        div()
-                            .px(dp(10.))
-                            .py(dp(6.))
-                            .rounded(dp(8.))
-                            .bg(t.surface)
-                            .border_1()
-                            .border_color(edge)
-                            .text_color(t.text)
-                            .child(input.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(dp(8.))
-                            .child(
-                                button(t, ButtonKind::Primary, &t!("notes-save"), None)
-                                    .id("note-save")
-                                    .on_click(cx.listener(|this, _, _, cx| this.save_note(cx))),
-                            )
-                            .child(
-                                button(t, ButtonKind::Secondary, &t!("notes-cancel"), None)
-                                    .id("note-cancel")
-                                    .on_click(cx.listener(|this, _, _, cx| this.close_note(cx))),
-                            )
-                            .when(had, |d| {
-                                d.child(div().flex_1()).child(
-                                    button(t, ButtonKind::Ghost, &t!("notes-delete"), None)
-                                        .id("note-delete")
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| this.delete_note(cx)),
-                                        ),
-                                )
-                            }),
-                    )
-                    .into_any_element(),
+                card.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .gap(dp(10.))
+                        .child(edit.input.clone())
+                        .child(actions),
+                )
+                .into_any_element(),
             );
         }
         let note = self.note_of(m)?;
         Some(
             card.id("note-card")
-                .group("note-card")
-                .items_start()
                 .cursor_pointer()
-                .child(icon("sticky-note", 16., t.text2).flex_none().mt(dp(1.)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(dp(0.))
-                        .text_color(t.text)
-                        .child(note.text),
-                )
-                .child(
-                    icon("pencil", 14., t.text3)
-                        .flex_none()
-                        .mt(dp(2.))
-                        .invisible()
-                        .group_hover("note-card", |s| s.visible()),
-                )
+                .child(div().flex_1().min_w(dp(0.)).child(note.text))
                 .tooltip(crate::ui::tip(t.dark, t!("notes-edit"), ""))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(row) = this.row_of(&key.0, &key.1) {
@@ -111,48 +102,46 @@ impl Nimbra {
         )
     }
 
-    /// One line of a row's note, under its preview (Settings › Appearance › Notes): a click
+    /// The first line of row `i`'s note, in a pill under its preview (Settings › Appearance
+    /// › Notes): as wide as it, at most `most` letters, as the preview's line is. A click
     /// opens the conversation at its note, to change it.
-    pub(super) fn row_note(&self, t: &Theme, i: usize, cx: &mut Context<Self>) -> AnyElement {
-        let m = &self.mails[i];
-        let text = self.row_text();
+    pub(super) fn row_note(
+        &self,
+        t: &Theme,
+        i: usize,
+        most: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let line = self
-            .note_of(m)
-            .and_then(|n| n.text.lines().next().map(str::to_string))
+            .note_of(&self.mails[i])
+            .and_then(|n| n.text.lines().next().map(|line| short(line, most)))
             .unwrap_or_default();
         let (bg, edge) = notes::colors(t, self.look.note_color);
+        let text = self.row_text();
         div()
+            .id(("row-note", i))
             .flex()
             .flex_none()
-            .h(dp(NOTE_H))
-            // Under the subject and preview: past the avatar, as they are.
-            .pl(dp(ROW_PAD + text.avatar + ROW_PAD))
-            .pr(dp(ROW_PAD))
-            .child(
-                div()
-                    .id(("row-note", i))
-                    .group("row-note")
-                    .relative()
-                    // Up into the row's padding, close under its last line.
-                    .top(dp(-(text.pad - 4.).max(0.)))
-                    .flex()
-                    .items_center()
-                    .gap(dp(6.))
-                    .min_w(dp(0.))
-                    .h(dp(PILL_H))
-                    .px(dp(9.))
-                    .rounded(dp(7.))
-                    .bg(bg)
-                    .border_1()
-                    .border_color(edge)
-                    .text_size(dp(12.5))
-                    .text_color(t.text)
-                    .cursor_pointer()
-                    .child(div().min_w(dp(0.)).truncate().child(line))
-                    .child(icon("pencil", 12., t.text3).flex_none())
-                    .on_click(cx.listener(move |this, _, _, cx| this.edit_note(i, cx))),
-            )
-            .into_any_element()
+            .items_center()
+            .gap(dp(6.))
+            .min_w(dp(0.))
+            .max_w_full()
+            .h(dp(pill_h(&text)))
+            .mt(dp(3.))
+            .px(dp(8.))
+            .rounded(dp(7.))
+            .bg(bg)
+            .border_1()
+            .border_color(edge)
+            .text_size(dp(text.size - 0.5))
+            .text_color(t.text)
+            .child(icon("sticky-note", text.size, t.text2).flex_none())
+            .child(div().min_w(dp(0.)).truncate().child(line))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.edit_note(i, cx)
+            }))
     }
 
     /// Opens row `i` in the reader with its note's field (Add note, N, a click on a note).
@@ -162,21 +151,27 @@ impl Nimbra {
         };
         let key = self.thread_key(m);
         let text = self.note_of(m).map(|n| n.text).unwrap_or_default();
-        if i != self.selected || self.picked.len() >= 2 {
+        // No split: the conversation in the list's place, where its note is.
+        if i != self.selected || self.picked.len() >= 2 || self.list_fills() {
             self.picked.clear();
             self.open(i);
+            self.show_list(false, cx);
             self.open_selected(cx);
         }
         let t = self.theme();
-        let input = cx.new(|cx| TextInput::new(cx, &t!("notes-placeholder"), t.faint, t.violet));
-        input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
-        self._note_subscription = Some(cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new(cx, &t!("notes-placeholder"), t.text3, t.violet);
+            input.multiline();
+            input.set(text, usize::MAX, cx);
+            input
+        });
+        let _saves = cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Enter) {
                 this.save_note(cx);
             }
-        }));
+        });
         self.pending_focus = Some(input.read(cx).focus_handle(cx));
-        self.note_edit = Some((key, input));
+        self.note_edit = Some(NoteEdit { key, input, _saves });
         cx.notify();
     }
 
@@ -188,7 +183,7 @@ impl Nimbra {
     }
 
     fn save_note(&mut self, cx: &mut Context<Self>) {
-        let Some((key, input)) = &self.note_edit else {
+        let Some(NoteEdit { key, input, .. }) = &self.note_edit else {
             return;
         };
         let text = input.read(cx).text();
@@ -201,7 +196,7 @@ impl Nimbra {
     }
 
     fn delete_note(&mut self, cx: &mut Context<Self>) {
-        if let Some((key, _)) = &self.note_edit {
+        if let Some(NoteEdit { key, .. }) = &self.note_edit {
             notes::set(&key.1, &key.0, "", "");
         }
         self.close_note(cx);
@@ -210,7 +205,6 @@ impl Nimbra {
     /// Lets the field go, unsaved (Esc, Cancel), and gives the keyboard back to the mail.
     pub(super) fn close_note(&mut self, cx: &mut Context<Self>) {
         self.note_edit = None;
-        self._note_subscription = None;
         self.pending_focus = Some(self.focus.clone());
         cx.notify();
     }
