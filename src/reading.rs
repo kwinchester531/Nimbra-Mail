@@ -3893,6 +3893,7 @@ impl Nimbra {
         // An open message in a conversation folds again from its header row, as it opened
         // from its line (its buttons and recipients keep their own clicks).
         let foldable = index > 0;
+        let sender_id = super::selection::sender_block(index * BLOCK_IDS);
         let target = self.thread_key(mail);
         let middle = (2..mail.earlier.len()).contains(&index);
         // The details card needs an address to show.
@@ -3928,8 +3929,18 @@ impl Nimbra {
                     .items_start()
                     .gap(dp(12.))
                     .when(foldable, |d| {
+                        let place = place.clone();
+                        let sender_len = sender.len();
                         d.cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                // A drag across the sender's name picked some of it.
+                                if this
+                                    .selection_in(&place)
+                                    .and_then(|s| s.in_block(sender_id, sender_len))
+                                    .is_some()
+                                {
+                                    return;
+                                }
                                 // A middle message open as it came (unread) stays in sight
                                 // folded, with the hidden ones around it.
                                 if middle {
@@ -3991,8 +4002,8 @@ impl Nimbra {
                                     .overflow_hidden()
                                     .child({
                                         // Picked as the subject is, ahead of the message's
-                                        // text; a press on it selects, not folds.
-                                        let id = super::selection::sender_block(index * BLOCK_IDS);
+                                        // text: a drag selects, a click still folds.
+                                        let id = sender_id;
                                         let selected = self
                                             .selection_in(place)
                                             .and_then(|s| s.in_block(id, sender.len()));
@@ -4002,22 +4013,17 @@ impl Nimbra {
                                                 selected,
                                                 t.violet.opacity(0.3),
                                             ));
-                                        let layout = styled.layout().clone();
-                                        div()
-                                            .flex()
-                                            .flex_shrink_0()
-                                            .max_w(relative(0.7))
-                                            .min_w(dp(0.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                                cx.stop_propagation()
-                                            })
-                                            .child(
-                                                self.select_on_press(id, layout, selectable, cx)
-                                                    .min_w(dp(0.))
-                                                    .truncate()
-                                                    .child(styled),
-                                            )
+                                        self.select_on_press(
+                                            id,
+                                            styled.layout().clone(),
+                                            selectable,
+                                            cx,
+                                        )
+                                        .flex_shrink_0()
+                                        .max_w(relative(0.7))
+                                        .truncate()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(styled)
                                     })
                                     .children(super::certificates::security_seal(
                                         t,
