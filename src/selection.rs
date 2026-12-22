@@ -394,7 +394,8 @@ impl Nimbra {
 
     /// While a selection is being dragged, follows the pointer over the whole window (GPUI
     /// gives an element moves only while the pointer is over it), to the text block under
-    /// it, or the nearest one above or below. Lets go when the button is released.
+    /// it, or the nearest one above or below. Lets go when the button is released. A press
+    /// off the text, with no menu open (its Copy acts on the selection), clears it.
     pub(super) fn selection_watch(
         &self,
         layouts: Layouts,
@@ -404,6 +405,26 @@ impl Nimbra {
         gpui::canvas(
             |_, _, _| {},
             move |_, _, window, _| {
+                let (pressed, cleared) = (layouts.clone(), entity.clone());
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| {
+                    let on_text = || {
+                        pressed
+                            .borrow()
+                            .iter()
+                            .any(|(_, layout)| layout.bounds().contains(&event.position))
+                    };
+                    if phase != gpui::DispatchPhase::Capture
+                        || event.button != MouseButton::Left
+                        || on_text()
+                    {
+                        return;
+                    }
+                    cleared.update(cx, |this, cx| {
+                        if !this.menu_open() && this.reader_selection.take().is_some() {
+                            cx.notify();
+                        }
+                    });
+                });
                 let (layouts, moved) = (layouts.clone(), entity.clone());
                 window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
                     if phase != gpui::DispatchPhase::Bubble {
