@@ -484,6 +484,14 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   const changed = () => post({ t: 'change', s: session, html: written(), text: editor.innerText });
   // No text and no picture: its hint shows.
   const blank = () => editor.classList.toggle('blank', !editor.textContent.trim() && !editor.querySelector('img, li, hr, table'));
+  // Clears done, to undo, and undone, to redo: each is taken back only while the field is
+  // as that clear left it, so the browser's own steps around it are undone in order.
+  const [undos, redos] = [[], []];
+  const clearToUndo = (redo) => {
+    const stack = redo ? redos : undos;
+    const step = stack[stack.length - 1];
+    return step && bare(step.into) === (redo ? step.beforeHtml : step.afterHtml) ? step : null;
+  };
   const state = () => post({
     t: 'state',
     s: session,
@@ -493,8 +501,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     ul: document.queryCommandState('insertUnorderedList'),
     ol: document.queryCommandState('insertOrderedList'),
     st: document.queryCommandState('strikeThrough'),
-    un: document.queryCommandEnabled('undo') || cleared?.undone === false,
-    re: document.queryCommandEnabled('redo') || cleared?.undone === true,
+    un: document.queryCommandEnabled('undo') || !!clearToUndo(false),
+    re: document.queryCommandEnabled('redo') || !!clearToUndo(true),
   });
 
   // Back from Settings' Preview: the signature can be edited again, and the Preview's
@@ -746,7 +754,6 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     if (lines.length > 1 && !last().length) lines.pop();
     return lines;
   }
-  let cleared = null;
   const endsOf = (range) => [range.startContainer, range.startOffset, range.endContainer, range.endOffset];
   const select = ([startNode, startOffset, endNode, endOffset]) => {
     const range = document.createRange();
@@ -757,15 +764,18 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     selection.addRange(range);
   };
   const undoClear = (redo) => {
-    if (!cleared || cleared.undone !== redo) return false;
-    const [nodes, ends] = redo ? [cleared.after, cleared.afterEnds] : [cleared.before, cleared.beforeEnds];
-    cleared.into.replaceChildren(...nodes);
-    cleared.undone = !redo;
-    select(ends);
-    readable(cleared.into);
+    const step = clearToUndo(redo);
+    if (!step) return false;
+    (redo ? redos : undos).pop();
+    (redo ? undos : redos).push(step);
+    step.into.replaceChildren(...(redo ? step.after : step.before));
+    select(redo ? step.afterEnds : step.beforeEnds);
+    readable(step.into);
     return true;
   };
-  for (const field of [editor, sig, quote]) field.addEventListener('input', () => { cleared = null; });
+  for (const field of [editor, sig, quote]) {
+    field.addEventListener('input', (event) => { if (!/^history/.test(event.inputType)) redos.length = 0; });
+  }
   const lineOf = (nodes) => {
     const line = document.createElement('div');
     line.append(...nodes);
@@ -865,7 +875,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       if (LAYOUT.has(el.tagName) || ['BR', 'IMG'].includes(el.tagName) || el.contains(start) || el.contains(end)) continue;
       if (!el.textContent && !el.querySelector('br, img')) el.remove();
     }
-    const before = Array.from(into.childNodes);
+    const [before, beforeHtml] = [Array.from(into.childNodes), bare(into)];
     into.replaceChildren(...copy.childNodes);
     const again = document.createRange();
     again.setStartAfter(start);
@@ -874,7 +884,8 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     end.remove();
     const afterEnds = endsOf(again);
     select(afterEnds);
-    cleared = { into, before, beforeEnds, after: Array.from(into.childNodes), afterEnds, undone: false };
+    undos.push({ into, before, beforeEnds, beforeHtml, after: Array.from(into.childNodes), afterEnds, afterHtml: bare(into) });
+    redos.length = 0;
     readable(into);
   }
 
