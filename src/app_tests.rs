@@ -3219,6 +3219,65 @@ fn a_reply_s_conversation_shows_the_message_as_it_went_once_it_is_sent() {
 }
 
 #[test]
+fn a_reply_sent_from_its_draft_shows_in_its_conversation_in_place_of_the_draft() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    // A reply saved earlier, listed in its conversation.
+    let saved = mail::Provider::save_draft(
+        &*fake,
+        None,
+        &mail::Outgoing {
+            to: "m1@example.com".into(),
+            subject: "Re: Subject t1".into(),
+            body: "Nah all good. Thanks.".into(),
+            reply: Some(mail::ReplyTo {
+                thread_id: "t1".into(),
+                message_id: "<m1@example.com>".into(),
+                references: Vec::new(),
+            }),
+            ..Default::default()
+        },
+    )
+    .expect("a draft");
+    fake.add_message("t1", &saved.message_id, &["DRAFT"], 2_000);
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.load_body("t1".into(), account, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1", saved.message_id.as_str()]);
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.open_draft(0, false, cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("secondary-enter");
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    cx.run_until_parked();
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(on_its_way(&shown), "shown from Send: {shown:?}");
+    assert_eq!(shown.len(), 2, "in place of its draft: {shown:?}");
+    // Gmail sends the draft's message as it is: it shows in place of the one from Send.
+    fake.add_message("t1", &saved.message_id, &["SENT"], 2_000);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert_eq!(sent(&fake).len(), 1);
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.load_body("t1".into(), account, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1", saved.message_id.as_str()]);
+}
+
+#[test]
 fn a_reply_sent_gives_way_to_its_copy_from_the_address_it_went_from() {
     // Microsoft says nothing of the account's own copies: the one listed in the
     // conversation is known by its From.

@@ -1536,6 +1536,9 @@ pub(super) struct OnItsWay {
     before: HashSet<String>,
     /// The server took it: its own copy may be listed now.
     sent: bool,
+    /// The draft it was sent from, by key, as the conversation listed it: left out while
+    /// this shows in its place.
+    draft: Option<String>,
 }
 
 /// What a message on its way is known by among a conversation's (`OnItsWay`): its
@@ -1683,20 +1686,34 @@ impl Nimbra {
             },
             html: out.html.map(Into::into),
         };
-        let before = self
-            .row_of(&thread, &account)
-            .map(|row| {
-                let messages = self.mails[row].messages();
-                messages.into_iter().map(|e| e.header.key).collect()
+        // As it is listed here, or kept for a return (sent from Drafts).
+        let shown = self.account_id.clone();
+        let messages = self
+            .mails
+            .iter()
+            .chain(self.cache.values().flatten())
+            .find(|m| {
+                m.loaded
+                    && m.id.as_deref() == Some(thread.as_str())
+                    && m.account.as_deref().unwrap_or(&shown) == account
             })
+            .map(|m| m.messages())
             .unwrap_or_default();
+        // A draft is not among `before`: Gmail sends its message as it is, by the same key.
+        let (drafts, sent): (Vec<_>, Vec<_>) = messages.into_iter().partition(|e| e.header.draft);
+        let draft = composer
+            .draft_id
+            .as_ref()
+            .and_then(|_| drafts.into_iter().max_by_key(|e| e.header.date_ms))
+            .map(|e| e.header.key);
         self.on_its_way.push(OnItsWay {
             account: account.clone(),
             thread: thread.clone(),
             serial: composer.serial,
             message,
-            before,
+            before: sent.into_iter().map(|e| e.header.key).collect(),
             sent: false,
+            draft,
         });
         self.refill_on_its_way(&account, &thread, cx);
     }
@@ -1779,6 +1796,13 @@ impl Nimbra {
         thread: &str,
         messages: &mut Vec<mail::Message>,
     ) {
+        let sent_from = |m: &mail::Message| {
+            m.draft
+                && self.on_its_way.iter().any(|w| {
+                    w.account == account && w.thread == thread && w.draft.as_ref() == Some(&m.key)
+                })
+        };
+        messages.retain(|m| !sent_from(m));
         self.on_its_way.retain(|w| {
             let from = &w.message.header.from.address;
             w.account != account
@@ -1786,6 +1810,7 @@ impl Nimbra {
                 || !w.sent
                 || !messages.iter().any(|m| {
                     !m.key.is_empty()
+                        && !m.draft
                         && !w.before.contains(&m.key)
                         && (m.own_copy || m.from.address.eq_ignore_ascii_case(from))
                 })

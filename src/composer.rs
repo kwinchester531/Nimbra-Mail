@@ -3383,6 +3383,13 @@ impl Nimbra {
         composer.draft_id = Some(draft.id);
         composer.quoted = draft.quoted;
         composer.quoted_html = quoted_html;
+        // A reply's draft answers its conversation, as the reply it was written as: sent,
+        // it shows there at once (`show_on_its_way`).
+        composer.answers = draft
+            .reply
+            .as_ref()
+            .filter(|r| !r.thread_id.is_empty())
+            .map(|r| (home.clone(), r.thread_id.clone()));
         composer.reply = draft.reply;
         self.pending_focus = Some(if composer.rich {
             self.editor_focus.clone()
