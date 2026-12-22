@@ -482,12 +482,18 @@ impl Nimbra {
                     .truncate(),
             );
         if done && !card.text.is_empty() {
-            let text = card.text.clone();
-            head = head.child(tool("ai-card-copy", "copy", t!("ai-card-copy")).on_click(
-                cx.listener(move |_, _, _, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
-                }),
-            ));
+            let (text, key) = (card.text.clone(), format!("ai-card/{id}"));
+            // A check for a moment once copied.
+            let copied = self.copied.as_ref().is_some_and(|(k, _)| *k == key);
+            let copy = if copied {
+                tool("ai-card-copy", "done", t!("reading-copied"))
+            } else {
+                tool("ai-card-copy", "copy", t!("ai-card-copy"))
+            };
+            head =
+                head.child(copy.on_click(cx.listener(move |this, _, _, cx| {
+                    this.copy_text(key.clone(), text.clone(), cx)
+                })));
         }
         if done || matches!(card.state, CardState::Failed(_)) {
             head = head.child(
