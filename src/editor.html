@@ -701,14 +701,19 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
   const COMMANDS = new Set(['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList',
     'insertOrderedList', 'removeFormat', 'outdent', 'indent']);
 
-  // Clear formatting takes everything off the selected text, as Gmail's does: what the
-  // editor's own command leaves (colours, fonts, sizes, strikethrough) too, and every style
-  // of the lines it covers (alignment, indents, a pasted page's sizes and backgrounds), whose
-  // headings and code blocks become plain lines. Links, lists and quotes stay; the rest of
-  // the message is untouched. Only the editor's command is undone by Undo; the rest changes
-  // the page directly.
+  // Clear formatting leaves the selected text plain, as Gmail's does: what the editor's own
+  // command leaves (colours, fonts, sizes, strikethrough) comes off too, links and every
+  // style of the lines it covers (alignment, indents, a pasted page's sizes and backgrounds),
+  // and headings, code blocks and list items become plain lines. A quote becomes lines that
+  // start with "> ". Line breaks stay; the rest of the message is untouched. Only the
+  // editor's command is undone by Undo; the rest changes the page directly.
   const INLINE = new Set(['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'CODE']);
-  const PLAIN = new Set(['H1', 'H2', 'H3', 'PRE']);
+  const PLAIN = new Set(['H1', 'H2', 'H3', 'PRE', 'LI']);
+  const lineOf = (nodes) => {
+    const line = document.createElement('div');
+    line.append(...nodes);
+    return line;
+  };
   function clearFormat() {
     const selection = window.getSelection();
     if (!selection.rangeCount || selection.isCollapsed) return;
@@ -726,14 +731,21 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       const style = el.getAttribute('style') || '';
       if (INLINE.has(el.tagName)) {
         if (inside(el)) el.replaceWith(...el.childNodes);
-      } else if (el.tagName === 'BLOCKQUOTE' && /border-left/.test(style)) {
-        continue;
-      } else if (el.tagName === 'BLOCKQUOTE' && /margin/.test(style)) {
+      } else if (el.tagName === 'A' || (el.tagName === 'BLOCKQUOTE' && /margin/.test(style) && !/border-left/.test(style))) {
         el.replaceWith(...el.childNodes);
+      } else if (el.tagName === 'BLOCKQUOTE') {
+        const lines = el.innerText.replace(/\n+$/, '').split('\n');
+        el.replaceWith(...lines.map((text) => lineOf([text ? `> ${text}` : '>'])));
+      } else if (el.tagName === 'LI' && /^[OU]L$/.test(el.parentElement?.tagName)) {
+        // The item leaves its list, which goes on after it.
+        const list = el.parentElement;
+        const rest = list.cloneNode(false);
+        while (el.nextSibling) rest.appendChild(el.nextSibling);
+        list.after(lineOf(el.childNodes), rest);
+        el.remove();
+        for (const part of [list, rest]) if (!part.children.length) part.remove();
       } else if (PLAIN.has(el.tagName)) {
-        const line = document.createElement('div');
-        line.append(...el.childNodes);
-        el.replaceWith(line);
+        el.replaceWith(lineOf(el.childNodes));
       } else if (!LAYOUT.has(el.tagName)) {
         el.removeAttribute('style');
       }
