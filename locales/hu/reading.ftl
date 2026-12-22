@@ -255,6 +255,7 @@ notes-edit = Jegyzet szerkesztése
 notes-placeholder = Írj magadnak egy jegyzetet…
 notes-save = Jegyzet mentése
 notes-delete = Jegyzet törlése
+notes-deleted = Jegyzet törölve
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

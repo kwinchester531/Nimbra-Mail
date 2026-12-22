@@ -246,6 +246,7 @@ notes-edit = メモを編集
 notes-placeholder = 自分用のメモを書く…
 notes-save = メモを保存
 notes-delete = メモを削除
+notes-deleted = メモを削除しました
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

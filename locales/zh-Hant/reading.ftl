@@ -246,6 +246,7 @@ notes-edit = 編輯備註
 notes-placeholder = 寫一則備註給自己…
 notes-save = 儲存備註
 notes-delete = 刪除備註
+notes-deleted = 已刪除備註
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

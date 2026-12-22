@@ -290,6 +290,7 @@ notes-edit = Upravit poznámku
 notes-placeholder = Napište si poznámku…
 notes-save = Uložit poznámku
 notes-delete = Smazat poznámku
+notes-deleted = Poznámka smazána
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

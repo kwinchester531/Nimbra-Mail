@@ -264,6 +264,7 @@ notes-edit = Editează nota
 notes-placeholder = Scrie-ți o notă…
 notes-save = Salvează nota
 notes-delete = Șterge nota
+notes-deleted = Notă ștearsă
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

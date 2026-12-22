@@ -255,6 +255,7 @@ notes-edit = Redigera anteckning
 notes-placeholder = Skriv en anteckning till dig själv …
 notes-save = Spara anteckning
 notes-delete = Radera anteckning
+notes-deleted = Anteckning raderad
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

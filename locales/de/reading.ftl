@@ -255,6 +255,7 @@ notes-edit = Notiz bearbeiten
 notes-placeholder = Schreib dir eine Notiz …
 notes-save = Notiz speichern
 notes-delete = Notiz löschen
+notes-deleted = Notiz gelöscht
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

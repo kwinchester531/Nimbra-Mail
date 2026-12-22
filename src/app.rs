@@ -403,6 +403,8 @@ pub enum NoticeAction {
     /// Opens this IMAP account's Sent in Settings › Accounts › Mailbox behaviors: it has no
     /// Sent folder, so the copies of what it sends wait on this device until one is chosen.
     ChooseSent(String),
+    /// Brings back a conversation's note just deleted.
+    RestoreNote(ThreadKey, crate::notes::Note),
 }
 
 impl NoticeAction {
@@ -412,6 +414,7 @@ impl NoticeAction {
             NoticeAction::ViewScheduled => t!("app-notice-view"),
             NoticeAction::SignInToSend(_) => t!("settings-account-sign-in-again"),
             NoticeAction::ChooseSent(_) => t!("sending-choose-sent"),
+            NoticeAction::RestoreNote(..) => t!("actions-menu-undo"),
         }
     }
 }

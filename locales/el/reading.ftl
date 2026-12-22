@@ -255,6 +255,7 @@ notes-edit = Επεξεργασία σημείωσης
 notes-placeholder = Γράψτε μια σημείωση για εσάς…
 notes-save = Αποθήκευση σημείωσης
 notes-delete = Διαγραφή σημείωσης
+notes-deleted = Η σημείωση διαγράφηκε
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

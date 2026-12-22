@@ -273,6 +273,7 @@ notes-edit = Edit note
 notes-placeholder = Write a note to yourself…
 notes-save = Save note
 notes-delete = Delete note
+notes-deleted = Note deleted
 
 ## For screen readers (VoiceOver, Narrator, Orca)
 

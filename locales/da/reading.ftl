@@ -255,6 +255,7 @@ notes-edit = Rediger note
 notes-placeholder = Skriv en note til dig selv…
 notes-save = Gem note
 notes-delete = Slet note
+notes-deleted = Note slettet
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

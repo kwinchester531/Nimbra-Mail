@@ -255,6 +255,7 @@ notes-edit = Notu düzenle
 notes-placeholder = Kendine bir not yaz…
 notes-save = Notu kaydet
 notes-delete = Notu sil
+notes-deleted = Not silindi
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

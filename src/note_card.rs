@@ -210,15 +210,37 @@ impl Nimbra {
             .row_of(&key.0, &key.1)
             .map(|i| self.mails[i].shown_subject().to_string())
             .unwrap_or_default();
-        notes::set(&key.1, &key.0, &text, &subject);
+        let key = key.clone();
+        self.write_note(key, &text, &subject, cx);
         self.close_note(cx);
     }
 
     fn delete_note(&mut self, cx: &mut Context<Self>) {
         if let Some(NoteEdit { key, .. }) = &self.note_edit {
-            notes::set(&key.1, &key.0, "", "");
+            let key = key.clone();
+            self.write_note(key, "", "", cx);
         }
         self.close_note(cx);
+    }
+
+    /// Writes a conversation's note; one deleted (Delete, or saved blank) says so, with
+    /// Undo to bring it back.
+    fn write_note(&mut self, key: ThreadKey, text: &str, subject: &str, cx: &mut Context<Self>) {
+        let before = notes::get(&key.1, &key.0);
+        if notes::set(&key.1, &key.0, text, subject)
+            && text.trim().is_empty()
+            && let Some(note) = before
+        {
+            let said = t!("notes-deleted");
+            self.notice_action = Some((said.clone(), NoticeAction::RestoreNote(key, note)));
+            self.notice = Some(said);
+            cx.notify();
+        }
+    }
+
+    /// Undo on the notice of a deleted note: it is back as it was.
+    pub(super) fn restore_note(&mut self, key: ThreadKey, note: notes::Note) {
+        notes::set(&key.1, &key.0, &note.text, &note.subject);
     }
 
     /// Lets the field go, unsaved (Esc, Cancel), and gives the keyboard back to the mail.

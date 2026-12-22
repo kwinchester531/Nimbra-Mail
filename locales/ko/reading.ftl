@@ -246,6 +246,7 @@ notes-edit = 메모 편집
 notes-placeholder = 나에게 메모 쓰기…
 notes-save = 메모 저장
 notes-delete = 메모 삭제
+notes-deleted = 메모를 삭제했습니다
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

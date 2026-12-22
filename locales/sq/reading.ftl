@@ -258,6 +258,7 @@ notes-edit = Ndrysho shënimin
 notes-placeholder = Shkruaj një shënim për veten…
 notes-save = Ruaj shënimin
 notes-delete = Fshi shënimin
+notes-deleted = Shënimi u fshi
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

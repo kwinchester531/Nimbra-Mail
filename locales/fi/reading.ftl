@@ -255,6 +255,7 @@ notes-edit = Muokkaa muistiinpanoa
 notes-placeholder = Kirjoita itsellesi muistiinpano…
 notes-save = Tallenna muistiinpano
 notes-delete = Poista muistiinpano
+notes-deleted = Muistiinpano poistettu
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

@@ -255,6 +255,7 @@ notes-edit = Notitie bewerken
 notes-placeholder = Schrijf een notitie voor jezelf…
 notes-save = Notitie bewaren
 notes-delete = Notitie verwijderen
+notes-deleted = Notitie verwijderd
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)

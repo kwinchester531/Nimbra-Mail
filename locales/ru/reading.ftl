@@ -273,6 +273,7 @@ notes-edit = Изменить заметку
 notes-placeholder = Напишите заметку для себя…
 notes-save = Сохранить заметку
 notes-delete = Удалить заметку
+notes-deleted = Заметка удалена
 
 
 ## For screen readers (VoiceOver, Narrator, Orca)
