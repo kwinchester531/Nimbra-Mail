@@ -262,6 +262,13 @@ reading-source-truncated = Görüntüleyicinin akıcı kalması için ilk 256 KB
 reading-source-too-large = Bu ileti 10 MB boyutundan büyük olduğu için panoya kopyalanmadı. Bunun yerine Kaynağı kaydet kullanın.
 reading-source-copied = Kaynak kopyalandı
 reading-source-saved = { $name } kaydedildi
+notes-add = Not ekle
+notes-edit = Notu düzenle
+notes-placeholder = Kendine bir not yaz…
+notes-save = Notu kaydet
+notes-delete = Notu sil
+notes-deleted = Not silindi
+
 
 ## For screen readers (VoiceOver, Narrator, Orca)
 

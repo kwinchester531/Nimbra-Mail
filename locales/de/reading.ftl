@@ -262,6 +262,13 @@ reading-source-truncated = Es werden die ersten 256 KB angezeigt, damit die Ansi
 reading-source-too-large = Diese Nachricht ist größer als 10 MB und wurde nicht in die Zwischenablage kopiert. Nutze stattdessen Quelltext speichern.
 reading-source-copied = Quelltext kopiert
 reading-source-saved = { $name } gespeichert
+notes-add = Notiz hinzufügen
+notes-edit = Notiz bearbeiten
+notes-placeholder = Schreib dir eine Notiz …
+notes-save = Notiz speichern
+notes-delete = Notiz löschen
+notes-deleted = Notiz gelöscht
+
 
 ## For screen readers (VoiceOver, Narrator, Orca)
 

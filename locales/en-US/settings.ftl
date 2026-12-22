@@ -949,3 +949,10 @@ settings-openpgp-verify-detail = Ask them to read theirs to you, in person or on
 settings-openpgp-mark-verified = Mark verified
 settings-openpgp-remove-key-ask = Remove the key for { $address }?
 settings-openpgp-remove-key-detail = Mail to { $address } can’t be encrypted until Nimbra has a key for them again.
+
+## Conversations' notes (Appearance).
+settings-notes = Notes
+settings-row-notes = Show notes in list view
+settings-row-notes-detail = Shows each note under its email in the list.
+settings-note-color = Note color
+settings-note-color-detail = Used for notes in the list and in open emails.

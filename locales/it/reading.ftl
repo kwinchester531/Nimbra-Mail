@@ -262,6 +262,13 @@ reading-source-truncated = Mostro i primi 256 KB per mantenere la vista reattiva
 reading-source-too-large = Questo messaggio supera i 10 MB, quindi non è stato copiato negli appunti. Usa Salva sorgente.
 reading-source-copied = Sorgente copiato
 reading-source-saved = Salvato: { $name }
+notes-add = Aggiungi nota
+notes-edit = Modifica nota
+notes-placeholder = Scrivi una nota per te…
+notes-save = Salva nota
+notes-delete = Elimina nota
+notes-deleted = Nota eliminata
+
 
 ## For screen readers (VoiceOver, Narrator, Orca)
 

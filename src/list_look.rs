@@ -78,6 +78,10 @@ pub struct ListLook {
     pub two_line_preview: bool,
     /// What Inbox zero shows: the list's empty inbox, in every account and All inboxes.
     pub zero: ZeroLook,
+    /// Conversations' notes only in the reader, not under their rows (`notes`).
+    pub hide_row_notes: bool,
+    /// The notes' colour, as `0xrrggbb` from the labels' colours; None for yellow.
+    pub note_color: Option<u32>,
 }
 
 fn path() -> Option<std::path::PathBuf> {

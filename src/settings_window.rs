@@ -4717,6 +4717,48 @@ impl SettingsWindow {
                 look.account_colors = !look.account_colors
             })
         });
+        // Conversations' notes (`note_card.rs`): under their rows too, and their colour.
+        let row_notes_row = self.look_toggle(
+            t,
+            setting!(
+                Appearance,
+                "row-notes",
+                "settings-row-notes",
+                "settings-row-notes-detail",
+                keywords = ["notes", "note"]
+            ),
+            !look.hide_row_notes,
+            cx,
+            |look| look.hide_row_notes = !look.hide_row_notes,
+        );
+        let note_color = format!("#{:06x}", look.note_color.unwrap_or(crate::notes::YELLOW));
+        let note_swatches =
+            crate::ui::color_swatches(t, "note-color", false, Some(&note_color), |color| {
+                let color = color
+                    .and_then(|c| u32::from_str_radix(&c[1..], 16).ok())
+                    .filter(|&c| c != crate::notes::YELLOW);
+                Box::new(cx.listener(move |this, _, _, cx| {
+                    this.owner.update(cx, |n, cx| {
+                        let mut next = n.look;
+                        next.note_color = color;
+                        n.set_look(next, cx);
+                    });
+                }))
+            });
+        let note_color_row = stacked_row(
+            t,
+            &setting!(
+                Appearance,
+                "note-color",
+                "settings-note-color",
+                "settings-note-color-detail",
+                keywords = ["notes", "colour", "yellow"],
+                target_id = |_| "row-notes".into()
+            )
+            .label(),
+            &t!("settings-note-color-detail"),
+            note_swatches,
+        );
         // The mail list is listed again the other way at once (`Nimbra::set_conversations`).
         let conversations_row = self.setting_row(
             t,
@@ -4983,6 +5025,19 @@ impl SettingsWindow {
                     .chain(account_colors_row)
                     .chain([order_row, conversations_row])
                     .collect(),
+            ),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "notes",
+                        "settings-notes",
+                        target_id = |_| "row-notes".into()
+                    )
+                    .label(),
+                ),
+                vec![row_notes_row, note_color_row],
             ),
             group(
                 t,
@@ -6639,17 +6694,24 @@ impl SettingsWindow {
         );
         let swatches = {
             let id = account.id.clone();
-            crate::ui::color_swatches(t, "account-color", account.color.as_deref(), |color| {
-                let id = id.clone();
-                Box::new(cx.listener(move |this, _, _, cx| {
+            crate::ui::color_swatches(
+                t,
+                "account-color",
+                true,
+                account.color.as_deref(),
+                |color| {
                     let id = id.clone();
-                    this.set(cx, move |n| {
-                        if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == id) {
-                            entry.set_color(color);
-                        }
-                    });
-                }))
-            })
+                    Box::new(cx.listener(move |this, _, _, cx| {
+                        let id = id.clone();
+                        this.set(cx, move |n| {
+                            if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == id)
+                            {
+                                entry.set_color(color);
+                            }
+                        });
+                    }))
+                },
+            )
         };
         let color_label = setting!(
             Accounts,
@@ -6680,7 +6742,7 @@ impl SettingsWindow {
                 .settings
                 .avatar_color(&email)
                 .map(str::to_string);
-            crate::ui::color_swatches(t, "account-face-color", picked.as_deref(), |color| {
+            crate::ui::color_swatches(t, "account-face-color", true, picked.as_deref(), |color| {
                 let email = email.clone();
                 Box::new(cx.listener(move |this, _, _, cx| {
                     let email = email.clone();

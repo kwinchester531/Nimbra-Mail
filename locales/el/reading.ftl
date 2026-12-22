@@ -262,6 +262,13 @@ reading-source-truncated = Εμφανίζονται τα πρώτα 256 KB γι�
 reading-source-too-large = Αυτό το μήνυμα είναι μεγαλύτερο από 10 MB, οπότε δεν αντιγράφηκε στο πρόχειρο. Χρησιμοποιήστε Αποθήκευση πηγαίου κώδικα.
 reading-source-copied = Ο πηγαίος κώδικας αντιγράφηκε
 reading-source-saved = Αποθηκεύτηκε: { $name }
+notes-add = Προσθήκη σημείωσης
+notes-edit = Επεξεργασία σημείωσης
+notes-placeholder = Γράψτε μια σημείωση για εσάς…
+notes-save = Αποθήκευση σημείωσης
+notes-delete = Διαγραφή σημείωσης
+notes-deleted = Η σημείωση διαγράφηκε
+
 
 ## For screen readers (VoiceOver, Narrator, Orca)
 

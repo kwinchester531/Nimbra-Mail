@@ -127,8 +127,8 @@ pub fn main_screen_room(cx: &gpui::App) -> Option<gpui::Size<Pixels>> {
     crate::popup::usable_size(display, cx)
 }
 
-/// A colour to pick: none first (a dashed ring: the app's own, or a label's automatic
-/// one), then each of `label_colors::PALETTE`, the one `picked` ringed. They wrap onto
+/// A colour to pick: none first where there is an `automatic` one (a dashed ring: the
+/// app's own, or a label's), then each of `label_colors::PALETTE`, the one `picked` ringed. They wrap onto
 /// another line where the row is too narrow. `on_pick(color)` makes each one's click.
 ///
 /// Each is a radio button named by its colour (as the Space sheet names them), the picked
@@ -137,13 +137,14 @@ pub fn main_screen_room(cx: &gpui::App) -> Option<gpui::Size<Pixels>> {
 pub fn color_swatches(
     t: &crate::theme::Theme,
     id: &'static str,
+    automatic: bool,
     picked: Option<&str>,
     mut on_pick: impl FnMut(
         Option<&'static str>,
     )
         -> Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static>,
 ) -> Div {
-    let colors = std::iter::once((None, None)).chain(
+    let colors = automatic.then_some((None, None)).into_iter().chain(
         nimbra_core::label_colors::PALETTE
             .iter()
             .map(|(name, color)| (Some(*color), Some(*name))),
