@@ -3264,17 +3264,40 @@ fn a_reply_sent_from_its_draft_shows_in_its_conversation_in_place_of_the_draft()
     let shown = shown_in_t1(&nimbra, cx);
     assert!(on_its_way(&shown), "shown from Send: {shown:?}");
     assert_eq!(shown.len(), 2, "in place of its draft: {shown:?}");
-    // Gmail sends the draft's message as it is: it shows in place of the one from Send.
+    // Gmail sends the draft's message as it is: the reply still shows, once.
     fake.add_message("t1", &saved.message_id, &["SENT"], 2_000);
     let undo = undo_time(&nimbra, cx);
     wait(cx, undo);
     assert_eq!(sent(&fake).len(), 1);
-    nimbra.update(cx, |n, cx| {
-        let account = n.account_id.clone();
-        n.load_body("t1".into(), account, cx)
-    });
+    let shown = shown_in_t1(&nimbra, cx);
+    assert_eq!(shown.len(), 2, "sent: {shown:?}");
+    assert!(
+        on_its_way(&shown) || shown.contains(&saved.message_id),
+        "{shown:?}"
+    );
+}
+
+#[test]
+fn a_reply_sent_stays_while_its_draft_is_still_listed_and_its_copy_is_not() {
+    // IMAP: the draft is deleted after the send, and the server files its Sent copy
+    // later. A reload meanwhile lists the draft still: it is not the sent copy.
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let (account, draft) = reply_waiting_to_go(&fake, &nimbra, cx);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert_eq!(sent(&fake).len(), 1);
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(on_its_way(&shown), "sent, draft still listed: {shown:?}");
+    assert!(!shown.contains(&draft), "{shown:?}");
+    // Then the draft is gone, and the copy is not filed yet.
+    without_draft(&fake, &draft);
+    nimbra.update(cx, |n, cx| n.load_body("t1".into(), account, cx));
     cx.run_until_parked();
-    assert_eq!(shown_in_t1(&nimbra, cx), ["m1", saved.message_id.as_str()]);
+    let shown = shown_in_t1(&nimbra, cx);
+    assert!(on_its_way(&shown), "until its copy is listed: {shown:?}");
 }
 
 #[test]
