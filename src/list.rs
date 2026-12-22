@@ -1170,9 +1170,11 @@ impl Nimbra {
         } else if text.own_lines {
             let first = line_of(text.second).child(subject).children(files);
             let preview = if text.two_line_preview {
+                // At most two lines: a note under one comes up close under it, and the
+                // row's room for a second goes under the note.
                 div()
                     .mt(dp(PREVIEW_GAP - LINE_GAP))
-                    .h(dp(2. * text.preview_line()))
+                    .max_h(dp(2. * text.preview_line()))
                     .min_w(dp(0.))
                     .child(snippet)
             } else {
