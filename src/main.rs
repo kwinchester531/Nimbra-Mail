@@ -48,6 +48,7 @@ mod mail_views;
 mod mcp;
 mod memory;
 mod news;
+mod notes;
 mod notify;
 mod one_instance;
 mod paste_media;
@@ -152,6 +153,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "code",
     "layers",
     "pencil",
+    "sticky-note",
     "palette",
     "bell-off",
     "eye-off",

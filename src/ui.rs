@@ -93,19 +93,21 @@ pub fn set_zoom_to_fit(wanted: f32, cx: &gpui::App) {
     set_zoom(zoom_that_fits(wanted, room));
 }
 
-/// A colour to pick: none first (a dashed ring: the app's own, or a label's automatic
-/// one), then each of `label_colors::PALETTE`, the one `picked` ringed. They wrap onto
-/// another line where the row is too narrow. `on_pick(color)` makes each one's click.
+/// A colour to pick: none first where there is an `automatic` one (a dashed ring: the
+/// app's own, or a label's), then each of `label_colors::PALETTE`, the one `picked`
+/// ringed. They wrap onto another line where the row is too narrow. `on_pick(color)` makes
+/// each one's click.
 pub fn color_swatches(
     t: &crate::theme::Theme,
     id: &'static str,
+    automatic: bool,
     picked: Option<&str>,
     mut on_pick: impl FnMut(
         Option<&'static str>,
     )
         -> Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static>,
 ) -> Div {
-    let colors = std::iter::once(None).chain(
+    let colors = automatic.then_some(None).into_iter().chain(
         nimbra_core::label_colors::PALETTE
             .iter()
             .map(|(_, color)| Some(*color)),

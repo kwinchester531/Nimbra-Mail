@@ -1969,6 +1969,7 @@ impl Nimbra {
                             }
                             // More is on its way: placeholder rows that breathe while the next
                             // page loads (it starts on its own as the end of the list comes near).
+                            Slot::Note(i) => self.row_note(t, i, cx),
                             Slot::Waiting(n) => waiting_row(t, n),
                         };
                         let gap = if first + n > 0 { SLOT_GAP } else { 0. };
@@ -2105,6 +2106,29 @@ impl Nimbra {
 
     /// The list's entries for the `visible` rows.
     pub(super) fn list_slots(&self, visible: &[usize]) -> Vec<Slot> {
+        let slots = self.thread_slots(visible);
+        if self.look.hide_row_notes {
+            return slots;
+        }
+        // Each note under its row (`note_card.rs`).
+        crate::notes::read(|notes| {
+            let mut with = Vec::with_capacity(slots.len());
+            for &slot in &slots {
+                with.push(slot);
+                if let Slot::Row(i) = slot {
+                    let m = &self.mails[i];
+                    let key = m.id.as_deref().unwrap_or(m.subject.as_str());
+                    if notes.get(self.account_of(m), key).is_some() {
+                        with.push(Slot::Note(i));
+                    }
+                }
+            }
+            with
+        })
+        .unwrap_or(slots)
+    }
+
+    fn thread_slots(&self, visible: &[usize]) -> Vec<Slot> {
         if self.in_sections() {
             return sectioned(
                 visible
@@ -3203,6 +3227,8 @@ pub(super) enum Slot {
     Section(Section),
     Header(Age),
     Row(usize),
+    /// The row's note, under it (`note_card.rs`).
+    Note(usize),
     Waiting(usize),
 }
 
@@ -3212,6 +3238,7 @@ impl Slot {
         match self {
             Slot::Section(_) | Slot::Header(_) => HEADER_H,
             Slot::Row(_) => row_h,
+            Slot::Note(_) => super::note_card::NOTE_H,
             Slot::Waiting(_) => WAITING_H,
         }
     }

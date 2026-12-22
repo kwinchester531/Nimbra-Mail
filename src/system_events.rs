@@ -559,7 +559,7 @@ impl Nimbra {
                 cx.notify();
             }
             Event::Woke | Event::Online => self.check_when_settled(cx),
-            Event::DisplayOptions => cx.refresh_windows(),
+            Event::DisplayOptions | Event::Notes => cx.refresh_windows(),
             Event::Appearance => self.apply_theme(cx),
             // Settings says when macOS has turned these off.
             Event::BadgeSetting => {

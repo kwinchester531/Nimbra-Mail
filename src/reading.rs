@@ -3137,6 +3137,7 @@ impl Nimbra {
                 self.subject_row(t, m, 24., column - 2. * READER_SIDE, conv.selectable, cx)
             })
             .children(self.thread_banners(t, m, cx))
+            .children(self.note_card(t, m, cx))
             .children(self.code_card(t, m, cx))
             .children(self.event_cards(t, m, cx))
             .children(under)

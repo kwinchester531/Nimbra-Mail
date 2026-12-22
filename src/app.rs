@@ -146,6 +146,9 @@ use sidebar::*;
 mod list;
 use list::*;
 
+#[path = "note_card.rs"]
+mod note_card;
+
 // Spaces: groups of accounts, and switching between them (`spaces.rs`).
 #[path = "space_menu.rs"]
 mod space_menu;
@@ -245,6 +248,8 @@ actions!(
         MoveTo,
         /// L: the tag button's menu of labels.
         AddLabel,
+        /// N: the open conversation's note, to write or change (`note_card.rs`).
+        AddNote,
         Dismiss,
         Confirm,
         ToggleTheme,
@@ -1541,6 +1546,10 @@ pub struct Nimbra {
     /// account, or one; none elsewhere (the account shown, or the threads' own).
     label_account: Option<LabelAccounts>,
     _new_label_subscription: Option<gpui::Subscription>,
+    /// The note being written in the reader: its conversation, and the field
+    /// (`note_card.rs`).
+    note_edit: Option<(ThreadKey, Entity<TextInput>)>,
+    _note_subscription: Option<gpui::Subscription>,
     /// What each item of the open Move to menu does.
     move_targets: Vec<MoveTarget>,
     /// A thread to open once it appears in the list (from a clicked notification or a
@@ -2371,6 +2380,8 @@ impl Nimbra {
             label_picking: false,
             label_account: None,
             _new_label_subscription: None,
+            note_edit: None,
+            _note_subscription: None,
             move_targets: Vec::new(),
             editor: None,
             editor_failed: false,
@@ -3118,6 +3129,7 @@ impl Nimbra {
             this.notice = Some(t!("app-portable-unguarded"));
         }
         this.watch_news(cx);
+        cx.background_spawn(async { crate::notes::load() }).detach();
         // Already signed in on a previous run: go straight to the inbox. The keychain is
         // read off the main thread because macOS may show a permission prompt for it, and
         // the window should not freeze (or fail to appear) while that is open.
@@ -4352,6 +4364,9 @@ impl Nimbra {
     /// Opens a thread and records the previous one so Back can return to it.
     fn open(&mut self, i: usize) {
         if i != self.selected {
+            // A note being written in the reader goes with its conversation, unsaved.
+            self.note_edit = None;
+            self._note_subscription = None;
             self.back.push(self.selected);
             self.forward.clear();
             self.selected = i;
@@ -5536,6 +5551,11 @@ impl Nimbra {
             }))
             // L: the tag button's menu, where the mail has labels (not on a server of folders
             // only, `targets_in_folders`).
+            .on_action(cx.listener(|this, _: &AddNote, _, cx| {
+                if !this.palette && this.aim(cx) {
+                    this.edit_open_note(cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &AddLabel, window, cx| {
                 if !this.palette && this.aim(cx) && !this.targets_in_folders() {
                     this.toggle_menu(Menu::Labels, window, cx);
@@ -5622,6 +5642,8 @@ impl Nimbra {
                     this.close_palette(cx);
                 } else if this.menu.take().is_some() {
                     cx.notify();
+                } else if this.note_edit.is_some() {
+                    this.close_note(cx);
                 } else if this.finder_open {
                     this.close_finder(cx);
                 } else if this.confirm.take().is_some() {

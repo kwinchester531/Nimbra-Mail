@@ -1849,6 +1849,7 @@ impl Nimbra {
         std::thread::spawn(move || {
             nimbra_core::accounts::sign_out(&gone);
             forget_previews(&gone);
+            crate::notes::forget_account(&gone);
         });
         nimbra_core::accounts::remove(&mut self.settings, &account);
         self.detach_account(&account);

@@ -266,3 +266,12 @@ reading-source-truncated = Showing the first 256 KB to keep the viewer responsiv
 reading-source-too-large = This message is larger than 10 MB, so it wasn’t copied to the clipboard. Use Save source instead.
 reading-source-copied = Source copied
 reading-source-saved = Saved { $name }
+
+## A conversation's note (`note_card.rs`).
+notes-title = Note
+notes-add = Add note
+notes-edit = Edit note
+notes-placeholder = Write a note to yourself…
+notes-save = Save note
+notes-cancel = Cancel
+notes-delete = Delete note

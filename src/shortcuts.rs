@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use crate::app::{
-    AddLabel, AiCompose, AiSummarize, AiTranslateMessage, AiTranslateTo, AttachFiles, Back,
-    Compose, Confirm, FindFromSender, FindSameSubject, FindWithSender, First, FocusSearch,
+    AddLabel, AddNote, AiCompose, AiSummarize, AiTranslateMessage, AiTranslateTo, AttachFiles,
+    Back, Compose, Confirm, FindFromSender, FindSameSubject, FindWithSender, First, FocusSearch,
     FocusSidebar, Forward, ForwardMessage, GoAllMail, GoDrafts, GoInbox, GoScheduled, GoSent,
     GoSnoozed, GoStarred, HideApp, HideWindow, Last, MarkDone, MarkUnread, Minimize, MoveTo, Next,
     NextSpace, OpenInWindow, OpenSettings, OpenSnooze, PageDown, PageUp, PickDown, PickThread,
@@ -196,6 +196,7 @@ pub static TABLE: &[Shortcut] = {
         s("snooze", Organising, &["h"], None, boxed::<OpenSnooze>),
         s("move-to", Organising, &["v"], M, boxed::<MoveTo>),
         s("label", Organising, &["l"], M, boxed::<AddLabel>),
+        s("note", Organising, &["n"], M, boxed::<AddNote>),
         s(
             "trash",
             Organising,
@@ -1366,6 +1367,8 @@ mod tests {
         ("pageup", M, "PageUp"),
         // And L, the tag button's menu.
         ("l", M, "AddLabel"),
+        // And N, the conversation's note.
+        ("n", M, "AddNote"),
     ];
 
     #[test]

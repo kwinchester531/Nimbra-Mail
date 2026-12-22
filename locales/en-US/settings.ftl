@@ -872,3 +872,10 @@ settings-smime-not-for-mail = This certificate isn’t for signing or encrypting
 settings-smime-not-for-address = This certificate is for another address than this account’s.
 settings-smime-expired = This certificate has expired.
 settings-smime-keychain = The certificate couldn’t be saved in { -secrets }.
+
+## Conversations' notes (Appearance).
+settings-notes = Notes
+settings-row-notes = Show notes in the list
+settings-row-notes-detail = A conversation’s note shows under its preview, as well as at the top of the conversation.
+settings-note-color = Note color
+settings-note-color-detail = The color of notes in the list and the reader.
