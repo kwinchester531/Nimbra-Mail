@@ -702,11 +702,13 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     'insertOrderedList', 'removeFormat', 'outdent', 'indent']);
 
   // Clear formatting takes everything off the selected text, as Gmail's does: what the
-  // editor's own command leaves (colours, fonts, sizes, strikethrough) too, and the
-  // alignment and indents of the lines it covers. Links and lists stay; the rest of the
-  // message is untouched. Only the editor's command is undone by Undo; the rest changes
+  // editor's own command leaves (colours, fonts, sizes, strikethrough) too, and every style
+  // of the lines it covers (alignment, indents, a pasted page's sizes and backgrounds), whose
+  // headings and code blocks become plain lines. Links, lists and quotes stay; the rest of
+  // the message is untouched. Only the editor's command is undone by Undo; the rest changes
   // the page directly.
-  const INLINE = new Set(['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL']);
+  const INLINE = new Set(['SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'CODE']);
+  const PLAIN = new Set(['H1', 'H2', 'H3', 'PRE']);
   function clearFormat() {
     const selection = window.getSelection();
     if (!selection.rangeCount || selection.isCollapsed) return;
@@ -721,13 +723,19 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     };
     for (const el of Array.from(into.querySelectorAll('*')).reverse()) {
       if (!range.intersectsNode(el)) continue;
-      const block = !INLINE.has(el.tagName);
-      if (!block && inside(el)) el.replaceWith(...el.childNodes);
-      else if (el.tagName === 'BLOCKQUOTE' && /margin/.test(el.getAttribute('style') || '')
-        && !/border-left/.test(el.getAttribute('style'))) el.replaceWith(...el.childNodes);
-      else if (block) {
-        el.style.removeProperty('text-align');
-        if (!(el.getAttribute('style') || '').trim()) el.removeAttribute('style');
+      const style = el.getAttribute('style') || '';
+      if (INLINE.has(el.tagName)) {
+        if (inside(el)) el.replaceWith(...el.childNodes);
+      } else if (el.tagName === 'BLOCKQUOTE' && /border-left/.test(style)) {
+        continue;
+      } else if (el.tagName === 'BLOCKQUOTE' && /margin/.test(style)) {
+        el.replaceWith(...el.childNodes);
+      } else if (PLAIN.has(el.tagName)) {
+        const line = document.createElement('div');
+        line.append(...el.childNodes);
+        el.replaceWith(line);
+      } else if (!LAYOUT.has(el.tagName)) {
+        el.removeAttribute('style');
       }
     }
     readable(into);
