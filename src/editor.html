@@ -766,6 +766,11 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     return true;
   };
   for (const field of [editor, sig, quote]) field.addEventListener('input', () => { cleared = null; });
+  const lineOf = (nodes) => {
+    const line = document.createElement('div');
+    line.append(...nodes);
+    return line;
+  };
   function clearFormat() {
     const selection = window.getSelection();
     if (!selection.rangeCount || selection.isCollapsed) return;
@@ -784,6 +789,15 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     const range = document.createRange();
     range.setStart(find(picked.startContainer), picked.startOffset);
     range.setEnd(find(picked.endContainer), picked.endOffset);
+    // The lines the selection begins and ends partway into, when it spans several.
+    const lineAt = (node) => {
+      const common = range.commonAncestorContainer;
+      for (let el = node.nodeType === 1 ? node : node.parentNode; el && el !== common && common.contains(el); el = el.parentNode) {
+        if (BLOCK.has(el.tagName)) return el;
+      }
+      return null;
+    };
+    const [startLine, endLine] = [lineAt(range.startContainer), lineAt(range.endContainer)];
     // The selected part comes out, its broken lines and formatting left behind, and goes
     // back as plain text between two marks.
     const lines = plainLines(range.extractContents());
@@ -796,6 +810,23 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
     });
     plain.append(end);
     range.insertNode(plain);
+    // The plain text's first and last lines join the lines the selection began and ended in.
+    if (startLine) {
+      const moved = [start];
+      for (let node = start.nextSibling; node && node !== end && node.nodeName !== 'BR'; node = node.nextSibling) moved.push(node);
+      const br = moved[moved.length - 1].nextSibling;
+      startLine.append(...moved);
+      if (br?.nodeName === 'BR') br.remove();
+    }
+    if (endLine) {
+      const moved = [end];
+      for (let node = end.previousSibling; node && node !== start && node.nodeName !== 'BR'; node = node.previousSibling) moved.unshift(node);
+      const br = moved[0].previousSibling;
+      if (moved.length > 1) {
+        endLine.prepend(...moved);
+        if (br?.nodeName === 'BR') br.remove();
+      }
+    }
     // Formatting the plain text still sits in (a bold word half selected) is split around it.
     for (let el = start.parentNode; el !== copy && INLINE.has(el.tagName); el = start.parentNode) {
       for (const [side, put] of [['head', 'before'], ['tail', 'after']]) {
@@ -806,6 +837,28 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
         if (kept.textContent || kept.querySelector('img')) el[put](kept);
       }
       el.replaceWith(...el.childNodes);
+    }
+    // The lines it touches lose their own formatting too, as Google Docs' does: a heading or
+    // list item becomes a plain line, alignment and colours come off. A quote stays a quote.
+    for (const mark of [start, end]) {
+      for (let el = mark.parentNode, up; el && el !== copy; el = up) {
+        up = el.parentNode;
+        if (/^(H[1-6]|PRE)$/.test(el.tagName)) {
+          el.replaceWith(lineOf(el.childNodes));
+        } else if (el.tagName === 'LI' && /^[OU]L$/.test(up.tagName)) {
+          // The item leaves its list, which goes on after it.
+          const [list, rest] = [up, up.cloneNode(false)];
+          up = list.parentNode;
+          while (el.nextSibling) rest.appendChild(el.nextSibling);
+          list.after(lineOf(el.childNodes), rest);
+          el.remove();
+          for (const part of [list, rest]) if (!part.children.length) part.remove();
+        } else if (el.tagName === 'BLOCKQUOTE' && indent(el)) {
+          el.replaceWith(...el.childNodes);
+        } else if (el.tagName !== 'BLOCKQUOTE' && !LAYOUT.has(el.tagName)) {
+          el.removeAttribute('style');
+        }
+      }
     }
     // Lines the selection emptied (a heading or list item it began or ended in) go.
     for (const el of Array.from(copy.querySelectorAll('*')).reverse()) {
