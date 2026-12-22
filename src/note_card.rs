@@ -103,7 +103,7 @@ impl Nimbra {
                 .role(gpui::Role::Button)
                 .aria_label(t!("notes-edit"))
                 .cursor_pointer()
-                .child(div().flex_1().min_w(dp(0.)).child(note.text))
+                .child(div().flex_1().min_w(dp(0.)).child(linked(t, note.text)))
                 .tooltip(crate::ui::tip(t.dark, t!("notes-edit"), ""))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(row) = this.row_of(&key.0, &key.1) {
@@ -222,4 +222,36 @@ impl Nimbra {
         self.pending_focus = Some(self.focus.clone());
         cx.notify();
     }
+}
+
+/// A note's text with its web addresses links (`rich::from_text`), each opening in the
+/// browser; a click elsewhere on it reaches the card, to change it.
+fn linked(t: &Theme, text: String) -> AnyElement {
+    let links: Vec<(std::ops::Range<usize>, String)> =
+        nimbra_core::rich::from_text(vec![text.clone()])
+            .into_iter()
+            .flat_map(|block| block.spans)
+            .filter_map(|span| Some((span.range, span.link?)))
+            .collect();
+    if links.is_empty() {
+        return text.into_any_element();
+    }
+    let style = gpui::HighlightStyle {
+        color: Some(t.violet),
+        underline: Some(gpui::UnderlineStyle {
+            thickness: px(1.),
+            color: Some(t.violet.opacity(0.5)),
+            wavy: false,
+        }),
+        ..Default::default()
+    };
+    let highlights = links.iter().map(|(range, _)| (range.clone(), style));
+    let styled = StyledText::new(text).with_highlights(highlights);
+    let (ranges, urls): (Vec<_>, Vec<_>) = links.into_iter().unzip();
+    gpui::InteractiveText::new("note-links", styled)
+        .on_click(ranges, move |index, _, cx| {
+            cx.stop_propagation();
+            cx.open_url(&urls[index]);
+        })
+        .into_any_element()
 }
