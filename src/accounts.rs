@@ -238,13 +238,14 @@ impl Nimbra {
     }
 
     /// The account keeps mail in folders (IMAP, Microsoft): a message is in one, so it is
-    /// a folder the app names, not a label. Gmail's labels and JMAP's mailboxes can be
-    /// several on a message.
+    /// a folder the app names, not a label. Gmail's labels (through its API or with an app
+    /// password, `gmail_imap`) and JMAP's mailboxes can be several on a message.
     pub(super) fn has_folders(&self, id: &str) -> bool {
-        matches!(
-            self.kind_of(id),
-            Some(AccountKind::Imap | AccountKind::Microsoft)
-        )
+        match self.kind_of(id) {
+            Some(AccountKind::Microsoft) => true,
+            Some(AccountKind::Imap) => !self.gmail_imap(id),
+            _ => false,
+        }
     }
 
     /// The account is listed and is not Gmail's API (IMAP, Microsoft or JMAP): it connects

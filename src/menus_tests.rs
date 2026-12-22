@@ -404,6 +404,32 @@ fn a_rows_menu_offers_move_to_but_no_label_on_an_account_of_folders() {
 }
 
 #[test]
+fn a_gmail_account_with_an_app_password_has_labels_and_label_keeps_the_thread() {
+    let gmail = server_with("me@gmail.com", "w1");
+    gmail
+        .labels
+        .lock()
+        .unwrap()
+        .push(mail::Label::new("Work", "Work"));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&gmail));
+    nimbra.update(cx, |n, _| {
+        let entry = n.settings.accounts.iter_mut().find(|a| a.id == ids[0]);
+        let entry = entry.expect("the account");
+        entry.servers = Some(crate::servers::gmail(&entry.email));
+    });
+    // Labels, as through Gmail's API: named so, and Label beside Move to.
+    assert!(nimbra.read_with(cx, |n, _| !n.has_folders(&ids[0]) && !n.shows_folders()));
+    let menu = right_click(&nimbra, cx, 0);
+    choose_row(&nimbra, cx, menu, RowAction::Label);
+    let picker = shown(&nimbra, cx);
+    keys(picker, cx, "down enter");
+    assert_eq!(asked_of(&gmail, "w1"), ["relabel +[\"Work\"] -[]"]);
+    // Labelled, it stays in the inbox.
+    assert_eq!(rows(&nimbra, cx), ["w1"]);
+}
+
+#[test]
 fn move_to_inbox_out_of_a_label_takes_the_label_off_and_undo_puts_it_back() {
     let fake = Fake::new("me@example.com");
     fake.add(Fake::thread("t1", &["Label_9"], 1_000));

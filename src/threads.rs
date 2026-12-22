@@ -1098,7 +1098,10 @@ impl Nimbra {
     /// threads, with a shared mailbox's key before it as its thread has (`b;T`).
     fn message_row_of(&self, mail: &Mail, header: &crate::data::Header) -> Option<String> {
         let thread = mail.id.as_deref().filter(|id| !mail::is_message_row(id))?;
-        let message = if self.has_folders(self.account_of(mail)) {
+        let message = if matches!(
+            self.kind_of(self.account_of(mail)),
+            Some(AccountKind::Imap | AccountKind::Microsoft)
+        ) {
             let id = header.message_id.trim();
             if id.is_empty() {
                 return None;
