@@ -258,3 +258,10 @@ notes-edit = Ndrysho shënimin
 notes-placeholder = Shkruaj një shënim për veten…
 notes-save = Ruaj shënimin
 notes-delete = Fshi shënimin
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Mesazh nga { $sender }, { $when }
+reading-attachments-a11y = Bashkëngjitjet
+reading-labels-a11y = Etiketat

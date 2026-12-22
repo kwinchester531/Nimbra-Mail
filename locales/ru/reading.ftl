@@ -273,3 +273,10 @@ notes-edit = Изменить заметку
 notes-placeholder = Напишите заметку для себя…
 notes-save = Сохранить заметку
 notes-delete = Удалить заметку
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Письмо от { $sender }, { $when }
+reading-attachments-a11y = Вложения
+reading-labels-a11y = Ярлыки

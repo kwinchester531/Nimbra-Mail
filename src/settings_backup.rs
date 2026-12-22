@@ -8,6 +8,7 @@
 //! Mac's own permission), and state that is no setting (where windows sit, what was seen).
 
 use super::*;
+use gpui::Role;
 use nimbra_core::backup::{self, Backup, Plan};
 
 /// A file picked to import, read and checked, waiting for the dialog's answer.
@@ -28,6 +29,7 @@ const TRAY: &str = "tray";
 const SAVING: &str = "saving";
 const AI: &str = "ai";
 const NOTES: &str = "notes";
+const DISPLAY: &str = "display";
 
 impl Nimbra {
     /// This Mac's backup file, as bytes.
@@ -45,6 +47,10 @@ impl Nimbra {
             saving: Some(self.save_to.clone()),
             ai: Some(crate::ai::settings::load().for_backup()),
             notes: crate::notes::all(),
+            display: Some(DisplayPart {
+                prefs: crate::display_prefs::current(),
+                interface_size: Some(crate::ui::interface_size(self.settings.interface_zoom)),
+            }),
         })?;
         backup::export(&self.settings, app)
     }
@@ -129,6 +135,14 @@ impl Nimbra {
         if let Some(notes) = part.notes {
             crate::notes::restore(notes);
         }
+        if let Some(display) = part.display {
+            // The engine keeps interface sizes to its own steps (175% at most): the app's
+            // own part has the size as it was picked.
+            if let Some(size) = display.interface_size {
+                self.set_interface_zoom(size, cx);
+            }
+            self.set_display_prefs(display.prefs, cx);
+        }
         // The Dock's and the menu bar's counts, with what they count, as the file has them.
         self.badge_changed(cx);
         cx.refresh_windows();
@@ -143,7 +157,21 @@ impl SettingsWindow {
             .backup_note
             .clone()
             .unwrap_or_else(|| t!("settings-backup-detail"));
+        let title = setting!(
+            General,
+            "backup",
+            "settings-backup-title",
+            "settings-backup-detail",
+            target_id = |_| "backup-export".into()
+        )
+        .label();
         let buttons = div()
+            // The two buttons, named for a screen reader by their row, with what the last
+            // one did (or what a backup is) as its description.
+            .id("backup-buttons")
+            .role(Role::Group)
+            .aria_label(title.clone())
+            .aria_description(detail.clone())
             .flex()
             .gap(dp(8.))
             .child(
@@ -160,6 +188,7 @@ impl SettingsWindow {
                     None,
                 )
                 .id("backup-export")
+                .a11y_button(t!("settings-backup-export"))
                 .stop(self.stops.get("backup-export", cx), t)
                 .press_soft()
                 .on_click(cx.listener(|this, _, _, cx| this.export_settings(cx))),
@@ -178,26 +207,29 @@ impl SettingsWindow {
                     None,
                 )
                 .id("backup-import")
+                .a11y_button(t!("settings-backup-import"))
                 .stop(self.stops.get("backup-import", cx), t)
                 .press_soft()
                 .on_click(cx.listener(|this, _, _, cx| this.pick_import(cx))),
-            );
+            )
+            // What the last export or import did, said as it happens: drawn as the row's
+            // explanation, this takes no room.
+            .when_some(self.backup_note.clone(), |d, note| {
+                // Out of the row's flow (no gap beside the buttons), and no size.
+                d.child(
+                    div()
+                        .id("backup-note")
+                        .role(Role::Status)
+                        .aria_live(gpui::Live::Polite)
+                        .aria_label(note)
+                        .absolute()
+                        .size_0(),
+                )
+            });
         group(
             t,
             Some(&t!("settings-backup")),
-            vec![stacked_row(
-                t,
-                &setting!(
-                    General,
-                    "backup",
-                    "settings-backup-title",
-                    "settings-backup-detail",
-                    target_id = |_| "backup-export".into()
-                )
-                .label(),
-                &detail,
-                buttons,
-            )],
+            vec![stacked_row(t, &title, &detail, buttons)],
         )
     }
 
@@ -305,6 +337,7 @@ impl SettingsWindow {
         let detail = replace_detail(&import.plan, &import.name, spaces_in(&import.backup));
         let replace = div()
             .id("confirm-import")
+            .a11y_button(t!("settings-backup-replace"))
             .flex()
             .flex_none()
             .items_center()
@@ -321,6 +354,11 @@ impl SettingsWindow {
         Some(
             div()
                 .id("import-dialog-scrim")
+                // It has the keyboard while it is up: the dialog a screen reader hears, its
+                // title as its name and what the file would replace as its description.
+                .role(Role::AlertDialog)
+                .aria_label(t!("settings-backup-replace-title"))
+                .aria_description(detail.clone())
                 .absolute()
                 .inset_0()
                 .flex()
@@ -384,6 +422,7 @@ impl SettingsWindow {
                                         None,
                                     )
                                     .id("cancel-import")
+                                    .a11y_button(t!("settings-cancel"))
                                     .map(|b| self.dialog_button(b, 0, t))
                                     .press_soft()
                                     .on_click(
@@ -420,6 +459,20 @@ struct AppPart {
     ai: Option<crate::ai::settings::Settings>,
     /// Notes on conversations, added to those here (`notes::restore`).
     notes: Option<crate::notes::Notes>,
+    /// Settings › Appearance: the system's text size followed, the contrast, and the
+    /// interface size as picked (`display_prefs.rs`).
+    display: Option<DisplayPart>,
+}
+
+/// The app's part of Appearance that follows the system's display settings.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct DisplayPart {
+    #[serde(flatten)]
+    prefs: crate::display_prefs::DisplayPrefs,
+    /// Settings › Appearance › Interface size, in percent: kept here too, as the engine's
+    /// part keeps it to the engine's steps (up to 175%), and 200% is the app's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    interface_size: Option<u16>,
 }
 
 /// The app's part of a backup, as `backup_file` writes it: each part that is set.
@@ -440,6 +493,7 @@ fn app_values(
         (SAVING, json(&part.saving)?),
         (AI, json(&part.ai)?),
         (NOTES, json(&part.notes)?),
+        (DISPLAY, json(&part.display)?),
     ];
     Ok(parts
         .into_iter()
@@ -470,6 +524,7 @@ fn app_part(app: &std::collections::BTreeMap<String, serde_json::Value>) -> AppP
         saving: read(app, SAVING),
         ai: read(app, AI),
         notes: read(app, NOTES),
+        display: read(app, DISPLAY),
     }
 }
 
@@ -780,7 +835,41 @@ mod tests {
                 notes.set("acc", "t1", "Call back Friday", "Lunch", 1);
                 notes
             }),
+            display: Some(DisplayPart {
+                prefs: crate::display_prefs::DisplayPrefs {
+                    follow_text_size: false,
+                    contrast: crate::display_prefs::Contrast::Increased,
+                },
+                interface_size: Some(200),
+            }),
         }
+    }
+
+    #[test]
+    fn the_display_part_keeps_200_percent_and_an_older_file_reads_without_it() {
+        let app = app_values(&every_part()).unwrap();
+        assert_eq!(
+            app[DISPLAY],
+            serde_json::json!({
+                "follow_text_size": false,
+                "contrast": "increased",
+                "interface_size": 200
+            })
+        );
+        // Only the choices: the size comes from the engine's part.
+        let mut only = std::collections::BTreeMap::new();
+        only.insert(
+            DISPLAY.to_string(),
+            serde_json::json!({ "contrast": "increased" }),
+        );
+        let display = app_part(&only).display.unwrap();
+        assert_eq!(display.interface_size, None);
+        // A missing choice is its default: Follow the system's text size off.
+        assert!(!display.prefs.follow_text_size);
+        assert_eq!(
+            display.prefs.contrast,
+            crate::display_prefs::Contrast::Increased
+        );
     }
 
     #[test]
@@ -843,5 +932,57 @@ mod tests {
             "a@x.example and b@x.example"
         );
         assert_eq!(list(&["a", "b", "c"]), "a, b and c");
+    }
+}
+
+#[cfg(test)]
+mod a11y_tests {
+    //! What a screen reader is told about Settings › General › Backup.
+    use super::*;
+    use crate::app::a11y_tests::{A11yTree, redraw};
+
+    #[test]
+    fn backup_buttons_are_named_in_their_group_and_a_note_is_said() {
+        let mut app = gpui::TestAppContext::single();
+        let (_one, settings, mut scx) =
+            super::super::settings_ai::a11y_tests::open_on(&mut app, Tab::General);
+        let tree = A11yTree::of(&mut scx);
+        let group = tree.expect("Group", &t!("settings-backup-title"));
+        assert_eq!(
+            group.description(),
+            Some(t!("settings-backup-detail").as_ref())
+        );
+        let buttons: Vec<_> = tree
+            .children(&group)
+            .into_iter()
+            .filter(|n| n.role() == "Button")
+            .filter_map(|n| n.label().map(str::to_string))
+            .collect();
+        assert_eq!(
+            buttons,
+            [
+                t!("settings-backup-export").to_string(),
+                t!("settings-backup-import").to_string()
+            ]
+        );
+        assert!(
+            tree.with_role("Status")
+                .iter()
+                .all(|n| n.element_id().as_deref() != Some("backup-note"))
+        );
+
+        // What the last export did: said as a status, and the group's description.
+        let saved = t!("settings-backup-saved", name = "nimbra.json");
+        settings
+            .update(&mut scx, |s, _, cx| s.note(saved.clone(), cx))
+            .expect("the Settings window is open");
+        redraw(&mut scx);
+        let tree = A11yTree::of(&mut scx);
+        tree.expect("Status", &saved);
+        assert_eq!(
+            tree.expect("Group", &t!("settings-backup-title"))
+                .description(),
+            Some(saved.as_ref())
+        );
     }
 }

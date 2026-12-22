@@ -290,3 +290,10 @@ notes-edit = Upravit poznámku
 notes-placeholder = Napište si poznámku…
 notes-save = Uložit poznámku
 notes-delete = Smazat poznámku
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Zpráva od { $sender }, { $when }
+reading-attachments-a11y = Přílohy
+reading-labels-a11y = Štítky

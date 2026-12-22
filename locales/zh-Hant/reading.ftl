@@ -246,3 +246,10 @@ notes-edit = 編輯備註
 notes-placeholder = 寫一則備註給自己…
 notes-save = 儲存備註
 notes-delete = 刪除備註
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = 來自 { $sender } 的郵件，{ $when }
+reading-attachments-a11y = 附件
+reading-labels-a11y = 標籤

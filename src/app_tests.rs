@@ -3002,6 +3002,44 @@ fn a_drafts_count_still_holding_a_sent_reply_s_draft_is_asked_again_and_cleared(
 }
 
 #[test]
+fn with_conversations_off_deleting_a_draft_in_drafts_deletes_it() {
+    let fake = Fake::new("me@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    // A reply being written in t1: its draft is a message of the conversation, listed in
+    // Drafts on its own once conversations are off.
+    fake.add_message("t1", "m1", &["INBOX"], now - 120_000);
+    fake.add_message("t1", "d1", &["DRAFT"], now - 60_000);
+    let reply = mail::Outgoing {
+        to: "m1@example.com".into(),
+        subject: "Re: Subject t1".into(),
+        reply: Some(mail::ReplyTo {
+            thread_id: "t1".into(),
+            message_id: "<m1@example.com>".into(),
+            references: Vec::new(),
+        }),
+        ..Default::default()
+    };
+    mail::Provider::save_draft(&*fake, None, &reply).expect("saved");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.set_conversations(false, cx));
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    wait(cx, Duration::from_secs(1));
+    let row = mail::message_row_id("t1", "d1");
+    nimbra.update(cx, |n, cx| {
+        n.selected = n.row_of(&row, &n.account_id.clone()).expect("listed");
+        n.remove_selected(mail::Change::Trash, cx);
+    });
+    cx.run_until_parked();
+    // Once Undo is over, the draft is deleted from the server, not left in Drafts.
+    wait(cx, Duration::from_secs(10));
+    assert!(
+        fake.drafts.lock().unwrap().is_empty(),
+        "the draft is deleted"
+    );
+}
+
+#[test]
 fn trashing_a_conversation_whose_draft_was_deleted_before_and_undoing_it_leaves_drafts_alone() {
     let fake = Fake::new("me@example.com");
     // t1's reply draft is in Trash already, so Drafts does not count it; t2's is not.
@@ -4625,4 +4663,61 @@ fn choosing_a_sent_folder_files_the_kept_copies_at_once() {
     nimbra.update(cx, |nimbra, cx| nimbra.feed_checked(&id, None, cx));
     cx.run_until_parked();
     assert_eq!(retried(), before + 1, "once");
+}
+
+#[test]
+fn the_welcome_and_add_account_fit_a_narrow_tile() {
+    use gpui::px;
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = open(&mut app);
+    // The first run: signed out, no account, Add account's cards on the screen.
+    nimbra.update(cx, |n, cx| {
+        n.status = Status::SignedOut;
+        n.mails.clear();
+        n.settings.accounts.clear();
+        n.keep_welcome_choices(cx);
+        cx.notify();
+    });
+    // As a tiling window manager leaves it, down to the narrowest.
+    for width in [1300., 640., 480., 360., 300.] {
+        cx.simulate_resize(gpui::size(crate::ui::to_screen(width), px(800.)));
+        frames(cx, 3);
+        let pane = cx.debug_bounds("status-welcome").expect("the welcome");
+        // Google and Another address (Microsoft only with its client id).
+        let mut cards = 0;
+        for n in 0..3 {
+            let what: &'static str = Box::leak(format!("account-choice-{n}").into_boxed_str());
+            let Some(card) = cx.debug_bounds(what) else {
+                continue;
+            };
+            cards += 1;
+            assert!(
+                card.left() >= pane.left() - px(0.5) && card.right() <= pane.right() + px(0.5),
+                "{width}: {card:?} in {pane:?}"
+            );
+        }
+        assert!(cards >= 2, "{width}: the cards are shown");
+    }
+    // Another address's form, as a sheet over the narrowest window: inside it.
+    nimbra.update(cx, |n, cx| n.open_account_sheet_for_address(cx));
+    frames(cx, 3);
+    let window = cx.update(|window, _| window.viewport_size());
+    let sheet = cx.debug_bounds("account-sheet").expect("the sheet");
+    assert!(
+        sheet.left() >= px(-0.5) && sheet.right() <= window.width + px(0.5),
+        "{sheet:?} in {window:?}"
+    );
+    // Gmail's, with its app password button in the callout: inside the sheet, even where
+    // its words don't fit (they end in "…").
+    cx.simulate_resize(gpui::size(crate::ui::to_screen(240.), px(800.)));
+    nimbra.update(cx, |n, cx| n.open_account_sheet_for_gmail(cx));
+    frames(cx, 3);
+    let sheet = cx.debug_bounds("account-sheet").expect("the sheet");
+    let button = cx
+        .debug_bounds("account-app-password")
+        .expect("Make an app password");
+    assert!(
+        button.left() >= sheet.left() && button.right() <= sheet.right(),
+        "{button:?} in {sheet:?}"
+    );
 }

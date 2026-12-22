@@ -273,3 +273,12 @@ notes-edit = Edit note
 notes-placeholder = Write a note to yourself…
 notes-save = Save note
 notes-delete = Delete note
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+# One message of a conversation: who sent it and when; { $when } is a date or time as the reader shows it.
+reading-message-a11y = Message from { $sender }, { $when }
+# A message's attached files.
+reading-attachments-a11y = Attachments
+# The labels on a conversation, under its subject.
+reading-labels-a11y = Labels

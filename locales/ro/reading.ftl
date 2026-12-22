@@ -264,3 +264,10 @@ notes-edit = Editează nota
 notes-placeholder = Scrie-ți o notă…
 notes-save = Salvează nota
 notes-delete = Șterge nota
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Mesaj de la { $sender }, { $when }
+reading-attachments-a11y = Atașamente
+reading-labels-a11y = Etichete

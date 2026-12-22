@@ -246,3 +246,10 @@ notes-edit = メモを編集
 notes-placeholder = 自分用のメモを書く…
 notes-save = メモを保存
 notes-delete = メモを削除
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = { $sender } からのメッセージ、{ $when }
+reading-attachments-a11y = 添付ファイル
+reading-labels-a11y = ラベル

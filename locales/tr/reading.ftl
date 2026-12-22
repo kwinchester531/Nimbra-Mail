@@ -255,3 +255,10 @@ notes-edit = Notu düzenle
 notes-placeholder = Kendine bir not yaz…
 notes-save = Notu kaydet
 notes-delete = Notu sil
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = { $sender } kişisinden ileti, { $when }
+reading-attachments-a11y = Ekler
+reading-labels-a11y = Etiketler

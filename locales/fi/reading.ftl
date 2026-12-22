@@ -255,3 +255,10 @@ notes-edit = Muokkaa muistiinpanoa
 notes-placeholder = Kirjoita itsellesi muistiinpano…
 notes-save = Tallenna muistiinpano
 notes-delete = Poista muistiinpano
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Viesti lähettäjältä { $sender }, { $when }
+reading-attachments-a11y = Liitteet
+reading-labels-a11y = Tunnisteet

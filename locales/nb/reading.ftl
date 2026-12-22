@@ -255,3 +255,10 @@ notes-edit = Rediger notat
 notes-placeholder = Skriv et notat til deg selv …
 notes-save = Lagre notat
 notes-delete = Slett notat
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Melding fra { $sender }, { $when }
+reading-attachments-a11y = Vedlegg
+reading-labels-a11y = Etiketter

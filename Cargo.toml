@@ -2,7 +2,7 @@
 name = "nimbra"
 # `src/bin/nimbra-mcp.rs` is the assistants' helper; `cargo run` runs the app.
 default-run = "nimbra"
-version = "0.1.80"
+version = "0.1.82"
 edition = "2024"
 # GPUI 0.3 follows the latest stable Rust.
 rust-version = "1.100"
@@ -14,7 +14,7 @@ license = "GPL-3.0-or-later"
 # The mail engine, shared with the iOS app (github.com/nimbra-mail/core), pinned to a
 # release tag. To build against a local checkout in ../core instead, run
 # `scripts/local-core.sh on` (a gitignored Cargo patch; see docs/development.md).
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.111" }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.112" }
 anyhow = "1.0.105"
 base64 = "0.23"
 # With month and day names in each language Nimbra speaks, for dates off macOS (`when.rs`).
@@ -73,7 +73,7 @@ rmcp = { version = "~3.15", default-features = false, features = ["client", "ser
 # Reads the translations' syntax, to check every language's messages against English's.
 fluent-syntax = "0.12"
 # The same engine with its test helpers (temporary stores), for the app's own tests.
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.111", features = ["test-support"] }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.112", features = ["test-support"] }
 # GPUI's test app and windows (`TestAppContext`), to drive the app's views in tests.
 gpui = { version = "0.3.0", default-features = false, features = ["test-support"] }
 
@@ -109,6 +109,7 @@ windows = { version = "0.62", features = [
   "Data_Xml_Dom",
   "Foundation",
   "UI_Notifications",
+  "UI_ViewManagement",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
@@ -125,6 +126,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Pipes",
   "Win32_System_Registry",
   "Win32_System_Threading",
+  "Win32_UI_Accessibility",
   "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
@@ -152,6 +154,10 @@ flate2 = "1"
 # Checks that the tarball's update is Nimbra's (src/update_linux.rs): Ed25519 from the
 # aws-lc that rustls (in nimbra-core) already builds.
 aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
+# The AT-SPI adapter GPUI's windows use (Nimbra's patch, patches/gpui.patch): a web view's
+# page, in its web process, listed under the view's node for screen readers
+# (`set_embedded_child`, src/webview/wpe/mod.rs).
+accesskit_unix = "0.22.1"
 gio = "0.22"
 glib = "0.22"
 # The GPU the display server draws with (`compositor_gpu`, Nimbra's patch), for WebKit's
@@ -185,10 +191,11 @@ strip = true
 lto = "fat"
 codegen-units = 1
 
-# GPUI 0.3.0 with Nimbra's patch (patches/gpui.patch says what it changes and why): the
-# crates it changes come from third_party/gpui, which is not in the repo:
-# `scripts/gpui-patch.sh sync` makes it from the published crates and the patch (run-dev.sh,
-# bundle-macos.sh and CI do this for you). Drop each once a GPUI release has its part.
+# GPUI 0.3.0, accesskit_unix 0.22.1 and accesskit_atspi_common 0.19.1 with Nimbra's patch
+# (patches/gpui.patch says what it changes and why): the crates it changes come from
+# third_party/gpui, which is not in the repo: `scripts/gpui-patch.sh sync` makes it from the
+# published crates and the patch (run-dev.sh, bundle-macos.sh and CI do this for you). Drop
+# each once a GPUI or AccessKit release has its part.
 [patch.crates-io]
 gpui = { path = "third_party/gpui/gpui" }
 gpui_platform_apple = { path = "third_party/gpui/gpui_platform_apple" }
@@ -196,8 +203,10 @@ gpui_platform_linux = { path = "third_party/gpui/gpui_platform_linux" }
 gpui_platform_macos = { path = "third_party/gpui/gpui_platform_macos" }
 gpui_platform_windows = { path = "third_party/gpui/gpui_platform_windows" }
 gpui_renderer_d3d11 = { path = "third_party/gpui/gpui_renderer_d3d11" }
+accesskit_unix = { path = "third_party/gpui/accesskit_unix" }
+accesskit_atspi_common = { path = "third_party/gpui/accesskit_atspi_common" }
 # imap-proto 0.16.7 with the NIL transfer encoding iCloud sends accepted, the PREVIEW fetch
 # attribute (RFC 8970) read and NAMESPACE (RFC 2342) parsed, from nimbra-core (its
 # vendor/imap-proto/NIMBRA.md). Keep its rev on nimbra-core's tag's commit. Drop it once the
 # imap crate uses an imap-proto that does all three.
-imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "76b1deafe4397090018f27ef748898f413516b5f" }
+imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "f7623fa674794b3bf8b4b603816444729cfac22f" }

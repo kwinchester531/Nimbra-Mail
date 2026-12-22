@@ -100,6 +100,8 @@ impl Nimbra {
         let note = self.note_of(m)?;
         Some(
             card.id("note-card")
+                .role(gpui::Role::Button)
+                .aria_label(t!("notes-edit"))
                 .cursor_pointer()
                 .child(div().flex_1().min_w(dp(0.)).child(note.text))
                 .tooltip(crate::ui::tip(t.dark, t!("notes-edit"), ""))
@@ -130,6 +132,8 @@ impl Nimbra {
         let text = self.row_text();
         div()
             .id(("row-note", i))
+            .role(gpui::Role::Button)
+            .aria_label(t!("notes-edit"))
             .flex()
             .flex_none()
             .items_center()

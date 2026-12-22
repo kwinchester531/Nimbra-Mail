@@ -246,3 +246,10 @@ notes-edit = 编辑备注
 notes-placeholder = 给自己写条备注…
 notes-save = 保存备注
 notes-delete = 删除备注
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = 来自 { $sender } 的邮件，{ $when }
+reading-attachments-a11y = 附件
+reading-labels-a11y = 标签

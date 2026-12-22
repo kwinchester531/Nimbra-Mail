@@ -246,3 +246,10 @@ notes-edit = 메모 편집
 notes-placeholder = 나에게 메모 쓰기…
 notes-save = 메모 저장
 notes-delete = 메모 삭제
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = { $sender }님의 메시지, { $when }
+reading-attachments-a11y = 첨부 파일
+reading-labels-a11y = 라벨

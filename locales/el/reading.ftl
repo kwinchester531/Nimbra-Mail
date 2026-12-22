@@ -255,3 +255,10 @@ notes-edit = Επεξεργασία σημείωσης
 notes-placeholder = Γράψτε μια σημείωση για εσάς…
 notes-save = Αποθήκευση σημείωσης
 notes-delete = Διαγραφή σημείωσης
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Μήνυμα από { $sender }, { $when }
+reading-attachments-a11y = Συνημμένα
+reading-labels-a11y = Ετικέτες

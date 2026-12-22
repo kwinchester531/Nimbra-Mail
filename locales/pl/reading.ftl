@@ -273,3 +273,10 @@ notes-edit = Edytuj notatkę
 notes-placeholder = Napisz notatkę dla siebie…
 notes-save = Zapisz notatkę
 notes-delete = Usuń notatkę
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Wiadomość od { $sender }, { $when }
+reading-attachments-a11y = Załączniki
+reading-labels-a11y = Etykiety

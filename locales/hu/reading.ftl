@@ -255,3 +255,10 @@ notes-edit = Jegyzet szerkesztése
 notes-placeholder = Írj magadnak egy jegyzetet…
 notes-save = Jegyzet mentése
 notes-delete = Jegyzet törlése
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Üzenet tőle: { $sender }, { $when }
+reading-attachments-a11y = Mellékletek
+reading-labels-a11y = Címkék

@@ -255,3 +255,10 @@ notes-edit = Notiz bearbeiten
 notes-placeholder = Schreib dir eine Notiz …
 notes-save = Notiz speichern
 notes-delete = Notiz löschen
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Nachricht von { $sender }, { $when }
+reading-attachments-a11y = Anhänge
+reading-labels-a11y = Labels

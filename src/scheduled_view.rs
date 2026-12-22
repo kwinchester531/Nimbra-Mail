@@ -372,7 +372,7 @@ impl Nimbra {
                 .await;
             this.update(cx, |this, cx| {
                 if added.is_err() {
-                    this.tell(t!("scheduling-not-saved"));
+                    this.tell_failure(t!("scheduling-not-saved"));
                 }
                 this.reread_scheduled(cx);
                 this.watch_schedule(cx);
@@ -419,7 +419,7 @@ impl Nimbra {
                         .await;
                     this.update(cx, |this, cx| {
                         if removed.is_err() {
-                            this.tell(t!("scheduling-not-cancelled"));
+                            this.tell_failure(t!("scheduling-not-cancelled"));
                         }
                         this.reread_scheduled(cx);
                     })
@@ -536,13 +536,15 @@ impl Nimbra {
                     Some(SendReport::Sent(_)) => {
                         this.notice = Some(t!("scheduling-sent-now", subject = &subject))
                     }
-                    Some(SendReport::Gone) => this.tell(t!("scheduling-gone", subject = &subject)),
+                    Some(SendReport::Gone) => {
+                        this.tell_failure(t!("scheduling-gone", subject = &subject))
+                    }
                     // Never sent again by itself: it is in Drafts, off the schedule.
                     Some(SendReport::Unknown) => {
-                        this.tell(super::outgoing::maybe_sent_notice(&subject))
+                        this.tell_failure(super::outgoing::maybe_sent_notice(&subject))
                     }
                     Some(SendReport::NotSaved) | None => {
-                        this.tell(t!("scheduling-not-sent", subject = &subject))
+                        this.tell_failure(t!("scheduling-not-sent", subject = &subject))
                     }
                 }
                 this.reread_scheduled(cx);
@@ -621,7 +623,9 @@ impl Nimbra {
                 .id("send-scheduled-now")
                 .press_soft()
                 .when(sending, |b| b.opacity(0.6))
-                .tooltip(tip(t.dark, t!("scheduling-send-it-now"), send_key))
+                .role(gpui::Role::Button)
+                .aria_disabled(sending)
+                .labelled_tip(t.dark, t!("scheduling-send-it-now"), send_key)
                 .on_click(cx.listener(|this, _, _, cx| this.send_scheduled_now(cx))),
             )
             .child(div().w(dp(6.)))
@@ -631,7 +635,8 @@ impl Nimbra {
                     .id("change-time")
                     .relative()
                     .press(t)
-                    .tooltip(tip(t.dark, t!("scheduling-change-time-tip"), time_key))
+                    .role(gpui::Role::Button)
+                    .labelled_tip(t.dark, t!("scheduling-change-time-tip"), time_key)
                     // Where Change time's menu drops from, also when opened with H.
                     .child(
                         gpui::canvas(
@@ -654,12 +659,21 @@ impl Nimbra {
                 action_button(t, "x", &t!("scheduling-cancel"), !narrow)
                     .id("cancel-schedule")
                     .press(t)
-                    .tooltip(tip(t.dark, t!("scheduling-cancel-tip"), cancel_key))
+                    .role(gpui::Role::Button)
+                    .labelled_tip(t.dark, t!("scheduling-cancel-tip"), cancel_key)
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_schedule(cx))),
             )
             .child(div().flex_1())
             .when(!narrow, |d| {
-                d.child(div().flex_none().pr(dp(7.)).child(mono(when, t.text3)))
+                d.child(
+                    div()
+                        .id("scheduled-when")
+                        .role(gpui::Role::Label)
+                        .aria_label(when.clone())
+                        .flex_none()
+                        .pr(dp(7.))
+                        .child(mono(when, t.text3)),
+                )
             })
     }
 

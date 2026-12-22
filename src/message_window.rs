@@ -40,6 +40,10 @@ pub(super) struct MessageWindow {
     scrolled: crate::mail_views::Scrolled,
     /// A reply was just docked here (`reading::ToLatest`).
     to_latest: super::reading::ToLatest,
+    /// What can be pressed in the conversation, for Tab (`reader_keys`).
+    stops: super::reader_keys::Scope,
+    /// Gives the keys back to the window when the stop that had them goes.
+    _stop_lost: Option<gpui::Subscription>,
     /// The line under the toolbar while the thread or its emails load, as in the main
     /// window (`ui::LoadingLine`).
     loading_line: crate::ui::LoadingLine,
@@ -53,6 +57,8 @@ pub(super) struct MessageWindow {
     /// Where this window's Snooze button's menu drops from (its bottom-left), as last drawn.
     snooze_anchor: std::rc::Rc<std::cell::Cell<Option<gpui::Point<gpui::Pixels>>>>,
     _observe: gpui::Subscription,
+    /// Tells the app when this window is used (`watch_front`).
+    _front: Option<gpui::Subscription>,
     /// Keeps this window's frame in `Nimbra::window_frames` as it moves (set up with the
     /// first frame): a move alone draws nothing.
     _placement: Option<gpui::Subscription>,
@@ -115,12 +121,15 @@ impl MessageWindow {
             scroll: gpui::ScrollHandle::new(),
             scrolled: Default::default(),
             to_latest: Default::default(),
+            stops: Default::default(),
+            _stop_lost: None,
             loading_line: Default::default(),
             line_timer: None,
             unseen_since: Some(std::time::Instant::now()),
             asked: false,
             snooze_anchor: Default::default(),
             _observe: observe,
+            _front: None,
             _placement: None,
         }
     }
@@ -179,6 +188,32 @@ impl MessageWindow {
 
     pub(super) fn key(&self) -> &str {
         &self.key
+    }
+
+    /// Tells the app each time this window is used, so "the email I have open" is this
+    /// window's while it is the last of Nimbra's used (`Nimbra::front`).
+    pub(super) fn watch_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = self.owner.clone();
+        self._front = Some(cx.observe_window_activation(window, move |_, window, cx| {
+            if window.is_window_active() {
+                let handle = window.window_handle();
+                owner.update(cx, |n, _| n.front = Some(handle));
+            }
+        }));
+    }
+
+    /// The conversation this window shows, as an assistant may be told of it: none for an
+    /// email opened from a file (in no account) or sample mail (no thread id).
+    pub(super) fn shown(&self, n: &Nimbra) -> Option<crate::mcp::Shown> {
+        if self.from_file {
+            return None;
+        }
+        let mail = self.found(n).unwrap_or(&self.last);
+        Some(crate::mcp::Shown {
+            account: self.account.clone(),
+            thread: mail.id.clone()?,
+            subject: mail.subject.to_string(),
+        })
     }
 
     pub(super) fn account(&self) -> &str {
@@ -512,6 +547,9 @@ fn toolbar_width(worded: bool, cx: &App) -> f32 {
 
 impl Render for MessageWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Before anything is built: whether to build what only a screen reader needs (the
+        // conversation's text, `reading::speak`), as the main window does.
+        crate::a11y::note_listening(window);
         // Every window draws at the interface zoom.
         crate::ui::apply_zoom(window);
         // Messages that have finished folding here are folded, and the last frame's fold
@@ -656,7 +694,8 @@ impl Render for MessageWindow {
             super::reading::action_button(&t, name, &word, worded)
                 .id(("message-window-action", id))
                 .press(&t)
-                .tooltip(tip(
+                .role(gpui::Role::Button)
+                .labelled_tip(
                     t.dark,
                     label,
                     crate::shortcuts::label(match id {
@@ -664,9 +703,12 @@ impl Render for MessageWindow {
                         5 => "snooze",
                         _ => "mark-done",
                     }),
-                ))
+                )
         };
         let toolbar = div()
+            .id("message-window-toolbar")
+            .role(gpui::Role::Toolbar)
+            .aria_label(t!("actions-menu-conversation-a11y"))
             .flex()
             .flex_none()
             .items_center()
@@ -739,12 +781,14 @@ impl Render for MessageWindow {
                 };
                 icon_button(&t, glyph)
                     .id("message-window-read")
+                    .accessibility_id("message-window-read")
                     .press(&t)
-                    .tooltip(tip(
+                    .role(gpui::Role::Button)
+                    .labelled_tip(
                         t.dark,
                         crate::i18n::lookup(key, None),
                         crate::shortcuts::label("mark-unread"),
-                    ))
+                    )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.on_thread(window, cx, |n, _, cx| n.toggle_unread(cx))
                     }))
@@ -752,12 +796,19 @@ impl Render for MessageWindow {
             .child(
                 icon_button(&t, if m.starred { "star-fill" } else { "star" })
                     .id("message-window-star")
+                    .accessibility_id("message-window-star")
+                    .aria_toggled(if m.starred {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
                     .press(&t)
-                    .tooltip(tip(
+                    .role(gpui::Role::Button)
+                    .labelled_tip(
                         t.dark,
                         t!("reading-star"),
                         crate::shortcuts::label("toggle-star"),
-                    ))
+                    )
                     .when(m.starred, |d| d.bg(t.selected))
                     .on_click(cx.listener(|this, _, window, cx| this.star(window, cx))),
             )
@@ -766,14 +817,16 @@ impl Render for MessageWindow {
                 d.child(
                     icon_button(&t, "tag")
                         .id("message-window-label")
+                        .accessibility_id("message-window-label")
                         .relative()
                         .child(menus::anchor_for(&anchors, Menu::Labels))
                         .press(&t)
-                        .tooltip(tip(
+                        .role(gpui::Role::Button)
+                        .labelled_tip(
                             t.dark,
                             t!("reading-add-label"),
                             crate::shortcuts::label("label"),
-                        ))
+                        )
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.on_thread(window, cx, |n, window, cx| {
                                 n.toggle_menu(Menu::Labels, window, cx)
@@ -784,10 +837,12 @@ impl Render for MessageWindow {
             .child(
                 icon_button(&t, "folder-input")
                     .id("message-window-move")
+                    .accessibility_id("message-window-move")
                     .relative()
                     .child(menus::anchor_for(&anchors, Menu::MoveTo))
                     .press(&t)
-                    .tooltip(tip(t.dark, t!("reading-move-to"), ""))
+                    .role(gpui::Role::Button)
+                    .labelled_tip(t.dark, t!("reading-move-to"), "")
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.on_thread(window, cx, |n, window, cx| {
                             n.toggle_menu(Menu::MoveTo, window, cx)
@@ -797,10 +852,12 @@ impl Render for MessageWindow {
             .child(
                 icon_button(&t, "more")
                     .id("message-window-more")
+                    .accessibility_id("message-window-more")
                     .relative()
                     .child(menus::anchor_for(&anchors, Menu::More))
                     .press(&t)
-                    .tooltip(tip(t.dark, t!("reading-more-actions"), ""))
+                    .role(gpui::Role::Button)
+                    .labelled_tip(t.dark, t!("reading-more-actions"), "")
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.on_thread(window, cx, |n, window, cx| {
                             n.toggle_menu(Menu::More, window, cx)
@@ -813,6 +870,9 @@ impl Render for MessageWindow {
         // ever.
         let toolbar = if self.from_file {
             div()
+                .id("message-window-toolbar")
+                .role(gpui::Role::Toolbar)
+                .aria_label(t!("actions-menu-conversation-a11y"))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -833,12 +893,14 @@ impl Render for MessageWindow {
                 .child(
                     icon_button(&t, "printer")
                         .id("message-window-print")
+                        .accessibility_id("message-window-print")
                         .press(&t)
-                        .tooltip(tip(
+                        .role(gpui::Role::Button)
+                        .labelled_tip(
                             t.dark,
                             t!("actions-menu-print"),
                             crate::shortcuts::label("print"),
-                        ))
+                        )
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.print(crate::print::Scope::Message, cx)
                         })),
@@ -846,8 +908,10 @@ impl Render for MessageWindow {
                 .child(
                     icon_button(&t, "file-code")
                         .id("message-window-source")
+                        .accessibility_id("message-window-source")
                         .press(&t)
-                        .tooltip(tip(t.dark, t!("actions-menu-view-source"), ""))
+                        .role(gpui::Role::Button)
+                        .labelled_tip(t.dark, t!("actions-menu-view-source"), "")
                         .on_click(cx.listener(|this, _, window, cx| this.view_source(window, cx))),
                 )
         } else {
@@ -878,6 +942,7 @@ impl Render for MessageWindow {
                 fold_lead: &self.fold_lead,
                 scrolling: self.scrolled.moving(),
                 to_latest: (&self.scroll, &self.to_latest),
+                stops: &self.stops,
             };
             // Remote images held back: the buttons that load them here, or their sender's
             // from now on, as in the pane.
@@ -931,6 +996,10 @@ impl Render for MessageWindow {
             });
             let scroll = div()
                 .id("message-window-scroll")
+                // The window's content: the conversation, named by its subject.
+                .role(gpui::Role::Main)
+                .aria_label(m.shown_subject())
+                .accessibility_id("message-window-reader")
                 .flex_1()
                 .min_h(dp(0.))
                 .overflow_y_scroll()
@@ -954,6 +1023,16 @@ impl Render for MessageWindow {
         // the window's own view takes it, so its keys work again.
         let reply_gone =
             std::mem::replace(&mut self.had_reply, compose.is_some()) && compose.is_none();
+        if self._stop_lost.is_none() {
+            self._stop_lost = Some(cx.on_focus_lost(window, |this, window, cx| {
+                if window
+                    .focused(cx)
+                    .is_some_and(|focus| this.stops.owns(&focus))
+                {
+                    window.focus(&this.focus, cx);
+                }
+            }));
+        }
         if !self.focused_once || reply_gone {
             self.focused_once = true;
             window.focus(&self.focus, cx);
@@ -964,7 +1043,17 @@ impl Render for MessageWindow {
             n.selection_watch(self.layouts.clone(), cx)
                 .into_any_element()
         });
+        // The notice over this window, said from here: its pop-up never has the focus
+        // (`menus::notices`).
+        let said = self
+            .owner
+            .read(cx)
+            .window_notice_echo(window.window_handle());
         let root = div()
+            // The node that has the keyboard (`track_focus`), so a screen reader has the
+            // window's focus somewhere; what is in it is named by its own nodes.
+            .id("message-window")
+            .role(gpui::Role::Group)
             // Its last pixels at a fractional scale (`ui::backdrop`).
             .children(crate::ui::backdrop(t.surface))
             .relative()
@@ -972,6 +1061,7 @@ impl Render for MessageWindow {
             .flex_col()
             .size_full()
             .child(watch)
+            .children(said)
             .on_action(cx.listener(|this, _: &crate::input::Copy, _, cx| this.copy(cx)))
             // The same single-letter keys as in the main window, unless a reply is open here.
             .key_context(if raw_source.is_some() {
@@ -982,11 +1072,51 @@ impl Render for MessageWindow {
                 "Mail"
             })
             .track_focus(&self.focus)
+            // Tab into the conversation and through it, as in the main window
+            // (`reader_keys`); Esc on a stop gives the keys back to the window.
+            .on_action(
+                cx.listener(|this, _: &super::reader_keys::IntoReader, window, cx| {
+                    this.stops.enter(true, window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &super::reader_keys::IntoReaderLast, window, cx| {
+                    this.stops.enter(false, window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &super::reader_keys::StopNext, window, cx| {
+                    if !this.stops.step(true, window, cx) {
+                        window.focus(&this.focus, cx);
+                    }
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &super::reader_keys::StopPrev, window, cx| {
+                    if !this.stops.step(false, window, cx) {
+                        window.focus(&this.focus, cx);
+                    }
+                }),
+            )
+            .capture_any_mouse_down(|_, window, _| {
+                if crate::ui::set_keyboard_focus(false) {
+                    window.refresh();
+                }
+            })
+            .capture_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                if this.stops.has_focus(window) {
+                    window.focus(&this.focus, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
                 let here = window.window_handle();
                 this.owner.update(cx, |n, cx| {
                     if n.raw_source_in(here) {
                         n.close_raw_source(cx);
+                    } else {
+                        // The notice over this window (`menus::notices`).
+                        n.dismiss_window_notice(here, cx);
                     }
                 });
             }))

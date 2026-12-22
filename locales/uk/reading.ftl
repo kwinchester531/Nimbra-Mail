@@ -273,3 +273,10 @@ notes-edit = Змінити нотатку
 notes-placeholder = Напишіть нотатку для себе…
 notes-save = Зберегти нотатку
 notes-delete = Видалити нотатку
+
+
+## For screen readers (VoiceOver, Narrator, Orca)
+
+reading-message-a11y = Лист від { $sender }, { $when }
+reading-attachments-a11y = Вкладення
+reading-labels-a11y = Мітки
