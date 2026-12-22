@@ -4735,14 +4735,23 @@ impl Nimbra {
         };
         let (width, height) = (toast.width, toast.height);
         // Long enough to read it (`notices`); a failure, or one with a button to act on,
-        // stays until it is put away.
+        // stays until it is put away. Undo of a deleted note goes as Undo send does (10
+        // seconds when that is off).
         let said = self
             .notice_shown
             .clone()
             .unwrap_or_else(|| toast.text.clone());
         let failed = self.is_failure(&said);
-        let keep = failed || toast.action.is_some();
-        let shown_for = reading_time(&said);
+        let undoes = matches!(toast.action, Some(NoticeAction::RestoreNote(..)));
+        let keep = failed || toast.action.is_some() && !undoes;
+        let shown_for = if undoes {
+            Duration::from_secs(match self.settings.undo_send {
+                0 => 10,
+                s => s.into(),
+            })
+        } else {
+            reading_time(&said)
+        };
         // With where its button is on the keyboard, for a screen reader.
         let said = self.notice_spoken(&said);
         // Above the Undo pill when that is showing too.
