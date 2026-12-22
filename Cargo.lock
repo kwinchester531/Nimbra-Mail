@@ -3180,7 +3180,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.57.0",
 ]
 
 [[package]]
@@ -4226,7 +4226,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.112"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Flink-email-www#9abf63d97edee0e8802426b49c13ff2e6736abe8"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Flink-email-www#19a62f39ac84f0d04e4c6d5a31e7d6d4eeec533e"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
