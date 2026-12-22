@@ -197,6 +197,36 @@ pub(super) fn with_selection(
     out
 }
 
+/// The selection behind one line of text laid out as `layout`, painted under it rather
+/// than as a highlight: a highlight shapes the text in parts, and the lost kerning moves
+/// what follows it (the address after a sender's name) as the selection grows.
+pub(super) fn wash(
+    layout: gpui::TextLayout,
+    selected: Option<Range<usize>>,
+    color: Hsla,
+) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let Some(range) = selected.clone() else {
+                return;
+            };
+            let bounds = layout.bounds();
+            let x = |i| layout.position_for_index(i).map_or(bounds.right(), |p| p.x);
+            let (left, right) = (x(range.start), x(range.end));
+            window.paint_quad(gpui::fill(
+                gpui::Bounds::from_corners(
+                    gpui::point(left, bounds.top()),
+                    gpui::point(right, bounds.top() + layout.line_height()),
+                ),
+                color,
+            ));
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
 /// The text position under the pointer: in the block it is over, else the end of the
 /// nearest block above it (or the start of the first, above them all).
 fn point_at(layouts: &[(usize, gpui::TextLayout)], at: gpui::Point<gpui::Pixels>) -> Option<Point> {

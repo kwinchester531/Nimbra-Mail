@@ -4007,23 +4007,20 @@ impl Nimbra {
                                         let selected = self
                                             .selection_in(place)
                                             .and_then(|s| s.in_block(id, sender.len()));
-                                        let styled = StyledText::new(sender.clone())
-                                            .with_highlights(super::selection::with_selection(
-                                                Vec::new(),
+                                        let styled = StyledText::new(sender.clone());
+                                        let layout = styled.layout().clone();
+                                        self.select_on_press(id, layout.clone(), selectable, cx)
+                                            .relative()
+                                            .child(super::selection::wash(
+                                                layout,
                                                 selected,
                                                 t.violet.opacity(0.3),
-                                            ));
-                                        self.select_on_press(
-                                            id,
-                                            styled.layout().clone(),
-                                            selectable,
-                                            cx,
-                                        )
-                                        .flex_shrink_0()
-                                        .max_w(relative(0.7))
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(styled)
+                                            ))
+                                            .flex_shrink_0()
+                                            .max_w(relative(0.7))
+                                            .truncate()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(styled)
                                     })
                                     .children(super::certificates::security_seal(
                                         t,
