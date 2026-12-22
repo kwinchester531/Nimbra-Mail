@@ -57,12 +57,12 @@ impl Nimbra {
                 .items_center()
                 .gap(dp(8.))
                 .child(
-                    button(t, ButtonKind::Primary, &t!("notes-save"), None)
+                    button(t, ButtonKind::Secondary, &t!("notes-save"), Some("⌘↵"))
                         .id("note-save")
                         .on_click(cx.listener(|this, _, _, cx| this.save_note(cx))),
                 )
                 .child(
-                    button(t, ButtonKind::Secondary, &t!("notes-cancel"), None)
+                    button(t, ButtonKind::Ghost, &t!("notes-cancel"), Some("esc"))
                         .id("note-cancel")
                         .on_click(cx.listener(|this, _, _, cx| this.close_note(cx))),
                 )
