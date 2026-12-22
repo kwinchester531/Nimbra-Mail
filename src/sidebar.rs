@@ -1152,12 +1152,13 @@ impl Nimbra {
             None => label.name.clone(),
         };
         let selected = self.mailbox == view;
-        // Bold while it holds unread mail, as Gmail's; not a Drafts' total, nor Sent or Trash.
+        // Bold while it holds unread mail, as Gmail's; not a Drafts' total, nor Sent,
+        // Spam or Trash.
         let unread = count.is_some()
             && !(own && self.labels.get(index).is_some_and(|l| l.counts_total()))
             && !matches!(
                 role.map(keyboard::role_view),
-                Some(View::Sent | View::Trash)
+                Some(View::Sent | View::Spam | View::Trash)
             );
         // Cut with "…" to the room the row has at the sidebar's width now, so a
         // long name shows more as the sidebar is dragged wider, and less as it
@@ -1729,16 +1730,12 @@ impl Nimbra {
             let hover = t.hover;
             let title = self.title(view);
             let selected = self.mailbox == view;
-            // Its count is its unread (not Drafts' or Scheduled's total).
+            // Its count is its unread (not Drafts' or Scheduled's total). Spam keeps
+            // its count but not the bold: unread there is almost always junk.
             let unread = count.is_some()
                 && matches!(
                     view.base(),
-                    View::Inbox
-                        | View::Primary
-                        | View::Updates
-                        | View::Promotions
-                        | View::Social
-                        | View::Spam
+                    View::Inbox | View::Primary | View::Updates | View::Promotions | View::Social
                 );
             let look: crate::glide::Look = {
                 let (dark, title, count) = (t.dark, title.to_string(), count.clone());
