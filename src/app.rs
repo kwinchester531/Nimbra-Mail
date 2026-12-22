@@ -1137,6 +1137,9 @@ pub struct Nimbra {
     settings: crate::settings::Settings,
     /// What was copied last from a message's details, and when (shows "Copied").
     copied: Option<(String, std::time::Instant)>,
+    /// "Copied" in a tooltip at the pointer, while `copied` lasts, for an icon button
+    /// (`copy_with_tip`): the tooltip's view, and where the pointer was.
+    copied_tip: Option<(gpui::AnyView, gpui::Point<gpui::Pixels>)>,
     /// The details' copy buttons, opening (hovered) or closing, and since when, by key.
     copy_hover: HashMap<String, (bool, std::time::Instant)>,
     /// The details' chips' widths, and the room their lines have, as last laid out (design
@@ -2490,6 +2493,7 @@ impl Nimbra {
             signature_choices: Vec::new(),
             from_choices: Vec::new(),
             copied: None,
+            copied_tip: None,
             copy_hover: HashMap::new(),
             chip_sizes: Default::default(),
             parked: Vec::new(),
@@ -4113,12 +4117,38 @@ impl Nimbra {
             this.update(cx, |this, cx| {
                 if this.copied.as_ref().is_some_and(|(k, _)| *k == key) {
                     this.copied = None;
+                    this.copied_tip = None;
                     cx.notify();
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// `copy_text`, saying "Copied" in a tooltip at the pointer: for an icon button, whose
+    /// own tooltip a click closes.
+    fn copy_with_tip(
+        &mut self,
+        key: String,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dark = self.theme().dark;
+        let tip = crate::tooltip::build(dark, t!("reading-copied"), "".into(), window, cx);
+        self.copied_tip = Some((tip, window.mouse_position()));
+        self.copy_text(key, text, cx);
+    }
+
+    /// The tooltip `copy_with_tip` opened, while `key` shows as copied. Drawn by the button
+    /// it is about, in that button's window.
+    fn copied_tip(&self, key: &str) -> Option<AnyElement> {
+        let (tip, at) = self.copied_tip.clone()?;
+        self.copied
+            .as_ref()
+            .is_some_and(|(k, _)| k == key)
+            .then(|| gpui::deferred(gpui::anchored().position(at).child(tip)).into_any_element())
     }
 
     fn fail(&mut self, error: anyhow::Error, cx: &mut Context<Self>) {
