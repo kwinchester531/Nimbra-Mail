@@ -103,7 +103,12 @@ impl Nimbra {
                 .role(gpui::Role::Button)
                 .aria_label(t!("notes-edit"))
                 .cursor_pointer()
-                .child(div().flex_1().min_w(dp(0.)).child(linked(t, note.text)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .child(linked(t, note.text, self.account_of(m))),
+                )
                 .tooltip(crate::ui::tip(t.dark, t!("notes-edit"), ""))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(row) = this.row_of(&key.0, &key.1) {
@@ -224,15 +229,11 @@ impl Nimbra {
     }
 }
 
-/// A note's text with its web addresses links (`rich::from_text`), each opening in the
-/// browser; a click elsewhere on it reaches the card, to change it.
-fn linked(t: &Theme, text: String) -> AnyElement {
-    let links: Vec<(std::ops::Range<usize>, String)> =
-        nimbra_core::rich::from_text(vec![text.clone()])
-            .into_iter()
-            .flat_map(|block| block.spans)
-            .filter_map(|span| Some((span.range, span.link?)))
-            .collect();
+/// A note's text with its links (`notes::links`): a web address opens in the browser, an
+/// email address starts a message to it from `account`. A click elsewhere on it reaches
+/// the card, to change it.
+fn linked(t: &Theme, text: String, account: &str) -> AnyElement {
+    let links = notes::links(&text);
     if links.is_empty() {
         return text.into_any_element();
     }
@@ -248,10 +249,14 @@ fn linked(t: &Theme, text: String) -> AnyElement {
     let highlights = links.iter().map(|(range, _)| (range.clone(), style));
     let styled = StyledText::new(text).with_highlights(highlights);
     let (ranges, urls): (Vec<_>, Vec<_>) = links.into_iter().unzip();
+    let account = account.to_string();
     gpui::InteractiveText::new("note-links", styled)
-        .on_click(ranges, move |index, _, cx| {
+        .on_click(ranges, move |index, window, cx| {
             cx.stop_propagation();
-            cx.open_url(&urls[index]);
+            let (from, here) = (Some(account.clone()), Some(window.window_handle()));
+            if !crate::integration::mailto_from_mail(&urls[index], from, here) {
+                cx.open_url(&urls[index]);
+            }
         })
         .into_any_element()
 }

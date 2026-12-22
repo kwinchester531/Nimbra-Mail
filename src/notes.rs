@@ -114,6 +114,57 @@ pub fn one_line(text: &str) -> String {
     lines.join(" · ")
 }
 
+/// The links in a note, in order, with where each goes: web addresses with `http://` or
+/// `https://` (`rich::from_text`, as plain-text email has them) or `www.` (as https), and
+/// email addresses (mailto). A bare domain ("acme.com") is none: a file's name or a version
+/// looks the same.
+pub fn links(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
+    let mut found: Vec<(std::ops::Range<usize>, String)> =
+        nimbra_core::rich::from_text(vec![text.to_string()])
+            .into_iter()
+            .flat_map(|block| block.spans)
+            .filter_map(|span| Some((span.range, span.link?)))
+            .collect();
+    let mut at = 0;
+    for word in text.split_inclusive(char::is_whitespace) {
+        let start = at;
+        at += word.len();
+        let lead = word.len() - word.trim_start_matches(['(', '<', '"', '\'']).len();
+        let word = word
+            .trim_end()
+            .trim_end_matches(['.', ',', ')', ']', ';', ':', '!', '?', '\'', '"', '>'])
+            .trim_start_matches(['(', '<', '"', '\'']);
+        let range = start + lead..start + lead + word.len();
+        let dotted = |s: &str| {
+            let parts: Vec<&str> = s.split('.').collect();
+            parts.len() >= 2 && parts.iter().all(|p| !p.is_empty())
+        };
+        let link = if word.len() > 4
+            && word[..4].eq_ignore_ascii_case("www.")
+            && dotted(word.split('/').next().unwrap_or_default())
+        {
+            format!("https://{word}")
+        } else if let Some((name, domain)) = word.split_once('@')
+            && !name.is_empty()
+            && !name.contains(['/', ':'])
+            && dotted(domain)
+            && !domain.contains(['@', '/'])
+        {
+            format!("mailto:{word}")
+        } else {
+            continue;
+        };
+        if !found
+            .iter()
+            .any(|(r, _)| r.start < range.end && range.start < r.end)
+        {
+            found.push((range, link));
+        }
+    }
+    found.sort_by_key(|(range, _)| range.start);
+    found
+}
+
 /// Whether `text` has every word of `words`, in any case.
 pub fn has_words(text: &str, words: &str) -> bool {
     let text = text.to_lowercase();
@@ -313,6 +364,27 @@ pub fn forget_account(account: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notes_links_are_web_and_email_addresses_but_no_bare_domain() {
+        let text = "See https://x.example/a, www.fedex.com/track or mail (sam@acme.com). \
+                    Not report.pdf, v0.1.82, node.js or @handle.";
+        let links: Vec<(&str, String)> = links(text)
+            .into_iter()
+            .map(|(range, link)| (&text[range], link))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("https://x.example/a", "https://x.example/a".to_string()),
+                (
+                    "www.fedex.com/track",
+                    "https://www.fedex.com/track".to_string()
+                ),
+                ("sam@acme.com", "mailto:sam@acme.com".to_string()),
+            ]
+        );
+    }
 
     #[test]
     fn a_note_on_one_line_runs_its_lines_on() {
