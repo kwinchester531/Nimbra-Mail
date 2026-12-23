@@ -1622,6 +1622,21 @@ impl Nimbra {
         for i in &self.history {
             self.done[*i] = true;
         }
+        // A sent draft's conversation says Draft again only once listed without it.
+        if !self.sent_drafts.is_empty() {
+            let without: Vec<ThreadKey> = self
+                .mails
+                .iter()
+                .filter(|m| !crate::tally::latest_is_draft(&m.message_labels, m.listed_in))
+                .filter_map(|m| {
+                    let id = mail::thread_of_row(m.id.as_deref()?).to_string();
+                    Some((id, self.account_of(m).to_string()))
+                })
+                .collect();
+            for key in without {
+                self.sent_drafts.remove(&key);
+            }
+        }
         // Discarded drafts stay hidden while their delete is on its way, and until the
         // listing no longer has them.
         // Only in Drafts: a reply's draft has its conversation's id (`leave_out_hidden_drafts`).

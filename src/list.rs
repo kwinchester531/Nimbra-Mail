@@ -4015,6 +4015,7 @@ impl Nimbra {
         !matches!(self.mailbox.base(), View::Drafts | View::Scheduled)
             && crate::tally::latest_is_draft(&m.message_labels, m.listed_in)
             && !self.has_on_its_way(m)
+            && !self.draft_went(m)
     }
 
     /// Row `m` in words, as a screen reader says it: how it stands (unread, starred,

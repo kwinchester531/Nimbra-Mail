@@ -685,6 +685,10 @@ impl Nimbra {
                     .chain(answered_in)
                     .collect::<HashSet<String>>()
                 {
+                    if had_draft {
+                        let key = mail::thread_of_row(&thread).to_string();
+                        self.sent_drafts.insert((key, job.account.clone()));
+                    }
                     self.reload_sent_in(&job.account, &thread, cx);
                 }
                 // Its sending pill says "Sent" (since the server took it, or now, if it's
@@ -1752,6 +1756,19 @@ impl Nimbra {
                 .iter()
                 .any(|w| w.account == account && w.thread == thread)
         })
+    }
+
+    /// Whether the draft in the conversation row `m` is of was sent here, though the row
+    /// may still list it (`sent_drafts`).
+    pub(super) fn draft_went(&self, m: &Mail) -> bool {
+        !self.sent_drafts.is_empty()
+            && m.id.as_deref().is_some_and(|id| {
+                let key = (
+                    mail::thread_of_row(id).to_string(),
+                    self.account_of(m).to_string(),
+                );
+                self.sent_drafts.contains(&key)
+            })
     }
 
     /// Lays out `account`'s conversation `thread` again when a reply is on its way to it:

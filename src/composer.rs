@@ -3689,6 +3689,11 @@ impl Nimbra {
             .clone()
             .zip(composer.draft_id.clone())
             .filter(|_| ok);
+        // A new draft in a conversation whose last one went: its rows say Draft again.
+        if ok && let Some(thread) = composer.draft_thread() {
+            let thread = mail::thread_of_row(&thread).to_string();
+            self.sent_drafts.remove(&(thread, now_from.clone()));
+        }
         if let Some((old, new)) = &moved {
             self.redraft_row(&now_from, old, new, cx);
         }

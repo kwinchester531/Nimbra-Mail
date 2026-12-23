@@ -1110,6 +1110,9 @@ pub struct Nimbra {
     /// Rows of discarded drafts, hidden through every listing (`install`) until a listing
     /// after their delete (`true` once it went through) no longer has them.
     hidden_drafts: HashMap<ThreadKey, bool>,
+    /// Conversations (by thread) whose draft was sent here: rows listed before it went show
+    /// no Draft tag until a listing has the draft gone or a new one is saved there.
+    sent_drafts: HashSet<ThreadKey>,
     /// Rows deleted in Drafts whose drafts are deleted for good once Undo is over
     /// (`discard_listed`); Undo takes them out.
     discarding: HashSet<ThreadKey>,
@@ -2576,6 +2579,7 @@ impl Nimbra {
             closed_drafts: Vec::new(),
             replaced: None,
             hidden_drafts: HashMap::new(),
+            sent_drafts: HashSet::new(),
             discarding: HashSet::new(),
             saved_drafts: HashMap::new(),
             pruned: HashMap::new(),
