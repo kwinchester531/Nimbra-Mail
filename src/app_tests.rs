@@ -3321,6 +3321,24 @@ fn a_reply_sent_from_drafts_leaves_its_conversation_in_the_inbox() {
 }
 
 #[test]
+fn a_draft_sent_while_the_inbox_shows_leaves_its_conversation_there() {
+    // Sent from Drafts, the inbox opened before the server took it: the draft leaves
+    // Drafts (`show_draft_row`), not its conversation the inbox lists by the same id.
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        n.selected = row;
+        n.show_draft_row(None, "t1", false, cx);
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        assert!(n.visible().contains(&row), "t1 still shows in the inbox");
+        assert_eq!(n.selected, row, "and stays open");
+    });
+}
+
+#[test]
 fn a_conversation_with_a_reply_on_its_way_stays_shown_while_it_is_read_again() {
     // Its draft makes it a conversation with a draft, whose old text is not kept shown;
     // but the draft is left out while the reply shows in its place.

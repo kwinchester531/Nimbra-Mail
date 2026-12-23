@@ -2937,6 +2937,11 @@ impl Nimbra {
             let total = if show { 1 } else { -1 };
             self.shift_counts(&account, &[("DRAFT".to_string(), 0, total)]);
         }
+        // Only Drafts lists the draft's row: elsewhere the same id is its conversation's
+        // (a reply's draft), which stays (sent from Drafts, then the inbox opened).
+        if self.mailbox.base() != View::Drafts {
+            return;
+        }
         let mut changed = false;
         for index in 0..self.mails.len() {
             let mail = &self.mails[index];
