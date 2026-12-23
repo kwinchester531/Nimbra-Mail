@@ -4009,21 +4009,20 @@ impl Nimbra {
                     })
                     // The latest message's own sender, as the others', not the row's: a
                     // reply drafted in the conversation makes the row's yours until the next
-                    // check, also once the draft is discarded. Drafts lists your own, and a
-                    // message not read yet has no sender of its own.
+                    // check, also once the draft is discarded, and in Drafts the row names
+                    // the draft's recipient. A message not read yet has no sender of its own.
                     .child({
-                        let face =
-                            if index == 0 && (self.in_drafts() || header.from.address.is_empty()) {
-                                self.sender_avatar(mail, self.in_drafts(), 28.)
-                            } else {
-                                self.face_held(
-                                    &header.from.address,
-                                    super::pictures::held(header.own_copy, header.authenticity),
-                                    tone,
-                                    &initials,
-                                    28.,
-                                )
-                            };
+                        let face = if index == 0 && header.from.address.is_empty() {
+                            self.sender_avatar(mail, self.in_drafts(), 28.)
+                        } else {
+                            self.face_held(
+                                &header.from.address,
+                                super::pictures::held(header.own_copy, header.authenticity),
+                                tone,
+                                &initials,
+                                28.,
+                            )
+                        };
                         // Initials: a click picks their colour (`Menu::AvatarColor`).
                         let menu = Menu::AvatarColor(index);
                         div()
