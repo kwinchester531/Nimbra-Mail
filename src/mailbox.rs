@@ -1040,6 +1040,7 @@ impl Nimbra {
                     match result {
                         Ok(Opened::Kept(kept)) => {
                             this.take_kept(&account, *kept);
+                            this.refill_if_on_its_way(&account, &id, cx);
                             filled += 1;
                         }
                         Ok(Opened::Fetched(messages)) => {
@@ -1048,6 +1049,7 @@ impl Nimbra {
                             {
                                 this.mails[row].fill(messages);
                                 this.keep_loaded(&account, &this.mails[row]);
+                                this.refill_if_on_its_way(&account, &id, cx);
                                 filled += 1;
                             }
                         }
@@ -3789,7 +3791,9 @@ impl Nimbra {
                 }
                 let result = match result {
                     Ok(Opened::Kept(row)) => {
-                        if let Some(at) = this.take_kept(&account, *row) {
+                        let at = this.take_kept(&account, *row);
+                        this.refill_if_on_its_way(&account, &id, cx);
+                        if let Some(at) = at {
                             this.open_found(at);
                         }
                         this.answer_waiting(&key, cx);

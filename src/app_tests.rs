@@ -3301,6 +3301,39 @@ fn a_reply_sent_stays_while_its_draft_is_still_listed_and_its_copy_is_not() {
 }
 
 #[test]
+fn a_conversation_with_a_reply_on_its_way_stays_shown_while_it_is_read_again() {
+    // Its draft makes it a conversation with a draft, whose old text is not kept shown;
+    // but the draft is left out while the reply shows in its place.
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    reply_waiting_to_go(&fake, &nimbra, cx);
+    nimbra.update(cx, |n, cx| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        n.selected = row;
+        let mut fresh = n.mails.clone();
+        let anew = &mut fresh[row];
+        anew.loaded = false;
+        anew.body = Default::default();
+        anew.html = None;
+        anew.labels.push("DRAFT".into());
+        anew.snippet = "A longer preview".into();
+        n.install(fresh, cx);
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        assert!(!n.mails[row].loaded, "to be read again");
+        let shown = n.with_held(|n| {
+            n.mails[row].loaded
+                && n.mails[row]
+                    .messages()
+                    .iter()
+                    .any(|m| m.header.message_id.starts_with("on-its-way:"))
+        });
+        assert!(shown, "the reply still shows");
+    });
+}
+
+#[test]
 fn a_reply_sent_gives_way_to_its_copy_from_the_address_it_went_from() {
     // Microsoft says nothing of the account's own copies: the one listed in the
     // conversation is known by its From.

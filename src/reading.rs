@@ -1039,7 +1039,9 @@ impl Nimbra {
         let held = self.held.as_ref()?;
         let now = self.mails.get(self.selected).filter(|m| !m.loaded)?;
         let same = self.thread_key(held) == self.thread_key(now);
-        let draft = crate::data::has_draft(held) || crate::data::has_draft(now);
+        // A reply on its way shows in place of its draft (`add_on_its_way`): kept too.
+        let draft = (crate::data::has_draft(held) || crate::data::has_draft(now))
+            && !self.has_on_its_way(now);
         (same && !draft).then(|| crate::data::with_messages_of(held, now))?
     }
 

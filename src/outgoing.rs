@@ -470,6 +470,11 @@ impl Nimbra {
                     if serial.is_some_and(|serial| this.show_sent(serial, cx)) {
                         saying.set(true);
                     }
+                    // Its copy may be listed before it is found in Sent (Gmail files it as
+                    // it takes it): it gives way to it from now.
+                    if let Some(serial) = serial {
+                        this.on_its_way_taken(serial, cx);
+                    }
                 })
                 .ok();
             }
@@ -1736,6 +1741,24 @@ impl Nimbra {
         })
     }
 
+    /// Lays out `account`'s conversation `thread` again when a reply is on its way to it:
+    /// after it was filled from elsewhere than `load_body`'s fetch (the mail kept here, a
+    /// read ahead), which knows nothing of it.
+    pub(super) fn refill_if_on_its_way(
+        &mut self,
+        account: &str,
+        thread: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .on_its_way
+            .iter()
+            .any(|w| w.account == account && w.thread == thread)
+        {
+            self.refill_on_its_way(account, thread, cx);
+        }
+    }
+
     /// Takes the reply `serial` sent back out of its conversation: undone, or not sent.
     pub(super) fn drop_on_its_way(&mut self, serial: u64, cx: &mut Context<Self>) {
         let Some(at) = self.on_its_way.iter().position(|w| w.serial == serial) else {
@@ -1832,13 +1855,26 @@ impl Nimbra {
         messages.sort_by_key(|m| m.timestamp_ms);
     }
 
+    /// The server took the reply `serial`, which is still being looked for in Sent: a copy
+    /// of it its conversation already lists takes its place now.
+    fn on_its_way_taken(&mut self, serial: u64, cx: &mut Context<Self>) {
+        let Some(w) = self.on_its_way.iter().find(|w| w.serial == serial) else {
+            return;
+        };
+        let (account, thread) = (w.account.clone(), w.thread.clone());
+        self.on_its_way_sent(serial, cx);
+        self.refill_on_its_way(&account, &thread, cx);
+    }
+
     /// The reply `serial` was taken by the server: its own copy is looked for in its
     /// conversation from now, and it goes by itself after `ON_ITS_WAY_FOR`. The conversation
     /// it is in, to read again.
     fn on_its_way_sent(&mut self, serial: u64, cx: &mut Context<Self>) -> Option<String> {
         let w = self.on_its_way.iter_mut().find(|w| w.serial == serial)?;
-        w.sent = true;
         let thread = w.thread.clone();
+        if std::mem::replace(&mut w.sent, true) {
+            return Some(thread);
+        }
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(ON_ITS_WAY_FOR).await;
             this.update(cx, |this, cx| this.drop_on_its_way(serial, cx))
