@@ -627,10 +627,20 @@ impl Nimbra {
     }
 
     /// `composer`'s message went: sent from a draft, the draft is out of Drafts, as is its
-    /// count. Again changes nothing.
+    /// count, and its conversation's rows say Draft no more (`sent_drafts`). Again changes
+    /// nothing.
     fn sent_from_draft(&mut self, composer: &Composer, cx: &mut Context<Self>) {
         if composer.draft_id.is_none() {
             return;
+        }
+        let account = composer
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let answers = composer.answers.as_ref().map(|(_, thread)| thread.clone());
+        for thread in composer.draft_thread().into_iter().chain(answers) {
+            let thread = mail::thread_of_row(&thread).to_string();
+            self.sent_drafts.insert((thread, account.clone()));
         }
         let Some(id) = composer.listed_as.clone() else {
             return;
@@ -685,10 +695,6 @@ impl Nimbra {
                     .chain(answered_in)
                     .collect::<HashSet<String>>()
                 {
-                    if had_draft {
-                        let key = mail::thread_of_row(&thread).to_string();
-                        self.sent_drafts.insert((key, job.account.clone()));
-                    }
                     self.reload_sent_in(&job.account, &thread, cx);
                 }
                 // Its sending pill says "Sent" (since the server took it, or now, if it's
