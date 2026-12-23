@@ -3237,6 +3237,16 @@ fn a_reply_s_conversation_shows_the_message_as_it_went_once_it_is_sent() {
         "in place of the one shown from Send: {shown:?}"
     );
     assert!(!on_its_way(&shown), "{shown:?}");
+    // Its email shown carries on as the copy's, rather than loading again.
+    nimbra.read_with(cx, |n, _| {
+        assert!(
+            n.took_over
+                .iter()
+                .any(|(from, to)| from.starts_with("on-its-way:") && to.contains(&draft)),
+            "{:?}",
+            n.took_over
+        );
+    });
     // Nor is it kept on this Mac: only this run shows it.
     nimbra.read_with(cx, |n, _| {
         let row = n.row_of("t1", &n.account_id).expect("t1 is listed");

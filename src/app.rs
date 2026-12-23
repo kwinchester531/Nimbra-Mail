@@ -1733,6 +1733,9 @@ pub struct Nimbra {
     undo_sending: Option<u64>,
     /// Replies shown in their conversations from Send until listed there (`OnItsWay`).
     on_its_way: Vec<outgoing::OnItsWay>,
+    /// Replies on their way whose own copy took their place, by Message-ID (theirs, the
+    /// copy's): the email shown carries on as the copy's (`MailViews::carry`).
+    took_over: Vec<(String, String)>,
     undo_gen: usize,
     /// The pill in `undo_window` was offered by the command being handled and follows no
     /// action yet: an action that command begins shows in it (`toast_job`).
@@ -2660,6 +2663,7 @@ impl Nimbra {
             undo_window: None,
             undo_sending: None,
             on_its_way: Vec::new(),
+            took_over: Vec::new(),
             undo_gen: 0,
             undo_free: false,
             frame: None,
