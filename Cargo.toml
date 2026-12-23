@@ -215,3 +215,6 @@ accesskit_atspi_common = { path = "third_party/gpui/accesskit_atspi_common" }
 # rev on nimbra-core's tag's commit. Drop it once the imap crate uses an imap-proto that
 # does all four.
 imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "cd4dfababd6e5639f6639c8873c9697513e884b9" }
+
+[patch."https://github.com/nimbra-mail/core"]
+nimbra-core = { git = "https://github.com/kwinchester531/core", branch = "feat/attachments-above" }
