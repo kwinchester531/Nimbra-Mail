@@ -81,7 +81,11 @@ const OTHER: &[&str] = &[
     "desconto",
     "réduction",
     "parrainage",
-    // A booking's or a program's own codes: "Hotel code", "Rate code", "Exit code".
+];
+
+/// Words that do so only before it, a booking's or a program's own ("Hotel code", "Exit
+/// code"): after it they are the sentence going on ("Here is your code. Return to the app").
+const OTHER_BEFORE: &[&str] = &[
     "hotel",
     "rate",
     "room",
@@ -141,7 +145,7 @@ pub fn code(subject: &str, blocks: &[Block]) -> Option<String> {
     let (mut alone, mut inline) = (Vec::new(), Vec::new());
     for (i, line) in lines.iter().enumerate() {
         if let Some(code) = whole_line(line) {
-            if (naming[0] || named_near(&lines, &naming, i)) && !labelled(&lines, &naming, i) {
+            if naming[0] || (named_near(&lines, &naming, i) && !labelled(&lines, &naming, i)) {
                 alone.push(code);
             }
             continue;
@@ -170,6 +174,7 @@ fn named_near(lines: &[String], naming: &[bool], i: usize) -> bool {
 
 /// Whether the line before line `i` is a label that is not a code's, so the number under
 /// it is that label's value: a table's cells come one per line ("Hotel ID", then "12345").
+/// Not asked when the subject names a code: the line may be a greeting or a logo's name.
 fn labelled(lines: &[String], naming: &[bool], i: usize) -> bool {
     let Some(j) = (1..i).rev().find(|&j| !lines[j].trim().is_empty()) else {
         return false;
@@ -280,9 +285,8 @@ fn other_kind(text: &str, at: usize, end: usize) -> bool {
         .unwrap_or_default();
     // "Post" and the like name the code only when written apart from it, or as one word
     // ending in "code" ("postcode", "barcode").
-    OTHER.contains(&word_before)
-        || OTHER.contains(&word_after)
-        || OTHER.iter().any(|o| text[..at].ends_with(o))
+    let mut before = OTHER.iter().chain(OTHER_BEFORE);
+    OTHER.contains(&word_after) || before.any(|o| *o == word_before || text[..at].ends_with(o))
 }
 
 /// The code a sentence names: its one number, near the word for a code, with no
@@ -590,6 +594,21 @@ mod tests {
             found("Ihr Anmeldecode", &["Ihr Anmeldecode lautet 482913"]),
             Some("482913".into())
         );
+    }
+
+    #[test]
+    fn a_sign_in_code_is_found_whatever_line_is_over_it() {
+        let subject = "Your verification code";
+        for line in ["Hi Mira", "Acme", "Use this to sign in:"] {
+            let code = found(subject, &[line, "482913"]);
+            assert_eq!(code, Some("482913".into()), "{line}");
+        }
+        for line in [
+            "Here is your code: 482913. Return to the app to enter it.",
+            "482913 is your code. Return to the app.",
+        ] {
+            assert_eq!(found("Sign in", &[line]), Some("482913".into()), "{line}");
+        }
     }
 
     #[test]
