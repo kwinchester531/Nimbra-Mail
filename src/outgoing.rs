@@ -474,6 +474,12 @@ impl Nimbra {
                     // it takes it): it gives way to it from now.
                     if let Some(serial) = serial {
                         this.on_its_way_taken(serial, cx);
+                        // Its draft goes from Drafts now, not once its copy is in Sent too.
+                        if let Some(at) = this.parked.iter().position(|(_, c)| c.serial == serial) {
+                            let composer = this.parked.remove(at);
+                            this.sent_from_draft(&composer.1, cx);
+                            this.parked.insert(at, composer);
+                        }
                     }
                 })
                 .ok();
@@ -620,6 +626,23 @@ impl Nimbra {
         }
     }
 
+    /// `composer`'s message went: sent from a draft, the draft is out of Drafts, as is its
+    /// count. Again changes nothing.
+    fn sent_from_draft(&mut self, composer: &Composer, cx: &mut Context<Self>) {
+        if composer.draft_id.is_none() {
+            return;
+        }
+        let Some(id) = composer.listed_as.clone() else {
+            return;
+        };
+        let account = composer.account.clone();
+        self.show_draft_row(account.clone(), &id, false, cx);
+        let account = account.unwrap_or_else(|| self.account_id.clone());
+        if let Some(deleted) = self.hidden_drafts.get_mut(&(id, account)) {
+            *deleted = true;
+        }
+    }
+
     /// Gmail answered a send, or could not be reached. Its account may not be the one
     /// shown, and may not have been when it was sent.
     fn send_ended(
@@ -647,17 +670,7 @@ impl Nimbra {
                     answered = composer.answers.clone();
                     conversation = composer.draft_thread();
                     had_draft = composer.draft_id.is_some();
-                    // Sent from a draft: it is out of Drafts, as is its count.
-                    if composer.draft_id.is_some()
-                        && let Some(id) = composer.listed_as.clone()
-                    {
-                        let account = composer.account.clone();
-                        self.show_draft_row(account.clone(), &id, false, cx);
-                        let account = account.unwrap_or_else(|| self.account_id.clone());
-                        if let Some(deleted) = self.hidden_drafts.get_mut(&(id, account)) {
-                            *deleted = true;
-                        }
-                    }
+                    self.sent_from_draft(&composer, cx);
                 }
                 // A count asked for while it was on its way may still have its draft, and
                 // one asked for as it went can too: asked again once the server caught up.
