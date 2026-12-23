@@ -2900,6 +2900,8 @@ impl Nimbra {
             .unwrap_or(0)
             + 1;
         let is_draft = self.mailbox.base() == View::Drafts && !self.is_demo();
+        // Sent and waiting out its undo delay: Undo, not editing, brings it back.
+        let editable = is_draft && !self.draft_sending(m);
         let scheduled = self.in_scheduled() && self.open_waiting().is_some();
         let original = self.original_on();
         let thread = self.original_thread(m);
@@ -3088,7 +3090,7 @@ impl Nimbra {
                     // A message waiting to be sent: what can be done to it, and no more.
                     .when(scheduled, |d| self.scheduled_actions(d, t, narrow, cx))
                     .when(!scheduled, |d| {
-                        d.when(is_draft, |d| {
+                        d.when(editable, |d| {
                             d.child(div().w(dp(6.)))
                                 .child(crate::ui::glow(
                                     button(t, ButtonKind::Primary, &t!("reading-edit-draft"), None)
@@ -3185,7 +3187,7 @@ impl Nimbra {
                         })
                         // Clicking a draft's text opens it in the editor (in the reader: a
                         // web view keeps its clicks).
-                        .when(is_draft, |d| {
+                        .when(editable, |d| {
                             d.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
                                 this.open_draft(this.selected, false, cx)
                             }))
