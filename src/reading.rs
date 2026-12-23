@@ -1041,7 +1041,7 @@ impl Nimbra {
         let same = self.thread_key(held) == self.thread_key(now);
         // A reply on its way shows in place of its draft (`add_on_its_way`): kept too.
         let draft = (crate::data::has_draft(held) || crate::data::has_draft(now))
-            && !self.has_on_its_way(now);
+            && !self.has_on_its_way(now, true);
         (same && !draft).then(|| crate::data::with_messages_of(held, now))?
     }
 

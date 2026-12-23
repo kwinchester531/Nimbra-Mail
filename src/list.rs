@@ -4014,7 +4014,7 @@ impl Nimbra {
     pub(super) fn latest_is_draft(&self, m: &Mail) -> bool {
         !matches!(self.mailbox.base(), View::Drafts | View::Scheduled)
             && crate::tally::latest_is_draft(&m.message_labels, m.listed_in)
-            && !self.has_on_its_way(m)
+            && !self.has_on_its_way(m, false)
             && !self.draft_went(m)
     }
 

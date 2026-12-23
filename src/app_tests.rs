@@ -3185,7 +3185,7 @@ fn a_sent_draft_s_row_listed_from_before_does_not_say_draft() {
     let row_says = |nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext| {
         nimbra.update(cx, |n, _| {
             let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
-            assert!(!n.has_on_its_way(&n.mails[row]));
+            assert!(!n.has_on_its_way(&n.mails[row], false));
             n.mails[row].row.message_labels = vec![vec!["INBOX".into()], vec!["DRAFT".into()]];
             n.latest_is_draft(&n.mails[row])
         })
@@ -3337,6 +3337,138 @@ fn a_reply_sent_stays_while_its_draft_is_still_listed_and_its_copy_is_not() {
     cx.run_until_parked();
     let shown = shown_in_t1(&nimbra, cx);
     assert!(on_its_way(&shown), "until its copy is listed: {shown:?}");
+}
+
+/// t1 (one message, m1) opened beside the list, and a reply to it written and closed to
+/// keep (`typed`: saved as typing paused, before it closed; `offline`: the server can't
+/// be reached as it closes). What t1 shows right after (`shown_in_t1`).
+fn reply_kept(
+    fake: &Arc<Fake>,
+    nimbra: &Entity<Nimbra>,
+    typed: bool,
+    offline: bool,
+    cx: &mut gpui::VisualTestContext,
+) -> Vec<String> {
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+    cx.run_until_parked();
+    cx.simulate_input("Nah all good. Thanks.");
+    if typed {
+        wait(cx, Duration::from_secs(5));
+    }
+    fake.offline
+        .store(offline, std::sync::atomic::Ordering::SeqCst);
+    nimbra.update(cx, |n, cx| n.close_compose(cx));
+    // At once, before any answer from the server.
+    shown_in_t1(nimbra, cx)
+}
+
+/// The Message-ID of the draft `fake` saved last (`draft-message-N` for `draft-N`).
+fn last_draft(fake: &Fake) -> String {
+    let drafts = fake.drafts.lock().unwrap();
+    let id = drafts
+        .keys()
+        .max_by_key(|id| id.trim_start_matches("draft-").parse::<u64>().unwrap_or(0))
+        .expect("a draft saved");
+    id.replace("draft-", "draft-message-")
+}
+
+#[test]
+fn a_reply_closed_to_keep_shows_as_its_draft_at_once_until_the_server_lists_it() {
+    for typed in [false, true] {
+        let fake = Fake::new("me@example.com");
+        fake.add_message("t1", "m1", &["INBOX"], 1_000);
+        let mut app = gpui::TestAppContext::single();
+        let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+        let shown = reply_kept(&fake, &nimbra, typed, false, cx);
+        assert!(
+            on_its_way(&shown),
+            "typed {typed}: shown from Close: {shown:?}"
+        );
+        let draft_shown = nimbra.read_with(cx, |n, _| {
+            let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+            n.mails[row]
+                .messages()
+                .last()
+                .is_some_and(|m| m.header.draft)
+        });
+        assert!(draft_shown, "as a draft");
+        // Saved; the server does not list it in t1 yet: it stays.
+        cx.run_until_parked();
+        let shown = shown_in_t1(&nimbra, cx);
+        assert!(on_its_way(&shown), "typed {typed}: saved: {shown:?}");
+        // Listed now: the saved draft shows in its place, once.
+        let draft = last_draft(&fake);
+        fake.add_message("t1", &draft, &["DRAFT"], 2_000);
+        nimbra.update(cx, |n, cx| {
+            let account = n.account_id.clone();
+            n.load_body("t1".into(), account, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            shown_in_t1(&nimbra, cx),
+            ["m1", draft.as_str()],
+            "typed {typed}"
+        );
+    }
+}
+
+#[test]
+fn a_reply_whose_draft_is_not_saved_goes_from_its_conversation_and_comes_back_to_say_so() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let shown = reply_kept(&fake, &nimbra, false, true, cx);
+    assert!(on_its_way(&shown), "shown from Close: {shown:?}");
+    cx.run_until_parked();
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1"], "not saved");
+    nimbra.read_with(cx, |n, _| {
+        let composer = n.compose.as_ref().expect("back on screen");
+        assert!(composer.error.is_some(), "saying why");
+    });
+}
+
+#[test]
+fn a_reply_sent_from_drafts_and_undone_shows_its_draft_in_its_conversation_again() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    reply_kept(&fake, &nimbra, false, false, cx);
+    cx.run_until_parked();
+    let draft = last_draft(&fake);
+    fake.add_message("t1", &draft, &["DRAFT"], 2_000);
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.load_body("t1".into(), account, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(shown_in_t1(&nimbra, cx), ["m1", draft.as_str()]);
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.open_draft(0, false, cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("secondary-enter");
+    cx.run_until_parked();
+    nimbra.update(cx, |nimbra, cx| nimbra.undo(cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        shown_in_t1(&nimbra, cx),
+        ["m1", draft.as_str()],
+        "taken back"
+    );
 }
 
 #[test]
