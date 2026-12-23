@@ -878,6 +878,25 @@ impl MailViews {
         true
     }
 
+    /// Moves the views of the message keyed `from` (`id_key`) to the message `to`, which has
+    /// none: the same email under another id (a reply shown as sent, then its own copy
+    /// listed in its place), shown on rather than loaded again into a new view, blank
+    /// until it has.
+    pub fn carry(&mut self, from: &str, to: &str) {
+        for (from, to) in [
+            (history_key(from), history_key(to)),
+            (from.into(), to.into()),
+        ] {
+            if self.slots.contains_key(&to) {
+                continue;
+            }
+            if let Some(slot) = self.slots.remove(&from) {
+                self.left.retain(|key| *key != from);
+                self.slots.insert(to, slot);
+            }
+        }
+    }
+
     /// The key of the view `id`, while there is one.
     fn key_of(&self, id: u64) -> Option<String> {
         self.slots
@@ -1417,8 +1436,13 @@ pub fn message_key(thread: &str, mail: &crate::data::Row, index: usize) -> Strin
     } else if headers().filter(|h| h.message_id == id).nth(1).is_some() {
         format!("{thread}<{id}>#{index}")
     } else {
-        format!("{thread}<{id}>")
+        id_key(thread, id)
     }
+}
+
+/// The key of `thread`'s message with Message-ID `id`, one no other message there has.
+pub fn id_key(thread: &str, id: &str) -> String {
+    format!("{thread}<{id}>")
 }
 
 #[cfg(test)]
