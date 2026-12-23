@@ -3715,7 +3715,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4801,7 +4801,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.124"
-source = "git+https://github.com/kwinchester531/core?branch=fix%2Fdraft-save-unanswered#e905b73e8b6d6b1304695abd27f8cad5088f02d5"
+source = "git+https://github.com/kwinchester531/core?branch=fix%2Ftimeout-not-offline#5307e114350551ec28a90fe5756b04eae9dc89bb"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
