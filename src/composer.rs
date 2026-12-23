@@ -2563,7 +2563,7 @@ impl Nimbra {
         let Some(thread_id) = mail.id.clone() else {
             return;
         };
-        if self.compose.is_some() || self.draft_saving(mail) {
+        if self.compose.is_some() || self.draft_saving(mail) || self.draft_sending(mail) {
             return;
         }
         // Already open in another window: that one comes forward, so two composers never
@@ -2820,6 +2820,8 @@ impl Nimbra {
                 }
                 match (result, wanted) {
                     // Opened from the main window's Drafts: in its composer (`desk.rs`).
+                    // Sent while it was fetched: Undo brings its composer back.
+                    (Ok(_), Some(_)) if this.sending_draft(&key.0, &key.1) => {}
                     (Ok(draft), Some(in_window)) if !this.desk_busy(None) => {
                         let (thread, account) = key;
                         this.on_desk(None, cx, |this, cx| {
@@ -3275,6 +3277,24 @@ impl Nimbra {
                 .parked
                 .iter()
                 .any(|(kind, c)| its(c) && (c.saving || *kind == Parked::Closing))
+    }
+
+    /// The draft in this row was sent and waits out its undo delay, or is going now: it
+    /// does not open again, as Undo is what brings its composer back.
+    pub(super) fn draft_sending(&self, mail: &Mail) -> bool {
+        mail.id
+            .as_deref()
+            .is_some_and(|id| self.sending_draft(id, self.account_of(mail)))
+    }
+
+    /// `draft_sending` for the draft listed as thread `id` of `account`.
+    fn sending_draft(&self, id: &str, account: &str) -> bool {
+        let shown = self.account_id.as_str();
+        self.parked.iter().any(|(kind, c)| {
+            matches!(kind, Parked::Sending | Parked::InFlight)
+                && c.listed_as.as_deref() == Some(id)
+                && c.account.as_deref().unwrap_or(shown) == account
+        })
     }
 
     /// Opens `draft` in the composer, from `account` (whose draft it is; `None`: as a new
@@ -9158,6 +9178,47 @@ mod window_tests {
                 Some(saved.id.clone())
             ))
         );
+    }
+
+    #[test]
+    fn a_draft_sent_from_drafts_does_not_open_again_while_it_can_be_undone() {
+        let fake = Fake::new("me@example.com");
+        let saved = fake
+            .save_draft(
+                None,
+                &mail::Outgoing {
+                    to: "mira@example.com".into(),
+                    subject: "Lunch".into(),
+                    body: "See you at noon".into(),
+                    ..Default::default()
+                },
+            )
+            .expect("a draft");
+        let mut row = Fake::thread(&saved.thread_id, &["DRAFT"], 1_000);
+        row.subject = "Lunch".into();
+        fake.add(row);
+        let mut app = gpui::TestAppContext::single();
+        let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+        nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+        cx.run_until_parked();
+        nimbra.update(cx, |n, cx| n.open_draft(0, false, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("secondary-enter");
+        cx.run_until_parked();
+        assert!(!open(&nimbra, cx), "on its way");
+        // Clicked again while its undo delay runs: it stays on its way.
+        nimbra.update(cx, |n, cx| {
+            let row = n
+                .row_of(&saved.thread_id, &n.account_id)
+                .expect("still listed");
+            n.open_draft(row, false, cx);
+        });
+        cx.run_until_parked();
+        assert!(!open(&nimbra, cx), "not opened while it can be undone");
+        let undo = undo_time(&nimbra, cx);
+        wait(cx, undo);
+        assert_eq!(sent(&fake).len(), 1);
+        assert!(!open(&nimbra, cx));
     }
 
     /// A file of `bytes` in the tests' own folder.
