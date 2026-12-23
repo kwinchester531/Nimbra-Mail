@@ -737,6 +737,9 @@ settings-account-avatar-color-detail = Behind your initials wherever there is no
 # A picker on each account's page. Gmail's categories are its own; another account's inbox is sorted on this device.
 settings-inbox-categories = Inbox categories
 settings-inbox-categories-detail = Categories (People, Notifications, Newsletters) or Important and Other.
+# A switch on a Gmail account's page, under Inbox categories. Primary is Gmail's own category.
+settings-gmail-sorting = Sort on Gmail too
+settings-gmail-sorting-detail = Moves automated mail out of Primary in Gmail itself, and lets you pick where a sender's mail goes.
 # A switch on an account's page, shown while its inbox categories are on. Its detail line names the categories that still notify.
 settings-important-only = Notify only for important mail
 settings-important-only-categories = Only People and Notifications.

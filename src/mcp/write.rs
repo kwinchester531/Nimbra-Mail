@@ -698,7 +698,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Puts a sender's mail in an inbox category from now on (as \"Always show in…\" does in Nimbra), or back to automatic. Only on an account with inbox categories on (list_mailboxes lists them); on Gmail the sender's inbox mail moves there on Gmail too. Needs the account's triage level.",
+        description = "Puts a sender's mail in an inbox category from now on (as \"Always show in…\" does in Nimbra), or back to automatic. Only on an account with inbox categories on, and into one that list_mailboxes lists for it; on Gmail, only with Sort on Gmail too turned on in Nimbra's settings, and the sender's inbox mail then moves on Gmail as well (best effort: check with list_threads). Needs the account's triage level.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -724,6 +724,22 @@ impl Tools {
             let linked = self.account(&input.account, Level::Triage).await?;
             if !linked.settings.has_split(&linked.account) {
                 return Err("This account's inbox categories are off".into());
+            }
+            if !crate::gmail_sorting::sorts(&linked.settings, &linked.account) {
+                return Err(
+                    "Sort on Gmail too is off for this account in Nimbra's settings".into(),
+                );
+            }
+            // The categories of the account's own style.
+            let by_importance = linked.settings.categories(&linked.account)
+                == nimbra_core::settings::CategoryStyle::ImportantOther;
+            let fits = match input.category.trim().to_ascii_lowercase().as_str() {
+                "automatic" => true,
+                "important" | "other" => by_importance,
+                _ => !by_importance,
+            };
+            if !fits {
+                return Err(format!("this account has no category {}", input.category));
             }
             let sender = input.sender.trim().to_ascii_lowercase();
             if !mail::is_address(&sender) {

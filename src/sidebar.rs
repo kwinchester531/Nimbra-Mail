@@ -1960,11 +1960,7 @@ impl Nimbra {
             let selected = self.mailbox == view;
             // Its count is its unread (not Drafts' or Scheduled's total). Spam keeps
             // its count but not the bold: unread there is almost always junk.
-            let unread = count.is_some()
-                && matches!(
-                    view.base(),
-                    View::Inbox | View::Primary | View::Updates | View::Promotions | View::Social
-                );
+            let unread = count.is_some() && super::mailbox::in_split(view.base());
             let look: crate::glide::Look = {
                 let (dark, title, count) = (t.dark, title.to_string(), count.clone());
                 std::rc::Rc::new(move || {

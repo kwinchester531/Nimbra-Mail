@@ -583,14 +583,14 @@ impl Nimbra {
             let Ok(microsoft) = self.credential_setup(id) else {
                 return Some(Err(()));
             };
-            let split = self.settings.has_split(&account);
+            let split = crate::gmail_sorting::sorts(&self.settings, &account);
             return Some(Ok(Box::new(move || {
                 stored_connection(&account, microsoft.as_ref(), split)
             })));
         }
         let config = self.config.clone()?;
         let email = self.email_of(id).unwrap_or_default();
-        let split = self.settings.has_split(&account);
+        let split = crate::gmail_sorting::sorts(&self.settings, &account);
         Some(Ok(Box::new(move || {
             Ok(gmail::stored_refresh_token(&account.id)?.map(|token| {
                 crate::contacts::wrap(
@@ -754,7 +754,7 @@ impl Nimbra {
             .into_iter()
             .filter_map(|id| {
                 let account = self.settings.accounts.iter().find(|a| a.id == id)?;
-                let split = self.settings.has_split(account);
+                let split = crate::gmail_sorting::sorts(&self.settings, account);
                 Some((account.clone(), self.credential_setup(&id).ok()?, split))
             })
             .collect();
@@ -819,7 +819,8 @@ impl Nimbra {
                         let email = this.email_of(&id).unwrap_or_default();
                         let account = this.settings.accounts.iter().find(|a| a.id == id);
                         let mailboxes = account.map(|a| a.mailboxes.clone()).unwrap_or_default();
-                        let split = account.is_some_and(|a| this.settings.has_split(a));
+                        let split =
+                            account.is_some_and(|a| crate::gmail_sorting::sorts(&this.settings, a));
                         let client = gmail::Client::new(config.clone(), token, id.clone())
                             .with_address(&email)
                             .with_mailboxes(&mailboxes)
@@ -972,12 +973,19 @@ impl Nimbra {
         .detach();
     }
 
+    /// Tells the account's connection whether it sorts the inbox, as its settings are now.
+    pub(super) fn sorting_changed(&self, id: &str) {
+        if let (Some(account), Some(client)) = (self.account_ref(id), self.client_for(Some(id))) {
+            client.sort_inbox(crate::gmail_sorting::sorts(&self.settings, account));
+        }
+    }
+
     /// A new Gmail sign-in to the account shown, as the connection to keep: it carries on
     /// with the people the one it replaces learnt (`contacts.rs`).
     fn signed_in_again(&self, client: gmail::Client) -> Arc<mail::Client> {
         let split = self
             .account_ref(&self.account_id)
-            .is_some_and(|a| self.settings.has_split(a));
+            .is_some_and(|a| crate::gmail_sorting::sorts(&self.settings, a));
         let client = client.with_categories(split);
         match self.connection.as_ref().and_then(|c| c.contacts()) {
             Some(contacts) => crate::contacts::wrap_sharing(client, contacts.clone()),
@@ -1961,6 +1969,7 @@ impl Nimbra {
             forget_previews(&gone);
         });
         nimbra_core::accounts::remove(&mut self.settings, &account);
+        crate::gmail_sorting::set(&account, false);
         self.detach_account(&account);
         self.save_settings(cx);
         // Every account's mailboxes kept so far still have its mail.
@@ -2093,6 +2102,7 @@ impl Nimbra {
         self.settings.accounts.retain(|a| a.id != account);
         self.settings.muted_accounts.remove(&account);
         self.settings.off_accounts.remove(&account);
+        crate::gmail_sorting::set(&account, false);
         // The last account on gone, the first one turned off comes on (and is shown below),
         // rather than Nimbra signing out with accounts still here.
         let none_on = self.settings.on_accounts().next().is_none();

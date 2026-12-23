@@ -6731,9 +6731,7 @@ impl SettingsWindow {
                 this.owner.update(cx, |n, cx| {
                     n.settings.inbox_categories.insert(id.clone(), style);
                     n.save_settings(cx);
-                    if let Some(client) = n.client_for(Some(&id)) {
-                        client.sort_inbox(style != CategoryStyle::Off);
-                    }
+                    n.sorting_changed(&id);
                     let open = n.mailbox;
                     if super::mailbox::in_split(open.base())
                         && open.base() != View::Inbox
@@ -6746,10 +6744,35 @@ impl SettingsWindow {
                         };
                         n.select_mailbox(inbox, cx);
                     }
+                    if open.is_every() || id == n.account_id {
+                        n.reload(cx);
+                    }
                     cx.notify();
                 });
             },
         )
+    }
+
+    /// A Gmail account's "Sort on Gmail too" (`gmail_sorting`).
+    fn gmail_sorting_switch(
+        &self,
+        t: &Theme,
+        account: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = crate::gmail_sorting::is_on(&account);
+        switch(t, "gmail-sorting", on)
+            .stop(self.stops.get("gmail-sorting", cx).round(10.5), t)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                crate::gmail_sorting::set(&account, !on);
+                this.owner.update(cx, |n, cx| {
+                    n.sorting_changed(&account);
+                    if n.mailbox.is_every() || account == n.account_id {
+                        n.reload(cx);
+                    }
+                });
+                cx.notify();
+            }))
     }
 
     /// Accounts › an account (its pencil): what it is called in the sidebar, its colour,
@@ -6961,6 +6984,24 @@ impl SettingsWindow {
             self.categories_choice(t, &account, cx),
         ));
         let style = self.owner.read(cx).settings.categories(&account);
+        if style != CategoryStyle::Off && account.kind() == AccountKind::Gmail {
+            let detail = t!("settings-gmail-sorting-detail");
+            first.push(row(
+                t,
+                &setting!(
+                    Accounts,
+                    "gmail-sorting",
+                    "settings-gmail-sorting",
+                    "settings-gmail-sorting-detail",
+                    keywords = ["categories", "primary", "move"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
+                &detail,
+                self.gmail_sorting_switch(t, account.id.clone(), cx),
+            ));
+        }
         if style != CategoryStyle::Off {
             let detail = if style == CategoryStyle::Categories {
                 t!("settings-important-only-categories")

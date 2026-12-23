@@ -4023,9 +4023,6 @@ impl Nimbra {
         items
     }
 
-    /// The sender of the message at `at`, whose inbox category can be picked, and the
-    /// connection that keeps it: someone else, on an account with inbox categories on
-    /// (`Settings::has_split`; on Gmail, the choice moves their mail there on Gmail too).
     /// The inbox categories of the open conversation's account (`menu_categories`).
     fn category_style(&self) -> nimbra_core::settings::CategoryStyle {
         self.mails
@@ -4036,11 +4033,14 @@ impl Nimbra {
             })
     }
 
+    /// The sender of the message at `at`, whose inbox category can be picked, and the
+    /// connection that keeps it: someone else, on an account whose inbox Nimbra sorts
+    /// (`gmail_sorting::sorts`; on Gmail, the choice moves their mail there on Gmail too).
     fn category_sender(&self, at: usize) -> Option<(String, Arc<mail::Client>)> {
         let account = self.account_of(self.mails.get(self.selected)?);
         let sorted = self
             .account_ref(account)
-            .is_some_and(|a| self.settings.has_split(a));
+            .is_some_and(|a| crate::gmail_sorting::sorts(&self.settings, a));
         let address = self
             .message_header_at(at)?
             .from
