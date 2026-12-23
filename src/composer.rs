@@ -2898,6 +2898,20 @@ impl Nimbra {
         }
     }
 
+    /// Takes out of `view`'s list (`shown`: the account of rows that name none) the drafts
+    /// discarded or sent here, until a listing no longer has them. Only in Drafts: a reply's
+    /// draft has its conversation's id, which every other mailbox lists for its messages.
+    pub(super) fn leave_out_hidden_drafts(&self, view: View, shown: &str, mails: &mut Vec<Mail>) {
+        if self.hidden_drafts.is_empty() || view.base() != View::Drafts {
+            return;
+        }
+        mails.retain(|m| {
+            let account = m.account.clone().unwrap_or_else(|| shown.to_string());
+            m.id.clone()
+                .is_none_or(|id| !self.hidden_drafts.contains_key(&(id, account)))
+        });
+    }
+
     /// Hides (or shows again) a discarded draft's row in Drafts while its delete waits out
     /// the undo delay; the listing after the delete has it gone for good.
     pub(super) fn show_draft_row(

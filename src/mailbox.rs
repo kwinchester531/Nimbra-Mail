@@ -432,13 +432,7 @@ impl Nimbra {
                 |a| spaces::in_shown_space(&self.settings, a),
             );
             // Discarded drafts, until a listing no longer has them.
-            if !self.hidden_drafts.is_empty() {
-                mails.retain(|m| {
-                    let account = m.account.clone().unwrap_or_else(|| shown.clone());
-                    m.id.clone()
-                        .is_none_or(|id| !self.hidden_drafts.contains_key(&(id, account)))
-                });
-            }
+            self.leave_out_hidden_drafts(view, &shown, mails);
         }
         if let Some(mails) = &known {
             self.cache.insert(view, mails.clone());
