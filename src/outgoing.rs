@@ -1848,17 +1848,22 @@ impl Nimbra {
                 })
         };
         messages.retain(|m| !sent_from(m));
+        let took_over = &mut self.took_over;
         self.on_its_way.retain(|w| {
             let from = &w.message.header.from.address;
-            w.account != account
-                || w.thread != thread
-                || !w.sent
-                || !messages.iter().any(|m| {
-                    !m.key.is_empty()
-                        && !m.draft
-                        && !w.before.contains(&m.key)
-                        && (m.own_copy || m.from.address.eq_ignore_ascii_case(from))
-                })
+            let own = messages.iter().find(|m| {
+                w.account == account
+                    && w.thread == thread
+                    && w.sent
+                    && !m.key.is_empty()
+                    && !m.draft
+                    && !w.before.contains(&m.key)
+                    && (m.own_copy || m.from.address.eq_ignore_ascii_case(from))
+            });
+            if let Some(m) = own.filter(|m| !m.message_id.is_empty()) {
+                took_over.push((w.message.header.message_id.clone(), m.message_id.clone()));
+            }
+            own.is_none()
         });
         let ours = self
             .on_its_way

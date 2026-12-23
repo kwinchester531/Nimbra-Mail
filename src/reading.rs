@@ -1143,6 +1143,17 @@ impl Nimbra {
             return;
         };
         let thread = self.original_thread(mail);
+        // A reply sent, its own copy now listed in its place: the email shown is that copy's.
+        for (from, to) in std::mem::take(&mut self.took_over) {
+            let from = crate::mail_views::id_key(&thread, &from);
+            let to = crate::mail_views::id_key(&thread, &to);
+            self.mail_views.carry(&from, &to);
+            for shown in [&mut self.history_shown, &mut self.light_shown] {
+                if shown.remove(&from) {
+                    shown.insert(to.clone());
+                }
+            }
+        }
         // A different thread starts with its own images setting.
         if self.html_shown.as_ref() != Some(&thread) {
             self.original_images = self.settings.load_images;
