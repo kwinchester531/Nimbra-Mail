@@ -6041,6 +6041,26 @@ impl Nimbra {
         let shown = self.history_shown.contains(&key);
         // Its email's page dark, as the frame under it shows until it has painted.
         let darkened = self.darkens_mail() && !self.light_shown.contains(&key);
+        // A reply just sent: its words at once, while its email's new view loads, rather
+        // than a blank where the composer was.
+        let sent_now = slot
+            .as_ref()
+            .filter(|slot| slot.waiting() && super::outgoing::on_its_way(header))
+            .map(|_| {
+                let account = self.account_of(m);
+                self.message_body(
+                    t,
+                    blocks,
+                    index * BLOCK_IDS,
+                    conv.selectable,
+                    account,
+                    header,
+                    &thread,
+                    cx,
+                )
+                .mt(dp(FOLD_LINE_PAD + ORIGINAL_GAP))
+                .px(dp(ORIGINAL_SIDE))
+            });
         let frame = |slot: std::rc::Rc<crate::mail_views::Slot>, gaps, line| {
             // Its Try again, when its page never drew: a stop for the keyboard.
             let retry = slot
@@ -6156,6 +6176,7 @@ impl Nimbra {
                 let own_links =
                     self.page_link_stops(&slot, ("email-link", index), !own_read, m, cx);
                 let own = frame(slot, (gaps.0, if has { 0. } else { gaps.1 }), true);
+                let own = own.children(sent_now);
                 let own = match found {
                     Some(y) => own.relative().child(self.found_mark(y)),
                     None => own,
