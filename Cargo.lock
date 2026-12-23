@@ -4803,7 +4803,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.117"
-source = "git+https://github.com/nimbra-mail/core?tag=v0.1.117#f745ea1e51b8148c8e92e62d200d5a128bb23ee1"
+source = "git+https://github.com/kwinchester531/core?branch=fix%2Ftimeout-not-offline#60b91255b3f658583e0b00d0d341badc0379fa58"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
