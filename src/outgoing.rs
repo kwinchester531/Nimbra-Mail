@@ -652,6 +652,29 @@ impl Nimbra {
                     answered = composer.answers.clone();
                     conversation = composer.draft_thread();
                     had_draft = composer.draft_id.is_some();
+                    // Its conversation's rows kept from before say Draft no more, for as
+                    // long as one may still be shown before it is listed again.
+                    if had_draft {
+                        let answers = answered.as_ref().map(|(_, thread)| thread.clone());
+                        let went: Vec<ThreadKey> = conversation
+                            .iter()
+                            .cloned()
+                            .chain(answers)
+                            .map(|t| (mail::thread_of_row(&t).to_string(), job.account.clone()))
+                            .collect();
+                        self.sent_drafts.extend(went.iter().cloned());
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(ON_ITS_WAY_FOR).await;
+                            this.update(cx, |this, cx| {
+                                for key in &went {
+                                    this.sent_drafts.remove(key);
+                                }
+                                cx.notify();
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    }
                     // Sent from a draft: it is out of Drafts, as is its count.
                     if composer.draft_id.is_some()
                         && let Some(id) = composer.listed_as.clone()
@@ -1737,6 +1760,19 @@ impl Nimbra {
             drafted: composer.draft_id.is_some() || composer.saving,
         });
         self.refill_on_its_way(&account, &thread, cx);
+    }
+
+    /// Whether a draft of the conversation row `m` is of was sent here, though the row may
+    /// still list it (`sent_drafts`).
+    pub(super) fn draft_went(&self, m: &Mail) -> bool {
+        !self.sent_drafts.is_empty()
+            && m.id.as_deref().is_some_and(|id| {
+                let key = (
+                    mail::thread_of_row(id).to_string(),
+                    self.account_of(m).to_string(),
+                );
+                self.sent_drafts.contains(&key)
+            })
     }
 
     /// How many drafts of the conversation row `m` is of are on their way, sent.

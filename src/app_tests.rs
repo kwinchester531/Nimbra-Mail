@@ -3250,6 +3250,34 @@ fn a_reply_s_own_draft_does_not_show_in_its_conversation_while_it_waits_to_go() 
 }
 
 #[test]
+fn a_sent_draft_s_row_listed_from_before_does_not_say_draft() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let (_, draft) = reply_waiting_to_go(&fake, &nimbra, cx);
+    without_draft(&fake, &draft);
+    fake.add_message("t1", &draft, &["SENT"], 2_000);
+    let undo = undo_time(&nimbra, cx);
+    wait(cx, undo);
+    assert_eq!(sent(&fake).len(), 1);
+    // Its own copy is listed, so it is no longer on its way; a row kept from before it
+    // went (another mailbox's, for a return) still lists the draft.
+    let row_says = |nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext| {
+        nimbra.update(cx, |n, _| {
+            let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+            assert_eq!(n.drafts_on_their_way(&n.mails[row]), 0);
+            n.mails[row].row.message_labels = vec![vec!["INBOX".into()], vec!["DRAFT".into()]];
+            n.holds_draft(&n.mails[row])
+        })
+    };
+    assert!(!row_says(&nimbra, cx), "sent: no Draft tag");
+    // Long after, every row was listed again: a draft there is a new one.
+    wait(cx, super::outgoing::ON_ITS_WAY_FOR);
+    assert!(row_says(&nimbra, cx), "a later draft");
+}
+
+#[test]
 fn a_reply_on_its_way_does_not_make_its_row_say_draft() {
     let fake = Fake::new("me@example.com");
     fake.add_message("t1", "m1", &["INBOX"], 1_000);
