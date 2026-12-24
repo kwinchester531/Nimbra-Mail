@@ -27,6 +27,7 @@
 - **An email's text no longer waits for a slow picture.** On Linux, an email with a picture that was slow to arrive stayed blank for a moment although its text was ready. The text now shows as soon as it is laid out, and the pictures follow.
 - **A draft shows its own sender's picture.** In Drafts, a reply you were writing had the picture of the person you were answering beside your name. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Emails you opened stay open in a conversation with a draft.** When something new came in, every message you had opened folded again. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A reply's words show as soon as you send it.** Its place in the conversation was blank for a moment while it loaded. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
