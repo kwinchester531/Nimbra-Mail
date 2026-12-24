@@ -31,6 +31,7 @@
 - **A reply sent from Drafts stays in its conversation.** The reply could disappear for a while after sending, its draft could show again, and the conversation could leave the inbox. The draft now also leaves Drafts as soon as the reply is sent. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **The Drafts count drops as soon as a reply is sent.** For a reply written in its conversation, it took several seconds on IMAP accounts. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **The Draft tag goes once the draft is sent.** Back in the inbox, the conversation could still say Draft. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A reply you close shows in its conversation at once.** Its draft took ten seconds or more to appear there on a slow server. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
