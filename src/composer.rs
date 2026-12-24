@@ -3809,6 +3809,7 @@ impl Nimbra {
             (Some(_), Some(After::Schedule(at))) => {
                 if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
                     let (_, composer) = self.parked.remove(pos);
+                    self.draft_kept(serial, composer.saved_messages.clone(), cx);
                     if let Some(draft_id) = composer.draft_id.clone() {
                         let subject = composer.subject.read(cx).text();
                         let item = Scheduled {
@@ -3834,6 +3835,7 @@ impl Nimbra {
             (Some(Parked::Closing), _) => {
                 if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
                     let (_, composer) = self.parked.remove(pos);
+                    self.draft_kept(serial, composer.saved_messages.clone(), cx);
                     // Its made-up row stays until Drafts is listed again: Edit draft there
                     // brings this composer back.
                     if let Some((id, _)) = &made_up {
@@ -3945,6 +3947,8 @@ impl Nimbra {
         };
         // Back: its timer no longer finishes it.
         self.parked_due.remove(&serial);
+        // Open again, it is not shown in its conversation as sent or kept.
+        self.drop_on_its_way(serial, cx);
         // Back in the message window it was discarded in, while that is still open.
         if let Some(home) = self.parked[pos].1.discarded_in.take()
             && self.desk_at != Some(home)
@@ -4106,6 +4110,9 @@ impl Nimbra {
                 // account shown. Without one yet (just after launch), it waits parked and is
                 // saved once that account connects (`save_waiting_drafts`).
                 let connected = self.client_for(composer.account.as_deref()).is_some();
+                // A reply's draft shows in its conversation at once, not once it is saved
+                // and read again (`draft_kept`); gone again if the save fails.
+                self.show_on_its_way(&composer, true, cx);
                 self.parked.push((Parked::Closing, composer));
                 if connected {
                     self.save_composer(serial, false, cx);
@@ -4115,6 +4122,10 @@ impl Nimbra {
             // kept for Edit draft on that row until Drafts is listed again.
             OnClose::Show => {
                 let account = composer.account.clone();
+                // Left out of its conversation while it was open (`leave_out_own_drafts`).
+                let saved = composer.saved_messages.clone();
+                self.show_on_its_way(&composer, true, cx);
+                self.draft_kept(serial, saved, cx);
                 self.parked.push((Parked::Closing, composer));
                 self.show_in_drafts(serial, cx);
                 if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {

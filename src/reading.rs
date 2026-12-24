@@ -1173,7 +1173,9 @@ impl Nimbra {
         // on its way, it leaves the others as they are.
         let messages = held.messages();
         let draft = self.mailbox.base() == View::Drafts
-            || messages.iter().any(|m| m.header.draft)
+            || messages
+                .iter()
+                .any(|m| m.header.draft && !super::outgoing::on_its_way(&m.header))
             || (crate::data::has_draft(held) || crate::data::has_draft(now))
                 && !self.answered_here(&self.thread_key(now), &messages);
         (!draft).then(|| crate::data::with_messages_of(held, now))?
