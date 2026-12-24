@@ -473,13 +473,7 @@ impl Nimbra {
                 |a| spaces::in_shown_space(&self.settings, a),
             );
             // Discarded drafts, until a listing no longer has them.
-            if !self.hidden_drafts.is_empty() {
-                mails.retain(|m| {
-                    let account = m.account.clone().unwrap_or_else(|| shown.clone());
-                    m.id.clone()
-                        .is_none_or(|id| !self.hidden_drafts.contains_key(&(id, account)))
-                });
-            }
+            self.leave_out_hidden_drafts(view, &shown, mails);
         }
         if let Some(mails) = &known {
             self.cache.insert(view, mails.clone());
@@ -1111,6 +1105,7 @@ impl Nimbra {
                             if let Some(at) = this.take_kept(&account, *kept) {
                                 this.open_again(at, &open);
                             }
+                            this.refill_if_on_its_way(&account, &id, cx);
                             filled += 1;
                         }
                         Ok(Opened::Fetched(messages)) => {
@@ -1121,6 +1116,7 @@ impl Nimbra {
                                 this.mails[row].fill(messages);
                                 this.keep_loaded(&account, &this.mails[row]);
                                 this.open_again(row, &open);
+                                this.refill_if_on_its_way(&account, &id, cx);
                                 filled += 1;
                             }
                         }
@@ -4100,7 +4096,9 @@ impl Nimbra {
                             .row_of(&id, &account)
                             .map(|at| this.open_messages(at))
                             .unwrap_or_default();
-                        if let Some(at) = this.take_kept(&account, *row) {
+                        let at = this.take_kept(&account, *row);
+                        this.refill_if_on_its_way(&account, &id, cx);
+                        if let Some(at) = at {
                             this.open_again(at, &open);
                             this.open_found(at);
                         }
