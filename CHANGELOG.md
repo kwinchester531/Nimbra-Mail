@@ -14,6 +14,7 @@
 - **Nimbra starts faster on Linux and uses less memory.** With a graphics card that supports Vulkan, your mail shows a little sooner, Settings and address suggestions open more quickly, and Nimbra takes less of the computer's and the graphics card's memory.
 - **Nimbra opens a little faster on Linux.** It read the installed font files several times before showing the window, and now reads each one once. The more fonts you have, the more it saves.
 - **Nimbra rests when nothing moves on X11.** On Linux with X11 or XWayland, an open window woke the computer at every refresh of the screen, 60 times a second or more, even with nothing to draw. It now waits until something changes, which saves battery, and what you type shows a little sooner.
+- **Replying no longer moves a conversation up the inbox.** It keeps its place, at the time of the last email you received, and moves up when a new one comes in. Sent, Drafts and All Mail still go by the newest message, yours included. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 
@@ -32,6 +33,7 @@
 - **The Drafts count drops as soon as a reply is sent.** For a reply written in its conversation, it took several seconds on IMAP accounts. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **The Draft tag goes once the draft is sent.** Back in the inbox, the conversation could still say Draft. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A reply you close shows in its conversation at once.** Its draft took ten seconds or more to appear there on a slow server. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Drafts on a slow connection are saved, once.** On IMAP and Microsoft accounts, a draft the server had stored could be reported as not saved, and saving it again left two copies. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
