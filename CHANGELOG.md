@@ -28,6 +28,7 @@
 - **A draft shows its own sender's picture.** In Drafts, a reply you were writing had the picture of the person you were answering beside your name. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Emails you opened stay open in a conversation with a draft.** When something new came in, every message you had opened folded again. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A reply's words show as soon as you send it.** Its place in the conversation was blank for a moment while it loaded. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A reply sent from Drafts stays in its conversation.** The reply could disappear for a while after sending, its draft could show again, and the conversation could leave the inbox. The draft now also leaves Drafts as soon as the reply is sent. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
