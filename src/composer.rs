@@ -3788,7 +3788,10 @@ impl Nimbra {
                 false
             }
             Err(error) => {
-                composer.error = Some(t!("compose-not-saved", error = error.to_string()));
+                composer.error = Some(t!(
+                    "compose-not-saved",
+                    error = crate::app::error_text(&error)
+                ));
                 composer.save_failed = true;
                 composer.after_save = None;
                 false
