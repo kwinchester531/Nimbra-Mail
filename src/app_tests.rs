@@ -6418,6 +6418,51 @@ fn a_draft_sent_while_the_inbox_shows_leaves_its_conversation_there() {
 }
 
 #[test]
+fn a_conversation_with_a_draft_read_again_folds_no_message_open() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m0", &["INBOX"], 500);
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    fake.add_message("t1", "d1", &["DRAFT"], 1_500);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    let m0_open = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+            let m0 = n.mails[row]
+                .earlier
+                .iter()
+                .find(|e| e.header.key.ends_with("m0"));
+            m0.is_some_and(|e| e.expanded)
+        })
+    };
+    nimbra.update(cx, |n, _| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 is listed");
+        let m0 = n.mails[row]
+            .earlier
+            .iter_mut()
+            .find(|e| e.header.key.ends_with("m0"));
+        m0.expect("m0 shows").expanded = true;
+    });
+    assert!(m0_open(cx));
+    // A new message in it: listed again and read again, drawn at every step meanwhile.
+    fake.add_message("t1", "m2", &["INBOX"], 2_000);
+    nimbra.update(cx, |n, cx| n.refresh(cx));
+    for _ in 0..5_000 {
+        nimbra.update(cx, |n, _| n.with_held(|_| ()));
+        if !cx.executor().tick() {
+            break;
+        }
+    }
+    cx.run_until_parked();
+    assert!(m0_open(cx), "the message opened stays open");
+}
+
+#[test]
 fn a_reply_written_in_its_conversation_leaves_the_drafts_count_once_sent() {
     // Saved as a draft while written, and counted in Drafts: once the server takes it,
     // Drafts counts it no more, not only once Drafts is listed again.

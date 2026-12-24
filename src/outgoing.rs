@@ -1613,7 +1613,7 @@ pub(super) const ON_ITS_WAY_FOR: Duration = Duration::from_secs(5 * 60);
 const SENT_COPIES: usize = 20;
 
 /// Whether `header` is a reply on its way's (`OnItsWay`), shown only in this run.
-fn on_its_way(header: &Header) -> bool {
+pub(super) fn on_its_way(header: &Header) -> bool {
     header.message_id.starts_with(ON_ITS_WAY)
 }
 
@@ -1733,7 +1733,13 @@ impl Nimbra {
         let message = Earlier {
             sender: from.label().to_string(),
             snippet: paragraphs.join(" ").chars().take(200).collect(),
-            blocks: crate::rich::from_text(paragraphs),
+            // As its email shows it (links and all), drawn while that loads (`message_text`).
+            blocks: match out.html.as_deref() {
+                Some(html) => crate::rich::from_html(
+                    &crate::quoted::split(html).map_or_else(|| html.to_string(), |(own, _)| own),
+                ),
+                None => crate::rich::from_text(paragraphs),
+            },
             expanded: true,
             header: Header {
                 message_id: format!("{ON_ITS_WAY}{}", composer.serial),
