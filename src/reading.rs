@@ -7776,7 +7776,9 @@ pub(super) fn email_frame(
                         if slot.measure_again() {
                             window.request_animation_frame();
                         }
-                        if opening || has_under || letting_go {
+                        // While it has no height too: each frame asks for it
+                        // (`MailViews::measure_waiting`), or finds it has failed.
+                        if opening || has_under || letting_go || slot.waiting() {
                             window.request_animation_frame();
                         }
                         // Its picture is drawn from this frame; the view steps aside
