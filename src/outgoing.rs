@@ -638,11 +638,17 @@ impl Nimbra {
 
     /// `composer`'s message went: sent from a draft, the draft is out of Drafts, as is its
     /// count. Again changes nothing.
-    fn sent_from_draft(&mut self, composer: &Composer, cx: &mut Context<Self>) {
+    pub(super) fn sent_from_draft(&mut self, composer: &Composer, cx: &mut Context<Self>) {
         if composer.draft_id.is_none() {
             return;
         }
-        let Some(id) = composer.listed_as.clone() else {
+        // Its Drafts row: the one it was opened from or shown as, else the conversation it
+        // was saved in (a reply written in its conversation, listed in Drafts by its id).
+        let Some(id) = composer
+            .listed_as
+            .clone()
+            .or_else(|| composer.saved_thread.clone())
+        else {
             return;
         };
         let account = composer.account.clone();

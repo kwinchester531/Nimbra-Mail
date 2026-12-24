@@ -6416,3 +6416,29 @@ fn a_draft_sent_while_the_inbox_shows_leaves_its_conversation_there() {
         assert_eq!(n.selected, row, "and stays open");
     });
 }
+
+#[test]
+fn a_reply_written_in_its_conversation_leaves_the_drafts_count_once_sent() {
+    // Saved as a draft while written, and counted in Drafts: once the server takes it,
+    // Drafts counts it no more, not only once Drafts is listed again.
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+    cx.run_until_parked();
+    cx.simulate_input("Nah all good. Thanks.");
+    wait(cx, Duration::from_secs(5));
+    nimbra.update(cx, |n, cx| {
+        let composer = n.compose.take().expect("the reply");
+        assert!(composer.listed_as.is_none(), "never shown in Drafts here");
+        n.counts.insert("DRAFT".into(), (0, 1));
+        n.sent_from_draft(&composer, cx);
+        assert_eq!(n.counts.get("DRAFT").map(|c| c.1), Some(0));
+    });
+}
