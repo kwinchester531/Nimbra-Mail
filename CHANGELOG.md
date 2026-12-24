@@ -25,6 +25,7 @@
 - **An assistant's edit keeps the quoted email as it was.** When an assistant changed a reply or forward it had drafted, the quoted email lost its links, formatting and pictures. Thanks, [huwan](https://github.com/huwan).
 - **All inboxes opens with every account's mail.** With several accounts, Nimbra opened All inboxes with one account's emails, and the others came in only after their servers had answered, or not at all offline. The emails saved on your computer now show straight away for every account, and offline you can scroll on through them.
 - **An email's text no longer waits for a slow picture.** On Linux, an email with a picture that was slow to arrive stayed blank for a moment although its text was ready. The text now shows as soon as it is laid out, and the pictures follow.
+- **A draft shows its own sender's picture.** In Drafts, a reply you were writing had the picture of the person you were answering beside your name. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
