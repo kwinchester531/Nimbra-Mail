@@ -1210,8 +1210,18 @@ impl Nimbra {
     pub(super) fn with_held<R>(&mut self, draw: impl FnOnce(&mut Self) -> R) -> R {
         let row = self.selected;
         let Some(shown) = self.held_open() else {
-            // Read again, or another conversation is open.
-            self.held = None;
+            // Read again, or another conversation is open. One only not shown (a draft in
+            // it) is kept until read again: which messages were open (`open_messages`).
+            let waits = self.mails.get(row).is_some_and(|now| {
+                !now.loaded
+                    && self
+                        .held
+                        .as_ref()
+                        .is_some_and(|held| self.thread_key(held) == self.thread_key(now))
+            });
+            if !waits {
+                self.held = None;
+            }
             return draw(self);
         };
         let now = std::mem::replace(&mut self.mails[row], shown);
@@ -4192,21 +4202,20 @@ impl Nimbra {
                     })
                     // The latest message's own sender, as the others', not the row's: a
                     // reply drafted in the conversation makes the row's yours until the next
-                    // check, also once the draft is discarded. Drafts lists your own, and a
-                    // message not read yet has no sender of its own.
+                    // check, also once the draft is discarded, and in Drafts the row names
+                    // the draft's recipient. A message not read yet has no sender of its own.
                     .child({
-                        let face =
-                            if index == 0 && (self.in_drafts() || header.from.address.is_empty()) {
-                                self.sender_avatar(mail, self.in_drafts(), 28.)
-                            } else {
-                                self.face_held(
-                                    &header.from.address,
-                                    super::pictures::held(header.own_copy, header.authenticity),
-                                    tone,
-                                    &initials,
-                                    28.,
-                                )
-                            };
+                        let face = if index == 0 && header.from.address.is_empty() {
+                            self.sender_avatar(mail, self.in_drafts(), 28.)
+                        } else {
+                            self.face_held(
+                                &header.from.address,
+                                super::pictures::held(header.own_copy, header.authenticity),
+                                tone,
+                                &initials,
+                                28.,
+                            )
+                        };
                         // Initials: a click picks their colour (`Menu::AvatarColor`).
                         let menu = Menu::AvatarColor(index);
                         div()
@@ -7799,7 +7808,9 @@ pub(super) fn email_frame(
                         if slot.measure_again() {
                             window.request_animation_frame();
                         }
-                        if opening || has_under || letting_go {
+                        // While it has no height too: each frame asks for it
+                        // (`MailViews::measure_waiting`), or finds it has failed.
+                        if opening || has_under || letting_go || slot.waiting() {
                             window.request_animation_frame();
                         }
                         // Its picture is drawn from this frame; the view steps aside
