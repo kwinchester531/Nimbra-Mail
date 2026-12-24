@@ -3062,6 +3062,7 @@ impl Nimbra {
             subject: out.subject.trim().to_string(),
             snippet: snippet.chars().take(200).collect(),
             timestamp_ms: chrono::Utc::now().timestamp_millis(),
+            received_ms: None,
             message_count: 1,
             unread: false,
             starred: false,
@@ -3120,12 +3121,18 @@ impl Nimbra {
         // Its row where it is listed now (on screen, or kept for a return): brought up to
         // date in place.
         let mut found = false;
-        for mail in self
+        let here = self.mailbox;
+        for (view, mail) in self
             .mails
             .iter_mut()
-            .chain(self.cache.values_mut().flatten())
-            .filter(|m| m.id.as_deref() == Some(id.as_str()))
-            .filter(|m| m.account.as_deref().unwrap_or(&shown) == account)
+            .map(|m| (here, m))
+            .chain(
+                self.cache
+                    .iter_mut()
+                    .flat_map(|(view, list)| list.iter_mut().map(|m| (*view, m))),
+            )
+            .filter(|(_, m)| m.id.as_deref() == Some(id.as_str()))
+            .filter(|(_, m)| m.account.as_deref().unwrap_or(&shown) == account)
         {
             mail.sender = row.sender.clone();
             // Gmail's row has its thread's subject ("Plan" for a reply "Re: Plan"), which its
@@ -3134,7 +3141,9 @@ impl Nimbra {
                 mail.subject = row.subject.clone();
             }
             mail.snippet = row.snippet.clone();
-            mail.timestamp_ms = row.timestamp_ms;
+            // The draft is its newest message: only Drafts and Sent list it by that.
+            mail.newest_ms = Some(row.timestamp_ms);
+            mail.timestamp_ms = mail::shown_ms(view, row.timestamp_ms, mail.received_ms);
             mail.refresh_time();
             if new {
                 mail.header = row.header.clone();
