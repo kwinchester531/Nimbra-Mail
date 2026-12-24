@@ -58,6 +58,7 @@ accounts-fastmail-title = Fastmail logt in met een API-token
 accounts-fastmail-body = Maak er een aan in de instellingen van Fastmail, met toegang tot Mail en tot Email submission zodat Nimbra kan versturen. Je wachtwoord blijft bij Fastmail.
 accounts-jmap-title = Deze server ondersteunt JMAP
 accounts-jmap-body = Log in met je wachtwoord. Als je provider appwachtwoorden of API-sleutels aanbiedt, werkt een daarvan ook.
+accounts-jmap-foreign = De JMAP-server die voor { $asked } is opgegeven, is { $name }, van een andere organisatie. Misschien doet iemand zich voor als je provider om je wachtwoord te krijgen. Ga alleen verder met die server als je provider hem je heeft gegeven.
 accounts-make-api-token = Maak een API-token aan
 accounts-google-review-title = Google beoordeelt Nimbra nog
 accounts-google-review-body = Voeg tot die tijd Gmail toe met een appwachtwoord. Dat duurt een minuut en vereist dat verificatie in twee stappen aan staat.
@@ -72,6 +73,8 @@ accounts-takes-tokens = Deze server accepteert ook API-tokens.
 accounts-use-token-instead = Gebruik liever een API-token
 accounts-has-jmap = Deze server ondersteunt ook JMAP.
 accounts-use-jmap-instead = Gebruik liever JMAP
+accounts-manual-prompt = Ken je de serverinstellingen?
+accounts-manual-setup = Handmatig instellen
 
 ## The form’s fields and buttons.
 
@@ -80,6 +83,7 @@ accounts-password = Wachtwoord
 accounts-app-password = Appwachtwoord
 accounts-api-token = API-token
 accounts-user-name = Gebruikersnaam
+accounts-jmap-server = JMAP-server
 accounts-incoming = Inkomend (IMAP)
 accounts-outgoing = Uitgaand (SMTP)
 accounts-port = Poort
@@ -131,6 +135,10 @@ accounts-oauth-missing = Accounts van { $provider } hebben de eigen inlog van { 
 accounts-microsoft-off = Inloggen met Microsoft staat uit in deze previewversie.
 accounts-microsoft-unreachable = De mailserver van Microsoft was niet bereikbaar. Controleer de verbinding en probeer het opnieuw.
 accounts-no-jmap = Nimbra kon geen JMAP-server voor dit adres vinden. Controleer het adres, of voeg het toe onder Ander adres met een wachtwoord.
+accounts-jmap-not-found = Nimbra kon geen JMAP-server voor dit adres vinden. Vul hierboven het adres van de server in, of schakel over naar IMAP.
+accounts-jmap-server-missing = Typ het adres van de JMAP-server.
+accounts-jmap-server-https = De JMAP-server moet HTTPS gebruiken.
+accounts-jmap-server-invalid = Dat is geen geldig adres voor een JMAP-server.
 accounts-google-app-password-only = Typ een appwachtwoord uit je Google-account. Nimbra kan inloggen met Google nog niet gebruiken voor nieuwe accounts.
 accounts-server-unreachable = De server was niet bereikbaar. Controleer de verbinding en probeer het opnieuw.
 accounts-icloud-custom-domain = iCloud logt een adres op je eigen domein in met je iCloud-adres, niet met dit adres. Typ dat hieronder als gebruikersnaam (het eindigt op @icloud.com, @me.com of @mac.com) en gebruik een appspecifiek wachtwoord van account.apple.com.

@@ -139,6 +139,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Vis
 reading-message-deleted = Slettet
 reading-message-in-spam = I søppelpost
+reading-message-draft = Utkast
 reading-aside-hide = Skjul
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -273,5 +274,14 @@ notes-deleted = Notat slettet
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Melding fra { $sender }, { $when }
+reading-message-draft-a11y = Utkast fra { $sender }, { $when }
 reading-attachments-a11y = Vedlegg
+reading-more-files = +{ $n } til
+reading-more-files-a11y =
+    { $n ->
+        [one] Vis { $n } vedlegg til
+       *[other] Vis { $n } vedlegg til
+    }
 reading-labels-a11y = Etiketter
+
+reading-also-in = Også i { $accounts }

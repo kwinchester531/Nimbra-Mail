@@ -144,6 +144,7 @@ list-filters-a11y = Filtr
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Nepřečtené
 list-row-starred-a11y = S hvězdičkou
+list-row-draft = Koncept
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } a { $n } další
@@ -164,3 +165,5 @@ list-row-invite-a11y = Pozvánka
 list-row-attachments-a11y = Přílohy
 list-loading-a11y = Načítání pošty
 list-loading-more-a11y = Načítání dalších konverzací
+
+list-duplicate-also-in = Také v { $accounts }

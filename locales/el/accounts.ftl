@@ -58,6 +58,7 @@ accounts-fastmail-title = Το Fastmail συνδέεται με διακριτι
 accounts-fastmail-body = Δημιουργήστε ένα στις ρυθμίσεις του Fastmail με πρόσβαση στο Mail και στο Email submission, ώστε το Nimbra να μπορεί να στέλνει. Το συνθηματικό σας μένει στο Fastmail.
 accounts-jmap-title = Αυτός ο διακομιστής υποστηρίζει JMAP
 accounts-jmap-body = Συνδεθείτε με το συνθηματικό σας. Αν ο πάροχός σας δημιουργεί συνθηματικά εφαρμογών ή κλειδιά API, λειτουργούν κι αυτά.
+accounts-jmap-foreign = Ο διακομιστής JMAP που δηλώνεται για το { $asked } είναι ο { $name }, που ανήκει σε άλλον οργανισμό. Ίσως κάποιος παριστάνει τον πάροχό σας για να πάρει τον κωδικό σας. Συνεχίστε με αυτόν τον διακομιστή μόνο αν σας τον έδωσε ο πάροχός σας.
 accounts-make-api-token = Δημιουργία διακριτικού API
 accounts-google-review-title = Η Google εξετάζει ακόμη το Nimbra
 accounts-google-review-body = Μέχρι τότε, προσθέστε το Gmail με συνθηματικό εφαρμογής. Χρειάζεται ένα λεπτό και ενεργή επαλήθευση σε 2 βήματα.
@@ -72,6 +73,8 @@ accounts-takes-tokens = Αυτός ο διακομιστής δέχεται κα
 accounts-use-token-instead = Χρήση διακριτικού API
 accounts-has-jmap = Αυτός ο διακομιστής υποστηρίζει και JMAP.
 accounts-use-jmap-instead = Χρήση JMAP
+accounts-manual-prompt = Γνωρίζετε τις ρυθμίσεις του διακομιστή;
+accounts-manual-setup = Χειροκίνητη ρύθμιση
 
 ## The form’s fields and buttons.
 
@@ -80,6 +83,7 @@ accounts-password = Συνθηματικό
 accounts-app-password = Συνθηματικό εφαρμογής
 accounts-api-token = Διακριτικό API
 accounts-user-name = Όνομα χρήστη
+accounts-jmap-server = Διακομιστής JMAP
 accounts-incoming = Εισερχόμενα (IMAP)
 accounts-outgoing = Εξερχόμενα (SMTP)
 accounts-port = Θύρα
@@ -131,6 +135,10 @@ accounts-oauth-missing = Οι λογαριασμοί { $provider } χρειάζ�
 accounts-microsoft-off = Η σύνδεση με Microsoft είναι απενεργοποιημένη σε αυτό το αντίγραφο προεπισκόπησης.
 accounts-microsoft-unreachable = Δεν ήταν δυνατή η πρόσβαση στον διακομιστή αλληλογραφίας της Microsoft. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.
 accounts-no-jmap = Το Nimbra δεν βρήκε διακομιστή JMAP για αυτή τη διεύθυνση. Ελέγξτε τη διεύθυνση ή προσθέστε την από την επιλογή «Άλλη διεύθυνση» με συνθηματικό.
+accounts-jmap-not-found = Το Nimbra δεν βρήκε διακομιστή JMAP για αυτή τη διεύθυνση. Εισαγάγετε τη διεύθυνσή του παραπάνω ή αλλάξτε σε IMAP.
+accounts-jmap-server-missing = Πληκτρολογήστε τη διεύθυνση του διακομιστή JMAP.
+accounts-jmap-server-https = Ο διακομιστής JMAP πρέπει να χρησιμοποιεί HTTPS.
+accounts-jmap-server-invalid = Αυτή δεν είναι έγκυρη διεύθυνση διακομιστή JMAP.
 accounts-google-app-password-only = Πληκτρολογήστε ένα συνθηματικό εφαρμογής από τον Λογαριασμό Google σας. Το Nimbra δεν μπορεί ακόμη να χρησιμοποιήσει τη σύνδεση Google για νέους λογαριασμούς.
 accounts-server-unreachable = Δεν ήταν δυνατή η πρόσβαση στον διακομιστή. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.
 accounts-icloud-custom-domain = Το iCloud συνδέει μια διεύθυνση στον δικό σας τομέα με τη διεύθυνση iCloud σας, όχι με αυτήν. Πληκτρολογήστε την ως «Όνομα χρήστη» παρακάτω (τελειώνει σε @icloud.com, @me.com ή @mac.com) και χρησιμοποιήστε ένα συνθηματικό για συγκεκριμένη εφαρμογή από το account.apple.com.

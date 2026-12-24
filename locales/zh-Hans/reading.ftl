@@ -134,6 +134,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = 显示
 reading-message-deleted = 已删除
 reading-message-in-spam = 在垃圾邮件中
+reading-message-draft = 草稿
 reading-aside-hide = 隐藏
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -264,5 +265,13 @@ notes-deleted = 已删除备注
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = 来自 { $sender } 的邮件，{ $when }
+reading-message-draft-a11y = { $sender } 的草稿，{ $when }
 reading-attachments-a11y = 附件
+reading-more-files = 另外 { $n } 个
+reading-more-files-a11y =
+    { $n ->
+       *[other] 显示另外 { $n } 个附件
+    }
 reading-labels-a11y = 标签
+
+reading-also-in = 同时位于 { $accounts }

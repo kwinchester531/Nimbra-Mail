@@ -109,6 +109,23 @@ pub struct Wanted<'a> {
     pub images: bool,
     /// Shown as in the light theme whatever the app's (`Nimbra::light_shown`).
     pub light: bool,
+    /// Of a conversation beside the open one, loaded ahead so that moving to it shows it at
+    /// once: not opened, so the open one's images setting is not its own. Its remote images
+    /// (tracking pixels among them) load only by its sender (`images`), the rest once it
+    /// is opened and shown again with its own.
+    pub ahead: bool,
+}
+
+impl Wanted<'_> {
+    /// Its own look: the thread's, with its images let in when its sender is trusted (and
+    /// left out while it is only loaded ahead), and light when asked to be.
+    fn look(&self, look: Look) -> Look {
+        Look {
+            images: (look.images && !self.ahead) || self.images,
+            dark: look.dark && !self.light,
+            darkened: look.darkened && !self.light,
+        }
+    }
 }
 
 pub enum Event {
@@ -128,6 +145,8 @@ pub enum Event {
     Link(u64, Option<String>),
     /// Where that view's links are, for the keyboard (`Slot::links`).
     Links(u64, Vec<crate::webview::PageLink>),
+    /// A click in that view's email began: the reader lets go of what it picked.
+    Pressed,
 }
 
 /// The link under the pointer in an email, for the window to show where it goes, and
@@ -715,24 +734,17 @@ impl MailViews {
             .any(|w| w.open && !self.slots.get(&w.key).is_some_and(|slot| slot.loaded.get()))
             // Nor while last time's picture is still under the open one (its first paint).
             || self.slots.values().any(|slot| slot.first_look.borrow().is_some());
-        for Wanted {
-            key,
-            html,
-            open,
-            latest,
-            account: own,
-            history,
-            images,
-            light,
-        } in wanted
-        {
-            // This message's own look: the thread's, with its images let in when its sender
-            // is trusted, and light when asked to be.
-            let look = Look {
-                images: look.images || images,
-                dark: look.dark && !light,
-                darkened: look.darkened && !light,
-            };
+        for want in wanted {
+            let look = want.look(look);
+            let Wanted {
+                key,
+                html,
+                open,
+                latest,
+                account: own,
+                history,
+                ..
+            } = want;
             let slot = match self.slots.get(&key) {
                 Some(slot) => slot.clone(),
                 None if !open && open_loading => {
@@ -743,7 +755,8 @@ impl MailViews {
                     let id = self.next;
                     self.next += 1;
                     let tell = self.tell.clone();
-                    let (loaded, ended, hovered) = (tell.clone(), tell.clone(), tell.clone());
+                    let (loaded, ended, hovered, pressed) =
+                        (tell.clone(), tell.clone(), tell.clone(), tell.clone());
                     let Some(view) = HtmlView::with_events(
                         window,
                         move || {
@@ -754,6 +767,9 @@ impl MailViews {
                         },
                         move |link| {
                             let _ = hovered.unbounded_send(Event::Link(id, link));
+                        },
+                        move || {
+                            let _ = pressed.unbounded_send(Event::Pressed);
                         },
                     ) else {
                         return false;
@@ -936,6 +952,8 @@ impl MailViews {
     /// Takes an event in; true when a height changed, so the column is laid out again.
     pub fn handle(&mut self, event: Event) -> bool {
         match event {
+            // The reader's own, not the views' (`Nimbra::clear_reader_selection`).
+            Event::Pressed => false,
             Event::Loaded(id) => {
                 if let Some(slot) = self.slots.values().find(|s| s.id == id) {
                     slot.loaded.set(true);
@@ -1222,7 +1240,14 @@ impl MailViews {
             });
     }
 
+    /// Something of the app's opens over the emails: they go at once, before the next draw,
+    /// where they would sit over it (`webview::OVER_THE_APP`). Elsewhere they stay, and only
+    /// give the keyboard back.
     pub fn hide(&mut self) {
+        if !crate::webview::OVER_THE_APP {
+            self.release_keyboard();
+            return;
+        }
         self.shown = false;
         for slot in self.slots.values() {
             slot.view.set_visible(false);
@@ -1302,6 +1327,7 @@ pub fn wanted<'a>(
                     account: None,
                     images,
                     light,
+                    ahead: false,
                 })
         })
         .collect()
@@ -1606,6 +1632,37 @@ mod tests {
         .map(|w| w.images)
         .collect();
         assert_eq!(images, [false, true, false]);
+    }
+
+    #[test]
+    fn a_conversation_loaded_ahead_loads_no_images_its_sender_does_not_allow() {
+        let thread = Look {
+            images: true,
+            dark: false,
+            darkened: false,
+        };
+        let want = |ahead, images| Wanted {
+            key: "k".into(),
+            html: "",
+            open: false,
+            latest: true,
+            account: None,
+            history: false,
+            images,
+            light: false,
+            ahead,
+        };
+        // Beside the open one: the open one's images setting is not its own.
+        assert!(!want(true, false).look(thread).images);
+        // Its sender's images always load, opened or not.
+        assert!(want(true, true).look(thread).images);
+        // In the open conversation, the thread's setting holds.
+        assert!(want(false, false).look(thread).images);
+        let held = Look {
+            images: false,
+            ..thread
+        };
+        assert!(!want(false, false).look(held).images);
     }
 
     #[test]

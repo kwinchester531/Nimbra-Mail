@@ -134,6 +134,7 @@ list-filters-a11y = Φίλτρο
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Μη αναγνωσμένο
 list-row-starred-a11y = Με αστέρι
+list-row-draft = Πρόχειρο
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } και { $n } ακόμη
@@ -150,3 +151,5 @@ list-row-invite-a11y = Πρόσκληση
 list-row-attachments-a11y = Συνημμένα
 list-loading-a11y = Φόρτωση αλληλογραφίας
 list-loading-more-a11y = Φόρτωση περισσότερων συνομιλιών
+
+list-duplicate-also-in = Επίσης σε { $accounts }

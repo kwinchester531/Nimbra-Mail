@@ -134,6 +134,7 @@ list-filters-a11y = Szűrő
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Olvasatlan
 list-row-starred-a11y = Csillagozott
+list-row-draft = Piszkozat
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } és még { $n }
@@ -150,3 +151,5 @@ list-row-invite-a11y = Meghívó
 list-row-attachments-a11y = Mellékletek
 list-loading-a11y = Levelek betöltése
 list-loading-more-a11y = További beszélgetések betöltése
+
+list-duplicate-also-in = Itt is: { $accounts }

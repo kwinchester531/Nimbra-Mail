@@ -58,6 +58,9 @@ pub(super) struct Composer {
     /// Finished addresses in To, Cc and Bcc, shown as pills; the fields hold only what is
     /// still being typed.
     pub(super) chips: [Vec<String>; 3],
+    /// The addresses Always Bcc put in Bcc for the account it is from (`apply_always_bcc`),
+    /// taken out again when From changes to another account.
+    pub(super) always_bcc: Vec<String>,
     /// Where a recipient's pill dragged over another's would go: that pill's slot and
     /// place, and the place before which it goes in that slot.
     pub(super) recipient_mark: Option<(usize, usize, usize)>,
@@ -153,6 +156,8 @@ pub(super) struct Composer {
     /// a copy saved before the last edits never shows as if it were the message
     /// (`Nimbra::leave_out_own_drafts`).
     pub(super) saved_messages: Vec<String>,
+    /// The ids its draft had before its last save: IMAP gives it another at each one.
+    pub(super) past_drafts: Vec<String>,
     /// When it was last known to be in Drafts, in milliseconds since 1970 (opened, or saved
     /// here): a draft gone since then that was sent at or after it went out elsewhere.
     pub(super) in_drafts_at: i64,
@@ -224,6 +229,16 @@ pub(super) struct Composer {
     pub(super) _subscriptions: Vec<gpui::Subscription>,
 }
 
+/// An answer asked for before its message was here (`Nimbra::awaits_text`).
+pub(super) struct AnswerOnLoad {
+    thread: ThreadKey,
+    /// Which message it answers: the latest one, when none was read yet.
+    message: Option<MessageKey>,
+    kind: ComposeKind,
+    /// The message window it is asked for in; none in the main window.
+    pub(super) here: Option<gpui::AnyWindowHandle>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum ComposeKind {
     New,
@@ -235,6 +250,13 @@ pub(super) enum ComposeKind {
 }
 
 impl ComposeKind {
+    fn forwards(self) -> bool {
+        matches!(
+            self,
+            ComposeKind::Forward | ComposeKind::ForwardAsAttachment
+        )
+    }
+
     /// What an answer of this kind is to the engine (a new message is none: `Reply`).
     pub(super) fn answer(self) -> nimbra_core::composing::Answer {
         use nimbra_core::composing::Answer;
@@ -262,15 +284,10 @@ pub(super) const COMPOSER_MIN: (f32, f32) = (460., 320.);
 /// shortcuts: its padding, the paperclip, `switches` and the bin, the two buttons with their
 /// keys, a little of what it says, and the 8pt gaps between them.
 fn foot_needs(switches: usize, later_key: Option<&str>, icons: f32, side: f32, cx: &App) -> f32 {
-    // A key hint (`ui::kbd`): its padding and border, the keys in Geist Mono 11, a little
-    // more for the symbols drawn as icons; with the button's gap, and 4 less of its padding.
-    let key = |key: &str| {
-        let shown = crate::shortcuts::shown(key);
-        10. + 2. + text_width(&shown, 11., crate::theme::MONO, cx) * 1.15 + 8. - 4.
-    };
+    use super::reading::{button_width, key_width};
     let later =
-        super::reading::button_width(&t!("compose-send-later"), cx) + later_key.map_or(0., key);
-    let send = super::reading::button_width(&t!("compose-send"), cx) + key("⌘↵");
+        button_width(&t!("compose-send-later"), cx) + later_key.map_or(0., |k| key_width(k, cx));
+    let send = button_width(&t!("compose-send"), cx) + key_width("⌘↵", cx);
     let items = 5 + switches;
     icons + side + 30. * (2 + switches) as f32 + later + send + 40. + 8. * (items - 1) as f32
 }
@@ -583,6 +600,29 @@ pub(super) enum Parked {
     Discarded,
 }
 
+/// Who has a draft here (`Nimbra::draft_holder`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum DraftHolder {
+    /// A composer open in this window; `None`: the main one.
+    Window(Option<gpui::AnyWindowHandle>),
+    /// A composer closed or discarded whose last save, or delete, is not over.
+    Closed,
+    /// A message sent from it: waiting out Undo or for the connection, or on its way.
+    Sending,
+}
+
+/// The window of a composer already open comes forward; `None`, the main one, is where it
+/// was asked for.
+fn bring_forward(window: Option<gpui::AnyWindowHandle>, cx: &mut App) {
+    if let Some(window) = window {
+        cx.defer(move |cx| {
+            window
+                .update(cx, |_, window, _| window.activate_window())
+                .ok();
+        });
+    }
+}
+
 impl Composer {
     pub(super) fn input(&self, field: Field) -> Option<Entity<TextInput>> {
         match field {
@@ -689,6 +729,11 @@ impl Composer {
             .or_else(|| self.listed_as.clone().filter(|_| !self.listed_new))
             .or_else(|| self.reply.as_ref().map(|r| r.thread_id.clone()))
             .filter(|t| !t.is_empty())
+    }
+
+    /// Whether the draft `id` is its own, as it is now or as it was before its last saves.
+    pub(super) fn has_draft(&self, id: &str) -> bool {
+        self.draft_id.as_deref() == Some(id) || self.past_drafts.iter().any(|past| past == id)
     }
 
     /// Total bytes already used by attachments and referenced inline images.
@@ -1146,11 +1191,88 @@ impl Nimbra {
         }
         self.leave_sidebar(cx);
         let source = self
-            .mails
-            .get(self.selected)
+            .open_mail()
             .filter(|_| !self.visible().is_empty())
-            .map(Source::latest);
+            .map(|mail| Source::latest(&mail));
         self.open_compose_from(kind, source, cx);
+    }
+
+    /// Whether an answer is to wait for its message (`load_body`), which it quotes and is
+    /// addressed from: a conversation opened a moment ago may still be on its way. It opens
+    /// once the message is here (`answer_waiting`), in the window `here` or the main one.
+    /// When it cannot come (offline), a reply goes without it; a forward never does.
+    pub(super) fn awaits_text(
+        &mut self,
+        kind: ComposeKind,
+        source: Option<&Source>,
+        here: Option<gpui::AnyWindowHandle>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.answer_on_load = None;
+        let answers = kind != ComposeKind::New;
+        let Some(source) = source.filter(|source| answers && !source.loaded) else {
+            return false;
+        };
+        let Some(id) = source.thread.clone().filter(|id| !made_up(id)) else {
+            return false;
+        };
+        let account = source
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let thread = (id.clone(), account.clone());
+        if !kind.forwards() && self.body_failed.contains(&thread) {
+            return false;
+        }
+        let known = !source.header.key.is_empty() || !source.header.message_id.is_empty();
+        self.answer_on_load = Some(AnswerOnLoad {
+            thread,
+            message: known.then(|| source.key()),
+            kind,
+            here,
+        });
+        self.load_body(id, account, cx);
+        true
+    }
+
+    /// Opens the answer that waited for `thread`'s message (`awaits_text`), now that it came,
+    /// or could not. Not when another conversation is open since.
+    pub(super) fn answer_waiting(&mut self, thread: &ThreadKey, cx: &mut Context<Self>) {
+        let Some(answer) = self.answer_on_load.take_if(|a| a.thread == *thread) else {
+            return;
+        };
+        let open = self.mails.get(self.selected).map(|m| self.thread_key(m));
+        if answer.here.is_none() && open.as_ref() != Some(thread) {
+            return;
+        }
+        let Some(mail) = self.row_or_cached(&thread.0, &thread.1) else {
+            return;
+        };
+        let failed = self.body_failed.contains(thread);
+        if !mail.loaded && !failed {
+            self.answer_on_load = Some(answer);
+            return;
+        }
+        if !mail.loaded && answer.kind.forwards() {
+            return;
+        }
+        let source = std::iter::once(Source::latest(mail))
+            .chain((0..mail.earlier.len()).filter_map(|k| Source::earlier(mail, k)))
+            .find(|source| {
+                answer
+                    .message
+                    .as_ref()
+                    .is_none_or(|key| *key == source.key())
+            });
+        let Some(source) = source else {
+            return;
+        };
+        match answer.here {
+            Some(here) => self.reply_in_window(answer.kind, Some(source), here, cx),
+            None => self.on_desk(None, cx, |this, cx| {
+                this.open_compose_from(answer.kind, Some(source), cx)
+            }),
+        }
     }
 
     /// Opens the composer to reply to, reply to all on, or forward one message. A message
@@ -1166,6 +1288,9 @@ impl Nimbra {
         // Not under a sheet or dialog (⌘N, the Dock): it would open beneath it. Nor while
         // "Save this draft?" waits for an answer.
         if self.palette || self.modal_open() || self.compose_ask {
+            return;
+        }
+        if self.awaits_text(kind, source.as_ref(), None, cx) {
             return;
         }
         // A composer's own window holds its message alone: a new one is written in the main
@@ -1208,6 +1333,7 @@ impl Nimbra {
             answer_anchor: Default::default(),
             from_focus: cx.focus_handle(),
             chips: Default::default(),
+            always_bcc: Vec::new(),
             recipient_mark: None,
             suggest: None,
             files: Vec::new(),
@@ -1262,14 +1388,31 @@ impl Nimbra {
             listed_new: false,
             saved_thread: None,
             saved_messages: Vec::new(),
+            past_drafts: Vec::new(),
             in_drafts_at: now_ms(),
             checked_at: 0,
             save_failed: false,
-            // A new message is from the account shown; an answer from its message's.
+            // A new message is from the account shown; an answer from its message's
+            // (preferring the copy's account directly addressed in To / delivered_to).
             account: if kind == ComposeKind::New {
                 self.new_message_account()
             } else {
-                source.as_ref().and_then(|s| s.account.clone())
+                source.as_ref().and_then(|s| {
+                    if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll)
+                        && let Some(mail) = self.mails.get(self.selected)
+                        && !mail.duplicates.is_empty()
+                        && let Some(thread) = s.thread.as_deref()
+                        && mail.matches_copy(
+                            &self.account_id,
+                            s.account.as_deref().unwrap_or(&self.account_id),
+                            thread,
+                        )
+                    {
+                        self.preferred_reply_account(mail, &s.header)
+                    } else {
+                        s.account.clone()
+                    }
+                })
             },
             from: None,
             from_picked: false,
@@ -1321,7 +1464,7 @@ impl Nimbra {
             }
         }
         // The editor starts empty; the signature of the address it is from is shown under
-        // it. A new message starts from the address Gmail starts new mail from.
+        // it. A new message starts from the account's default address (`default_from`).
         composer.load = Some("<div><br></div>".to_string());
         let account = composer
             .account
@@ -1331,6 +1474,7 @@ impl Nimbra {
             composer.from = self.new_message_from(&account);
         }
         composer.signature = self.default_signature_for(&account, composer.from.as_ref());
+        self.apply_always_bcc(&mut composer, &account, cx);
         if composer.rich
             && composer
                 .lines
@@ -1382,9 +1526,8 @@ impl Nimbra {
     /// it, or written in it, scrolled to (`reply_place`).
     fn show_docked(&mut self) {
         let inline = self
-            .mails
-            .get(self.selected)
-            .and_then(|m| self.reply_place(m))
+            .open_mail()
+            .and_then(|m| self.reply_place(&m))
             .is_some();
         match &self.compose {
             Some(composer) if inline => composer.reveal.set(true),
@@ -1622,7 +1765,10 @@ impl Nimbra {
                 .unwrap_or_default();
             let this = cx.entity().downgrade();
             let serial = composer.serial;
-            crate::signature_images::ensure(sources, cx, move |cx| {
+            crate::signature_images::ensure(sources, cx, move |arrived, cx| {
+                if !arrived {
+                    return;
+                }
                 this.update(cx, |this, cx| {
                     if let Some(composer) = this.composer_mut(serial) {
                         composer.show_signature = true;
@@ -1811,8 +1957,8 @@ impl Nimbra {
             .filter(|(_, html)| !html.trim().is_empty())
     }
 
-    /// Who a new message from `account` is from: the alias Gmail starts new mail from, or
-    /// `None` for the account's own address.
+    /// Who a new message from `account` is from: the address chosen in Settings, else the
+    /// alias Gmail starts new mail from, or `None` for the account's own address.
     pub(super) fn new_message_from(&self, account: &str) -> Option<mail::Person> {
         self.account_ref(account)?.default_from()
     }
@@ -2468,13 +2614,7 @@ impl Nimbra {
         // Already open in another window: that one comes forward, so two composers never
         // save over one draft.
         if let Some(window) = self.draft_open_in(mail) {
-            if let Some(window) = window {
-                cx.defer(move |cx| {
-                    window
-                        .update(cx, |_, window, _| window.activate_window())
-                        .ok();
-                });
-            }
+            bring_forward(window, cx);
             return;
         }
         // A row made up for a draft written here: its own composer comes back.
@@ -2651,7 +2791,9 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         let draft_id = draft.id.clone();
-        self.edit_draft(draft, Some(account.clone()), cx);
+        if !self.edit_draft(draft, Some(account.clone()), cx) {
+            return;
+        }
         if let Some(composer) = &mut self.compose {
             composer.listed_as = Some(thread);
         }
@@ -2932,6 +3074,7 @@ impl Nimbra {
             has_attachments: Some(calendars.contains(&false)),
             has_invite: Some(calendars.contains(&true)),
             people: Vec::new(),
+            shapes: Vec::new(),
         };
         let mut row: Mail = nimbra_core::listing::Row::from_summary(summary).into();
         row.account = (account != shown).then(|| account.clone());
@@ -3162,20 +3305,83 @@ impl Nimbra {
                 .any(|(kind, c)| its(c) && (c.saving || *kind == Parked::Closing))
     }
 
+    /// Whether the draft `id` of `account` is `composer`'s.
+    fn is_draft_of(&self, composer: &Composer, account: &str, id: &str) -> bool {
+        composer.account.as_deref().unwrap_or(&self.account_id) == account && composer.has_draft(id)
+    }
+
+    /// Lets go of the closed composers kept to come back (from a row made up in Drafts, or
+    /// with Undo) that have the draft `id` of `account`: it opens anew, and one of them would
+    /// be a second composer on it.
+    fn drop_set_aside(&mut self, account: &str, id: &str) {
+        let mut kept = std::mem::take(&mut self.closed_drafts);
+        kept.retain(|(_, c)| !self.is_draft_of(c, account, id));
+        self.closed_drafts = kept;
+        if let Some(mut replaced) = self.replaced.take() {
+            replaced.kept = replaced.kept.filter(|c| !self.is_draft_of(c, account, id));
+            self.replaced = Some(replaced);
+        }
+    }
+
+    /// Who has the draft `id` of `account` here, if anyone: a composer in a window first.
+    pub(super) fn draft_holder(&self, account: &str, id: &str) -> Option<DraftHolder> {
+        let its = |c: &Composer| self.is_draft_of(c, account, id);
+        if self.compose.as_ref().is_some_and(its) {
+            return Some(DraftHolder::Window(self.desk_at));
+        }
+        if let Some(window) = self.desk_with(its) {
+            return Some(DraftHolder::Window(window));
+        }
+        let parked = self.parked.iter().find(|(_, c)| its(c));
+        match parked.map(|(kind, _)| kind) {
+            Some(Parked::Closing | Parked::Discarded) => Some(DraftHolder::Closed),
+            Some(Parked::Sending | Parked::InFlight) => Some(DraftHolder::Sending),
+            None => self
+                .sends_draft(account, id)
+                .then_some(DraftHolder::Sending),
+        }
+    }
+
     /// Opens `draft` in the composer, from `account` (whose draft it is; `None`: as a new
-    /// message is), so it is saved and sent there again.
+    /// message is), so it is saved and sent there again. A draft is in one composer at most,
+    /// and in none once it is sent, or two would save over it and send it twice: its window
+    /// comes forward instead, or it says it is being sent. False when no composer opens for
+    /// it, also as a sheet or a question is over the window: what is written there stays.
     pub(super) fn edit_draft(
         &mut self,
         draft: mail::Draft,
         account: Option<String>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
+        let whose = account.clone().unwrap_or_else(|| self.account_id.clone());
+        match self.draft_holder(&whose, &draft.id) {
+            Some(DraftHolder::Window(window)) => {
+                bring_forward(window, cx);
+                return false;
+            }
+            Some(DraftHolder::Sending) => {
+                self.tell(t!("scheduling-being-sent"));
+                cx.notify();
+                return false;
+            }
+            Some(DraftHolder::Closed) => return false,
+            None => {}
+        }
+        let before = self.compose.as_ref().map(|c| c.serial);
         self.open_compose(ComposeKind::New, cx);
+        if self.compose.as_ref().map(|c| c.serial) == before {
+            return false;
+        }
+        self.drop_set_aside(&whose, &draft.id);
         let Some(mut composer) = self.compose.take() else {
-            return;
+            return false;
         };
-        // Opened from Drafts: the user kept it there.
+        // Opened from Drafts: the user kept it there. Its Bcc is the one it was saved with,
+        // Always Bcc's included or taken out.
         composer.keep_draft = true;
+        let added = std::mem::take(&mut composer.always_bcc);
+        composer.chips[2].retain(|c| !added.iter().any(|a| a.eq_ignore_ascii_case(c)));
+        composer.show_cc = false;
         if account.is_some() {
             composer.account = account;
         }
@@ -3222,6 +3428,14 @@ impl Nimbra {
         for field in [Field::To, Field::Cc, Field::Bcc] {
             composer.chipify(field, true, cx);
         }
+        // Those of its Bcc Always Bcc has for its account go if From changes account.
+        composer.always_bcc = self
+            .settings
+            .always_bcc_of(&home)
+            .iter()
+            .filter(|a| composer.chips[2].iter().any(|c| c.eq_ignore_ascii_case(a)))
+            .cloned()
+            .collect();
         composer.kept = draft.attachments;
         // With a quote: what was written goes in the editor, and the draft's own quote block
         // stays as it is, to go back under it on every save.
@@ -3278,6 +3492,7 @@ impl Nimbra {
         });
         self.compose = Some(composer);
         cx.notify();
+        true
     }
 
     /// Saves the composer's contents to Gmail's Drafts without sending anything.
@@ -3516,6 +3731,9 @@ impl Nimbra {
                 {
                     composer.saved_messages.push(saved.message_id.clone());
                 }
+                if let Some(past) = previous.clone().filter(|past| *past != saved.id) {
+                    composer.past_drafts.push(past);
+                }
                 resaved = Some(saved.id.clone());
                 composer.draft_id = Some(saved.id);
                 composer.saved_edits = composer.saved_edits.max(edits);
@@ -3639,8 +3857,8 @@ impl Nimbra {
         if ok {
             self.drafts_ready.clear();
         }
-        if refresh && self.mailbox.base() == View::Drafts {
-            self.refresh(cx);
+        if refresh {
+            self.drafts_changed(&now_from, cx);
         }
         // The row was open while it saved, so its content was not asked for: now it is.
         if let Some(id) = row
@@ -3896,6 +4114,7 @@ impl Nimbra {
             // Saved already (as typing paused): in Drafts now all the same, its composer
             // kept for Edit draft on that row until Drafts is listed again.
             OnClose::Show => {
+                let account = composer.account.clone();
                 self.parked.push((Parked::Closing, composer));
                 self.show_in_drafts(serial, cx);
                 if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
@@ -3907,20 +4126,26 @@ impl Nimbra {
                         self.closed_drafts.drain(..excess);
                     }
                 }
+                if !self.in_drafts() {
+                    let account = account.unwrap_or_else(|| self.account_id.clone());
+                    self.drafts_changed(&account, cx);
+                }
             }
             // A draft from Drafts, its edits saved as typing paused: its row there still
             // has what it had when it was opened. Brought up to date, and read again.
             OnClose::Update => {
+                let account = composer.account.clone();
                 self.parked.push((Parked::Closing, composer));
                 self.show_in_drafts(serial, cx);
                 if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
                     let (_, composer) = self.parked.remove(pos);
                     self.keep_replaced(composer);
                 }
-                if self.mailbox.base() == View::Drafts {
+                if self.in_drafts() {
                     self.load_selected(cx);
-                    self.refresh(cx);
                 }
+                let account = account.unwrap_or_else(|| self.account_id.clone());
+                self.drafts_changed(&account, cx);
             }
             OnClose::Drop => {}
         }
@@ -4054,11 +4279,17 @@ impl Nimbra {
             }
         }
         composer.chips = Default::default();
+        composer.always_bcc.clear();
         composer.show_cc = false;
         composer.kept.clear();
         composer.reply = None;
         composer.answer = None;
         self.fill_answer(&mut composer, kind, &source, cx);
+        let account = composer
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        self.apply_always_bcc(&mut composer, &account, cx);
         composer.answered = Some(source);
         // The editor shows the new quote under what was written.
         composer.load = Some(composer.html.clone());
@@ -4406,9 +4637,7 @@ impl Nimbra {
                                     }
                                 }
                             }
-                            if this.mailbox.base() == View::Drafts {
-                                this.refresh(cx);
-                            }
+                            this.drafts_changed(&whose, cx);
                             cx.notify();
                         })
                         .ok();
@@ -4508,14 +4737,7 @@ impl Nimbra {
             .mails
             .iter()
             .chain(self.cache.values().flatten())
-            .flat_map(|mail| {
-                std::iter::once(&mail.header).chain(mail.earlier.iter().map(|e| &e.header))
-            })
-            .flat_map(|header| {
-                std::iter::once(&header.from)
-                    .chain(&header.to)
-                    .chain(&header.cc)
-            });
+            .flat_map(|mail| mail.cast.senders.iter().chain(&mail.cast.recipients));
         // Apple Contacts, while it is on: they count for more and give the name shown.
         let saved = crate::system_contacts::matches(token, crate::contacts::SHOWN * 4);
         crate::contacts::rank_with(token, &from, saved, books, seen, &mine, present)
@@ -4745,7 +4967,12 @@ impl Nimbra {
         self.toggle_menu(menu, window, cx);
     }
 
-    fn focus_field(&mut self, field: Field, cursor: Option<usize>, cx: &mut Context<Self>) {
+    pub(super) fn focus_field(
+        &mut self,
+        field: Field,
+        cursor: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(composer) = &self.compose else {
             return;
         };
@@ -5065,6 +5292,37 @@ impl Nimbra {
         }
     }
 
+    /// Always Bcc (Settings › Composing › Addresses): puts `account`'s addresses in the
+    /// composer's Bcc, in place of those it put there for another account (the ones still
+    /// there), leaving out any already in To, Cc or Bcc. The Cc and Bcc row opens when it
+    /// adds one, so what goes out shows.
+    pub(super) fn apply_always_bcc(&self, composer: &mut Composer, account: &str, cx: &mut App) {
+        let before = std::mem::take(&mut composer.always_bcc);
+        composer.chips[2].retain(|c| !before.iter().any(|b| b.eq_ignore_ascii_case(c)));
+        let mut present: Vec<String> = [Field::To, Field::Cc, Field::Bcc]
+            .iter()
+            .flat_map(|field| {
+                composer
+                    .recipients(*field, cx)
+                    .split([',', ';'])
+                    .map(|a| mail::address_of(a.trim()).to_lowercase())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for address in self.settings.always_bcc_of(account) {
+            if present.contains(&address.to_lowercase()) {
+                continue;
+            }
+            present.push(address.to_lowercase());
+            composer.chips[2].push(address.clone());
+            composer.always_bcc.push(address.clone());
+        }
+        if !composer.always_bcc.is_empty() {
+            composer.show_cc = true;
+        }
+        composer.sync_placeholder(Field::Bcc, cx);
+    }
+
     /// The account the open composer writes from.
     pub(super) fn compose_from(&self) -> Option<String> {
         let composer = self.compose.as_ref()?;
@@ -5299,9 +5557,12 @@ impl Nimbra {
         let old = self.compose_from();
         let old_client = self.client_for(old.as_deref());
         let protection = self.new_protection(&id);
-        let Some(composer) = &mut self.compose else {
+        let Some(mut composer) = self.compose.take() else {
             return;
         };
+        // The new account's Always Bcc in place of the old one's.
+        self.apply_always_bcc(&mut composer, &id, cx);
+        let composer = self.compose.insert(composer);
         composer.account = Some(id.clone());
         // The new account's certificate and what its mail asks for.
         composer.protection = protection;
@@ -8377,6 +8638,7 @@ mod tests {
     fn account_with(email: &str, aliases: &[(&str, &str)]) -> crate::settings::AccountRef {
         let mut account = crate::settings::AccountRef {
             mailboxes: Default::default(),
+            default_from: String::new(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),
@@ -8647,7 +8909,8 @@ mod tests {
                 id: Some(id.into()),
                 account: account.map(String::from),
                 ..Default::default()
-            },
+            }
+            .into(),
             ..Default::default()
         };
         // On screen (the account shown), kept for every account's Drafts, and another

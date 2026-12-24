@@ -144,6 +144,7 @@ list-filters-a11y = Фільтр
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Непрочитане
 list-row-starred-a11y = Із зірочкою
+list-row-draft = Чернетка
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } і ще { $n }
@@ -164,3 +165,5 @@ list-row-invite-a11y = Запрошення
 list-row-attachments-a11y = Вкладення
 list-loading-a11y = Завантаження пошти
 list-loading-more-a11y = Завантаження інших розмов
+
+list-duplicate-also-in = Також у { $accounts }

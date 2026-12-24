@@ -139,6 +139,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Zeigen
 reading-message-deleted = Gelöscht
 reading-message-in-spam = Im Spam
+reading-message-draft = Entwurf
 reading-aside-hide = Ausblenden
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -273,5 +274,14 @@ notes-deleted = Notiz gelöscht
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Nachricht von { $sender }, { $when }
+reading-message-draft-a11y = Entwurf von { $sender }, { $when }
 reading-attachments-a11y = Anhänge
+reading-more-files = +{ $n } weitere
+reading-more-files-a11y =
+    { $n ->
+        [one] { $n } weiteren Anhang zeigen
+       *[other] { $n } weitere Anhänge zeigen
+    }
 reading-labels-a11y = Labels
+
+reading-also-in = Auch in { $accounts }

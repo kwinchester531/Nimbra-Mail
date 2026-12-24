@@ -22,6 +22,7 @@ mod composer_place;
 mod csd;
 mod data;
 mod daylight;
+mod dedup;
 // How the interface follows the system's text size and contrast (Settings › Appearance).
 mod display_prefs;
 // Windows' accessibility display settings, read and watched.
@@ -37,6 +38,7 @@ mod frames;
 #[cfg(target_os = "linux")]
 mod freedesktop;
 mod glide;
+mod gmail_sorting;
 mod help;
 mod http;
 mod input;
@@ -106,6 +108,8 @@ mod webkeys;
 #[cfg_attr(all(target_os = "macos", test), allow(dead_code))]
 mod webview;
 mod when;
+#[cfg(target_os = "macos")]
+mod widgets;
 mod window_frame;
 #[cfg(target_os = "windows")]
 mod windows_user;
@@ -217,6 +221,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "map-pin",
     "phone",
     "news",
+    "mails",
+    "circle-ellipsis",
     "zap",
     "file",
     "image",
@@ -707,6 +713,7 @@ pub fn apply_shortcuts(cx: &mut App) {
     input::bind_keys(cx);
     cx.bind_keys(app::compose_pill_bindings());
     cx.bind_keys(app::label_sheet_bindings());
+    cx.bind_keys(app::space_sheet_bindings());
     cx.bind_keys(app::account_link_bindings());
     cx.bind_keys(app::settings_key_bindings());
     // Tab into the open conversation and through it; before the table, as below.
@@ -808,6 +815,9 @@ fn main() {
     app::prefetch();
     // Assistants, if the user turned them on (`mcp`): their own thread.
     mcp::start_if_on();
+    // The desktop widgets ask the running app what to show.
+    #[cfg(target_os = "macos")]
+    widgets::start();
     memory::install();
     // Before any window builds its pipelines.
     erase::install();
@@ -951,14 +961,12 @@ pub(crate) fn open_main_window(cx: &mut App, app: Option<gpui::Entity<Nimbra>>) 
             .displays()
             .into_iter()
             .find(|d| d.uuid().is_ok_and(|id| id.to_string() == saved.display))?;
-        let size = display.bounds().size;
-        let whole = window_frame::Frame {
-            x: 0.,
-            y: 0.,
-            width: size.width.into(),
-            height: size.height.into(),
-            maximized: false,
-        };
+        let mut whole = window_frame::Frame::of(display.bounds());
+        // Wayland never says where a window is, so its place was not kept on this display
+        // (`keep_frame`): only its size counts, whichever display it was on.
+        if session::wayland() {
+            (whole.x, whole.y) = (0., 0.);
+        }
         Some((
             display.id(),
             window_frame::clamp(saved.frame, &[whole], min_size)?,
@@ -1044,6 +1052,7 @@ mod tests {
         let mut keymap = Keymap::new(input::bindings());
         keymap.add_bindings(app::compose_pill_bindings());
         keymap.add_bindings(app::label_sheet_bindings());
+        keymap.add_bindings(app::space_sheet_bindings());
         keymap.add_bindings(app::reader_key_bindings());
         keymap.add_bindings(shortcuts::bindings(&Default::default()));
         keymap.add_bindings(fixed_bindings());

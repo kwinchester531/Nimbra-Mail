@@ -154,6 +154,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Zobrazit
 reading-message-deleted = Smazáno
 reading-message-in-spam = Ve spamu
+reading-message-draft = Koncept
 reading-aside-hide = Skrýt
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -308,5 +309,16 @@ notes-deleted = Poznámka smazána
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Zpráva od { $sender }, { $when }
+reading-message-draft-a11y = Koncept od { $sender }, { $when }
 reading-attachments-a11y = Přílohy
+reading-more-files = +{ $n } další
+reading-more-files-a11y =
+    { $n ->
+        [one] Zobrazit { $n } další přílohu
+        [few] Zobrazit { $n } další přílohy
+        [many] Zobrazit { $n } další přílohy
+       *[other] Zobrazit { $n } dalších příloh
+    }
 reading-labels-a11y = Štítky
+
+reading-also-in = Také v { $accounts }

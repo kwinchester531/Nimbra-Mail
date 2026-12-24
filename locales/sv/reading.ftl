@@ -139,6 +139,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Visa
 reading-message-deleted = Raderat
 reading-message-in-spam = I skräppost
+reading-message-draft = Utkast
 reading-aside-hide = Göm
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -273,5 +274,14 @@ notes-deleted = Anteckning raderad
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Meddelande från { $sender }, { $when }
+reading-message-draft-a11y = Utkast från { $sender }, { $when }
 reading-attachments-a11y = Bilagor
+reading-more-files = +{ $n } till
+reading-more-files-a11y =
+    { $n ->
+        [one] Visa { $n } bilaga till
+       *[other] Visa { $n } bilagor till
+    }
 reading-labels-a11y = Etiketter
+
+reading-also-in = Även i { $accounts }

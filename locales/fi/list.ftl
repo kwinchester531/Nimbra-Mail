@@ -134,6 +134,7 @@ list-filters-a11y = Suodatin
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Lukematon
 list-row-starred-a11y = Tähdellinen
+list-row-draft = Luonnos
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } ja { $n } muu
@@ -150,3 +151,5 @@ list-row-invite-a11y = Kutsu
 list-row-attachments-a11y = Liitteet
 list-loading-a11y = Ladataan postia
 list-loading-more-a11y = Ladataan lisää keskusteluja
+
+list-duplicate-also-in = Myös tilillä { $accounts }

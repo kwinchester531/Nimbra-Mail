@@ -142,6 +142,7 @@ list-filters-a11y = Filtre
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Non lue
 list-row-starred-a11y = Suivie
+list-row-draft = Brouillon
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } et { $n } autre
@@ -158,3 +159,5 @@ list-row-invite-a11y = Invitation
 list-row-attachments-a11y = Pièces jointes
 list-loading-a11y = Chargement du courrier
 list-loading-more-a11y = Chargement d’autres conversations
+
+list-duplicate-also-in = Aussi dans { $accounts }

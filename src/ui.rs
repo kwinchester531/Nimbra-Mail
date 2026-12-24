@@ -748,16 +748,37 @@ fn icon_button_of(t: &Theme, glyph: Svg) -> Div {
 }
 
 /// Whether the keyboard moved the focus last (Tab, the arrows), rather than a click: the
-/// focus ring shows only then, as macOS and Windows do. A mouse down turns it off.
-static KEYBOARD_FOCUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
+/// focus ring shows only then, as macOS and Windows do. A mouse down turns it off
+/// (`clicks_end_keyboard_focus`). The app draws on one thread.
 pub fn keyboard_focus() -> bool {
-    KEYBOARD_FOCUS.load(std::sync::atomic::Ordering::Relaxed)
+    KEYBOARD_FOCUS.get()
+}
+
+thread_local! {
+    static KEYBOARD_FOCUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Sets `keyboard_focus`; whether it changed.
 pub fn set_keyboard_focus(on: bool) -> bool {
-    KEYBOARD_FOCUS.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+    KEYBOARD_FOCUS.replace(on) != on
+}
+
+/// In a window's root: a press anywhere in the window puts the focus ring away until a key
+/// moves the focus again. Heard from the window itself, as a sheet drawn over it (`occlude`)
+/// keeps its presses from the root's own `capture_any_mouse_down`.
+pub fn clicks_end_keyboard_focus() -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        |_, _, window, _| {
+            window.on_mouse_event(|_: &gpui::MouseDownEvent, phase, window, _| {
+                if phase == gpui::DispatchPhase::Capture && set_keyboard_focus(false) {
+                    window.refresh();
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// Where the keyboard is, on a row or a control with `radius` corners: two points of the
@@ -1142,6 +1163,42 @@ pub fn redraw_at<V: 'static>(
         this.update(cx, |_, cx| cx.notify()).ok();
     });
     *timer = Some((at, task));
+}
+
+/// A row `height` tall (design points) of a list that scrolls, made by `build` only while it
+/// shows: out of the list's view it is an empty box as tall and as wide, so a long list
+/// costs what the window shows of it. Where the row is, is known once the window has laid
+/// this frame out, so `build` is called then, after the view that made the list has drawn.
+/// With a screen reader on, every row is made: it reads those out of view too.
+pub fn row_in_view(
+    height: f32,
+    build: impl FnOnce(&mut Window, &mut gpui::App) -> Option<gpui::AnyElement> + 'static,
+) -> gpui::AnyElement {
+    gpui::canvas(
+        move |bounds, window, cx| {
+            let shows = bounds.intersects(&window.content_mask().bounds);
+            if !shows && !window.is_a11y_active() {
+                return None;
+            }
+            let mut row = div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(build(window, cx)?)
+                .into_any_element();
+            row.layout_as_root(bounds.size.into(), window, cx);
+            row.prepaint_at(bounds.origin, window, cx);
+            Some(row)
+        },
+        |_, row, window, cx| {
+            if let Some(mut row) = row {
+                row.paint(window, cx);
+            }
+        },
+    )
+    .flex_none()
+    .h(dp(height))
+    .into_any_element()
 }
 
 /// How long a load runs before its line shows.

@@ -24,6 +24,7 @@ settings-cancel = Cancel
 # (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Untitled
 settings-address-name-placeholder = John Smith
+settings-always-bcc-placeholder = archive@example.com
 settings-alias-name-placeholder = Name
 settings-search = Search settings
 settings-shortcuts-search = Search shortcuts
@@ -262,6 +263,10 @@ settings-scrollbars = Show scroll bars
 settings-scrollbars-detail = A bar beside every list and email that scrolls, to see where you are and drag to move.
 settings-app-icon = App Icon
 settings-inbox-type = Inbox Type
+# An account's inbox categories (Accounts › an account): none, People / Notifications / Newsletters, or Important / Other.
+settings-inbox-categories-off = Off
+settings-inbox-categories-categories = Categories
+settings-inbox-categories-important-other = Important & Other
 settings-inbox-default = Default
 settings-inbox-starred-first = Starred first
 settings-reading-pane = Reading Pane
@@ -300,6 +305,8 @@ settings-newest-first = Newest message first
 settings-newest-first-detail = Conversations open with the latest message at the top.
 settings-conversations = Group messages into conversations
 settings-conversations-detail = Replies sit together in one row. Off, the list shows each email on its own.
+settings-deduplicate-mail = Combine duplicate emails
+settings-deduplicate-mail-detail = When the same email reaches several of your accounts, All inboxes shows it as one row and you’re alerted once. What you do to it applies to every copy.
 settings-pictures = Profile Pictures
 
 # The mail text size's names, in Settings and over each message.
@@ -357,6 +364,9 @@ settings-mark-read-after =
 settings-mark-read-manually = Manually
 settings-space-next-unread = Space opens the next unread
 settings-space-next-unread-detail = At the end of a message, Space moves on to the next unread conversation.
+settings-attachments = Show attachments
+settings-attachments-below = Below message
+settings-attachments-above = Above message
 settings-original = Show original formatting
 settings-original-detail = Press ⇧V to switch one message.
 settings-images = Load remote images
@@ -395,6 +405,9 @@ settings-addresses-account-jmap = The addresses this account can send from, as i
 settings-addresses-account-other = Other addresses this account sends from. A reply goes out from the one its message was sent to.
 settings-addresses-name = Your name
 settings-addresses-name-detail = Mail from this address goes out with it, as in “John Smith <john@smith.com>”. Leave it empty to send the address alone.
+# Settings › Composing › Addresses: addresses every message of the account goes to as Bcc.
+settings-always-bcc = Always Bcc
+settings-always-bcc-detail = Every message this account sends, replies and forwards too, goes to these addresses as Bcc. Separate them with commas. Remove one from a message in its Bcc.
 # { $address } is where replies go.
 settings-addresses-reply-to = Replies go to { $address }
 # A pill beside an address that Gmail lists.
@@ -404,6 +417,10 @@ settings-addresses-via = Via { $server }
 # A pill: { $server } is the provider's name ("Fastmail").
 settings-addresses-from-server = From { $server }
 settings-addresses-gmail-default = New messages start from it, as in Gmail.
+# Settings › Composing › Addresses: a pill on the address new messages start from, and the button that makes another address it.
+settings-addresses-default = Default
+settings-addresses-make-default = Make default
+settings-addresses-default-detail = New messages start from it, in this account and on All inboxes.
 settings-addresses-remove = Remove address
 settings-addresses-unaligned = Gmail sends it from its own servers, so some recipients may treat it as spam. In Gmail, send it through its own SMTP server, or add Gmail to its domain’s SPF and DKIM.
 settings-addresses-add-gmail = Add an address
@@ -453,6 +470,10 @@ settings-signature-mode-a11y = Signature format
 settings-signature-text-hint = Formatted like a message: { -mod }B, { -mod }I, { -mod }U and { -mod }K for links.
 settings-signature-html-hint = Scripts, forms and unsafe links are taken out as it is saved.
 settings-signature-preview-hint = Images are kept on this { -device }.
+# In place of the line above, when a picture the signature links to has no copy to show.
+# Add picture… and Refresh images are the buttons beside it.
+settings-signature-image-private = A picture couldn't be loaded: its address is on a private network. Use Add picture… to add it from a file.
+settings-signature-image-failed = A picture couldn't be loaded. Check its address, or try again with Refresh images.
 settings-signature-refresh-images = Refresh images
 # Writing help in Settings › Composing: the sparkles in the signature's toolbar turn
 # its body into a chat that makes the signature (a tooltip).
@@ -722,6 +743,16 @@ settings-account-color = Color
 settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
 settings-account-avatar-color = Avatar color
 settings-account-avatar-color-detail = Behind your initials wherever there is no photo, on your mail too.
+# A picker on each account's page. Gmail's categories are its own; another account's inbox is sorted on this device.
+settings-inbox-categories = Inbox categories
+settings-inbox-categories-detail = Categories (People, Notifications, Newsletters) or Important and Other.
+# A switch on a Gmail account's page, under Inbox categories. Primary is Gmail's own category.
+settings-gmail-sorting = Sort on Gmail too
+settings-gmail-sorting-detail = Moves automated mail out of Primary in Gmail itself, and lets you pick where a sender's mail goes.
+# A switch on an account's page, shown while its inbox categories are on. Its detail line names the categories that still notify.
+settings-important-only = Notify only for important mail
+settings-important-only-categories = Only People and Notifications.
+settings-important-only-important = Only Important.
 settings-mailbox-behaviors = Mailbox behaviors
 settings-mailbox-behavior = Mailbox behavior
 settings-mailbox-archive = Archive

@@ -134,6 +134,7 @@ list-filters-a11y = Filtro
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Da leggere
 list-row-starred-a11y = Speciale
+list-row-draft = Bozza
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } e { $n } altro
@@ -150,3 +151,5 @@ list-row-invite-a11y = Invito
 list-row-attachments-a11y = Allegati
 list-loading-a11y = Caricamento della posta
 list-loading-more-a11y = Caricamento di altre conversazioni
+
+list-duplicate-also-in = Anche in { $accounts }

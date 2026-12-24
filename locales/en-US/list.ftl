@@ -142,6 +142,8 @@ list-filters-a11y = Filter
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Unread
 list-row-starred-a11y = Starred
+# On a conversation whose latest message was written but never sent.
+list-row-draft = Draft
 # More people than the row names: { $sender } is those it names, { $n } how many more.
 list-row-more-people-a11y =
     { $n ->
@@ -166,3 +168,7 @@ list-row-attachments-a11y = Attachments
 list-loading-a11y = Loading mail
 # While the next page of the list loads.
 list-loading-more-a11y = Loading more conversations
+
+# The same email came to other accounts too: the tooltip of the row's "+1", and what a screen
+# reader says for it. { $accounts } is their addresses, separated by commas.
+list-duplicate-also-in = Also in { $accounts }

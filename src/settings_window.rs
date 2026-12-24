@@ -11,7 +11,7 @@ use super::settings_keys::{
 use super::*;
 use crate::list_look::{Density, ListLook, Separation, ZeroLook};
 use crate::settings::{
-    BadgeCount, MarkRead, NotificationAction, NotifyAbout, TextSize, ThemeChoice,
+    BadgeCount, CategoryStyle, MarkRead, NotificationAction, NotifyAbout, TextSize, ThemeChoice,
 };
 use crate::theme::Colors;
 use gpui::Role;
@@ -295,6 +295,10 @@ pub(super) struct SettingsWindow {
     /// with (`AccountRef::name`), and which account it holds.
     own_name: Entity<TextInput>,
     own_name_for: Option<String>,
+    /// Composing › Addresses: the shown account's Always Bcc (`Settings::always_bcc_of`),
+    /// and which account it holds.
+    always_bcc: Entity<TextInput>,
+    always_bcc_for: Option<String>,
     /// Accounts › an account's page (its pencil): the account, by id.
     editing_account: Option<String>,
     /// Spaces › a card's ×: the Space asking to be deleted, in a dialog.
@@ -353,8 +357,9 @@ pub(super) struct SettingsWindow {
     /// editor: the next control or the one before, at the next frame (the editor's events
     /// come without the window).
     sig_tab: Option<bool>,
-    /// The account field's place in the window (left, bottom, width), where its list opens.
-    sig_anchor: std::rc::Rc<std::cell::Cell<(f32, f32, f32)>>,
+    /// The account field's place in the window (left, bottom, width, height), where its
+    /// list opens.
+    sig_anchor: ChoiceAnchor,
     /// The signature chips' row, scrolled sideways when they do not fit, and whether it has
     /// been drawn once since Composing opened (its width is known from the second frame).
     sig_chips_scroll: gpui::ScrollHandle,
@@ -384,7 +389,7 @@ pub(super) struct SettingsWindow {
     /// The account whose domain the address field's placeholder shows.
     alias_placeholder_for: Option<String>,
     alias_error: Option<crate::settings::AliasRefused>,
-    alias_anchor: std::rc::Rc<std::cell::Cell<(f32, f32, f32)>>,
+    alias_anchor: ChoiceAnchor,
     /// An account's page › Shared mailboxes (a Microsoft account's): the address field and
     /// the account it is for, why the last address typed was not added, and the account
     /// whose check with Microsoft is underway (Add is busy meanwhile).
@@ -416,7 +421,7 @@ pub(super) struct SettingsWindow {
     /// Each list field's place in the window (left, bottom, width), by the choice's id.
     choice_anchors: std::cell::RefCell<HashMap<&'static str, ChoiceAnchor>>,
     /// The "Send new messages from" field's place in the window, as `sig_anchor`.
-    send_anchor: std::rc::Rc<std::cell::Cell<(f32, f32, f32)>>,
+    send_anchor: ChoiceAnchor,
     /// A first click on a destructive button arms it; a second within 4 s does it.
     armed: Option<(&'static str, Instant)>,
     /// Settings › Assistants, once read (`settings_assistants`), and whether it is being.
@@ -467,6 +472,8 @@ pub(super) struct SettingsWindow {
     diagnostics_log_scroll: gpui::ScrollHandle,
     /// Diagnostics: what the last button did ("Copied"), or why it could not.
     diagnostics_note: Option<SharedString>,
+    /// The Copy button just used (its id), which reads "Copied" for a moment.
+    copied: Option<&'static str>,
     /// Backup: what Export or Import did last, or why it could not.
     backup_note: Option<SharedString>,
     #[cfg(target_os = "macos")]
@@ -593,6 +600,31 @@ fn can_import_signature(n: &Nimbra, account: &str, html: &str) -> bool {
 }
 
 impl SettingsWindow {
+    /// Puts `text` on the clipboard, and has the Copy button `id` read "Copied" for a moment.
+    fn copy_text(&mut self, id: &'static str, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.copied = Some(id);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1400))
+                .await;
+            this.update(cx, |this, cx| {
+                if this.copied == Some(id) {
+                    this.copied = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether the Copy button `id` was just used (`copy_text`).
+    fn just_copied(&self, id: &str) -> bool {
+        self.copied == Some(id)
+    }
+
     /// `dark` comes from the app (which is busy opening this window, so it cannot be read
     /// here). The window opens on General; `show` moves it to another section.
     pub(super) fn new(owner: Entity<Nimbra>, dark: bool, cx: &mut Context<Self>) -> Self {
@@ -636,6 +668,7 @@ impl SettingsWindow {
         };
         let sig_name = field(cx, || t!("settings-signature-name-placeholder"));
         let own_name = field(cx, || t!("settings-address-name-placeholder"));
+        let always_bcc = field(cx, || t!("settings-always-bcc-placeholder"));
         let nickname = field(cx, SharedString::default);
         let smime_password = field(cx, || t!("settings-smime-password-placeholder"));
         smime_password.update(cx, |input, _| input.set_secret(true));
@@ -740,6 +773,13 @@ impl SettingsWindow {
                 this.own_name_changed(cx);
             }
         }));
+        subscriptions.push(
+            cx.subscribe(&always_bcc, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Changed) {
+                    this.always_bcc_changed(cx);
+                }
+            }),
+        );
         subscriptions.push(cx.subscribe(&nickname, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Changed) {
                 this.nickname_changed(cx);
@@ -768,6 +808,8 @@ impl SettingsWindow {
             sig_name_for: None,
             own_name,
             own_name_for: None,
+            always_bcc,
+            always_bcc_for: None,
             editing_account,
             confirm_space_delete: None,
             space_drop: None,
@@ -903,6 +945,7 @@ impl SettingsWindow {
             diagnostics_wrap: settings_diagnostics::kept_look().0,
             diagnostics_log_scroll: gpui::ScrollHandle::new(),
             diagnostics_note: None,
+            copied: None,
             backup_note: None,
             #[cfg(target_os = "macos")]
             guide: Default::default(),
@@ -1600,12 +1643,7 @@ impl Render for SettingsWindow {
             // Its last pixels at a fractional scale (`ui::backdrop`).
             .children(crate::ui::backdrop(t.surface))
             .key_context("Settings")
-            // A click puts the focus ring away until a key moves the focus again.
-            .capture_any_mouse_down(cx.listener(|_, _, _, cx| {
-                if crate::ui::set_keyboard_focus(false) {
-                    cx.notify();
-                }
-            }))
+            .child(crate::ui::clicks_end_keyboard_focus())
             .on_action(
                 cx.listener(|this, _: &FocusNext, window, cx| this.tab_on(false, window, cx)),
             )
@@ -2333,8 +2371,9 @@ fn switch_at(t: &Theme, at: f32) -> Div {
             a: t.hover.a + (t.violet.a - t.hover.a) * at,
             ..crate::theme::mixed(t.hover, t.violet, at)
         })
-        // Off, its edge shows it is there (`control_edge`), fading as it turns on.
-        .border_color(t.control_edge.opacity(1. - at))
+        // Off, its edge shows it is there, fading as it turns on: the secondary button's
+        // (`switch_edge`).
+        .border_color(switch_edge(t).opacity(1. - at))
         .child(
             div()
                 // The track's inside (32) less the knob.
@@ -2344,11 +2383,21 @@ fn switch_at(t: &Theme, at: f32) -> Div {
                 .bg(gpui::white())
                 // In light, the white knob on a near-white track: outlined too while off.
                 .when(!t.dark, |d| {
-                    d.border_1().border_color(t.control_edge.opacity(1. - at))
+                    d.border_1().border_color(switch_edge(t).opacity(1. - at))
                 })
                 // All round, not dropped below it, so it doesn't look set high.
                 .shadow(vec![shadow(c(0x000000, 0.25), 0., 2., 0.)]),
         )
+}
+
+/// The edge of a switch that is off: a secondary button's (`border_strong`), so it sits as
+/// softly beside them, and `control_edge` when contrast is increased.
+fn switch_edge(t: &Theme) -> Hsla {
+    if t.heightened {
+        t.control_edge
+    } else {
+        t.border_strong
+    }
 }
 
 /// A switch's knob on its way from `from` (0 off, 1 on) to `to`, since it was clicked.
@@ -2929,6 +2978,7 @@ impl SettingsWindow {
                             from_screen(bounds.origin.x),
                             from_screen(bounds.origin.y + bounds.size.height),
                             from_screen(bounds.size.width),
+                            from_screen(bounds.size.height),
                         ));
                     },
                     |_, _, _, _| {},
@@ -5996,13 +6046,25 @@ impl SettingsWindow {
 
     fn reading(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
-        let (mark, original, images, reader_images, space_next_unread) = (
+        let (mark, original, images, reader_images, space_next_unread, files_above) = (
             n.settings.mark_read,
             n.settings.original_view,
             n.settings.load_images,
             n.settings.reader_images,
             n.settings.space_next_unread,
+            n.settings.attachments_above,
         );
+        // Only with several accounts can the same email be there twice.
+        let duplicates = setting!(
+            Reading,
+            "deduplicate-mail",
+            "settings-deduplicate-mail",
+            "settings-deduplicate-mail-detail",
+            keywords = ["duplicates", "deduplicate", "forwarded", "all inboxes"],
+            available = |n| n.settings.on_accounts().count() > 1,
+        );
+        let combined = n.look.deduplicate_mail;
+        let duplicates_shown = duplicates.is_available(n);
         let mark_label = setting!(
             Reading,
             "mark",
@@ -6033,7 +6095,44 @@ impl SettingsWindow {
                 |n, i| n.settings.mark_read = [MarkRead::Open, MarkRead::Delay, MarkRead::Never][i],
             ),
         );
-        let rows = vec![
+        // Where a message's attachments show: under its text, or between its sender and
+        // its text.
+        let files_label = setting!(
+            Reading,
+            "attachments",
+            "settings-attachments",
+            keywords = ["files", "top", "bottom", "position"]
+        );
+        let files_options = [
+            t!("settings-attachments-below"),
+            t!("settings-attachments-above"),
+        ];
+        let files_options: Vec<&str> = files_options.iter().map(|o| o.as_ref()).collect();
+        let files_row = row(
+            t,
+            &files_label.label(),
+            "",
+            self.choice(
+                t,
+                files_label.id,
+                &files_label.label(),
+                &files_options,
+                usize::from(files_above),
+                cx,
+                |n, i| n.settings.attachments_above = i == 1,
+            ),
+        );
+        let duplicates_row = duplicates_shown.then(|| {
+            self.setting_row(t, duplicates, |id| {
+                switch(t, id, combined)
+                    .stop(self.stops.get(id, cx).round(10.5), t)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.owner
+                            .update(cx, |n, cx| n.set_deduplicate_mail(!combined, cx));
+                    }))
+            })
+        });
+        let mut rows = vec![
             mark_row,
             self.toggle(
                 t,
@@ -6092,7 +6191,9 @@ impl SettingsWindow {
                     n.reader_images_in = None;
                 },
             ),
+            files_row,
         ];
+        rows.extend(duplicates_row);
         let mut out = vec![group(t, None, rows)];
         out.extend(self.images_from(t, cx));
         out
@@ -6556,6 +6657,58 @@ impl SettingsWindow {
         cx.notify();
     }
 
+    /// Settings › Composing › Addresses: the Default pill on the address new mail from
+    /// `account` starts from, Make default on the others. `id` names the button (and its
+    /// keyboard stop).
+    fn default_from_control(
+        &self,
+        t: &Theme,
+        account: &str,
+        address: &str,
+        is_default: bool,
+        id: gpui::ElementId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if is_default {
+            return pill(t, &t!("settings-addresses-default"), t.violet)
+                .id(id)
+                .role(Role::Label)
+                .aria_label(t!("settings-addresses-default"))
+                .when_speaking(|d| d.aria_description(t!("settings-addresses-default-detail")))
+                .into_any_element();
+        }
+        let label = setting!(
+            Composing,
+            "address-default",
+            "settings-addresses-make-default",
+            "settings-addresses-default-detail",
+            keywords = ["default", "from", "alias", "identity", "send as"],
+            target_id = |_| "addresses".into(),
+            available = |n| n.settings.accounts.iter().any(|a| !a.aliases.is_empty())
+        )
+        .label();
+        let (account, address) = (account.to_string(), address.to_string());
+        button(t, ButtonKind::Secondary, &label, None)
+            .id(id.clone())
+            .a11y_button(t!("settings-addresses-make-default"))
+            .aria_description(address.clone())
+            .stop(self.stops.get(id, cx), t)
+            .press_soft()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.make_default_from(account.clone(), address.clone(), cx)
+            }))
+            .into_any_element()
+    }
+
+    /// New mail from `account` starts from `address` (`AccountRef::set_default_from`).
+    fn make_default_from(&mut self, account: String, address: String, cx: &mut Context<Self>) {
+        self.set(cx, move |n| {
+            if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == account) {
+                entry.set_default_from(Some(&address));
+            }
+        });
+    }
+
     /// Takes `address` off the account shown's aliases, and saves it.
     fn remove_alias(&mut self, account: String, address: String, cx: &mut Context<Self>) {
         self.set(cx, move |n| {
@@ -6583,6 +6736,28 @@ impl SettingsWindow {
         self.set(cx, move |n| {
             if let Some(entry) = n.settings.accounts.iter_mut().find(|a| a.id == account) {
                 entry.set_name(&name);
+            }
+        });
+    }
+
+    /// Keeps the addresses typed in Always Bcc for the shown account
+    /// (`Settings::set_always_bcc_of`): those that are addresses, each once.
+    fn always_bcc_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.always_bcc_for.clone() else {
+            return;
+        };
+        let typed: Vec<String> = self
+            .always_bcc
+            .read(cx)
+            .text()
+            .split([',', ';', ' '])
+            .map(str::to_string)
+            .collect();
+        // Saved only when what it keeps changes: not for an address half typed.
+        self.owner.update(cx, |n, cx| {
+            if n.settings.set_always_bcc_of(&account, &typed) {
+                n.save_settings(cx);
+                cx.notify();
             }
         });
     }
@@ -6622,6 +6797,30 @@ impl SettingsWindow {
         });
     }
 
+    /// An account's "Notify only for important mail" (`Settings::important_only`).
+    fn important_switch(
+        &self,
+        t: &Theme,
+        account: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = self
+            .owner
+            .read(cx)
+            .settings
+            .important_only
+            .contains(&account);
+        switch(t, "important-only", on)
+            .stop(self.stops.get("important-only", cx).round(10.5), t)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set(cx, |n| {
+                    if !n.settings.important_only.remove(&account) {
+                        n.settings.important_only.insert(account.clone());
+                    }
+                });
+            }))
+    }
+
     /// Both Settings pages edit the same account, even if the inbox on screen changes.
     fn mute_switch(
         &self,
@@ -6647,6 +6846,87 @@ impl SettingsWindow {
                         n.settings.muted_accounts.insert(account.clone());
                     }
                 });
+            }))
+    }
+
+    /// How the account's inbox is divided (`Settings::inbox_categories`): not, into People,
+    /// Notifications and Newsletters, or into Important and Other. Told to its connection,
+    /// which sorts it on this device when the server has no categories. With a mailbox open
+    /// that goes, its inbox opens.
+    fn categories_choice(
+        &self,
+        t: &Theme,
+        account: &crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = t!("settings-inbox-categories");
+        let options = [
+            t!("settings-inbox-categories-off"),
+            t!("settings-inbox-categories-categories"),
+            t!("settings-inbox-categories-important-other"),
+        ];
+        let options: Vec<&str> = options.iter().map(|o| o.as_ref()).collect();
+        const STYLES: [CategoryStyle; 3] = [
+            CategoryStyle::Off,
+            CategoryStyle::Categories,
+            CategoryStyle::ImportantOther,
+        ];
+        let now = self.owner.read(cx).settings.categories(account);
+        let id = account.id.clone();
+        self.choice_with(
+            t,
+            "inbox-categories",
+            &label,
+            &options,
+            STYLES.iter().position(|s| *s == now).unwrap_or(0),
+            cx,
+            move |this, i, cx| {
+                let style = STYLES[i];
+                let id = id.clone();
+                this.owner.update(cx, |n, cx| {
+                    n.settings.inbox_categories.insert(id.clone(), style);
+                    n.save_settings(cx);
+                    n.sorting_changed(&id);
+                    let open = n.mailbox;
+                    if super::mailbox::in_split(open.base())
+                        && open.base() != View::Inbox
+                        && !n.shown_split().contains(&open.base())
+                    {
+                        let inbox = if open.is_every() {
+                            View::ALL_INBOXES
+                        } else {
+                            View::Inbox
+                        };
+                        n.select_mailbox(inbox, cx);
+                    }
+                    if open.is_every() || id == n.account_id {
+                        n.reload(cx);
+                    }
+                    cx.notify();
+                });
+            },
+        )
+    }
+
+    /// A Gmail account's "Sort on Gmail too" (`gmail_sorting`).
+    fn gmail_sorting_switch(
+        &self,
+        t: &Theme,
+        account: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = crate::gmail_sorting::is_on(&account);
+        switch(t, "gmail-sorting", on)
+            .stop(self.stops.get("gmail-sorting", cx).round(10.5), t)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                crate::gmail_sorting::set(&account, !on);
+                this.owner.update(cx, |n, cx| {
+                    n.sorting_changed(&account);
+                    if n.mailbox.is_every() || account == n.account_id {
+                        n.reload(cx);
+                    }
+                });
+                cx.notify();
             }))
     }
 
@@ -6844,6 +7124,67 @@ impl SettingsWindow {
                     .spoken(t!("settings-mute-new-mail"), ""),
             ),
         ];
+        first.push(row(
+            t,
+            &setting!(
+                Accounts,
+                "inbox-categories",
+                "settings-inbox-categories",
+                "settings-inbox-categories-detail",
+                keywords = [
+                    "categories",
+                    "people",
+                    "notifications",
+                    "newsletters",
+                    "important"
+                ],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
+            &t!("settings-inbox-categories-detail"),
+            self.categories_choice(t, &account, cx),
+        ));
+        let style = self.owner.read(cx).settings.categories(&account);
+        if style != CategoryStyle::Off && account.kind() == AccountKind::Gmail {
+            let detail = t!("settings-gmail-sorting-detail");
+            first.push(row(
+                t,
+                &setting!(
+                    Accounts,
+                    "gmail-sorting",
+                    "settings-gmail-sorting",
+                    "settings-gmail-sorting-detail",
+                    keywords = ["categories", "primary", "move"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
+                &detail,
+                self.gmail_sorting_switch(t, account.id.clone(), cx),
+            ));
+        }
+        if style != CategoryStyle::Off {
+            let detail = if style == CategoryStyle::Categories {
+                t!("settings-important-only-categories")
+            } else {
+                t!("settings-important-only-important")
+            };
+            first.push(row(
+                t,
+                &setting!(
+                    Accounts,
+                    "important-only",
+                    "settings-important-only",
+                    keywords = ["notifications", "important"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
+                &detail,
+                self.important_switch(t, account.id.clone(), cx),
+            ));
+        }
         // With Spaces, the one it is in.
         first.extend(self.account_space_row(t, &account.id, cx));
         let mut out = vec![
@@ -7707,6 +8048,22 @@ impl SettingsWindow {
             .update(cx, |input, cx| input.set(name, usize::MAX, cx));
     }
 
+    /// The Always Bcc field holds the shown account's addresses.
+    fn sync_always_bcc(&mut self, account: &str, cx: &mut Context<Self>) {
+        if self.always_bcc_for.as_deref() == Some(account) {
+            return;
+        }
+        self.always_bcc_for = Some(account.to_string());
+        let text = self
+            .owner
+            .read(cx)
+            .settings
+            .always_bcc_of(account)
+            .join(", ");
+        self.always_bcc
+            .update(cx, |input, cx| input.set(text, usize::MAX, cx));
+    }
+
     /// Composing › Addresses: the account, its aliases (Remove for those typed, "From
     /// Gmail" for Gmail's), and a row to add one; with the caption under the card. A Gmail
     /// account lists what Gmail has and points to Gmail's settings to add one instead.
@@ -7805,15 +8162,58 @@ impl SettingsWindow {
                     .child(self.stops.reveal_for(&focus, 9., t)),
             ));
         }
-        // Gmail's reply-to address for the account's own address.
-        if !account.own.reply_to.is_empty() {
-            rows.push(row(
-                t,
-                &account.email,
-                &t!(
+        // Always Bcc: every account has it, Gmail's too, for all its addresses.
+        self.sync_always_bcc(&account.id, cx);
+        let focus = self.always_bcc.read(cx).focus_handle(cx);
+        let bcc_label = setting!(
+            Composing,
+            "always-bcc",
+            "settings-always-bcc",
+            "settings-always-bcc-detail",
+            keywords = ["bcc", "copy", "archive", "crm"],
+            target_id = |_| "addresses".into(),
+            available = |n| !n.settings.accounts.is_empty()
+        )
+        .label();
+        self.always_bcc
+            .update(cx, |input, _| input.set_label(bcc_label.clone()));
+        rows.push(row(
+            t,
+            &bcc_label,
+            &t!("settings-always-bcc-detail"),
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .w(dp(220.))
+                .min_w(dp(0.))
+                .flex_shrink(1.)
+                .h(dp(34.))
+                .px(dp(12.))
+                .rounded(dp(9.))
+                .bg(t.hover)
+                .border_1()
+                .border_color(t.border)
+                .child(div().w_full().child(self.always_bcc.clone()))
+                .child(self.stops.reveal_for(&focus, 9., t)),
+        ));
+        // The address new mail starts from (`AccountRef::default_from`); `None` is the
+        // account's own. With aliases, each address can be made the default.
+        let default_from = account.default_from().map(|p| p.address);
+        let choose = !account.aliases.is_empty();
+        // The account's own address: with aliases, or with Gmail's reply-to address for it.
+        if choose || !account.own.reply_to.is_empty() {
+            let own_default = default_from.is_none();
+            let detail = if account.own.reply_to.is_empty() {
+                String::new()
+            } else {
+                t!(
                     "settings-addresses-reply-to",
                     address = &account.own.reply_to
-                ),
+                )
+                .to_string()
+            };
+            let gmail_pill = (!account.own.reply_to.is_empty()).then(|| {
                 pill(t, &t!("settings-addresses-from-gmail"), t.violet)
                     .id("own-address")
                     // The row in words: the address, where replies go, and where from.
@@ -7828,10 +8228,36 @@ impl SettingsWindow {
                             ),
                             t!("settings-addresses-from-gmail")
                         ))
-                    }),
+                    })
+                    .into_any_element()
+            });
+            let default = choose.then(|| {
+                self.default_from_control(
+                    t,
+                    &account.id,
+                    &account.email,
+                    own_default,
+                    "own-default".into(),
+                    cx,
+                )
+            });
+            rows.push(row(
+                t,
+                &account.email,
+                &detail,
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(dp(8.))
+                    .children(default)
+                    .children(gmail_pill),
             ));
         }
         for (i, alias) in account.aliases.iter().enumerate() {
+            let is_default = default_from
+                .as_deref()
+                .is_some_and(|d| d.eq_ignore_ascii_case(&alias.address));
             // What Gmail says of it: where replies go, whether new mail starts from it, and
             // when its mail may fail DMARC (`AccountRef::sent_unaligned`).
             let unaligned = account.sent_unaligned(alias);
@@ -7846,7 +8272,7 @@ impl SettingsWindow {
                     } else {
                         t!("settings-addresses-reply-to", address = &alias.reply_to).to_string()
                     },
-                    if alias.gmail_default {
+                    if alias.gmail_default && is_default {
                         t!("settings-addresses-gmail-default").to_string()
                     } else {
                         String::new()
@@ -7897,7 +8323,7 @@ impl SettingsWindow {
                         t.text3,
                     ))
                 })
-                .when(alias.gmail_default, |d| {
+                .when(alias.gmail_default && is_default, |d| {
                     d.child(meta(t!("settings-addresses-gmail-default"), t.text3))
                 })
                 .into_any_element();
@@ -7944,6 +8370,21 @@ impl SettingsWindow {
                         .into_any_element()
                 }
             };
+            let default = self.default_from_control(
+                t,
+                &account.id,
+                &alias.address,
+                is_default,
+                gpui::ElementId::from(("alias-default", i)),
+                cx,
+            );
+            let control = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(8.))
+                .child(default)
+                .child(control);
             let line = row_with(t, label, "", control);
             // Its mail may be treated as spam: a callout across the row, under it.
             rows.push(if unaligned {
@@ -8310,6 +8751,7 @@ impl SettingsWindow {
                                     from_screen(bounds.origin.x),
                                     from_screen(bounds.origin.y + bounds.size.height),
                                     from_screen(bounds.size.width),
+                                    from_screen(bounds.size.height),
                                 ));
                             },
                             |_, _, _, _| {},
@@ -8833,15 +9275,28 @@ impl SettingsWindow {
         let sources = crate::signature::image_sources(&signature.html);
         if mode == SigMode::Preview {
             let this = cx.entity().downgrade();
-            crate::signature_images::ensure(sources.clone(), cx, move |cx| {
+            crate::signature_images::ensure(sources.clone(), cx, move |arrived, cx| {
                 this.update(cx, |this, cx| {
                     // Shown again, with the pictures that came.
-                    this.sig_loaded = None;
+                    if arrived {
+                        this.sig_loaded = None;
+                    }
                     cx.notify();
                 })
                 .ok();
             });
         }
+        // Why a picture is missing from the Preview, in place of the hint.
+        let failure = (mode == SigMode::Preview)
+            .then(|| crate::signature_images::failure(&sources))
+            .flatten();
+        let hint = match failure {
+            Some(crate::signature_images::Failure::Private) => {
+                t!("settings-signature-image-private")
+            }
+            Some(crate::signature_images::Failure::Other) => t!("settings-signature-image-failed"),
+            None => hint,
+        };
         // An icon, framed as Delete beside it is.
         let refresh = (mode == SigMode::Preview && !sources.is_empty()).then(|| {
             let hover = t.hover;
@@ -9045,7 +9500,7 @@ impl SettingsWindow {
             .child(spoken_text(
                 "sig-hint",
                 hint.clone(),
-                meta(hint, t.text3).mt(dp(6.)),
+                meta(hint, if failure.is_some() { t.error } else { t.text3 }).mt(dp(6.)),
             ))
             .into_any_element()
     }
@@ -9511,8 +9966,8 @@ impl SettingsWindow {
         );
     }
 
-    /// Opens a list under a field at `anchor` (left, bottom, width): accounts, or a
-    /// choice's options (label, picked). Another list open closes instead.
+    /// Opens a list under a field at `anchor` (left, bottom, width, height): accounts, or
+    /// a choice's options (label, picked). Another list open closes instead.
     fn open_list(
         &mut self,
         pick: ListPick,
@@ -9529,7 +9984,7 @@ impl SettingsWindow {
         }
         let dark = self.owner.read(cx).dark;
         let chips = std::mem::take(&mut self.list_chips);
-        let (left, bottom, width) = anchor;
+        let (left, bottom, width, field) = anchor;
         // The keys start on the item picked, and the folders it is in are open.
         let at = accounts
             .iter()
@@ -9567,10 +10022,34 @@ impl SettingsWindow {
         };
         let margin = super::menus::MENU_MARGIN;
         let origin = window.bounds().origin;
+        let display_id = crate::popup::display_of(window, cx);
+        // GPUI's display bounds are true screen places only on Windows (`popup_frame`).
+        let screen = display_id
+            .filter(|_| cfg!(target_os = "windows"))
+            .and_then(|id| cx.find_display(id))
+            .map(|display| {
+                let seen = display.visible_bounds();
+                let across = (
+                    from_screen(seen.left() - origin.x),
+                    from_screen(seen.right() - origin.x),
+                );
+                let down = (
+                    from_screen(seen.top() - origin.y),
+                    from_screen(seen.bottom() - origin.y),
+                );
+                (across, down)
+            });
+        let (left, top, height) = match screen {
+            Some((across, down)) => {
+                let (top, height) = list_place((bottom - field, bottom), height, down);
+                (list_left(left, width, across), top, height)
+            }
+            None => (left, bottom + LIST_GAP, height),
+        };
         let bounds = gpui::Bounds::new(
             gpui::point(
                 origin.x + to_screen(left - margin),
-                origin.y + to_screen(bottom + 4. - margin),
+                origin.y + to_screen(top - margin),
             ),
             gpui::size(
                 to_screen(width + 2. * margin),
@@ -9578,7 +10057,6 @@ impl SettingsWindow {
             ),
         );
         let owner = cx.weak_entity();
-        let display_id = crate::popup::display_of(window, cx);
         let opened = crate::popup::open(cx, bounds, display_id, true, true, |window, cx| {
             cx.new(|cx| {
                 // Closes on any click outside it (`popup::close_on_outside_click`).
@@ -12230,8 +12708,8 @@ fn address_placeholder(local: &str, email: &str) -> String {
 /// A choice's own `pick`, run with the option's index.
 type OptionPick = std::rc::Rc<dyn Fn(&mut SettingsWindow, usize, &mut Context<SettingsWindow>)>;
 
-/// Where a list field is in the window (left, bottom, width), set as it draws.
-type ChoiceAnchorPlace = (f32, f32, f32);
+/// Where a list field is in the window (left, bottom, width, height), set as it draws.
+type ChoiceAnchorPlace = (f32, f32, f32, f32);
 type ChoiceAnchor = std::rc::Rc<std::cell::Cell<ChoiceAnchorPlace>>;
 
 /// A row of a choice's list: its height, and what it has besides the label (its padding,
@@ -12241,6 +12719,35 @@ const OPTION_ROW_CHROME: f32 = 2. * 8. + 10. + 14. + 2. * (4. + 1.);
 /// The most rows a choice's list shows at once (the languages are more): the half row
 /// shows it scrolls.
 const MAX_OPTION_ROWS: f32 = 11.5;
+
+/// Between a field and its list, and the least there is between the list and the edge of
+/// the screen.
+const LIST_GAP: f32 = 4.;
+const LIST_EDGE: f32 = 8.;
+
+/// Where the list of a field goes (its top) and how tall it is, on a screen seen from
+/// `screen.0` to `screen.1`: under the field (from `field.0` to `field.1`), or over it when
+/// it fits only there. Where it fits on neither side it takes the roomier one and is as
+/// tall as that is; the rest scrolls.
+fn list_place(field: (f32, f32), height: f32, screen: (f32, f32)) -> (f32, f32) {
+    let under = screen.1 - LIST_EDGE - (field.1 + LIST_GAP);
+    let over = field.0 - LIST_GAP - (screen.0 + LIST_EDGE);
+    // Never less than a row, whatever a window hanging off the screen leaves.
+    let least = height.min(OPTION_ROW + super::menus::ACCOUNT_LIST_CHROME);
+    if height <= under || (height > over && under >= over) {
+        (field.1 + LIST_GAP, height.min(under).max(least))
+    } else {
+        let height = height.min(over).max(least);
+        (field.0 - LIST_GAP - height, height)
+    }
+}
+
+/// Where a list `width` wide starts: with its field, at `left`, or further left where it
+/// would run off a screen seen from `screen.0` to `screen.1`.
+fn list_left(left: f32, width: f32, screen: (f32, f32)) -> f32 {
+    left.min(screen.1 - LIST_EDGE - width)
+        .max(left.min(screen.0 + LIST_EDGE))
+}
 
 /// What a list under a Settings field picks.
 #[derive(Clone)]
@@ -12752,6 +13259,7 @@ mod provider_tests {
         let server = |host: &str| Server::new(host, 993, Security::Tls);
         crate::settings::AccountRef {
             mailboxes: Default::default(),
+            default_from: String::new(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),
@@ -12853,4 +13361,24 @@ struct Ask {
     keys: Vec<String>,
     losers: Vec<&'static str>,
     reset: bool,
+}
+
+/// A Copy button (`ui::button`) showing a check in place of its words while `copied`, at
+/// the same size.
+fn copied_mark(button: Div, copied: bool, t: &Theme) -> Div {
+    if !copied {
+        return button;
+    }
+    button
+        .relative()
+        .text_color(gpui::transparent_black())
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("done", 16., t.text)),
+        )
 }

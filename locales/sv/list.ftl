@@ -134,6 +134,7 @@ list-filters-a11y = Filter
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Oläst
 list-row-starred-a11y = Stjärnmärkt
+list-row-draft = Utkast
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } och { $n } till
@@ -150,3 +151,5 @@ list-row-invite-a11y = Inbjudan
 list-row-attachments-a11y = Bilagor
 list-loading-a11y = Läser in e-post
 list-loading-more-a11y = Läser in fler konversationer
+
+list-duplicate-also-in = Även i { $accounts }

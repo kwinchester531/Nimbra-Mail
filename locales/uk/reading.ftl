@@ -149,6 +149,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Показати
 reading-message-deleted = Видалено
 reading-message-in-spam = У спамі
+reading-message-draft = Чернетка
 reading-aside-hide = Сховати
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -291,5 +292,16 @@ notes-deleted = Нотатку видалено
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Лист від { $sender }, { $when }
+reading-message-draft-a11y = Чернетка від { $sender }, { $when }
 reading-attachments-a11y = Вкладення
+reading-more-files = Ще { $n }
+reading-more-files-a11y =
+    { $n ->
+        [one] Показати ще { $n } вкладення
+        [few] Показати ще { $n } вкладення
+        [many] Показати ще { $n } вкладень
+       *[other] Показати ще { $n } вкладення
+    }
 reading-labels-a11y = Мітки
+
+reading-also-in = Також у { $accounts }

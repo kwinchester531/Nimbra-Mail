@@ -134,6 +134,7 @@ list-filters-a11y = Filtre
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Okunmamış
 list-row-starred-a11y = Yıldızlı
+list-row-draft = Taslak
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } ve { $n } kişi daha
@@ -150,3 +151,5 @@ list-row-invite-a11y = Davet
 list-row-attachments-a11y = Ekler
 list-loading-a11y = Posta yükleniyor
 list-loading-more-a11y = Daha fazla konuşma yükleniyor
+
+list-duplicate-also-in = Şurada da var: { $accounts }

@@ -96,12 +96,19 @@ mod apple_contacts;
 
 #[path = "mailbox.rs"]
 mod mailbox;
+// Listening for new mail on several accounts' servers at once.
+#[path = "server_waits.rs"]
+mod server_waits;
 
 #[path = "kept.rs"]
 mod kept;
 // Links to an email (`nimbra://message/…`): opening one from another app, and Copy Nimbra link.
 #[path = "message_links.rs"]
 mod message_links;
+// What the Mac's desktop widgets show (`widgets`).
+#[cfg(target_os = "macos")]
+#[path = "widget_content.rs"]
+mod widget_content;
 // `.eml` files opened from the file manager, and messages attached to others, each in a
 // window of its own (`eml_files`).
 #[path = "opened_emails.rs"]
@@ -168,6 +175,7 @@ mod note_card;
 mod space_menu;
 #[path = "space_sheet.rs"]
 mod space_sheet;
+pub(crate) use space_sheet::sheet_bindings as space_sheet_bindings;
 #[path = "space_swipe.rs"]
 mod space_swipe;
 #[path = "spaces.rs"]
@@ -188,11 +196,23 @@ mod account_switch_tests;
 #[path = "app_tests.rs"]
 mod app_tests;
 #[cfg(test)]
+#[path = "bulk_tests.rs"]
+mod bulk_tests;
+#[cfg(test)]
 #[path = "certificates_tests.rs"]
 mod certificates_tests;
 #[cfg(test)]
+#[path = "conversation_draft_tests.rs"]
+mod conversation_draft_tests;
+#[cfg(test)]
+#[path = "draft_once_tests.rs"]
+mod draft_once_tests;
+#[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
+#[cfg(test)]
+#[path = "kept_rows_tests.rs"]
+mod kept_rows_tests;
 #[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
@@ -213,6 +233,9 @@ mod sample_spaces_tests;
 mod spaces_tests;
 #[path = "swiping.rs"]
 mod swiping;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "widget_content_tests.rs"]
+mod widget_content_tests;
 
 #[path = "desk.rs"]
 mod desk;
@@ -288,6 +311,8 @@ actions!(
         FindWithSender,
         /// Searches for mail with the thread's subject.
         FindSameSubject,
+        /// Copies the address of the thread's sender (`finder::related_person`).
+        CopySenderAddress,
         Compose,
         Reply,
         ReplyAll,
@@ -685,6 +710,14 @@ pub(crate) fn can_list_messages(view: View) -> bool {
 /// A thread, wherever it is in a list: its key and its account.
 type ThreadKey = (String, String);
 
+/// Another account's copy changed alongside a cleared row, as it was, so Undo restores it.
+#[derive(Clone)]
+pub(super) struct RemovedDuplicate {
+    pub(super) account: String,
+    pub(super) mail: Mail,
+    pub(super) change: mail::Change,
+}
+
 /// What a menu or panel that acts on threads was opened for: the mailbox and the threads.
 #[derive(Clone)]
 struct MeantFor {
@@ -712,6 +745,8 @@ struct Source {
     /// Its place in the conversation, counted from the oldest: a reply docked there is
     /// written under it (`Nimbra::reply_place`).
     nth: usize,
+    /// Its message is here to quote (`Row::loaded`).
+    loaded: bool,
 }
 
 /// Which message a `Source` is, whatever mail it is (sample mail has no Message-ID): its
@@ -743,6 +778,7 @@ impl Source {
             account: mail.account.clone(),
             thread: mail.id.clone(),
             nth: mail.earlier.len(),
+            loaded: mail.loaded,
         }
     }
 
@@ -770,13 +806,35 @@ impl Source {
             account: mail.account.clone(),
             thread: mail.id.clone(),
             nth: mail.earlier.len() - 1 - k,
+            loaded: mail.loaded,
         })
     }
 }
 
+/// All the text of a message an assistant wants to send, as it goes out: with what the draft
+/// keeps apart as a quote, which is told only by how a line starts and so can be anything
+/// the assistant wrote. Blank lines in a row are one: many of them would leave what is under
+/// them out of sight, with nothing to say the text goes on. A line of only characters no one
+/// sees is blank too.
+fn assistant_send_text(draft: &mail::Draft) -> String {
+    let mut text = String::new();
+    let mut blank = false;
+    for line in mail::Outgoing::from(draft).body.lines() {
+        if crate::mcp::text::clean(line).trim().is_empty() {
+            blank = !text.is_empty();
+            continue;
+        }
+        if !text.is_empty() {
+            text.push_str(if blank { "\n\n" } else { "\n" });
+        }
+        text.push_str(line);
+        blank = false;
+    }
+    text
+}
+
 /// The message an assistant wants to send, as the sheet shows it: who it goes to (anyone
-/// the account has never written with marked), the subject, the start of its text and its
-/// files.
+/// the account has never written with marked), the subject, all of its text and its files.
 fn assistant_send_details(t: &Theme, send: &AssistantSend) -> impl IntoElement {
     let draft = &send.draft;
     let row = |label: SharedString, value: String| {
@@ -843,10 +901,7 @@ fn assistant_send_details(t: &Theme, send: &AssistantSend) -> impl IntoElement {
         .as_ref()
         .map(|p| p.address.clone())
         .unwrap_or_else(|| send.email.clone());
-    let mut text: String = draft.body.chars().take(1200).collect();
-    if draft.body.chars().count() > 1200 {
-        text.push('…');
-    }
+    let text = assistant_send_text(draft);
     let files: Vec<String> = draft.attachments.iter().map(|a| a.name.clone()).collect();
     div()
         .flex()
@@ -1097,7 +1152,7 @@ pub struct Nimbra {
     saved_drafts: HashMap<ThreadKey, String>,
     /// Rows a change here took out of the lists kept for a return (`reflect`), for Undo
     /// to put back, by (thread id, account).
-    pruned: HashMap<ThreadKey, Vec<(View, Mail)>>,
+    pruned: crate::pending::Pruned,
     /// The height of an open earlier message as last laid out, by thread and place.
     fold_heights: reading::FoldHeights,
     /// What the reader works out of each message's text, kept between redraws.
@@ -1111,6 +1166,9 @@ pub struct Nimbra {
     opened_elsewhere: HashMap<(ThreadKey, usize), bool>,
     /// Conversations whose middle messages were shown (`reading::hidden`), by thread.
     revealed: std::collections::HashSet<ThreadKey>,
+    /// Messages whose attachments over their text all show (`reading::message_files`), by
+    /// thread and the message's row base.
+    all_files: std::collections::HashSet<(ThreadKey, usize)>,
     /// The conversation open in the reader, put back as it first shows once another is
     /// (`first_look`).
     opened: Option<ThreadKey>,
@@ -1182,6 +1240,8 @@ pub struct Nimbra {
     from_choices: Vec<menus::FromChoice>,
     /// Connections to the signed-in accounts that are not the one shown (by account id).
     others: HashMap<String, Arc<mail::Client>>,
+    /// The waits on their servers, and the shown one's, for a change.
+    server_waits: server_waits::ServerWaits,
     /// How each account not shown was left (`accounts::LeftView`), by account id: switching
     /// back to it shows that at once.
     left_views: HashMap<String, accounts::LeftView>,
@@ -1189,6 +1249,12 @@ pub struct Nimbra {
     switch_began: Option<std::time::Instant>,
     /// Unread inbox conversations per account (for All inboxes and the Accounts list).
     account_unread: HashMap<String, u32>,
+    /// When the app opened (`accounts_opening`).
+    #[cfg(target_os = "macos")]
+    launched: std::time::Instant,
+    /// The desktop widgets that asked, and what each shows (`widget_content`).
+    #[cfg(target_os = "macos")]
+    widgets: widget_content::Widgets,
     /// Unread conversations in each account's own folders and labels and not in its inbox
     /// (`listing::unread_elsewhere`), the shown one's too: kept only while the Dock badge
     /// counts every folder (`wants_elsewhere`).
@@ -1288,6 +1354,9 @@ pub struct Nimbra {
     /// While an action on a selection is made: the changes it would start one by one,
     /// started together after (`start_steps`).
     gathering: Option<Vec<mailbox::Gathered>>,
+    /// While an action on a selection is made: what its changes do to the lists kept for a
+    /// return, done in one pass over each after (`gather`).
+    reflecting: Option<Vec<crate::pending::Changed>>,
     /// While a label is put on a selection: the threads `label_row` would send one by one,
     /// sent together after (`label_picked`).
     labelling: Option<Vec<(Arc<mail::Client>, String, String)>>,
@@ -1308,6 +1377,8 @@ pub struct Nimbra {
     /// The thread opened before its content was here: marked read once it is
     /// (`load_body`), so the server still says which of its messages are unread.
     read_on_load: Option<ThreadKey>,
+    /// A reply or forward asked for before its message was here (`awaits_text`).
+    answer_on_load: Option<composer::AnswerOnLoad>,
     /// Attachments being downloaded (by message and attachment id, `reading::attachment_key`:
     /// another message has attachments of the same ids), with what for, and the ones just
     /// saved. Shown on the attachment itself, not as a message at the bottom (which would
@@ -1415,6 +1486,10 @@ pub struct Nimbra {
     /// (`Checks::start`): the kept mail's hits of the others stay on screen until they do
     /// (`listing::earlier_rows_stay`).
     search_heard: Option<(u64, HashSet<String>)>,
+    /// What the kept mail on this Mac found for a search, for its check
+    /// (`search_kept_first`): put in with the servers' answers (`with_found_here`), as it
+    /// matches what they may not (any case and accent, words by their start).
+    search_found_here: Option<(u64, Vec<Mail>)>,
     /// The words of the search listed, lit in its rows (`finder::found_words`).
     search_words: Vec<String>,
     /// The mail on this Mac, ready to search, while the search panel is open.
@@ -1543,6 +1618,9 @@ pub struct Nimbra {
     more_failed: HashSet<View>,
     /// Threads whose content could not be loaded.
     body_failed: HashSet<ThreadKey>,
+    /// The open conversation as it was, while it is read again (`Nimbra::install`): only
+    /// for the reader to draw (`with_held`). Its row has no content until that is read.
+    held: Option<Mail>,
     loading_more: bool,
     /// Threads moved out of the inbox to a label, so Undo can take the label off again.
     /// By thread and account: two accounts can know one message by the same thread id.
@@ -1600,7 +1678,8 @@ pub struct Nimbra {
     /// A thread to open once it appears in the list (from a clicked notification or a
     /// search result).
     open_when_listed: Option<mailbox::Wanted>,
-    /// The search result that was clicked, until the results it belongs to are listed.
+    /// The search result that was clicked, until the servers' results it belongs to are
+    /// listed: the kept mail's answer before theirs leaves it waiting.
     search_opened: Option<Mail>,
     /// A background fetch of thread contents is running.
     prefetching: bool,
@@ -1661,6 +1740,9 @@ pub struct Nimbra {
     /// What the open menu, the snooze panel and the label sheet were opened for. A refresh
     /// can move or remove rows under each, so they check before acting (see `still_meant`).
     menu_for: Option<MeantFor>,
+    /// The message (its key) a message's own menu was opened for: a message that comes
+    /// while it is open moves the others (`menu_message_at`).
+    menu_message: Option<String>,
     palette_for: Option<MeantFor>,
     label_for: Option<MeantFor>,
     /// Those threads go into it rather than only taking it (made from Move to).
@@ -1837,6 +1919,12 @@ pub struct Nimbra {
     /// count by, after the count's floor at zero (`recount`), so that Undo moves it back by
     /// as much (`recount_back`).
     drafted: HashMap<ThreadKey, i32>,
+    /// Secondary copies changed alongside a cleared primary row, so one Undo restores all.
+    removed_duplicates: HashMap<ThreadKey, Vec<RemovedDuplicate>>,
+    /// Extra unread copies collapsed in the current (or cached) All inboxes listing.
+    duplicate_unread_overlap: u32,
+    /// The emails notified about lately, so another account's copy is not told again.
+    notified_ids: crate::dedup::Deduplicator,
     config: Option<gmail::Config>,
     /// Microsoft's sign-in (Outlook.com, Microsoft 365), when it is set up on this Mac.
     microsoft: Option<crate::microsoft::Config>,
@@ -1979,6 +2067,9 @@ pub struct Nimbra {
     /// `refresh`), a message was being written, or the account was only just opened. Kept
     /// until it is done, so no new mail is left out.
     sync_owed: bool,
+    /// A `keep_up` is due shortly, for the other accounts' answers that come in about
+    /// together: All inboxes is listed once for them, not once for each.
+    keep_up_due: bool,
     /// The mailboxes whose next page is known, or known not to exist.
     paged: HashSet<View>,
     /// The kept mailboxes checked against the server since they were opened this session
@@ -2264,6 +2355,7 @@ impl Nimbra {
             search_total: None,
             server_search: None,
             search_heard: None,
+            search_found_here: None,
             search_words: Vec::new(),
             finder_index: None,
             finder_sel: 0,
@@ -2287,7 +2379,7 @@ impl Nimbra {
                 Status::SignedOut
             },
             // NIMBRA_MAILBOX=sent (or starred, snoozed, scheduled, drafts, done, all, important, spam, trash,
-            // or a Split Inbox tab: primary, updates, promotions, social) opens that mailbox first.
+            // or an inbox category: primary, updates, promotions, social, priority, other) opens that mailbox first.
             mailbox: match std::env::var("NIMBRA_MAILBOX").as_deref() {
                 Ok("starred") => View::Starred,
                 Ok("snoozed") => View::Snoozed,
@@ -2304,6 +2396,8 @@ impl Nimbra {
                 Ok("updates") => View::Updates,
                 Ok("promotions") => View::Promotions,
                 Ok("social") => View::Social,
+                Ok("priority") => View::Priority,
+                Ok("other") => View::Other,
                 _ => View::Inbox,
             },
             cache: HashMap::new(),
@@ -2334,6 +2428,7 @@ impl Nimbra {
             queue_gen: 0,
             turns: crate::turns::Lines::default(),
             gathering: None,
+            reflecting: None,
             labelling: None,
             must_show: None,
             saves: Underway::default(),
@@ -2341,6 +2436,7 @@ impl Nimbra {
             changing: Underway::default(),
             kept_unread: None,
             read_on_load: None,
+            answer_on_load: None,
             attachment_busy: HashMap::new(),
             attachment_saved: HashMap::new(),
             attachment_files: HashMap::new(),
@@ -2422,6 +2518,7 @@ impl Nimbra {
             next_pages: HashMap::new(),
             more_failed: HashSet::new(),
             body_failed: HashSet::new(),
+            held: None,
             loading_more: false,
             moved: HashMap::new(),
             left_label: HashMap::new(),
@@ -2464,9 +2561,14 @@ impl Nimbra {
             front: None,
             pending_notes: Vec::new(),
             others: HashMap::new(),
+            server_waits: Default::default(),
             left_views: HashMap::new(),
             switch_began: None,
             account_unread: HashMap::new(),
+            #[cfg(target_os = "macos")]
+            launched: std::time::Instant::now(),
+            #[cfg(target_os = "macos")]
+            widgets: Default::default(),
             unread_elsewhere: HashMap::new(),
             tallies_kept: HashMap::new(),
             every_labels: Vec::new(),
@@ -2544,6 +2646,7 @@ impl Nimbra {
             fold_lead: Default::default(),
             opened_elsewhere: HashMap::new(),
             revealed: Default::default(),
+            all_files: Default::default(),
             opened: None,
             display: None,
             pending: Default::default(),
@@ -2570,6 +2673,7 @@ impl Nimbra {
             revealing: Vec::new(),
             address_room: Default::default(),
             menu_for: None,
+            menu_message: None,
             palette_for: None,
             label_for: None,
             label_moves: false,
@@ -2642,6 +2746,9 @@ impl Nimbra {
             unread_return: None,
             removed_by: HashMap::new(),
             drafted: HashMap::new(),
+            removed_duplicates: HashMap::new(),
+            duplicate_unread_overlap: 0,
+            notified_ids: crate::dedup::Deduplicator::new(),
             config,
             microsoft,
             connection: None,
@@ -2714,6 +2821,7 @@ impl Nimbra {
             feed_changes: 0,
             tally: crate::tally::Tally::default(),
             sync_owed: false,
+            keep_up_due: false,
             paged: HashSet::new(),
             relisted: HashSet::new(),
             finder_scroll: gpui::ScrollHandle::new(),
@@ -2958,7 +3066,12 @@ impl Nimbra {
             let mut events = mail_events;
             while let Some(event) = events.next().await {
                 let changed = this
-                    .update(cx, |this, _| this.mail_views.handle(event))
+                    .update(cx, |this, cx| {
+                        if matches!(event, crate::mail_views::Event::Pressed) {
+                            this.clear_reader_selection(cx);
+                        }
+                        this.mail_views.handle(event)
+                    })
                     .unwrap_or(false);
                 if changed {
                     this.update(cx, |_, cx| cx.notify()).ok();
@@ -3385,21 +3498,17 @@ impl Nimbra {
             View::ALL_INBOXES => t!("app-view-all-inboxes"),
             // Every account's: named as each account's is, a label by its shared name.
             View::Every(_) => match view.base() {
-                View::Label(index) => self
-                    .every_labels
-                    .get(index)
-                    .map(|label| {
-                        SharedString::from(self.every_label_shown(&label.name).to_string())
-                    })
-                    .unwrap_or_else(|| t!("app-view-label")),
+                View::Label(_) => self.label_title(view, self.label_holders(true)),
                 base => self.title(base),
             },
             View::Inbox if self.is_demo() => t!("app-view-important"),
             View::Inbox => t!("app-view-inbox"),
             View::Primary => t!("app-view-primary"),
+            View::Priority => t!("app-view-important"),
             View::Updates => t!("app-view-updates"),
             View::Promotions => t!("app-view-promotions"),
             View::Social => t!("app-view-social"),
+            View::Other => t!("app-view-other"),
             View::Starred => t!("app-view-starred"),
             View::Snoozed => t!("app-view-snoozed"),
             View::Reminders => t!("app-view-reminders"),
@@ -3412,19 +3521,7 @@ impl Nimbra {
             View::Spam => t!("app-view-spam"),
             View::Trash => t!("app-view-trash"),
             View::Search => t!("app-view-search"),
-            // A shared mailbox's folder after the mailbox's name, as a nested label's path.
-            View::Label(index) => self
-                .labels
-                .get(index)
-                .map(
-                    |label| match (&label.shared, self.shared_folder_name(label)) {
-                        (Some(shared), Some(folder)) => format!("{}/{folder}", shared.name).into(),
-                        _ => SharedString::from(
-                            self.label_shown(&self.account_id, &label.name).to_string(),
-                        ),
-                    },
-                )
-                .unwrap_or_else(|| t!("app-view-label")),
+            View::Label(_) => self.label_title(view, self.label_holders(false)),
         }
     }
 
@@ -3887,6 +3984,176 @@ impl Nimbra {
         mail.account.as_deref().unwrap_or(&self.account_id)
     }
 
+    /// Whether `view` shows the same email in several accounts as one row: every account's
+    /// inbox and its categories, while the setting is on. Never Search, Sent, Trash and the
+    /// like, where each account's own copy is what is looked for.
+    pub(super) fn should_dedup(&self, view: View) -> bool {
+        self.look.deduplicate_mail && !self.is_demo() && view.is_every() && inbox_like(view)
+    }
+
+    /// Account priority for choosing the primary copy in a deduplicated group:
+    /// default account first, then `Settings::accounts` order, unknown last.
+    pub(super) fn account_rank(&self, account: Option<&str>) -> usize {
+        let id = account.unwrap_or(&self.account_id);
+        if self.settings.default_account() == Some(id) {
+            return 0;
+        }
+        self.settings
+            .accounts
+            .iter()
+            .position(|a| a.id == id)
+            .map_or(usize::MAX, |i| 1 + i)
+    }
+
+    /// The emails snoozed now, each with the accounts it is snoozed in: the other accounts'
+    /// copies stay in their inboxes on the server, and are hidden here meanwhile.
+    fn snoozed_emails(&self) -> HashMap<crate::dedup::EmailKey, Vec<&str>> {
+        let mut emails: HashMap<_, Vec<&str>> = HashMap::new();
+        for snooze in self.snoozed.iter().chain(&self.snoozed_elsewhere) {
+            if let Some(email) = crate::dedup::EmailKey::of_row(&snooze.mail) {
+                let owner = threads::owner_of(snooze, &self.account_id);
+                emails.entry(email).or_default().push(owner);
+            }
+        }
+        emails
+    }
+
+    /// `rows`, each account's on its own, as `view` shows them: the same email in several
+    /// accounts as one row (`should_dedup`), without the other copies of one that is snoozed
+    /// (until it wakes, or a new message comes: `EmailKey`). With how many unread copies
+    /// All inboxes then does not show.
+    pub(super) fn deduplicate_rows(&self, view: View, rows: Vec<Mail>) -> (Vec<Mail>, u32) {
+        let mut rows = crate::data::flatten_mails(rows);
+        if !self.should_dedup(view) {
+            return (rows, 0);
+        }
+        let mut listed = HashSet::new();
+        rows.retain(|m| listed.insert(self.thread_key(m)));
+        let snoozed = self.snoozed_emails();
+        let mut hidden = 0;
+        if !snoozed.is_empty() {
+            rows.retain(|m| {
+                let copy_of_snoozed = crate::dedup::EmailKey::of_row(m)
+                    .and_then(|email| snoozed.get(&email))
+                    .is_some_and(|owners| !owners.contains(&self.account_of(m)));
+                hidden += u32::from(copy_of_snoozed && m.unread);
+                !copy_of_snoozed
+            });
+        }
+        let groups = crate::dedup::deduplicate(rows, |a| self.account_rank(a));
+        let overlap = hidden + crate::dedup::duplicate_unread_overlap(&groups);
+        let mails = groups.into_iter().map(Mail::from_grouped).collect();
+        (mails, overlap)
+    }
+
+    /// Recomputes `duplicate_unread_overlap` from the open All inboxes list (or its cache).
+    pub(super) fn refresh_duplicate_overlap(&mut self) {
+        if !self.look.deduplicate_mail || self.is_demo() {
+            self.duplicate_unread_overlap = 0;
+            return;
+        }
+        if self.mailbox == View::ALL_INBOXES {
+            let raw = crate::data::flatten_mails(self.listed());
+            let (_, overlap) = self.deduplicate_rows(View::ALL_INBOXES, raw);
+            self.duplicate_unread_overlap = overlap;
+        } else if let Some(cached) = self.cache.get(&View::ALL_INBOXES) {
+            let (_, overlap) = self.deduplicate_rows(View::ALL_INBOXES, cached.clone());
+            self.duplicate_unread_overlap = overlap;
+        }
+    }
+
+    /// Every account's rows as its inbox lists them here: on screen, or kept for a return.
+    fn inbox_copies(&self) -> impl Iterator<Item = Mail> {
+        let on_screen = inbox_like(self.mailbox).then(|| self.listed_rows());
+        let kept = self.cache.iter().filter(|(view, _)| inbox_like(**view));
+        on_screen
+            .into_iter()
+            .flatten()
+            .chain(kept.flat_map(|(_, rows)| rows))
+            .flat_map(Mail::raw_copies)
+    }
+
+    /// Whether another account than `account` has `email` in its inbox, read already.
+    pub(super) fn is_read_elsewhere(&self, account: &str, email: &crate::dedup::EmailKey) -> bool {
+        self.inbox_copies().any(|copy| {
+            !copy.unread
+                && self.account_of(&copy) != account
+                && crate::dedup::EmailKey::of_row(&copy).as_ref() == Some(email)
+        })
+    }
+
+    /// The other accounts' copies of `mail` in their inboxes, one of each account: those a
+    /// combined row would stand for.
+    pub(super) fn copies_elsewhere(&self, mail: &Mail) -> Vec<Mail> {
+        let mut accounts = HashSet::from([self.account_of(mail).to_string()]);
+        self.inbox_copies()
+            .filter(|copy| {
+                crate::dedup::same_email(mail, copy)
+                    && accounts.insert(self.account_of(copy).to_string())
+            })
+            .collect()
+    }
+
+    /// Picks the best account to reply from for a grouped row: prefers an account whose
+    /// email directly appears in `To:` (then `delivered_to`), falling back to primary.
+    pub(super) fn preferred_reply_account(
+        &self,
+        mail: &Mail,
+        header: &crate::data::Header,
+    ) -> Option<String> {
+        if mail.duplicates.is_empty() {
+            return mail.account.clone();
+        }
+        let account_email = |id: &str| {
+            self.settings
+                .accounts
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| a.email.to_ascii_lowercase())
+        };
+        let to_addrs: HashSet<String> = header
+            .to
+            .iter()
+            .map(|p| p.address.trim().to_ascii_lowercase())
+            .filter(|a| !a.is_empty())
+            .collect();
+        let delivered_addrs: HashSet<String> = header
+            .delivered_to
+            .iter()
+            .map(|a| a.trim().to_ascii_lowercase())
+            .filter(|a| !a.is_empty())
+            .collect();
+        let copies: Vec<&Mail> = std::iter::once(mail)
+            .chain(mail.duplicates.iter())
+            .collect();
+        for copy in &copies {
+            let id = self.account_of(copy);
+            if account_email(id).is_some_and(|addr| to_addrs.contains(&addr)) {
+                return Some(id.to_string());
+            }
+        }
+        for copy in &copies {
+            let id = self.account_of(copy);
+            if account_email(id).is_some_and(|addr| delivered_addrs.contains(&addr)) {
+                return Some(id.to_string());
+            }
+        }
+        mail.account.clone()
+    }
+
+    /// The other accounts with a copy of `mail`, by address, or `None` when it has none.
+    pub(super) fn also_in(&self, mail: &Mail) -> Option<String> {
+        let accounts: Vec<String> = mail
+            .duplicates
+            .iter()
+            .map(|copy| {
+                let id = self.account_of(copy);
+                self.email_of(id).unwrap_or_else(|| id.to_string())
+            })
+            .collect();
+        (!accounts.is_empty()).then(|| accounts.join(", "))
+    }
+
     /// Where a thread is in the open mailbox's list.
     fn row_of(&self, key: &str, account: &str) -> Option<usize> {
         self.mails
@@ -4266,6 +4533,15 @@ impl Nimbra {
         rows
     }
 
+    /// Whether `visible` has this row, without working out the others.
+    fn is_visible(&self, i: usize) -> bool {
+        i < self.mails.len()
+            && self.shows(i, &self.demo_query())
+            && (i == self.selected
+                || !self.folded_away(list::Section::of(self.mails[i].starred))
+                || !self.in_sections())
+    }
+
     /// How many listed threads are unread, a folded section's too.
     fn unread_listed(&self) -> usize {
         let query = self.demo_query();
@@ -4295,10 +4571,10 @@ impl Nimbra {
         }
         let id = match view.base() {
             View::Inbox => return Some(self.inbox_unread()),
-            View::Primary => "CATEGORY_PERSONAL",
-            View::Updates => "CATEGORY_UPDATES",
-            View::Promotions => "CATEGORY_PROMOTIONS",
             View::Social => "CATEGORY_SOCIAL",
+            base if mailbox::in_split(base) => {
+                return sidebar::category_unread(base, &self.counts);
+            }
             View::Spam => "SPAM",
             View::Label(index) => return self.counts.get(&self.labels.get(index)?.id).map(|c| c.0),
             _ => return None,
@@ -5400,7 +5676,7 @@ impl Render for Nimbra {
             );
         }
         // A reader card left behind by another thread or a new message stops its request.
-        self.ai_card_follow(cx);
+        self.with_held(|this| this.ai_card_follow(cx));
         // Another conversation opens at its top, not where the last one was scrolled to.
         self.reader_follow();
         // Before anything is built: whether to build what only a screen reader needs.
@@ -5627,7 +5903,7 @@ impl Nimbra {
         self.last_frame = Some(now);
         self.roll_day(cx);
         self.pictures.drain_dropped(window);
-        self.sync_html_view(window);
+        self.with_held(|this| this.sync_html_view(window));
         if !composing_elsewhere {
             self.sync_editor(window, cx);
         }
@@ -5878,12 +6154,7 @@ impl Nimbra {
                 }
                 this.notify_reader(cx);
             }))
-            // A click puts the reader's focus ring away until a key moves the keys again.
-            .capture_any_mouse_down(|_, window, _| {
-                if crate::ui::set_keyboard_focus(false) {
-                    window.refresh();
-                }
-            })
+            .child(crate::ui::clicks_end_keyboard_focus())
             .on_action(cx.listener(|this, _: &OpenSidebarRow, _, cx| {
                 if this.space_band_cursor().is_some() && !this.palette {
                     // In the Space switcher: the next Space.
@@ -6013,6 +6284,11 @@ impl Nimbra {
             .on_action(cx.listener(|this, _: &FindSameSubject, _, cx| {
                 if !this.palette && this.aim(cx) {
                     this.find_related(this.selected, finder::Related::Subject, cx)
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CopySenderAddress, _, cx| {
+                if !this.palette && this.aim(cx) {
+                    this.copy_sender_address(this.selected, cx)
                 }
             }))
             .on_action(cx.listener(|this, _: &AiSummarize, window, cx| {
@@ -6169,8 +6445,7 @@ impl Nimbra {
                 } else if this.pane == Pane::Sidebar && !this.palette {
                     this.leave_sidebar(cx);
                 } else if !this.picked.is_empty() && !this.palette {
-                    this.picked.clear();
-                    cx.notify();
+                    this.clear_picked(cx);
                 } else if this.list_fills() && this.list_cursor && !this.palette {
                     // No split: the keyboard's lit row goes dark, as when the list first shows.
                     this.list_cursor = false;
@@ -6304,7 +6579,7 @@ impl Nimbra {
                 }
                 _ if zero_shown => d.child(self.zero(&t, self.zero_line.showing(), cx)),
                 Status::Ready if empty && (self.next_page_coming() || self.holding_unlisted()) => {
-                    d.child(self.skeleton(&t))
+                    d.child(self.skeleton(&t, cx))
                 }
                 Status::Demo | Status::Ready if empty => d.child(self.empty_mailbox(&t, cx)),
                 Status::Demo | Status::Ready => {
@@ -6322,7 +6597,7 @@ impl Nimbra {
                 Status::Loading if self.waiting_for_keychain() => {
                     d.child(self.status_screen(&t, cx))
                 }
-                Status::Loading => d.child(self.skeleton(&t)),
+                Status::Loading => d.child(self.skeleton(&t, cx)),
                 _ => d.child(self.status_screen(&t, cx)),
             })
             .when(self.offline && !list_shown && place.is_none(), |d| {

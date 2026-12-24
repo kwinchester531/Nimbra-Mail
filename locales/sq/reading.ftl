@@ -142,6 +142,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Shfaq
 reading-message-deleted = I fshirë
 reading-message-in-spam = Në spam
+reading-message-draft = Skicë
 reading-aside-hide = Fshih
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -276,5 +277,14 @@ notes-deleted = Shënimi u fshi
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Mesazh nga { $sender }, { $when }
+reading-message-draft-a11y = Skicë nga { $sender }, { $when }
 reading-attachments-a11y = Bashkëngjitjet
+reading-more-files = +{ $n } të tjera
+reading-more-files-a11y =
+    { $n ->
+        [one] Shfaq edhe { $n } bashkëngjitje
+       *[other] Shfaq edhe { $n } bashkëngjitje
+    }
 reading-labels-a11y = Etiketat
+
+reading-also-in = Edhe në { $accounts }

@@ -134,6 +134,7 @@ list-filters-a11y = Filter
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ongelezen
 list-row-starred-a11y = Met ster
+list-row-draft = Concept
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } en { $n } ander
@@ -150,3 +151,5 @@ list-row-invite-a11y = Uitnodiging
 list-row-attachments-a11y = Bijlagen
 list-loading-a11y = E-mail laden
 list-loading-more-a11y = Meer gesprekken laden
+
+list-duplicate-also-in = Ook in { $accounts }

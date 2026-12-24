@@ -134,6 +134,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = 表示
 reading-message-deleted = 削除済み
 reading-message-in-spam = 迷惑メール内
+reading-message-draft = 下書き
 reading-aside-hide = 隠す
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -264,5 +265,13 @@ notes-deleted = メモを削除しました
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = { $sender } からのメッセージ、{ $when }
+reading-message-draft-a11y = { $sender } の下書き、{ $when }
 reading-attachments-a11y = 添付ファイル
+reading-more-files = 他{ $n }件
+reading-more-files-a11y =
+    { $n ->
+       *[other] 添付ファイルをあと{ $n }件表示
+    }
 reading-labels-a11y = ラベル
+
+reading-also-in = { $accounts } にもあります

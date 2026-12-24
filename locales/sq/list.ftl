@@ -134,6 +134,7 @@ list-filters-a11y = Filtër
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = E palexuar
 list-row-starred-a11y = E preferuar
+list-row-draft = Skicë
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } dhe { $n } tjetër
@@ -150,3 +151,5 @@ list-row-invite-a11y = Ftesë
 list-row-attachments-a11y = Bashkëngjitje
 list-loading-a11y = Po ngarkohet posta
 list-loading-more-a11y = Po ngarkohen më shumë biseda
+
+list-duplicate-also-in = Edhe në { $accounts }

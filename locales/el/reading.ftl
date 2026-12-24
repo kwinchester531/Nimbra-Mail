@@ -139,6 +139,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Εμφάνιση
 reading-message-deleted = Διαγράφηκε
 reading-message-in-spam = Στα ανεπιθύμητα
+reading-message-draft = Πρόχειρο
 reading-aside-hide = Απόκρυψη
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -273,5 +274,14 @@ notes-deleted = Η σημείωση διαγράφηκε
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Μήνυμα από { $sender }, { $when }
+reading-message-draft-a11y = Πρόχειρο από { $sender }, { $when }
 reading-attachments-a11y = Συνημμένα
+reading-more-files = +{ $n } ακόμη
+reading-more-files-a11y =
+    { $n ->
+        [one] Εμφάνιση { $n } ακόμη συνημμένου
+       *[other] Εμφάνιση { $n } ακόμη συνημμένων
+    }
 reading-labels-a11y = Ετικέτες
+
+reading-also-in = Επίσης σε { $accounts }

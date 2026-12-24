@@ -145,6 +145,8 @@ reading-aside-show = Show
 # On a message shown among the others although it is in Trash or Spam.
 reading-message-deleted = Deleted
 reading-message-in-spam = In Spam
+# On a message of a conversation that was written but never sent.
+reading-message-draft = Draft
 reading-aside-hide = Hide
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -291,7 +293,21 @@ notes-deleted = Note deleted
 
 # One message of a conversation: who sent it and when; { $when } is a date or time as the reader shows it.
 reading-message-a11y = Message from { $sender }, { $when }
+# The same for one that was written but never sent.
+reading-message-draft-a11y = Draft from { $sender }, { $when }
 # A message's attached files.
 reading-attachments-a11y = Attachments
+# Over a message's text (Settings › Reading), the button after the attachments two lines
+# hold: it shows the rest.
+reading-more-files = +{ $n } more
+reading-more-files-a11y =
+    { $n ->
+        [one] Show { $n } more attachment
+       *[other] Show { $n } more attachments
+    }
 # The labels on a conversation, under its subject.
 reading-labels-a11y = Labels
+
+# On an open email that came to other accounts too. { $accounts } is their addresses, separated
+# by commas.
+reading-also-in = Also in { $accounts }

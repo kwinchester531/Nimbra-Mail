@@ -144,6 +144,7 @@ list-filters-a11y = Filtr
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Nieprzeczytane
 list-row-starred-a11y = Oznaczone gwiazdką
+list-row-draft = Wersja robocza
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } i { $n } inna osoba
@@ -164,3 +165,5 @@ list-row-invite-a11y = Zaproszenie
 list-row-attachments-a11y = Załączniki
 list-loading-a11y = Wczytywanie poczty
 list-loading-more-a11y = Wczytywanie kolejnych wątków
+
+list-duplicate-also-in = Także w { $accounts }

@@ -139,6 +139,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Mutatás
 reading-message-deleted = Törölve
 reading-message-in-spam = Spamben
+reading-message-draft = Piszkozat
 reading-aside-hide = Elrejtés
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -273,5 +274,14 @@ notes-deleted = Jegyzet törölve
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Üzenet tőle: { $sender }, { $when }
+reading-message-draft-a11y = Piszkozat tőle: { $sender }, { $when }
 reading-attachments-a11y = Mellékletek
+reading-more-files = +{ $n } további
+reading-more-files-a11y =
+    { $n ->
+        [one] { $n } további melléklet megjelenítése
+       *[other] { $n } további melléklet megjelenítése
+    }
 reading-labels-a11y = Címkék
+
+reading-also-in = Itt is: { $accounts }

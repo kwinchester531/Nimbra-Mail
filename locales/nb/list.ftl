@@ -134,6 +134,7 @@ list-filters-a11y = Filter
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ulest
 list-row-starred-a11y = Stjernemerket
+list-row-draft = Utkast
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } og { $n } til
@@ -150,3 +151,5 @@ list-row-invite-a11y = Invitasjon
 list-row-attachments-a11y = Vedlegg
 list-loading-a11y = Laster inn e-post
 list-loading-more-a11y = Laster inn flere samtaler
+
+list-duplicate-also-in = Også i { $accounts }

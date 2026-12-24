@@ -58,6 +58,7 @@ accounts-fastmail-title = Fastmail se connecte avec un jeton d’API
 accounts-fastmail-body = Créez-en un dans les réglages de Fastmail avec l’accès à Mail, et à Email submission pour que Nimbra puisse envoyer. Votre mot de passe reste chez Fastmail.
 accounts-jmap-title = Ce serveur prend en charge JMAP
 accounts-jmap-body = Connectez-vous avec votre mot de passe. Si votre fournisseur propose des mots de passe d’application ou des clés d’API, ils fonctionnent aussi.
+accounts-jmap-foreign = Le serveur JMAP indiqué pour { $asked } est { $name }, qui appartient à une autre organisation. Quelqu’un se fait peut-être passer pour votre fournisseur afin d’obtenir votre mot de passe. Ne continuez avec ce serveur que si votre fournisseur vous l’a donné.
 accounts-make-api-token = Créer un jeton d’API
 accounts-google-review-title = Google examine encore Nimbra
 accounts-google-review-body = En attendant, ajoutez Gmail avec un mot de passe d’application. Cela prend une minute et nécessite la validation en deux étapes.
@@ -72,6 +73,8 @@ accounts-takes-tokens = Ce serveur accepte aussi les jetons d’API.
 accounts-use-token-instead = Utiliser plutôt un jeton d’API
 accounts-has-jmap = Ce serveur prend aussi en charge JMAP.
 accounts-use-jmap-instead = Utiliser plutôt JMAP
+accounts-manual-prompt = Vous connaissez les réglages du serveur ?
+accounts-manual-setup = Configurer manuellement
 
 ## The form’s fields and buttons.
 
@@ -80,6 +83,7 @@ accounts-password = Mot de passe
 accounts-app-password = Mot de passe d’application
 accounts-api-token = Jeton d’API
 accounts-user-name = Nom d’utilisateur
+accounts-jmap-server = Serveur JMAP
 accounts-incoming = Entrant (IMAP)
 accounts-outgoing = Sortant (SMTP)
 accounts-port = Port
@@ -131,6 +135,10 @@ accounts-oauth-missing = Les comptes { $provider } nécessitent la connexion pro
 accounts-microsoft-off = La connexion avec Microsoft est désactivée dans cette version d’essai.
 accounts-microsoft-unreachable = Le serveur de messagerie de Microsoft est injoignable. Vérifiez la connexion et réessayez.
 accounts-no-jmap = Nimbra n’a pas trouvé de serveur JMAP pour cette adresse. Vérifiez l’adresse, ou ajoutez-la sous Autre adresse avec un mot de passe.
+accounts-jmap-not-found = Nimbra n’a pas trouvé de serveur JMAP pour cette adresse. Saisissez son adresse ci-dessus, ou passez à IMAP.
+accounts-jmap-server-missing = Saisissez l’adresse du serveur JMAP.
+accounts-jmap-server-https = Le serveur JMAP doit utiliser HTTPS.
+accounts-jmap-server-invalid = Ce n’est pas une adresse de serveur JMAP valide.
 accounts-google-app-password-only = Saisissez un mot de passe d’application de votre compte Google. Nimbra ne peut pas encore utiliser la connexion Google pour les nouveaux comptes.
 accounts-server-unreachable = Le serveur est injoignable. Vérifiez la connexion et réessayez.
 accounts-icloud-custom-domain = Pour une adresse sur votre propre domaine, iCloud se connecte avec votre adresse iCloud, pas celle-ci. Saisissez-la comme Nom d’utilisateur ci-dessous (elle se termine par @icloud.com, @me.com ou @mac.com) et utilisez un mot de passe pour app créé sur account.apple.com.

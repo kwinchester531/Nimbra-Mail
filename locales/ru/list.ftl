@@ -144,6 +144,7 @@ list-filters-a11y = Фильтр
 list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Непрочитано
 list-row-starred-a11y = Помечено
+list-row-draft = Черновик
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } и ещё { $n }
@@ -164,3 +165,5 @@ list-row-invite-a11y = Приглашение
 list-row-attachments-a11y = Вложения
 list-loading-a11y = Загрузка почты
 list-loading-more-a11y = Загрузка других цепочек
+
+list-duplicate-also-in = Также в { $accounts }

@@ -144,6 +144,7 @@ reading-aside-in-trash-or-spam =
 reading-aside-show = Afișează
 reading-message-deleted = Șters
 reading-message-in-spam = În spam
+reading-message-draft = Ciornă
 reading-aside-hide = Ascunde
 # The line standing for the folded middle of a long conversation.
 reading-hidden-messages =
@@ -282,5 +283,15 @@ notes-deleted = Notă ștearsă
 ## For screen readers (VoiceOver, Narrator, Orca)
 
 reading-message-a11y = Mesaj de la { $sender }, { $when }
+reading-message-draft-a11y = Ciornă de la { $sender }, { $when }
 reading-attachments-a11y = Atașamente
+reading-more-files = Încă { $n }
+reading-more-files-a11y =
+    { $n ->
+        [one] Arată încă { $n } atașament
+        [few] Arată încă { $n } atașamente
+       *[other] Arată încă { $n } de atașamente
+    }
 reading-labels-a11y = Etichete
+
+reading-also-in = Și în { $accounts }
