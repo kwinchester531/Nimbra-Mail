@@ -2200,6 +2200,7 @@ mod tests {
             subject: String::new(),
             snippet: String::new(),
             timestamp_ms,
+            received_ms: None,
             message_count: 1,
             unread: false,
             starred: false,
