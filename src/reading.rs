@@ -1210,8 +1210,18 @@ impl Nimbra {
     pub(super) fn with_held<R>(&mut self, draw: impl FnOnce(&mut Self) -> R) -> R {
         let row = self.selected;
         let Some(shown) = self.held_open() else {
-            // Read again, or another conversation is open.
-            self.held = None;
+            // Read again, or another conversation is open. One only not shown (a draft in
+            // it) is kept until read again: which messages were open (`open_messages`).
+            let waits = self.mails.get(row).is_some_and(|now| {
+                !now.loaded
+                    && self
+                        .held
+                        .as_ref()
+                        .is_some_and(|held| self.thread_key(held) == self.thread_key(now))
+            });
+            if !waits {
+                self.held = None;
+            }
             return draw(self);
         };
         let now = std::mem::replace(&mut self.mails[row], shown);
