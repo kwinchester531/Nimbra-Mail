@@ -136,7 +136,7 @@ settings-mail-app-not-made =
 settings-sign-out = Αποσύνδεση
 # { $email } is the account's address.
 settings-sign-out-title = Αποσύνδεση από το { $email };
-settings-sign-out-detail = Το Nimbra αποσυνδέεται από αυτόν και διαγράφει τα μηνύματά του από αυτόν τον { -device }. Τα μηνύματά του στον διακομιστή και οι άλλοι λογαριασμοί σας μένουν όπως είναι.
+settings-sign-out-detail = Το Nimbra αποσυνδέεται από αυτόν και διαγράφει τα μηνύματά του και τις σημειώσεις σας σε αυτά από αυτόν τον { -device }. Τα μηνύματά του στον διακομιστή και οι άλλοι λογαριασμοί σας μένουν όπως είναι.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Απενεργοποίηση λογαριασμού

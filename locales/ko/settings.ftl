@@ -131,7 +131,7 @@ settings-mail-app-not-made =
 settings-sign-out = 로그아웃
 # { $email } is the account's address.
 settings-sign-out-title = { $email }에서 로그아웃하겠습니까?
-settings-sign-out-detail = Nimbra가 이 계정에서 로그아웃하고 이 { -device }에서 해당 메일을 삭제합니다. 서버에 있는 메일과 다른 계정은 그대로 유지됩니다.
+settings-sign-out-detail = Nimbra가 이 계정에서 로그아웃하고 이 { -device }에서 해당 메일과 메일에 남긴 메모를 삭제합니다. 서버에 있는 메일과 다른 계정은 그대로 유지됩니다.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = 계정 끄기

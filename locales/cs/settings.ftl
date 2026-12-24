@@ -150,7 +150,7 @@ settings-mail-app-not-made =
 settings-sign-out = Odhlásit se
 # { $email } is the account's address.
 settings-sign-out-title = Odhlásit se z účtu { $email }?
-settings-sign-out-detail = Nimbra se z něj odhlásí a smaže jeho poštu z { $os ->
+settings-sign-out-detail = Nimbra se z něj odhlásí a smaže jeho poštu a vaše poznámky k ní z { $os ->
         [macos] tohoto Macu
         [windows] tohoto PC
        *[linux] tohoto počítače

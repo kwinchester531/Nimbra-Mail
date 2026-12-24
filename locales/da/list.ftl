@@ -149,6 +149,7 @@ list-row-messages-a11y =
     }
 list-row-invite-a11y = Invitation
 list-row-attachments-a11y = Vedhæftede filer
+list-row-note-a11y = Note: { $note }
 list-loading-a11y = Indlæser mail
 list-loading-more-a11y = Indlæser flere samtaler
 

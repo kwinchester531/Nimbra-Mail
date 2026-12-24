@@ -136,7 +136,7 @@ settings-mail-app-not-made =
 settings-sign-out = Oturumu kapat
 # { $email } is the account's address.
 settings-sign-out-title = { $email } hesabının oturumu kapatılsın mı?
-settings-sign-out-detail = Nimbra bu hesabın oturumunu kapatır ve postalarını bu { -device } üzerinden siler. Sunucudaki postaları ve diğer hesaplarınız olduğu gibi kalır.
+settings-sign-out-detail = Nimbra bu hesabın oturumunu kapatır ve postalarını ve onlara eklediğiniz notları bu { -device } üzerinden siler. Sunucudaki postaları ve diğer hesaplarınız olduğu gibi kalır.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Hesabı devre dışı bırak

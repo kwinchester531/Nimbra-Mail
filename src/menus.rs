@@ -3907,14 +3907,8 @@ impl Nimbra {
         if !draft && self.sent_last(self.selected) {
             items.push(remind_item());
         }
-        // Its note, in a card under the subject (`note_card.rs`): in the main window, where
-        // the card's field is written.
-        if self
-            .more_from
-            .and_then(|h| h.downcast::<MessageWindow>())
-            .is_none()
-            && let Some(mail) = self.mails.get(self.selected)
-        {
+        // Its note, in a card under the subject (`note_card.rs`).
+        if let Some(mail) = self.mails.get(self.selected) {
             let label = if self.note_of(mail).is_some() {
                 t!("notes-edit")
             } else {
@@ -4293,7 +4287,14 @@ impl Nimbra {
                     }
                 }
                 Some(MoreAction::ToggleImages) => self.flip_open_images(cx),
-                Some(MoreAction::Note) => self.edit_open_note(cx),
+                Some(MoreAction::Note) => {
+                    match self.more_from.and_then(|h| h.downcast::<MessageWindow>()) {
+                        Some(host) => cx.defer(move |cx| {
+                            host.update(cx, |host, _, cx| host.edit_note(cx)).ok();
+                        }),
+                        None => self.edit_open_note(cx),
+                    }
+                }
                 Some(MoreAction::Remind) => self.open_remind_menu(cx),
                 Some(MoreAction::Print) => {
                     self.print_selected(crate::print::Scope::Conversation, cx)

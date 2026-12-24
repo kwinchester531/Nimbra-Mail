@@ -1670,9 +1670,8 @@ pub struct Nimbra {
     /// account, or one; none elsewhere (the account shown, or the threads' own).
     label_account: Option<LabelAccounts>,
     _new_label_subscription: Option<gpui::Subscription>,
-    /// The note being written in the reader: its conversation, and the field
-    /// (`note_card.rs`).
-    note_edit: Option<note_card::NoteEdit>,
+    /// The notes being written, one in each window at most (`note_card.rs`).
+    note_edits: Vec<note_card::NoteEdit>,
     /// What each item of the open Move to menu does.
     move_targets: Vec<MoveTarget>,
     /// A thread to open once it appears in the list (from a clicked notification or a
@@ -2542,7 +2541,7 @@ impl Nimbra {
             label_stops: Default::default(),
             label_account: None,
             _new_label_subscription: None,
-            note_edit: None,
+            note_edits: Vec::new(),
             move_targets: Vec::new(),
             editor: None,
             editor_failed: false,
@@ -4763,8 +4762,9 @@ impl Nimbra {
     /// Opens a thread and records the previous one so Back can return to it.
     fn open(&mut self, i: usize) {
         if i != self.selected {
-            // A note being written in the reader goes with its conversation, unsaved.
-            self.note_edit = None;
+            // A note being written in the reader stays with its conversation, to go on with
+            // when it is open again (`note_card.rs`).
+            self.leave_note_edits();
             self.back.push(self.selected);
             self.forward.clear();
             self.selected = i;
@@ -5743,7 +5743,7 @@ impl Nimbra {
             self._stop_lost = Some(cx.on_focus_lost(window, |this, window, cx| {
                 if window
                     .focused(cx)
-                    .is_some_and(|focus| this.reader_stops.owns(&focus))
+                    .is_some_and(|f| this.reader_stops.owns(&f) || this.owns_note_field(&f, cx))
                 {
                     window.focus(&this.focus, cx);
                 }
@@ -6415,8 +6415,7 @@ impl Nimbra {
                     this.close_palette(cx);
                 } else if this.menu.take().is_some() {
                     cx.notify();
-                } else if this.note_edit.is_some() {
-                    this.close_note(cx);
+                } else if this.close_note_with_keys(window, cx) {
                 } else if this.finder_open {
                     this.close_finder(cx);
                 } else if this.confirm.take().is_some() {

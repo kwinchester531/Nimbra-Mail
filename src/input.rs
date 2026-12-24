@@ -425,6 +425,8 @@ impl TextInput {
                 gpui::Role::PasswordInput
             } else if self.expanded.is_some() {
                 gpui::Role::EditableComboBox
+            } else if self.multiline {
+                gpui::Role::MultilineTextInput
             } else {
                 gpui::Role::TextInput
             })

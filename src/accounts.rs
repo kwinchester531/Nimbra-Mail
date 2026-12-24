@@ -1989,9 +1989,9 @@ impl Nimbra {
         self.abandon_sends(&account);
         let gone = account.clone();
         std::thread::spawn(move || {
+            crate::notes::forget_account(&gone);
             nimbra_core::accounts::sign_out(&gone);
             forget_previews(&gone);
-            crate::notes::forget_account(&gone);
         });
         nimbra_core::accounts::remove(&mut self.settings, &account);
         crate::gmail_sorting::set(&account, false);
@@ -2082,6 +2082,7 @@ impl Nimbra {
     }
 
     pub(super) fn detach_account(&mut self, account: &str) {
+        self.drop_note_edits(account);
         self.forget_space_rows(account);
         self.forget_db(account);
         self.left_views.remove(account);
@@ -2120,9 +2121,11 @@ impl Nimbra {
         self.abandon_sends(&account);
         let gone = account.clone();
         std::thread::spawn(move || {
+            crate::notes::forget_account(&gone);
             nimbra_core::accounts::sign_out(&gone);
             forget_previews(&gone);
         });
+        self.drop_note_edits(&account);
         self.forget_space_rows(&account);
         self.settings.accounts.retain(|a| a.id != account);
         self.settings.muted_accounts.remove(&account);

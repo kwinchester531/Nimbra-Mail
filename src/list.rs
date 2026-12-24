@@ -4186,6 +4186,13 @@ impl Nimbra {
         if state.attached.files {
             parts.push(t!("list-row-attachments-a11y").to_string());
         }
+        // Its note, shown under it.
+        if !self.look.hide_row_notes
+            && let Some(note) = self.note_of(m)
+        {
+            let note = crate::notes::one_line(&note.text);
+            parts.push(t!("list-row-note-a11y", note = note).to_string());
+        }
         // What the row's "+1" says in its tooltip.
         if state.snoozed.is_none()
             && state.scheduled_at.is_none()

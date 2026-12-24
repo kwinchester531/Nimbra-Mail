@@ -136,7 +136,7 @@ settings-mail-app-not-made =
 settings-sign-out = Sair
 # { $email } is the account's address.
 settings-sign-out-title = Sair de { $email }?
-settings-sign-out-detail = O Nimbra sai da conta e exclui os e-mails dela deste { -device }. Os e-mails no servidor e suas outras contas continuam como estão.
+settings-sign-out-detail = O Nimbra sai da conta e exclui os e-mails dela e suas notas sobre eles deste { -device }. Os e-mails no servidor e suas outras contas continuam como estão.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Desativar conta

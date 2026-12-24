@@ -1626,6 +1626,28 @@ fn signing_out_shows_the_other_account() {
 }
 
 #[test]
+fn signing_out_deletes_the_accounts_notes_and_keeps_the_others() {
+    let (work, home) = (
+        server_with("me@work.example", "w1"),
+        server_with("me@home.example", "h1"),
+    );
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[work, home]);
+    crate::notes::load();
+    crate::notes::set(&ids[0], "w1", "Goes", "");
+    crate::notes::set(&ids[1], "h1", "Stays", "");
+    nimbra.update(cx, |nimbra, cx| nimbra.sign_out(cx));
+    cx.run_until_parked();
+    // On a thread of its own, with the rest of what is kept of the account.
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while crate::notes::get(&ids[0], "w1").is_some() {
+        assert!(std::time::Instant::now() < until, "its note is still here");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(crate::notes::get(&ids[1], "h1").unwrap().text, "Stays");
+}
+
+#[test]
 fn signing_out_of_the_last_account_leaves_nothing_of_its_mail() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);

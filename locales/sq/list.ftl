@@ -149,6 +149,7 @@ list-row-messages-a11y =
     }
 list-row-invite-a11y = Ftesë
 list-row-attachments-a11y = Bashkëngjitje
+list-row-note-a11y = Shënim: { $note }
 list-loading-a11y = Po ngarkohet posta
 list-loading-more-a11y = Po ngarkohen më shumë biseda
 

@@ -146,7 +146,7 @@ settings-mail-app-not-made =
 settings-sign-out = Вийти
 # { $email } is the account's address.
 settings-sign-out-title = Вийти з { $email }?
-settings-sign-out-detail = Nimbra вийде з нього й видалить його пошту з цього { -device }. Його пошта на сервері та ваші інші облікові записи залишаться як є.
+settings-sign-out-detail = Nimbra вийде з нього й видалить його пошту й ваші нотатки до неї з цього { -device }. Його пошта на сервері та ваші інші облікові записи залишаться як є.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Вимкнути обліковий запис

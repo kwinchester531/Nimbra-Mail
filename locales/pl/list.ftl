@@ -163,6 +163,7 @@ list-row-messages-a11y =
     }
 list-row-invite-a11y = Zaproszenie
 list-row-attachments-a11y = Załączniki
+list-row-note-a11y = Notatka: { $note }
 list-loading-a11y = Wczytywanie poczty
 list-loading-more-a11y = Wczytywanie kolejnych wątków
 

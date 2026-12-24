@@ -351,7 +351,7 @@ fn shown_start(blocks: &[Block]) -> Option<Vec<Block>> {
 /// Follows a link in a message's text, clicked or pressed with Return on its stop: a
 /// `mailto:` writes from `account`, anything else opens in the browser. Only http, https
 /// and mailto links reach the reader's text.
-fn open_mail_link(link: &str, account: &str, window: &mut Window, cx: &mut App) {
+pub(super) fn open_mail_link(link: &str, account: &str, window: &mut Window, cx: &mut App) {
     let from = Some(account.to_string());
     let here = Some(window.window_handle());
     if !crate::integration::mailto_from_mail(link, from, here) {
@@ -3473,7 +3473,13 @@ impl Nimbra {
                 self.subject_row(t, m, 24., column - 2. * READER_SIDE, conv.selectable, cx)
             })
             .children(self.thread_banners(t, m, cx))
-            .children(self.note_card(t, m, cx))
+            .children(self.note_card(
+                t,
+                m,
+                column - 2. * if original { ORIGINAL_SIDE } else { READER_SIDE },
+                &conv.selectable.place,
+                cx,
+            ))
             .children(self.code_card(t, m, cx))
             .children(self.event_cards(t, m, cx))
             .children(under)

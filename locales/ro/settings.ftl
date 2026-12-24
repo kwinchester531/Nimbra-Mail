@@ -141,7 +141,7 @@ settings-mail-app-not-made =
 settings-sign-out = Deconectează
 # { $email } is the account's address.
 settings-sign-out-title = Vă deconectați de la { $email }?
-settings-sign-out-detail = Nimbra se deconectează de la cont și îi șterge mesajele de pe acest { -device }. Mesajele de pe server și celelalte conturi rămân neschimbate.
+settings-sign-out-detail = Nimbra se deconectează de la cont și îi șterge mesajele și notele tale despre ele de pe acest { -device }. Mesajele de pe server și celelalte conturi rămân neschimbate.
 # The switch beside each account in Settings › Accounts: off, Nimbra stops checking the
 # account and leaves it out of the main window, keeping its sign-in and mail.
 settings-account-turn-off = Dezactivați contul

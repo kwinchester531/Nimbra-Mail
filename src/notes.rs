@@ -70,6 +70,43 @@ impl Notes {
         true
     }
 
+    /// The notes for a backup, by their accounts' addresses (`accounts`: id and address): an
+    /// account has another id on another computer. Only the notes' own words go in, not the
+    /// conversations' subjects, as no mail goes in that file.
+    pub fn for_backup<'a>(&self, accounts: impl Iterator<Item = (&'a str, &'a str)>) -> Notes {
+        let mut by_address = Notes::default();
+        for (id, address) in accounts {
+            let Some(threads) = self.0.get(id) else {
+                continue;
+            };
+            let bare = |note: &Note| Note {
+                subject: String::new(),
+                ..note.clone()
+            };
+            let threads = threads.iter().map(|(thread, n)| (thread.clone(), bare(n)));
+            by_address
+                .0
+                .insert(address.trim().to_lowercase(), threads.collect());
+        }
+        by_address
+    }
+
+    /// A backup's notes (`for_backup`) by the ids `accounts` have here. Those of an account
+    /// that is not here are left out, and each note is no longer than one written here.
+    pub fn by_ids<'a>(self, accounts: impl Iterator<Item = (&'a str, &'a str)>) -> Notes {
+        let mut from = self.0;
+        let mut here = Notes::default();
+        for (id, address) in accounts {
+            for (thread, note) in from
+                .remove(&address.trim().to_lowercase())
+                .unwrap_or_default()
+            {
+                here.set(id, &thread, &note.text, &note.subject, note.at_ms);
+            }
+        }
+        here
+    }
+
     /// Adds `from`'s notes (a backup's): on a conversation with a note in both, the newer
     /// one stays. Whether any changed.
     pub fn merge(&mut self, from: Notes) -> bool {
@@ -189,11 +226,6 @@ pub fn get(account: &str, thread: &str) -> Option<Note> {
 pub fn set(account: &str, thread: &str, text: &str, subject: &str) -> bool {
     let at_ms = chrono::Utc::now().timestamp_millis();
     change(|notes| notes.set(account, thread, text, subject, at_ms))
-}
-
-/// Every note, for a backup; None before they are read.
-pub fn all() -> Option<Notes> {
-    read(Notes::clone)
 }
 
 /// A backup's notes, added to these (`Notes::merge`).
@@ -386,6 +418,41 @@ mod tests {
         assert_eq!(here.get("a", "t2").unwrap().text, "newer in the file");
         assert_eq!(here.get("b", "t3").unwrap().text, "only in the file");
         assert!(!here.merge(file), "nothing new the second time");
+    }
+
+    #[test]
+    fn a_backups_notes_follow_their_address_to_another_computer() {
+        let mut here = Notes::default();
+        here.set("id-1", "t1", "Call back", "A subject", 5);
+        here.set("gone", "t2", "Of an account not here", "", 5);
+        let file = here.for_backup([("id-1", "Ana@Example.com")].into_iter());
+        let written = serde_json::to_string(&file).unwrap();
+        assert!(written.contains("Call back"));
+        assert!(!written.contains("A subject"), "no mail in the file");
+        assert!(!written.contains("not here"));
+
+        // There the account has another id, and another account is there too.
+        let accounts = [("x", "bo@example.com"), ("y", "ana@example.com ")];
+        let there = file.clone().by_ids(accounts.into_iter());
+        assert_eq!(there.get("y", "t1").unwrap().text, "Call back");
+        assert_eq!(there.get("y", "t1").unwrap().at_ms, 5);
+        assert!(there.0.len() == 1);
+        // Imported where it was made, nothing changes: the subject is still known.
+        let again = file.by_ids([("id-1", "ana@example.com")].into_iter());
+        assert!(!here.merge(again));
+        assert_eq!(here.get("id-1", "t1").unwrap().subject, "A subject");
+
+        // A file made by hand can't bring one longer than a note is.
+        let long = "x".repeat(MOST_CHARS + 10);
+        let note = Note {
+            text: long,
+            subject: String::new(),
+            at_ms: 1,
+        };
+        let threads = HashMap::from([("t1".to_string(), note)]);
+        let file = Notes(HashMap::from([("ana@example.com".to_string(), threads)]));
+        let there = file.by_ids([("y", "ana@example.com")].into_iter());
+        assert_eq!(there.get("y", "t1").unwrap().text.len(), MOST_CHARS);
     }
 
     #[test]

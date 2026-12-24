@@ -164,6 +164,8 @@ list-row-messages-a11y =
 list-row-invite-a11y = Invitation
 # It has files attached.
 list-row-attachments-a11y = Attachments
+# $note is the text of the user's own note on the conversation.
+list-row-note-a11y = Note: { $note }
 # While the mailbox loads, before any conversation is shown.
 list-loading-a11y = Loading mail
 # While the next page of the list loads.
