@@ -642,6 +642,33 @@ impl Nimbra {
         if composer.draft_id.is_none() {
             return;
         }
+        // Its conversation's rows kept from before say Draft no more, for as long as one may
+        // still be shown before it is listed again.
+        let account = composer
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let answers = composer.answers.as_ref().map(|(_, thread)| thread.clone());
+        let went: Vec<ThreadKey> = composer
+            .draft_thread()
+            .into_iter()
+            .chain(answers)
+            .map(|t| (mail::thread_of_row(&t).to_string(), account.clone()))
+            .filter(|key| self.sent_drafts.insert(key.clone()))
+            .collect();
+        if !went.is_empty() {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(ON_ITS_WAY_FOR).await;
+                this.update(cx, |this, cx| {
+                    for key in &went {
+                        this.sent_drafts.remove(key);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
         let Some(id) = composer.listed_as.clone() else {
             return;
         };
@@ -1803,6 +1830,19 @@ impl Nimbra {
             drafts: if draft { Vec::new() } else { drafts },
         });
         self.refill_on_its_way(&account, &thread, cx);
+    }
+
+    /// Whether a draft of the conversation row `m` is of was sent here, though the row may
+    /// still list it (`sent_drafts`).
+    pub(super) fn draft_went(&self, m: &Mail) -> bool {
+        !self.sent_drafts.is_empty()
+            && m.id.as_deref().is_some_and(|id| {
+                let key = (
+                    mail::thread_of_row(id).to_string(),
+                    self.account_of(m).to_string(),
+                );
+                self.sent_drafts.contains(&key)
+            })
     }
 
     /// How many drafts of the conversation row `m` is of are on their way, sent.
