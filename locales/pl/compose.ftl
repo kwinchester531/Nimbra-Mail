@@ -214,3 +214,24 @@ compose-quoted-a11y = Cytowana wiadomość
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } z { $count }
 compose-suggestion-address-a11y = { $address }, { $position } z { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Szablony
+compose-templates-search = Szukaj szablonów
+compose-templates-none = Nie ma jeszcze szablonów
+compose-templates-save = Zapisz jako szablon…
+compose-templates-manage = Zarządzaj szablonami…
+compose-templates-save-title = Zapisz jako szablon
+compose-templates-save-detail = Zapisuje temat i wiadomość razem z formatowaniem i obrazami. Bez odbiorców, załączników, podpisu i cytowanego tekstu.
+compose-templates-name = Nazwa szablonu
+# The name a template gets when none is typed.
+compose-templates-untitled = Bez nazwy
+compose-templates-replace = Zastąp
+compose-templates-do-save = Zapisz
+compose-templates-replaces = Masz już szablon o nazwie „{ $name }”. Zapisanie go zastąpi.
+compose-templates-saved = Zapisano jako szablon „{ $name }”
+compose-templates-empty = Napisz coś w wiadomości, aby zapisać ją jako szablon.
+compose-templates-too-large = Za duże na szablon. Usuń obraz i spróbuj ponownie.
+compose-templates-full = Możesz mieć najwyżej { $n } szablonów. Usuń jeden w Ustawieniach › Pisanie.
+compose-templates-taken = Inny szablon ma już tę nazwę.

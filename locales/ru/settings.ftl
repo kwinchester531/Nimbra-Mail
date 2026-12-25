@@ -1038,3 +1038,11 @@ settings-note-color-detail = Для заметок в списке и в отк�
 settings-attachment-reminder = Напоминание о вложении
 settings-attachment-reminder-detail = Перед отправкой спрашивает, если письмо упоминает вложение, но его нет.
 settings-compose-in-window = Открывать новые письма и ответы в новом окне
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Создайте шаблон в окне письма: напишите письмо и выберите «Шаблоны › Сохранить как шаблон». Чтобы изменить шаблон, вставьте его в письмо, отредактируйте и сохраните под тем же названием.
+settings-templates-rename = Переименовать
+settings-templates-delete = Удалить шаблон
+settings-templates-deleted = «{ $name }» удалён
+settings-templates-undo = Отменить

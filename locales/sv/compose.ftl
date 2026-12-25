@@ -199,3 +199,24 @@ compose-quoted-a11y = Citerat meddelande
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } av { $count }
 compose-suggestion-address-a11y = { $address }, { $position } av { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Mallar
+compose-templates-search = Sök bland mallar
+compose-templates-none = Inga mallar än
+compose-templates-save = Spara som mall …
+compose-templates-manage = Hantera mallar …
+compose-templates-save-title = Spara som mall
+compose-templates-save-detail = Sparar ämnet och meddelandet med formatering och bilder. Inte mottagare, bilagor, signatur eller citerad text.
+compose-templates-name = Mallens namn
+# The name a template gets when none is typed.
+compose-templates-untitled = Namnlös
+compose-templates-replace = Ersätt
+compose-templates-do-save = Spara
+compose-templates-replaces = Du har redan en mall som heter ”{ $name }”. Om du sparar ersätts den.
+compose-templates-saved = Sparat som mallen ”{ $name }”
+compose-templates-empty = Skriv något i meddelandet för att spara det som mall.
+compose-templates-too-large = För stort för en mall. Ta bort en bild och försök igen.
+compose-templates-full = Du kan ha högst { $n } mallar. Radera en i Inställningar › Skriva.
+compose-templates-taken = En annan mall har redan det här namnet.

@@ -199,3 +199,24 @@ compose-quoted-a11y = Mesazhi i cituar
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } nga { $count }
 compose-suggestion-address-a11y = { $address }, { $position } nga { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Shabllonet
+compose-templates-search = Kërko te shabllonet
+compose-templates-none = Ende pa shabllone
+compose-templates-save = Ruaje si shabllon…
+compose-templates-manage = Menaxho shabllonet…
+compose-templates-save-title = Ruaje si shabllon
+compose-templates-save-detail = Ruan subjektin dhe mesazhin, me formatimin dhe figurat. Jo marrësit, bashkëngjitjet, nënshkrimin ose tekstin e cituar.
+compose-templates-name = Emri i shabllonit
+# The name a template gets when none is typed.
+compose-templates-untitled = Pa titull
+compose-templates-replace = Zëvendësoje
+compose-templates-do-save = Ruaje
+compose-templates-replaces = Keni tashmë një shabllon me emrin “{ $name }”. Ruajtja e zëvendëson.
+compose-templates-saved = U ruajt si shablloni “{ $name }”
+compose-templates-empty = Shkruani diçka në mesazh për ta ruajtur si shabllon.
+compose-templates-too-large = Shumë i madh për shabllon. Hiqni një figurë dhe riprovoni.
+compose-templates-full = Mund të keni deri në { $n } shabllone. Fshini një te Preferencat › Shkrimi.
+compose-templates-taken = Një shabllon tjetër e ka këtë emër.

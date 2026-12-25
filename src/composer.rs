@@ -113,6 +113,8 @@ pub(super) struct Composer {
     pub(super) signature: Option<(String, String)>,
     /// The signature changed and the editor still shows the old one.
     pub(super) show_signature: bool,
+    /// "Save as template" asks for a name over the composer (`templates.rs`).
+    pub(super) template_ask: Option<super::templates::TemplateAsk>,
     /// Content still to be put into the editor.
     pub(super) load: Option<String>,
     /// Bold, italic, underline, bullets, numbers at the cursor.
@@ -303,8 +305,8 @@ fn foot_needs(switches: usize, later_key: Option<&str>, icons: f32, side: f32, c
     let later =
         button_width(&t!("compose-send-later"), cx) + later_key.map_or(0., |k| key_width(k, cx));
     let send = button_width(&t!("compose-send"), cx) + key_width("⌘↵", cx);
-    let items = 5 + switches;
-    icons + side + 30. * (2 + switches) as f32 + later + send + 40. + 8. * (items - 1) as f32
+    let items = 6 + switches;
+    icons + side + 30. * (3 + switches) as f32 + later + send + 40. + 8. * (items - 1) as f32
 }
 
 /// Scrolls `scroll` as little as brings `bounds`, something in it, into view: all of it
@@ -1451,6 +1453,7 @@ impl Nimbra {
             inline_images: HashMap::new(),
             signature: None,
             show_signature: true,
+            template_ask: None,
             load: None,
             format: [false; 8],
             forgot: None,
@@ -1639,7 +1642,12 @@ impl Nimbra {
     /// Something is drawn over the composer's editor: "Save this draft?", or a sheet or
     /// dialog over the main window while the composer is in it (`modal_open`).
     pub(super) fn editor_covered(&self) -> bool {
-        self.compose_ask || (self.compose_host.is_none() && self.modal_open())
+        self.compose_ask
+            || self
+                .compose
+                .as_ref()
+                .is_some_and(|c| c.template_ask.is_some())
+            || (self.compose_host.is_none() && self.modal_open())
     }
 
     /// Creates, fills, shows or hides the message editor to match the composer.
@@ -2377,7 +2385,13 @@ impl Nimbra {
                     this.on_desk(here, cx, |this, cx| this.toggle_compose_window(cx))
                 }))
                 .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
-                    if let Some(composer) = this.compose.as_mut()
+                    if this
+                        .compose
+                        .as_ref()
+                        .is_some_and(|c| c.template_ask.is_some())
+                    {
+                        this.answer_template(false, cx);
+                    } else if let Some(composer) = this.compose.as_mut()
                         && composer.suggest.take().is_some()
                     {
                         cx.notify();
@@ -8218,6 +8232,30 @@ impl Nimbra {
                                     )
                                     .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx))),
                             )
+                            .child(
+                                self.bar_item(
+                                    icon_button(t, "file-text").id("templates"),
+                                    Bar::Footer,
+                                    4,
+                                    t,
+                                    cx,
+                                )
+                                .accessibility_id("compose-templates")
+                                .press(t)
+                                .role(gpui::Role::Button)
+                                .labelled_tip(t.dark, t!("compose-templates"), "")
+                                .on_click(cx.listener(
+                                    |this, event: &gpui::ClickEvent, window, cx| {
+                                        // Above the button, from its left edge.
+                                        let at = event.position();
+                                        this.open_templates_menu(
+                                            (from_screen(at.x) - 14., from_screen(at.y) - 14.),
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            )
                             .children(switches)
                             .child(
                                 div()
@@ -8516,7 +8554,8 @@ impl Nimbra {
                                 ),
                         ),
                 )
-            });
+            })
+            .children(self.template_dialog(t, docked, full, cx));
         if docked {
             return card.into_any_element();
         }

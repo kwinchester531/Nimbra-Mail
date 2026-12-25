@@ -983,3 +983,11 @@ settings-note-color-detail = Für Notizen in der Liste und in geöffneten E-Mail
 settings-attachment-reminder = Anhang-Erinnerung
 settings-attachment-reminder-detail = Fragt vor dem Senden nach, wenn die Nachricht einen Anhang erwähnt, aber keinen hat.
 settings-compose-in-window = Neue Nachrichten und Antworten in einem neuen Fenster öffnen
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Erstelle eine beim Schreiben: Nachricht verfassen, dann Vorlagen › Als Vorlage speichern. Zum Ändern füge sie in eine Nachricht ein, bearbeite sie und speichere sie unter demselben Namen.
+settings-templates-rename = Umbenennen
+settings-templates-delete = Vorlage löschen
+settings-templates-deleted = „{ $name }“ gelöscht
+settings-templates-undo = Rückgängig

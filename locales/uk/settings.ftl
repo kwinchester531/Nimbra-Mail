@@ -1041,3 +1041,11 @@ settings-note-color-detail = Для нотаток у списку й у від�
 settings-attachment-reminder = Нагадування про вкладення
 settings-attachment-reminder-detail = Перед надсиланням питає, якщо лист згадує вкладення, але його немає.
 settings-compose-in-window = Відкривати нові листи й відповіді в новому вікні
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Створіть шаблон у вікні листа: напишіть лист і виберіть «Шаблони › Зберегти як шаблон». Щоб змінити шаблон, вставте його в лист, відредагуйте й збережіть під тією самою назвою.
+settings-templates-rename = Перейменувати
+settings-templates-delete = Видалити шаблон
+settings-templates-deleted = «{ $name }» видалено
+settings-templates-undo = Скасувати

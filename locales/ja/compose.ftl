@@ -196,3 +196,24 @@ compose-quoted-a11y = 引用されたメッセージ
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }、{ $address }、{ $position } / { $count }
 compose-suggestion-address-a11y = { $address }、{ $position } / { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = テンプレート
+compose-templates-search = テンプレートを検索
+compose-templates-none = テンプレートはまだありません
+compose-templates-save = テンプレートとして保存…
+compose-templates-manage = テンプレートを管理…
+compose-templates-save-title = テンプレートとして保存
+compose-templates-save-detail = 件名と本文を、書式と画像ごと保存します。宛先、添付ファイル、署名、引用文は含まれません。
+compose-templates-name = テンプレート名
+# The name a template gets when none is typed.
+compose-templates-untitled = 無題
+compose-templates-replace = 置き換える
+compose-templates-do-save = 保存
+compose-templates-replaces = 「{ $name }」という名前のテンプレートがすでにあります。保存すると置き換えられます。
+compose-templates-saved = テンプレート「{ $name }」として保存しました
+compose-templates-empty = テンプレートとして保存するには、本文に何か書いてください。
+compose-templates-too-large = テンプレートには大きすぎます。画像を減らしてもう一度お試しください。
+compose-templates-full = テンプレートは最大 { $n } 個までです。「設定 › 作成」で削除してください。
+compose-templates-taken = 同じ名前のテンプレートがすでにあります。

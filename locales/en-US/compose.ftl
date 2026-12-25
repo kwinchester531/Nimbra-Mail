@@ -220,3 +220,24 @@ compose-quoted-a11y = Quoted message
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } of { $count }
 compose-suggestion-address-a11y = { $address }, { $position } of { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Templates
+compose-templates-search = Search templates
+compose-templates-none = No templates yet
+compose-templates-save = Save as template…
+compose-templates-manage = Manage templates…
+compose-templates-save-title = Save as template
+compose-templates-save-detail = Keeps the subject and the message, with its formatting and pictures. Not the recipients, attachments, signature or quoted text.
+compose-templates-name = Template name
+# The name a template gets when none is typed.
+compose-templates-untitled = Untitled
+compose-templates-replace = Replace
+compose-templates-do-save = Save
+compose-templates-replaces = You already have a template named “{ $name }”. Saving replaces it.
+compose-templates-saved = Saved as template “{ $name }”
+compose-templates-empty = Write something in the message to save it as a template.
+compose-templates-too-large = Too large for a template. Take out a picture and try again.
+compose-templates-full = You can have { $n } templates. Delete one in Settings › Composing.
+compose-templates-taken = Another template has this name.

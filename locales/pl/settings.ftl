@@ -1026,3 +1026,11 @@ settings-note-color-detail = Dla notatek na liście i w otwartych e-mailach.
 settings-attachment-reminder = Przypomnienie o załączniku
 settings-attachment-reminder-detail = Przed wysłaniem pyta, gdy wiadomość wspomina o załączniku, ale go nie ma.
 settings-compose-in-window = Otwieraj nowe wiadomości i odpowiedzi w nowym oknie
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Utworzysz go w oknie wiadomości: napisz wiadomość i wybierz Szablony › Zapisz jako szablon. Aby go zmienić, wstaw go do wiadomości, edytuj i zapisz pod tą samą nazwą.
+settings-templates-rename = Zmień nazwę
+settings-templates-delete = Usuń szablon
+settings-templates-deleted = Usunięto „{ $name }”
+settings-templates-undo = Cofnij

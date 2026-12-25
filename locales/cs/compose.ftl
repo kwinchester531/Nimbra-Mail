@@ -223,3 +223,24 @@ compose-quoted-a11y = Citovaná zpráva
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } z { $count }
 compose-suggestion-address-a11y = { $address }, { $position } z { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Šablony
+compose-templates-search = Hledat šablony
+compose-templates-none = Zatím žádné šablony
+compose-templates-save = Uložit jako šablonu…
+compose-templates-manage = Spravovat šablony…
+compose-templates-save-title = Uložit jako šablonu
+compose-templates-save-detail = Uloží předmět a zprávu i s formátováním a obrázky. Ne příjemce, přílohy, podpis ani citovaný text.
+compose-templates-name = Název šablony
+# The name a template gets when none is typed.
+compose-templates-untitled = Bez názvu
+compose-templates-replace = Nahradit
+compose-templates-do-save = Uložit
+compose-templates-replaces = Šablonu s názvem „{ $name }“ už máš. Uložením ji nahradíš.
+compose-templates-saved = Uloženo jako šablona „{ $name }“
+compose-templates-empty = Napiš něco do zprávy, abys ji mohl uložit jako šablonu.
+compose-templates-too-large = Na šablonu je to moc velké. Odeber obrázek a zkus to znovu.
+compose-templates-full = Šablon může být nejvýš { $n }. Nějakou smaž v Nastavení › Psaní.
+compose-templates-taken = Šablona s tímto názvem už existuje.

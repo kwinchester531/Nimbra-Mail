@@ -199,3 +199,24 @@ compose-quoted-a11y = Zitierte Nachricht
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } von { $count }
 compose-suggestion-address-a11y = { $address }, { $position } von { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Vorlagen
+compose-templates-search = Vorlagen durchsuchen
+compose-templates-none = Noch keine Vorlagen
+compose-templates-save = Als Vorlage speichern …
+compose-templates-manage = Vorlagen verwalten …
+compose-templates-save-title = Als Vorlage speichern
+compose-templates-save-detail = Speichert Betreff und Nachricht mit Formatierung und Bildern. Nicht die Empfänger, Anhänge, Signatur oder den zitierten Text.
+compose-templates-name = Name der Vorlage
+# The name a template gets when none is typed.
+compose-templates-untitled = Ohne Titel
+compose-templates-replace = Ersetzen
+compose-templates-do-save = Speichern
+compose-templates-replaces = Du hast schon eine Vorlage namens „{ $name }“. Beim Speichern wird sie ersetzt.
+compose-templates-saved = Als Vorlage „{ $name }“ gespeichert
+compose-templates-empty = Schreib etwas in die Nachricht, um sie als Vorlage zu speichern.
+compose-templates-too-large = Zu groß für eine Vorlage. Entferne ein Bild und versuche es noch einmal.
+compose-templates-full = Du kannst höchstens { $n } Vorlagen haben. Lösche eine in Einstellungen › Verfassen.
+compose-templates-taken = Eine andere Vorlage hat schon diesen Namen.

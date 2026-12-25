@@ -959,3 +959,11 @@ settings-note-color-detail = 用于列表和已打开邮件中的备注。
 settings-attachment-reminder = 附件提醒
 settings-attachment-reminder-detail = 发送前，如果邮件提到附件却没有附件，会先询问。
 settings-compose-in-window = 在新窗口中打开新邮件和回复
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = 在撰写窗口中创建：写好邮件后选择“模板 › 存为模板”。要修改模板，请将它插入邮件，编辑后以相同名称保存。
+settings-templates-rename = 重命名
+settings-templates-delete = 删除模板
+settings-templates-deleted = 已删除“{ $name }”
+settings-templates-undo = 撤销

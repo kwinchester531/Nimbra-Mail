@@ -199,3 +199,24 @@ compose-quoted-a11y = Lainattu viesti
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position }/{ $count }
 compose-suggestion-address-a11y = { $address }, { $position }/{ $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Mallipohjat
+compose-templates-search = Hae mallipohjia
+compose-templates-none = Ei vielä mallipohjia
+compose-templates-save = Tallenna mallipohjaksi…
+compose-templates-manage = Hallitse mallipohjia…
+compose-templates-save-title = Tallenna mallipohjaksi
+compose-templates-save-detail = Tallentaa aiheen ja viestin muotoiluineen ja kuvineen. Ei vastaanottajia, liitteitä, allekirjoitusta eikä lainattua tekstiä.
+compose-templates-name = Mallipohjan nimi
+# The name a template gets when none is typed.
+compose-templates-untitled = Nimetön
+compose-templates-replace = Korvaa
+compose-templates-do-save = Tallenna
+compose-templates-replaces = Sinulla on jo mallipohja nimeltä ”{ $name }”. Tallentaminen korvaa sen.
+compose-templates-saved = Tallennettu mallipohjaksi ”{ $name }”
+compose-templates-empty = Kirjoita viestiin jotain, jotta voit tallentaa sen mallipohjaksi.
+compose-templates-too-large = Liian suuri mallipohjaksi. Poista kuva ja yritä uudelleen.
+compose-templates-full = Mallipohjia voi olla enintään { $n }. Poista jokin kohdassa Asetukset › Kirjoittaminen.
+compose-templates-taken = Toisella mallipohjalla on jo tämä nimi.

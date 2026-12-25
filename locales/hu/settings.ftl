@@ -987,3 +987,11 @@ settings-note-color-detail = A listában és a megnyitott levelekben lévő jegy
 settings-attachment-reminder = Csatolmány-emlékeztető
 settings-attachment-reminder-detail = Küldés előtt rákérdez, ha az üzenet csatolmányt említ, de nincs benne.
 settings-compose-in-window = Új üzenetek és válaszok megnyitása új ablakban
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Üzenetírás közben hozhat létre egyet: írjon egy üzenetet, majd válassza a Sablonok › Mentés sablonként lehetőséget. Módosításhoz illessze be egy üzenetbe, szerkessze, és mentse ugyanazzal a névvel.
+settings-templates-rename = Átnevezés
+settings-templates-delete = Sablon törlése
+settings-templates-deleted = „{ $name }” törölve
+settings-templates-undo = Visszavonás

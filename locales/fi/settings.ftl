@@ -999,3 +999,11 @@ settings-note-color-detail = Luettelon ja avattujen sähköpostien muistiinpanoi
 settings-attachment-reminder = Liitemuistutus
 settings-attachment-reminder-detail = Kysyy ennen lähettämistä, jos viesti mainitsee liitteen mutta siinä ei ole sitä.
 settings-compose-in-window = Avaa uudet viestit ja vastaukset uudessa ikkunassa
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Luo mallipohja viestiä kirjoittaessa: kirjoita viesti ja valitse Mallipohjat › Tallenna mallipohjaksi. Muuttaaksesi sitä lisää se viestiin, muokkaa ja tallenna samalla nimellä.
+settings-templates-rename = Nimeä uudelleen
+settings-templates-delete = Poista mallipohja
+settings-templates-deleted = ”{ $name }” poistettu
+settings-templates-undo = Kumoa

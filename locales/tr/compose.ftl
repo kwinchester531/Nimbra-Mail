@@ -199,3 +199,24 @@ compose-quoted-a11y = Alıntılanan ileti
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } / { $count }
 compose-suggestion-address-a11y = { $address }, { $position } / { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Şablonlar
+compose-templates-search = Şablonlarda ara
+compose-templates-none = Henüz şablon yok
+compose-templates-save = Şablon olarak kaydet…
+compose-templates-manage = Şablonları yönet…
+compose-templates-save-title = Şablon olarak kaydet
+compose-templates-save-detail = Konuyu ve iletiyi, biçimlendirmesi ve resimleriyle birlikte kaydeder. Alıcıları, ekleri, imzayı ve alıntılanan metni kaydetmez.
+compose-templates-name = Şablon adı
+# The name a template gets when none is typed.
+compose-templates-untitled = Adsız
+compose-templates-replace = Değiştir
+compose-templates-do-save = Kaydet
+compose-templates-replaces = “{ $name }” adlı bir şablonunuz zaten var. Kaydetmek onun yerine geçer.
+compose-templates-saved = “{ $name }” şablonu olarak kaydedildi
+compose-templates-empty = Şablon olarak kaydetmek için iletiye bir şey yazın.
+compose-templates-too-large = Şablon için çok büyük. Bir resmi çıkarıp yeniden deneyin.
+compose-templates-full = En fazla { $n } şablonunuz olabilir. Ayarlar › Yazma bölümünden birini silin.
+compose-templates-taken = Bu ada sahip başka bir şablon var.

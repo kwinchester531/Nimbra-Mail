@@ -211,3 +211,24 @@ compose-quoted-a11y = Цитований лист
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } з { $count }
 compose-suggestion-address-a11y = { $address }, { $position } з { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Шаблони
+compose-templates-search = Пошук шаблонів
+compose-templates-none = Шаблонів ще немає
+compose-templates-save = Зберегти як шаблон…
+compose-templates-manage = Керувати шаблонами…
+compose-templates-save-title = Зберегти як шаблон
+compose-templates-save-detail = Зберігає тему й текст листа разом із форматуванням і зображеннями. Без одержувачів, вкладень, підпису та цитати.
+compose-templates-name = Назва шаблону
+# The name a template gets when none is typed.
+compose-templates-untitled = Без назви
+compose-templates-replace = Замінити
+compose-templates-do-save = Зберегти
+compose-templates-replaces = Шаблон «{ $name }» уже є. Збереження замінить його.
+compose-templates-saved = Збережено як шаблон «{ $name }»
+compose-templates-empty = Напишіть щось у листі, щоб зберегти його як шаблон.
+compose-templates-too-large = Завеликий для шаблону. Приберіть зображення й спробуйте ще раз.
+compose-templates-full = Шаблонів може бути не більше { $n }. Видаліть один у розділі «Параметри › Написання».
+compose-templates-taken = Шаблон із такою назвою вже є.

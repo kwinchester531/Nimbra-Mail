@@ -983,3 +983,11 @@ settings-note-color-detail = Brukes for notater i listen og i åpne e-poster.
 settings-attachment-reminder = Påminnelse om vedlegg
 settings-attachment-reminder-detail = Spør før sending når meldingen nevner et vedlegg, men ikke har noe.
 settings-compose-in-window = Åpne nye meldinger og svar i et nytt vindu
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Lag en når du skriver: skriv en melding, og velg Maler › Lagre som mal. For å endre en, sett den inn i en melding, rediger den og lagre den med samme navn.
+settings-templates-rename = Gi nytt navn
+settings-templates-delete = Slett mal
+settings-templates-deleted = «{ $name }» slettet
+settings-templates-undo = Angre

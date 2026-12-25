@@ -199,3 +199,24 @@ compose-quoted-a11y = Mensagem citada
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } de { $count }
 compose-suggestion-address-a11y = { $address }, { $position } de { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Modelos
+compose-templates-search = Pesquisar modelos
+compose-templates-none = Ainda não há modelos
+compose-templates-save = Guardar como modelo…
+compose-templates-manage = Gerir modelos…
+compose-templates-save-title = Guardar como modelo
+compose-templates-save-detail = Guarda o assunto e a mensagem, com a formatação e as imagens. Não os destinatários, anexos, assinatura nem o texto citado.
+compose-templates-name = Nome do modelo
+# The name a template gets when none is typed.
+compose-templates-untitled = Sem título
+compose-templates-replace = Substituir
+compose-templates-do-save = Guardar
+compose-templates-replaces = Já tem um modelo chamado “{ $name }”. Guardar substitui-o.
+compose-templates-saved = Guardado como modelo “{ $name }”
+compose-templates-empty = Escreva algo na mensagem para a guardar como modelo.
+compose-templates-too-large = Demasiado grande para um modelo. Retire uma imagem e tente novamente.
+compose-templates-full = Pode ter até { $n } modelos. Elimine um em Definições › Escrita.
+compose-templates-taken = Outro modelo já tem este nome.

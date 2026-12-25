@@ -199,3 +199,24 @@ compose-quoted-a11y = Μήνυμα σε παράθεση
 # name and address (or the address alone), and its place in the list.
 compose-suggestion-a11y = { $name }, { $address }, { $position } από { $count }
 compose-suggestion-address-a11y = { $address }, { $position } από { $count }
+
+## Templates: saved messages to start from (the button beside Attach files)
+
+compose-templates = Πρότυπα
+compose-templates-search = Αναζήτηση προτύπων
+compose-templates-none = Δεν υπάρχουν ακόμη πρότυπα
+compose-templates-save = Αποθήκευση ως πρότυπο…
+compose-templates-manage = Διαχείριση προτύπων…
+compose-templates-save-title = Αποθήκευση ως πρότυπο
+compose-templates-save-detail = Κρατά το θέμα και το μήνυμα, με τη μορφοποίηση και τις εικόνες του. Όχι τους παραλήπτες, τα συνημμένα, την υπογραφή ή το παρατιθέμενο κείμενο.
+compose-templates-name = Όνομα προτύπου
+# The name a template gets when none is typed.
+compose-templates-untitled = Χωρίς τίτλο
+compose-templates-replace = Αντικατάσταση
+compose-templates-do-save = Αποθήκευση
+compose-templates-replaces = Έχετε ήδη πρότυπο με όνομα «{ $name }». Η αποθήκευση θα το αντικαταστήσει.
+compose-templates-saved = Αποθηκεύτηκε ως πρότυπο «{ $name }»
+compose-templates-empty = Γράψτε κάτι στο μήνυμα για να το αποθηκεύσετε ως πρότυπο.
+compose-templates-too-large = Πολύ μεγάλο για πρότυπο. Αφαιρέστε μια εικόνα και δοκιμάστε ξανά.
+compose-templates-full = Μπορείτε να έχετε έως { $n } πρότυπα. Διαγράψτε ένα στις Ρυθμίσεις › Σύνταξη.
+compose-templates-taken = Υπάρχει ήδη άλλο πρότυπο με αυτό το όνομα.

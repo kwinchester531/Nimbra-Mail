@@ -1095,3 +1095,11 @@ settings-note-color-detail = Pro poznámky v seznamu i v otevřených e-mailech.
 settings-attachment-reminder = Připomínka přílohy
 settings-attachment-reminder-detail = Před odesláním se zeptá, když zpráva zmiňuje přílohu, ale žádnou nemá.
 settings-compose-in-window = Otevírat nové zprávy a odpovědi v novém okně
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Šablonu vytvoříš v okně nové zprávy: napiš zprávu a zvol Šablony › Uložit jako šablonu. Chceš-li ji změnit, vlož ji do zprávy, uprav ji a ulož pod stejným názvem.
+settings-templates-rename = Přejmenovat
+settings-templates-delete = Smazat šablonu
+settings-templates-deleted = „{ $name }“ smazána
+settings-templates-undo = Zpět

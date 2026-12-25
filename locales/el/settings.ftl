@@ -999,3 +999,11 @@ settings-note-color-detail = Για τις σημειώσεις στη λίστ�
 settings-attachment-reminder = Υπενθύμιση συνημμένου
 settings-attachment-reminder-detail = Πριν την αποστολή, ρωτά όταν το μήνυμα αναφέρει συνημμένο αλλά δεν έχει.
 settings-compose-in-window = Άνοιγμα νέων μηνυμάτων και απαντήσεων σε νέο παράθυρο
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Δημιουργήστε ένα κατά τη σύνταξη: γράψτε ένα μήνυμα και επιλέξτε Πρότυπα › Αποθήκευση ως πρότυπο. Για να το αλλάξετε, βάλτε το σε ένα μήνυμα, επεξεργαστείτε το και αποθηκεύστε το με το ίδιο όνομα.
+settings-templates-rename = Μετονομασία
+settings-templates-delete = Διαγραφή προτύπου
+settings-templates-deleted = Το «{ $name }» διαγράφηκε
+settings-templates-undo = Αναίρεση

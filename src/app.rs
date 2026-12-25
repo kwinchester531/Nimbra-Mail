@@ -262,6 +262,9 @@ mod send_later_tests;
 mod spaces_tests;
 #[path = "swiping.rs"]
 mod swiping;
+#[cfg(test)]
+#[path = "templates_tests.rs"]
+mod templates_tests;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "widget_content_tests.rs"]
 mod widget_content_tests;
@@ -272,10 +275,13 @@ mod desk;
 // Writing help in the reader: the summary and translation card (`crate::ai`).
 #[path = "ai_compose.rs"]
 mod ai_compose;
+// The composer's templates: saved messages to start from.
 #[path = "ai_ui.rs"]
 mod ai_ui;
 #[path = "reading.rs"]
 pub(crate) mod reading;
+#[path = "templates.rs"]
+mod templates;
 pub(crate) use reading::file_size;
 use reading::*;
 
@@ -1293,6 +1299,8 @@ pub struct Nimbra {
     editor_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     /// What each item of the open signature menu does, in order.
     signature_choices: Vec<SignatureChoice>,
+    /// What each item of the Templates menu does, as it opened (`templates.rs`).
+    template_choices: Vec<templates::TemplateChoice>,
     /// The composer's From menu's choices, as it opened (`menus::from_choices`).
     from_choices: Vec<menus::FromChoice>,
     /// Connections to the signed-in accounts that are not the one shown (by account id).
@@ -2698,6 +2706,7 @@ impl Nimbra {
             editor_window: None,
             editor_origin: Default::default(),
             signature_choices: Vec::new(),
+            template_choices: Vec::new(),
             from_choices: Vec::new(),
             copied: None,
             copy_hover: HashMap::new(),
@@ -6566,6 +6575,12 @@ impl Nimbra {
                     this.close_finder(cx);
                 } else if this.confirm.take().is_some() {
                     cx.notify();
+                } else if this
+                    .compose
+                    .as_ref()
+                    .is_some_and(|c| c.template_ask.is_some())
+                {
+                    this.answer_template(false, cx);
                 } else if this.raw_source_over_main() {
                     this.close_raw_source(cx);
                 } else if this.compose.is_none() && this.close_reader_ai_card(cx) {

@@ -961,3 +961,11 @@ settings-note-color-detail = 用於列表和已開啟郵件中的備註。
 settings-attachment-reminder = 附件提醒
 settings-attachment-reminder-detail = 傳送前，如果郵件提到附件卻沒有附件，會先詢問。
 settings-compose-in-window = 在新視窗中打開新郵件和回覆
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = 在撰寫視窗中建立：寫好郵件後選擇「範本 › 儲存為範本」。要修改範本，請將它插入郵件，編輯後以相同名稱儲存。
+settings-templates-rename = 重新命名
+settings-templates-delete = 刪除範本
+settings-templates-deleted = 已刪除「{ $name }」
+settings-templates-undo = 復原

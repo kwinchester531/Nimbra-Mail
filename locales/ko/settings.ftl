@@ -955,3 +955,11 @@ settings-note-color-detail = 목록과 열어 본 메일의 메모에 쓰입니�
 settings-attachment-reminder = 첨부 파일 알림
 settings-attachment-reminder-detail = 보내기 전에 메시지에서 첨부를 언급했는데 첨부 파일이 없으면 확인합니다.
 settings-compose-in-window = 새 메시지와 답장을 새 창에서 열기
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = 작성 창에서 만듭니다: 메시지를 쓴 다음 템플릿 › 템플릿으로 저장을 선택하세요. 바꾸려면 메시지에 넣고 수정한 뒤 같은 이름으로 저장하세요.
+settings-templates-rename = 이름 변경
+settings-templates-delete = 템플릿 삭제
+settings-templates-deleted = “{ $name }” 삭제됨
+settings-templates-undo = 실행 취소

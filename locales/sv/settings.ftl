@@ -983,3 +983,11 @@ settings-note-color-detail = För anteckningar i listan och i öppnade mejl.
 settings-attachment-reminder = Påminnelse om bilaga
 settings-attachment-reminder-detail = Frågar innan du skickar om meddelandet nämner en bilaga men saknar en.
 settings-compose-in-window = Öppna nya meddelanden och svar i ett nytt fönster
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Skapa en när du skriver: skriv ett meddelande och välj Mallar › Spara som mall. Om du vill ändra den infogar du den i ett meddelande, redigerar den och sparar den med samma namn.
+settings-templates-rename = Byt namn
+settings-templates-delete = Radera mall
+settings-templates-deleted = ”{ $name }” raderad
+settings-templates-undo = Ångra
