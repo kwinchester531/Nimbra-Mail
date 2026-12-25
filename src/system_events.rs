@@ -958,6 +958,7 @@ impl Nimbra {
                 this.update(cx, |this, _| {
                     this.reset_watches();
                     this.wake_fills();
+                    this.start_afresh();
                 })
                 .ok();
                 crate::integration::end_pauses();

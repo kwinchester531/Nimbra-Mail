@@ -490,9 +490,10 @@ fn link_parts(link: &str) -> (String, String, String) {
 /// pixel in the name of someone trusted. The account's own copy (Sent, and
 /// anything in Drafts) is not mail received: its images follow Load remote images alone.
 /// Those of mail in Spam or Trash (`in_bin`) always wait. Both are `unlisted`: the list is not for
-/// them.
+/// them. Mail that could be changed on the way (`changeable`) has to have passed DMARC.
 pub(super) fn sender_trusted(images_from: &[String], header: &Header, unlisted: bool) -> bool {
     !(unlisted || header.own_copy)
+        && (!changeable(header) || header.authenticity == mail::Authenticity::Pass)
         && nimbra_core::remote_images::trusted(
             images_from,
             &header.from.address,
@@ -512,17 +513,37 @@ pub(super) fn in_bin(mail: &Mail) -> bool {
         || shown.into_iter().all(|header| header.bin.is_some())
 }
 
+/// Whether a message was decrypted with S/MIME, whose encryption does not show that it was
+/// changed on the way: an image put around the secret text would send it to whoever changed
+/// it as it loads (EFAIL). OpenPGP mail that was changed is never decrypted.
+fn changeable(header: &Header) -> bool {
+    let security = &header.security;
+    security.encryption == crate::smime::Encryption::Decrypted
+        && security.scheme == crate::smime::Scheme::Smime
+}
+
+/// Whether Load remote images leaves a conversation's images waiting to be asked for: in
+/// Spam or Trash (`in_bin`), where loading one tells a spammer that someone reads the
+/// address, and with a `changeable` message in it.
+pub(super) fn images_wait(mail: &Mail) -> bool {
+    in_bin(mail) || any_changeable(mail)
+}
+
+fn any_changeable(mail: &Mail) -> bool {
+    changeable(&mail.header) || mail.earlier.iter().any(|e| changeable(&e.header))
+}
+
 /// Whether the remote images of a message of `mail` load without being asked for: as Load
-/// remote images says, or its sender's always do (`sender_trusted`, `own`: in Drafts). Never
-/// in Spam or Trash (`in_bin`), where loading one tells a spammer that someone reads the
-/// address.
+/// remote images says (`images_wait`), or its sender's always do (`sender_trusted`, `own`:
+/// in Drafts), never in Spam or Trash.
 fn loads_unasked(
     settings: &nimbra_core::settings::Settings,
     mail: &Mail,
     header: &Header,
     own: bool,
 ) -> bool {
-    !in_bin(mail) && (settings.load_images || sender_trusted(&settings.images_from, header, own))
+    settings.load_images && !images_wait(mail)
+        || sender_trusted(&settings.images_from, header, own || in_bin(mail))
 }
 
 /// What the strip over a message with its images held back offers besides loading them
@@ -555,6 +576,8 @@ pub(super) fn always_offer(header: &Header, unlisted: bool) -> Option<Offer> {
     let verified = match header.authenticity {
         mail::Authenticity::Fail => return Some(Offer::Failed),
         mail::Authenticity::Pass => true,
+        // The list would not load them (`sender_trusted`).
+        mail::Authenticity::Unknown if changeable(header) => return None,
         mail::Authenticity::Unknown => false,
     };
     Some(Offer::Always {
@@ -1315,11 +1338,13 @@ impl Nimbra {
             return;
         };
         let thread = self.original_thread(mail);
-        // A different thread starts with its own images setting.
+        // A different thread starts with its own images setting, and so does one that a
+        // `changeable` message came to.
         let bin = in_bin(mail);
-        if self.html_shown.as_ref() != Some(&thread) {
-            self.original_images = self.settings.load_images && !bin;
-            self.html_shown = Some(thread.clone());
+        let shown = (thread.clone(), any_changeable(mail));
+        if self.html_shown.as_ref() != Some(&shown) {
+            self.original_images = self.settings.load_images && !images_wait(mail);
+            self.html_shown = Some(shown);
         }
         // Each message's images load as the thread's setting says, or by its sender's.
         let (images_from, drafts) = (&self.settings.images_from, self.in_drafts());
@@ -1609,10 +1634,11 @@ impl Nimbra {
         } else if original {
             let (bin, drafts) = (in_bin(mail), self.in_drafts());
             // Asked for in the open conversation, not in one printed from its own window.
-            let shown = if self.html_shown.as_ref() == Some(&self.original_thread(mail)) {
+            let open = self.html_shown.as_ref().map(|(thread, _)| thread);
+            let shown = if open == Some(&self.original_thread(mail)) {
                 self.original_images
             } else {
-                self.settings.load_images && !bin
+                self.settings.load_images && !images_wait(mail)
             };
             shown
                 || messages

@@ -493,6 +493,18 @@ impl WpeView {
         held.then(|| window.mouse_position())
     }
 
+    /// Says where the pointer held at `at` is in the email now that it has scrolled under it.
+    /// WebKit selects again to where it last had the pointer, which has scrolled away: with
+    /// the hand still, the text selected since was let go of.
+    pub fn hold_at(&self, at: gpui::Point<Pixels>) {
+        let s = &self.shared;
+        let (x, y) = s.local(at);
+        let mods = modifiers(&Modifiers::default(), s.pressed.get());
+        s.send(move |fns, view| unsafe {
+            (fns.nimbra_wpe_view_pointer)(view, 2, x, y, 0, 0, mods)
+        });
+    }
+
     /// Runs one of the app's own fixed scripts in the page (`LINKS`, `mark_link`); `answer`
     /// gets what it returns. Never a script made from the mail.
     pub fn run_script(&self, script: &str, answer: impl Fn(String) + Send + 'static) {

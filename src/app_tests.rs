@@ -801,6 +801,55 @@ fn offline_a_message_waits_and_goes_once_the_server_answers_again() {
 }
 
 #[test]
+fn a_slow_server_is_not_called_offline_in_the_pill() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &["INBOX"], 1_000));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let change = || {
+        vec![(
+            "t1".to_string(),
+            crate::outbox::Action::from(mail::Change::Star),
+        )]
+    };
+    let slow = anyhow::Error::new(mail::Offline).context(mail::NoAnswer {
+        host: "imap.gmail.com".into(),
+    });
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        // Nothing heard yet, as right after launch: only what waits.
+        assert!(n.keep_for_later(&account, change(), None, cx));
+        assert_eq!(
+            n.queue_pill(),
+            Some(queue::Pill::Waiting("1 action waiting".into()))
+        );
+        assert!(n.queue_rows().why.is_empty());
+        // The server took too long.
+        assert!(n.keep_for_later(&account, change(), Some(&slow), cx));
+        assert_eq!(
+            n.queue_pill(),
+            Some(queue::Pill::Waiting(
+                "Gmail is slow to respond · 2 actions waiting".into()
+            ))
+        );
+        assert_eq!(n.queue_rows().why, "Gmail is slow to respond");
+        // Then the network went.
+        n.heard_why(&account, &mail::Offline.into());
+        assert_eq!(
+            n.queue_pill(),
+            Some(queue::Pill::Offline("Offline · 2 actions waiting".into()))
+        );
+    });
+    // It answers: nothing waits, and nothing is said.
+    wait(cx, crate::outbox::RETRY_EVERY);
+    nimbra.read_with(cx, |n, _| {
+        assert!(!n.offline);
+        assert!(n.unreached.is_empty());
+        assert_eq!(n.queue_pill(), None);
+    });
+}
+
+#[test]
 fn actions_open_on_what_waited_closes_once_back_online() {
     let fake = Fake::new("me@example.com");
     let mut app = gpui::TestAppContext::single();
@@ -6753,6 +6802,11 @@ fn a_message_menu_left_open_acts_on_its_message_once_a_newer_one_comes() {
 /// Opens a conversation with `labels` in `view`, with Load remote images on, and says
 /// whether its images load as it opens, and whether they do as it is printed.
 fn images_load_in(view: View, labels: &[&str]) -> (bool, bool) {
+    images_load(view, labels, Default::default())
+}
+
+/// The same, for mail that came protected as `security` says.
+fn images_load(view: View, labels: &[&str], security: crate::smime::Security) -> (bool, bool) {
     let mut app = gpui::TestAppContext::single();
     let fake = Fake::new("me@example.com");
     fake.add(Fake::thread("t1", labels, 1));
@@ -6769,6 +6823,7 @@ fn images_load_in(view: View, labels: &[&str]) -> (bool, bool) {
         assert_eq!(mail.id.as_deref(), Some("t1"));
         mail.loaded = true;
         mail.html = Some("<img src=\"https://track.example/seen.gif\">".into());
+        mail.header.security = security;
         cx.notify();
     });
     cx.run_until_parked();
@@ -6789,6 +6844,21 @@ fn remote_images_wait_in_spam_with_load_remote_images_on() {
 #[test]
 fn remote_images_wait_in_trash_where_deleted_spam_goes() {
     assert_eq!(images_load_in(View::Trash, &["TRASH"]), (false, false));
+}
+
+/// S/MIME encryption can be changed on the way without a trace, so that an image's address
+/// carries the text to someone else (EFAIL). OpenPGP's is refused when it was changed.
+#[test]
+fn remote_images_wait_in_mail_decrypted_with_smime() {
+    use crate::smime::{Encryption, Scheme, Security};
+    let decrypted = |scheme| Security {
+        encryption: Encryption::Decrypted,
+        scheme,
+        ..Default::default()
+    };
+    let load = |scheme| images_load(View::Inbox, &["INBOX"], decrypted(scheme));
+    assert_eq!(load(Scheme::Smime), (false, false));
+    assert_eq!(load(Scheme::OpenPgp), (true, true));
 }
 
 #[test]

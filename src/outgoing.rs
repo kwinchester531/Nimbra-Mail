@@ -113,12 +113,27 @@ impl Nimbra {
 
     /// Says in the debug log why an account's catch-up did not get through, once until
     /// that changes: "offline" alone hides it.
+    /// `account` could not be reached: why, for what the pill says of what waits.
+    pub(super) fn heard_why(&mut self, account: &str, error: &anyhow::Error) {
+        if let Some(why) = Unreached::of(error) {
+            self.unreached.insert(account.to_string(), why);
+        }
+    }
+
     pub(super) fn say_catch_up(
         &mut self,
         account: &str,
         result: &anyhow::Result<CaughtUp>,
         stuck: &Stuck,
     ) {
+        match (result, stuck.why()) {
+            (Err(error), _) => self.heard_why(account, error),
+            // It answers, but not to what waits: why is as it was.
+            (Ok(_), Some(_)) => {}
+            (Ok(_), None) => {
+                self.unreached.remove(account);
+            }
+        }
         let said = match (result, stuck.why()) {
             (Err(error), _) => format!("still offline: {error:#}"),
             (Ok(_), Some(why)) => format!(
@@ -377,6 +392,8 @@ impl Nimbra {
                 let done = this.update(cx, |this, cx| {
                     // First, and whoever is shown by now.
                     this.catching_up.remove(&account);
+                    let was_slow =
+                        matches!(this.unreached.get(&account), Some(Unreached::Slow(_)));
                     this.say_catch_up(&account, &result, &stuck);
                     this.stuck.insert(account.clone(), stuck);
                     let changed = result.as_ref().map_or(0, |done| done.changes);
@@ -393,7 +410,7 @@ impl Nimbra {
                     match result {
                         Ok(CaughtUp { changes, set_aside, sent, kept }) => {
                             if this.outbox.changes.is_empty() && this.waiting_mail().next().is_none() {
-                                let was_offline = std::mem::take(&mut this.offline);
+                                let was_offline = std::mem::take(&mut this.offline) && !was_slow;
                                 // Said of the messages that went, not after one that did not.
                                 let copy = copy.filter(|_| kept.is_empty());
                                 this.stop_retrying();
@@ -797,7 +814,11 @@ impl Nimbra {
                     self.notice = Some(t!("sending-busy-queued"));
                     self.retry_waiting(cx);
                 } else if shown {
-                    if kept {
+                    self.heard_why(&self.account_id.clone(), &error);
+                    let slow = error.is::<mail::NoAnswer>();
+                    if kept && slow {
+                        self.notice = Some(t!("sidebar-waiting-detail"));
+                    } else if kept {
                         self.notice = Some(t!("sending-offline-queued"));
                     } else {
                         self.tell_failure(t!("sending-offline-not-kept"));
@@ -856,6 +877,7 @@ impl Nimbra {
                 };
                 self.send_to_drafts_then(job, why, sign_in, cx);
                 if unsure && shown && offline {
+                    self.heard_why(&self.account_id.clone(), &error);
                     self.went_offline(cx);
                 }
             }
@@ -2088,6 +2110,44 @@ const ASSISTANT_SERIALS: u64 = u64::MAX / 2;
 /// What the notice says once the connection is back and nothing waits (`CaughtUp`): first
 /// a message not sent by itself (`kept`: its subject, whether it may have arrived, whether
 /// Drafts has it), then how many waiting messages went, then changes set aside.
+/// Why an account's server took nothing (`Nimbra::unreached`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Unreached {
+    /// It could not be reached.
+    Offline,
+    /// It was reached, but did not answer in time (`mail::NoAnswer`): its name.
+    Slow(String),
+}
+
+impl Unreached {
+    fn of(error: &anyhow::Error) -> Option<Self> {
+        if let Some(slow) = error.downcast_ref::<mail::NoAnswer>() {
+            Some(Unreached::Slow(server_name(&slow.host)))
+        } else {
+            error.is::<mail::Offline>().then_some(Unreached::Offline)
+        }
+    }
+}
+
+/// What people call the server at `host`: "Gmail" for imap.gmail.com, its address for one
+/// without a name of its own.
+fn server_name(host: &str) -> String {
+    let host = host.to_ascii_lowercase();
+    let at = |domain: &str| {
+        host.strip_suffix(domain)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    if at("gmail.com") || at("googlemail.com") || at("googleapis.com") {
+        "Gmail".into()
+    } else if at("outlook.com") || at("office365.com") {
+        "Outlook".into()
+    } else if at("mail.me.com") {
+        "iCloud".into()
+    } else {
+        host
+    }
+}
+
 fn back_online_notice(sent: usize, set_aside: usize, kept: &[(String, bool, bool)]) -> String {
     let yes = |answer: bool| if answer { "yes" } else { "no" };
     if let Some((subject, unsure, saved)) = kept.first() {
@@ -2695,6 +2755,21 @@ mod tests {
                 NotSent::SignedOut
             );
         }
+    }
+
+    #[test]
+    fn a_server_goes_by_the_name_people_know() {
+        for (host, name) in [
+            ("imap.gmail.com", "Gmail"),
+            ("SMTP.gmail.com", "Gmail"),
+            ("outlook.office365.com", "Outlook"),
+            ("imap.mail.me.com", "iCloud"),
+            ("imap.notgmail.com", "imap.notgmail.com"),
+            ("mail.example.com", "mail.example.com"),
+        ] {
+            assert_eq!(server_name(host), name);
+        }
+        assert_eq!(Unreached::of(&anyhow::anyhow!("no")), None);
     }
 
     #[test]

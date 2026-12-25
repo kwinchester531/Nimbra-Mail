@@ -6252,9 +6252,12 @@ impl SettingsWindow {
                 cx,
                 |n| {
                     n.settings.load_images = !n.settings.load_images;
-                    // The open conversation's follow, except in Spam and Trash.
+                    // The open conversation's follow, except where they always wait.
                     n.original_images = n.settings.load_images
-                        && !n.mails.get(n.selected).is_some_and(super::reading::in_bin);
+                        && !n
+                            .mails
+                            .get(n.selected)
+                            .is_some_and(super::reading::images_wait);
                 },
             ),
             self.toggle(

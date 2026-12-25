@@ -913,6 +913,8 @@ impl Nimbra {
                 match result {
                     Ok(((latest, updates, counts, page), label_id, screen)) => {
                         this.check_failures = 0;
+                        this.check_passed();
+                        this.answered(&this.account_id.clone());
                         this.synced_to.insert(this.record_for(view), latest);
                         this.checked.insert(this.record_for(view), asked);
                         if let Some(next) = page {
@@ -2940,6 +2942,8 @@ impl Nimbra {
                 match result {
                     Ok((email, history_id, threads, labels, counts, next_page)) => {
                         this.check_failures = 0;
+                        this.check_passed();
+                        this.answered(&this.account_id.clone());
                         this.checked.insert(this.record_for(view), asked);
                         this.paged.insert(view);
                         // Unless something was cleared while it was on its way.
@@ -3305,15 +3309,10 @@ impl Nimbra {
             loop {
                 for (_, id, result) in &answers {
                     if let (Err(error), Some((_, kind))) = (result, kept_here.get(id)) {
-                        // Which kind and whether out of time only: the error's text may be
-                        // the server's.
+                        // Which kind and why only: the error's text may be the server's.
                         eprintln!(
                             "nimbra: a {kind:?} account could not be checked ({})",
-                            if error.is::<crate::checking::TooSlow>() {
-                                "out of time"
-                            } else {
-                                "an error"
-                            }
+                            reached::why(error)
                         );
                     }
                 }
@@ -3383,10 +3382,12 @@ impl Nimbra {
             if let Ok((_, _, true)) = &result {
                 refilled.push(id.clone());
             }
-            if result.is_err() {
+            if let Err(error) = &result {
                 listing.unchecked.insert(id.clone());
+                self.unanswered(&id, error, cx);
             }
             if result.is_ok() {
+                self.answered(&id);
                 fresh.insert(id.clone());
                 self.every_reached
                     .entry(view)
@@ -3516,6 +3517,7 @@ impl Nimbra {
             }
             quiet = if listing.failed == 0 {
                 self.check_failures = 0;
+                self.check_passed();
                 false
             } else if busy {
                 self.check_failures += 1;
@@ -3613,9 +3615,18 @@ impl Nimbra {
         self.tend_fills(cx);
         // After the listing, which clears the notice.
         if quiet {
+            self.reached.asked = false;
             self.sync_owed = true;
         } else if done && listing.failed > 0 {
-            self.say_failure(t!("app-mailbox-not-checked", n = listing.failed));
+            // Asked for (a search always is, and never runs again by itself), it is said at
+            // once; else tried again, and said once an account has not answered for a while
+            // (`unanswered`).
+            if std::mem::take(&mut self.reached.asked) || search {
+                self.say_unreached(listing.unchecked.clone());
+            }
+            if !search {
+                self.check_again(cx);
+            }
         }
         // Count only; never addresses or subjects.
         eprintln!(
@@ -3625,7 +3636,7 @@ impl Nimbra {
             listing.answered,
             listing.asked.len()
         );
-        if done && !quiet {
+        if done && !quiet && listing.failed == 0 {
             self.keep_up(cx);
         }
         !done
@@ -4849,18 +4860,25 @@ impl Nimbra {
 
     /// Puts changes that could not go out in their account's offline queue, to be made once
     /// the connection is back. Whether it has a queue to keep them in.
-    fn keep_for_later(
+    pub(super) fn keep_for_later(
         &mut self,
         account: &str,
         changes: Vec<(String, outbox::Action)>,
+        error: Option<&anyhow::Error>,
         cx: &mut Context<Self>,
     ) -> bool {
+        if let Some(error) = error {
+            self.heard_why(account, error);
+        }
         if account == self.account_id {
             self.outbox.changes.extend(changes);
             self.save_outbox();
             self.went_offline(cx);
         } else if self.queue_away(account, changes, cx) {
-            self.notice = Some(t!("app-mailbox-account-offline"));
+            self.notice = Some(match self.unreached.get(account) {
+                Some(Unreached::Slow(_)) => t!("sidebar-waiting-detail"),
+                _ => t!("app-mailbox-account-offline"),
+            });
             cx.notify();
         } else {
             return false;
@@ -4887,7 +4905,7 @@ impl Nimbra {
         } else {
             self.away_waiting.contains(account)
         };
-        if waits && self.keep_for_later(account, made.clone(), cx) {
+        if waits && self.keep_for_later(account, made.clone(), None, cx) {
             return None;
         }
         Some(Going {
@@ -4906,7 +4924,7 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> bool {
         let offline = error.is_some_and(|error| error.is::<mail::Offline>());
-        let kept = offline && self.keep_for_later(&going.account, going.made.clone(), cx);
+        let kept = offline && self.keep_for_later(&going.account, going.made.clone(), error, cx);
         if let Some(store) = &going.store {
             outbox::settled(store, going.made);
         }
@@ -4963,7 +4981,7 @@ impl Nimbra {
         let kept = if waiting.is_empty() {
             shown || self.other_stores.contains_key(&account)
         } else {
-            self.keep_for_later(&account, waiting, cx)
+            self.keep_for_later(&account, waiting, result.as_ref().err(), cx)
         };
         // A move's label, before its action may go (`queue::Jobs::prune`).
         let move_label = job
@@ -5360,6 +5378,7 @@ impl Nimbra {
             self.refresh(cx);
             // One that was running quietly is what was asked for now.
             self.checks.show();
+            self.reached.asked = self.fetching();
             if self.mailbox.base() == View::Sent {
                 self.file_sent_copies(self.mailbox, cx);
             }
@@ -6282,7 +6301,10 @@ pub(super) fn catch_up_other(
     if changed && let Some(db) = db {
         match nimbra_core::mailstore::sync(client, db, ids) {
             Ok(synced) => counts = synced.counts.map(|c| kept::drafts_listed(Some(db), c)),
-            Err(_) => eprintln!("nimbra: could not bring an account's kept mail up to date"),
+            Err(error) => eprintln!(
+                "nimbra: could not bring an account's kept mail up to date ({})",
+                reached::why(&error)
+            ),
         }
     }
     if counts.is_none() && !ids.is_empty() && (changed || listing::counts_due(client, ids)) {

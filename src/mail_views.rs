@@ -706,6 +706,8 @@ impl Held {
         if std::mem::take(&mut self.scrolled)
             && let (Some(at), Some((full, clip))) = (at, self.slot.last.get())
         {
+            #[cfg(target_os = "linux")]
+            self.slot.view.hold_at(at);
             let at = (f32::from(at.x), f32::from(at.y));
             let (x, y) = crate::webview::held_point(at, full, clip, self.slot.zoom.get());
             self.slot

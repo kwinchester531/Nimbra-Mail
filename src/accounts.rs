@@ -2160,6 +2160,7 @@ impl Nimbra {
         self.scheduled_away.remove(account);
         self.away_waiting.remove(account);
         self.away_queue.remove(account);
+        self.unreached.remove(account);
         self.account_unread.remove(account);
         self.unread_elsewhere.remove(account);
         self.tallies_kept.remove(account);

@@ -780,6 +780,8 @@ impl Nimbra {
             NoticeAction::SignInToSend(account) => self.sign_in_again_to_send(account, cx),
             NoticeAction::ChooseSent(account) => self.open_sent_setting(account, cx),
             NoticeAction::RestoreNote(key, note) => self.restore_note(key, note),
+            NoticeAction::CheckAgain => self.reload(cx),
+            NoticeAction::SignInAgain(account) => self.sign_in_from_notice(account, cx),
         }
         cx.notify();
     }

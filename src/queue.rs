@@ -637,14 +637,17 @@ pub(super) enum Pill {
     },
     /// Offline, with what the pill says (`offline_label`).
     Offline(String),
+    /// The same, but not offline as far as is known: a server slow to answer, or a try not
+    /// made yet.
+    Waiting(String),
     /// Threads that could not move, until they are retried.
     Failed { threads: usize, moves: bool },
 }
 
 impl Pill {
-    pub(super) fn of(jobs: &Jobs, offline: Option<String>) -> Option<Pill> {
-        if let Some(label) = offline {
-            return Some(Pill::Offline(label));
+    pub(super) fn of(jobs: &Jobs, waiting: Option<Pill>) -> Option<Pill> {
+        if waiting.is_some() {
+            return waiting;
         }
         let active: Vec<&Job> = jobs.active().collect();
         if !active.is_empty() {
@@ -687,7 +690,7 @@ impl Pill {
                 done = *done,
                 total = *total
             ),
-            Pill::Offline(label) => label.clone().into(),
+            Pill::Offline(label) | Pill::Waiting(label) => label.clone().into(),
             Pill::Failed { threads, moves } => failed_line(*threads, *moves),
         }
         .to_string()
@@ -936,8 +939,10 @@ pub(super) struct Detail {
 pub(super) struct Rows {
     pub(super) now: Vec<Row>,
     pub(super) done: Vec<Row>,
-    /// Offline: the header says these wait to go online.
+    /// Offline: the header says why these wait (`why`).
     pub(super) offline: bool,
+    /// What these wait for; empty when it is not known.
+    pub(super) why: SharedString,
     /// An action's threads, shown in place of the rest.
     pub(super) detail: Option<Detail>,
 }
@@ -1017,6 +1022,7 @@ impl Rows {
             now,
             done,
             offline,
+            why: t!("queue-waiting-online"),
             detail,
         }
     }
@@ -1193,7 +1199,18 @@ impl Nimbra {
     /// could not move.
     pub(super) fn queue_pill(&self) -> Option<Pill> {
         let offline = self.offline || self.away_changes() > 0;
-        Pill::of(&self.jobs, offline.then(|| self.offline_label()))
+        let waiting = offline.then(|| {
+            let label = self.offline_label();
+            let nothing = self.outbox.changes.is_empty()
+                && self.waiting_mail().next().is_none()
+                && self.away_changes() == 0;
+            match self.why_waiting() {
+                Some(Unreached::Offline) => Pill::Offline(label),
+                None if nothing => Pill::Offline(label),
+                _ => Pill::Waiting(label),
+            }
+        });
+        Pill::of(&self.jobs, waiting)
     }
 
     /// How many changes wait in the offline queues of the accounts not shown.
@@ -1241,7 +1258,13 @@ impl Nimbra {
         for (account, email, queued) in away {
             waiting.extend(self.waiting_rows_of(account, queued, Some(email)));
         }
-        Rows::of(&self.jobs, self.offline, waiting, self.history_groups.len())
+        let mut rows = Rows::of(&self.jobs, self.offline, waiting, self.history_groups.len());
+        match self.unreached.get(&self.account_id) {
+            Some(Unreached::Offline) => {}
+            Some(Unreached::Slow(name)) => rows.why = t!("sidebar-slow", name = name.as_str()),
+            None => rows.why = SharedString::default(),
+        }
+        rows
     }
 
     fn waiting_rows_of(&self, account: &str, waiting: &Waiting, whose: Option<&str>) -> Vec<Row> {
@@ -1738,12 +1761,15 @@ impl Toast {
 /// how far the actions are. `words` false: only its icon, in a circle.
 pub(super) fn pill_view(t: &Theme, pill: &Pill, words: bool) -> Div {
     let (bg, border, color) = match pill {
-        Pill::Offline(_) => (t.amber.opacity(0.12), t.amber.opacity(0.3), t.amber),
+        Pill::Offline(_) | Pill::Waiting(_) => {
+            (t.amber.opacity(0.12), t.amber.opacity(0.3), t.amber)
+        }
         Pill::Failed { .. } => (t.rose.opacity(0.12), t.rose.opacity(0.3), t.rose),
         Pill::Running { .. } => (t.hover, t.border_strong, t.text2),
     };
     let lead: AnyElement = match pill {
         Pill::Offline(_) => icon("wifi-off", 16., color).into_any_element(),
+        Pill::Waiting(_) => icon("clock", 16., color).into_any_element(),
         Pill::Failed { .. } => icon("alert", 16., color).into_any_element(),
         Pill::Running { .. } => ring(t, pill.progress(), 14.).into_any_element(),
     };
@@ -1995,8 +2021,8 @@ pub(super) fn queue_card(
                                 .id("queue-title")
                                 .role(gpui::Role::Heading)
                                 .aria_label(t!("queue-title"))
-                                .when(rows.offline, |d| {
-                                    d.aria_description(t!("queue-waiting-online"))
+                                .when(rows.offline && !rows.why.is_empty(), |d| {
+                                    d.aria_description(rows.why.clone())
                                 })
                                 .flex_none()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -2004,7 +2030,7 @@ pub(super) fn queue_card(
                                 .child(t!("queue-title")),
                         )
                         // Said once here, rather than under each row that waits.
-                        .when(rows.offline, |d| {
+                        .when(rows.offline && !rows.why.is_empty(), |d| {
                             d.child(
                                 div()
                                     .min_w(dp(0.))
@@ -2012,7 +2038,7 @@ pub(super) fn queue_card(
                                     .whitespace_nowrap()
                                     .text_ellipsis()
                                     .text_color(t.text3)
-                                    .child(format!("· {}", t!("queue-waiting-online"))),
+                                    .child(format!("· {}", rows.why)),
                             )
                         }),
                 )
@@ -2512,7 +2538,7 @@ mod tests {
             })
         );
         assert!(matches!(
-            Pill::of(&jobs, Some("Offline".into())),
+            Pill::of(&jobs, Some(Pill::Offline("Offline".into()))),
             Some(Pill::Offline(_))
         ));
     }

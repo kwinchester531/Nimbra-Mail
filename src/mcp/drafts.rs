@@ -7,6 +7,7 @@
 use nimbra_core::composing::{self, Answer};
 use nimbra_core::listing::Header;
 use nimbra_core::mail::{self, Message, Outgoing, Person, ReplyTo};
+use nimbra_core::protection::{Encryption, Protection};
 use nimbra_core::settings::{AccountRef, Settings};
 
 /// What kind of message.
@@ -136,6 +137,17 @@ pub fn outgoing(
         .default_signature_from(&account.id, from.as_ref().map(|p| p.address.as_str()))
         .map(|s| s.full_html())
         .filter(|html| !html.trim().is_empty());
+    // An answer to mail that came encrypted goes encrypted, as it came (as the composer has
+    // it): it quotes what it answers, and a forward carries its files.
+    let protection = about
+        .filter(|_| asked.kind != Kind::New)
+        .map(|about| &about.message.security)
+        .filter(|security| security.encryption == Encryption::Decrypted)
+        .map_or_else(Protection::default, |security| Protection {
+            encrypt: true,
+            scheme: security.scheme,
+            ..Default::default()
+        });
     Ok(Outgoing {
         to: to.join(", "),
         cc: cc.join(", "),
@@ -153,7 +165,7 @@ pub fn outgoing(
         reply,
         from,
         reply_to: None,
-        protection: Default::default(),
+        protection,
     })
 }
 
@@ -360,6 +372,41 @@ mod tests {
         assert_eq!(out.cc, "boss@example.com");
         if !message.message_id.is_empty() {
             assert_eq!(out.reply.as_ref().unwrap().thread_id, "t1");
+        }
+    }
+
+    #[test]
+    fn an_answer_to_encrypted_mail_is_encrypted_as_it_came() {
+        use nimbra_core::protection::Scheme;
+        let mut source = message();
+        let answer = |source: &Message, kind| {
+            let about = About {
+                thread_id: "t1",
+                subject: "Plan",
+                message: source,
+                date: "Tue".into(),
+            };
+            let asked = Asked {
+                kind,
+                to: vec!["ana@example.com".into()],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                subject: None,
+                body: "Yes".into(),
+            };
+            let out = outgoing(&Settings::default(), &account(), &asked, Some(&about)).unwrap();
+            out.protection
+        };
+        for kind in [Kind::Reply, Kind::ReplyAll, Kind::Forward] {
+            source.security.encryption = Encryption::None;
+            assert!(!answer(&source, kind).any());
+            for scheme in [Scheme::Smime, Scheme::OpenPgp] {
+                source.security.encryption = Encryption::Decrypted;
+                source.security.scheme = scheme;
+                let asked = answer(&source, kind);
+                assert!(asked.encrypt, "{kind:?}");
+                assert_eq!(asked.scheme, scheme);
+            }
         }
     }
 

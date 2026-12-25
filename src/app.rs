@@ -83,6 +83,7 @@ mod outgoing;
 
 #[path = "scheduled_view.rs"]
 mod scheduled_view;
+use outgoing::Unreached;
 use scheduled_view::{SCHEDULED_LABEL, scheduled_row};
 
 #[path = "menus.rs"]
@@ -121,6 +122,9 @@ pub(crate) use prefetch::start as prefetch;
 // A rate limit before anything loaded, and a new account's first download.
 #[path = "first_sync.rs"]
 mod first_sync;
+// Accounts whose servers have stopped answering, and when that is said.
+#[path = "reached.rs"]
+mod reached;
 // Settings › Diagnostics: a report to copy or send to support.
 #[path = "diagnostics.rs"]
 mod diagnostics;
@@ -223,6 +227,9 @@ mod place_tests;
 #[cfg(test)]
 #[path = "pull_tests.rs"]
 mod pull_tests;
+#[cfg(test)]
+#[path = "reached_tests.rs"]
+mod reached_tests;
 #[cfg(test)]
 #[path = "reader_keys_tests.rs"]
 mod reader_keys_tests;
@@ -440,6 +447,10 @@ pub enum NoticeAction {
     ChooseSent(String),
     /// Brings back a conversation's note just deleted.
     RestoreNote(ThreadKey, crate::notes::Note),
+    /// Checks for mail again (accounts whose servers did not answer).
+    CheckAgain,
+    /// Signs in again to this account, which is not the one shown.
+    SignInAgain(String),
 }
 
 impl NoticeAction {
@@ -447,7 +458,10 @@ impl NoticeAction {
     pub fn label(&self) -> SharedString {
         match self {
             NoticeAction::ViewScheduled => t!("app-notice-view"),
-            NoticeAction::SignInToSend(_) => t!("settings-account-sign-in-again"),
+            NoticeAction::SignInToSend(_) | NoticeAction::SignInAgain(_) => {
+                t!("settings-account-sign-in-again")
+            }
+            NoticeAction::CheckAgain => t!("app-status-try-again"),
             NoticeAction::ChooseSent(_) => t!("sending-choose-sent"),
             NoticeAction::RestoreNote(..) => t!("actions-menu-undo"),
         }
@@ -1087,12 +1101,17 @@ pub struct Nimbra {
     page_failures: u32,
     /// Background checks in a row the server asked to slow down (`check_failed`).
     check_failures: u32,
+    /// Which accounts have stopped answering (`reached`).
+    reached: reached::Reached,
     /// The accounts not shown that have changes waiting for a connection.
     away_waiting: HashSet<String>,
     /// What waits in their offline queues, as Actions lists it and the Offline pill counts
     /// it: read again from each store after every change to it (`refresh_away`). Only
     /// shown: what is sent is decided by the store itself (`catch_up_away`).
     away_queue: HashMap<String, queue::Waiting>,
+    /// Why what waits for an account could not go out, as last heard (`heard_why`): what
+    /// the pill says. None until a try has failed, as right after launch.
+    unreached: HashMap<String, Unreached>,
     /// Whether each account's saved Inbox is empty, as last saved here.
     inboxes_saved_empty: HashMap<String, bool>,
     /// Reads of the keychain on their way for the account shown.
@@ -1901,9 +1920,9 @@ pub struct Nimbra {
     mail_views: crate::mail_views::MailViews,
     /// The hidden web view that print jobs are laid out in, always light.
     print_view: Option<HtmlView>,
-    /// The thread the original view last showed, so another starts with its own images
-    /// setting.
-    html_shown: Option<String>,
+    /// The thread the original view last showed, and whether a message of it could be changed
+    /// on the way (`reading::changeable`): another starts with its own images setting.
+    html_shown: Option<(String, bool)>,
     /// The messages whose quoted history is shown ("•••"), by key (`message_key`).
     history_shown: HashSet<String>,
     /// The messages shown light in the dark theme (a message's ⋯, "View in light mode"),
@@ -2349,8 +2368,10 @@ impl Nimbra {
             sample_fill: None,
             page_failures: 0,
             check_failures: 0,
+            reached: reached::Reached::default(),
             away_waiting: HashSet::new(),
             away_queue: HashMap::new(),
+            unreached: HashMap::new(),
             inboxes_saved_empty: HashMap::new(),
             keychain: Underway::default(),
             keychain_slow: false,
@@ -2955,12 +2976,15 @@ impl Nimbra {
         }
         if screen == "offline" {
             this.offline = true;
+            this.unreached
+                .insert(this.account_id.clone(), Unreached::Offline);
         }
         // NIMBRA_SCREEN=queue: the action queue as the design has it, Actions open;
-        // queue-offline, offline with what waits; queue-detail, on the move's threads
+        // queue-offline, offline with what waits; queue-slow, the same on a slow server; queue-detail, on the move's threads
         // (screenshots).
         if screen.starts_with("queue") {
-            let offline = screen == "queue-offline";
+            let slow = screen == "queue-slow";
+            let offline = slow || screen == "queue-offline";
             this.jobs = queue::Jobs::sample(offline);
             if screen == "queue-detail" {
                 this.jobs.open = this.jobs.first();
@@ -2970,6 +2994,11 @@ impl Nimbra {
             if offline {
                 this.offline = true;
                 this.outbox.changes = queue::Jobs::sample_waiting();
+                let why = match slow {
+                    true => Unreached::Slow("Gmail".into()),
+                    false => Unreached::Offline,
+                };
+                this.unreached.insert(this.account_id.clone(), why);
             } else {
                 // Moving on as a server's answers would, a few threads at a time.
                 cx.spawn(async move |this, cx| {
@@ -4461,6 +4490,7 @@ impl Nimbra {
             if self.mails.is_empty() && !matches!(self.status, Status::Ready) {
                 self.status = Status::Failed(error_text(&error).into());
             }
+            self.heard_why(&self.account_id.clone(), &error);
             self.went_offline(cx);
             cx.notify();
             return;
