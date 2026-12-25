@@ -38,6 +38,8 @@ pub(super) enum MessageAction {
     Restore,
     /// It and every later one unread, then back to the list (`mark_unread_from`).
     MarkUnreadFromHere,
+    /// A new filter for mail from its sender (Settings › Filters, `open_new_filter`).
+    Filter,
     /// Its sender, by name (`toggle_block_from`); unblocks one whose thread is in Blocked.
     Block,
     /// The emails' text size (`text_size.rs`), from under the ⋯.
@@ -68,7 +70,7 @@ impl MessageAction {
             Self::EditDraft | Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
             Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
             Self::Print | Self::CopyLink | Self::ViewSource => 2,
-            Self::Category | Self::Block | Self::Delete | Self::Restore => 3,
+            Self::Category | Self::Filter | Self::Block | Self::Delete | Self::Restore => 3,
         }
     }
 }
@@ -4064,6 +4066,11 @@ impl Nimbra {
             } else {
                 t!("actions-menu-block-name", name = name)
             };
+            items.push((
+                MessageAction::Filter,
+                "funnel",
+                t!("actions-menu-filter-like-this"),
+            ));
             items.push((MessageAction::Block, "user-round-x", label));
         }
         // Last. With others beside it, this one alone, out of a bin (there the conversation
@@ -4350,6 +4357,19 @@ impl Nimbra {
                 Some(MessageAction::Delete) => self.delete_message(at, cx),
                 Some(MessageAction::Restore) => self.restore_message(at, cx),
                 Some(MessageAction::MarkUnreadFromHere) => self.mark_unread_from(at, cx),
+                Some(MessageAction::Filter) => {
+                    let address = self
+                        .message_header_at(at)
+                        .map(|h| h.from.address.trim().to_lowercase())
+                        .unwrap_or_default();
+                    let account = self
+                        .mails
+                        .get(self.selected)
+                        .map(|mail| self.account_of(mail).to_string());
+                    if let Some(account) = account.filter(|_| !address.is_empty()) {
+                        self.open_new_filter(account, format!("from:{address}"), cx);
+                    }
+                }
                 Some(MessageAction::Block) => {
                     let from = self.message_header_at(at).map(|h| h.from);
                     self.toggle_block_from(from, cx)

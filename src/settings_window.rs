@@ -42,6 +42,8 @@ mod settings_diagnostics;
 #[path = "settings_assistants.rs"]
 mod settings_assistants;
 // Settings › Spaces: the Spaces, and the accounts in each (`super::spaces`).
+#[path = "settings_filters.rs"]
+mod settings_filters;
 #[path = "settings_spaces.rs"]
 mod settings_spaces;
 #[path = "settings_spaces_intro.rs"]
@@ -104,6 +106,8 @@ const SCREENS: &[(&str, Tab)] = &[
     ("settings-notifications", Tab::Notifications),
     ("settings-appearance", Tab::Appearance),
     ("settings-privacy", Tab::Privacy),
+    ("settings-filters", Tab::Filters),
+    ("settings-filter-edit", Tab::Filters),
     ("settings-assistants", Tab::Assistants),
     ("settings-assistants-files", Tab::Assistants),
     ("settings-ai", Tab::Ai),
@@ -170,10 +174,11 @@ pub(super) enum Tab {
     Spaces,
     About,
     Diagnostics,
+    Filters,
 }
 
 impl Tab {
-    const ALL: [Tab; 13] = [
+    const ALL: [Tab; 14] = [
         Tab::General,
         Tab::Accounts,
         Tab::Appearance,
@@ -187,17 +192,19 @@ impl Tab {
         Tab::Spaces,
         Tab::About,
         Tab::Diagnostics,
+        Tab::Filters,
     ];
 
     /// The order the sections are drawn (and ↑ ↓ and the page keys go) in: Spaces after
     /// Accounts. ⌘1 to ⌘9 go by `ALL`, so they keep the sections they had.
-    const DRAWN: [Tab; 13] = [
+    const DRAWN: [Tab; 14] = [
         Tab::General,
         Tab::Accounts,
         Tab::Spaces,
         Tab::Appearance,
         Tab::Reading,
         Tab::Composing,
+        Tab::Filters,
         Tab::Notifications,
         Tab::Privacy,
         Tab::Assistants,
@@ -227,6 +234,7 @@ impl Tab {
             Tab::Shortcuts => "settings-tab-shortcuts",
             Tab::About => "settings-tab-about",
             Tab::Diagnostics => "settings-tab-diagnostics",
+            Tab::Filters => "settings-tab-filters",
         }
     }
 
@@ -245,6 +253,7 @@ impl Tab {
             Tab::Shortcuts => "list",
             Tab::About => "sparkles",
             Tab::Diagnostics => "pulse",
+            Tab::Filters => "funnel",
         }
     }
 }
@@ -444,6 +453,9 @@ pub(super) struct SettingsWindow {
     usage_asked: u64,
     /// Privacy & Security shows its Blocked senders page (with Back) instead of itself.
     blocked_page: bool,
+    /// Filters: each account's filters, the filter being made or edited (its page, with
+    /// Back), and the editor's fields (`settings_filters`).
+    filters: settings_filters::FiltersPane,
     /// Assistants MCP shows every assistant's activity (with Back) instead of itself.
     activity_page: bool,
     /// Diagnostics: what the page shows and the report made from it, made when the section
@@ -723,6 +735,8 @@ impl SettingsWindow {
             }
         }));
         // Return in either field adds the address; typing clears why the last was refused.
+        let filters =
+            settings_filters::FiltersPane::new(&mut subscriptions, cx, |cx, hint| field(cx, hint));
         for field in [&alias_address, &alias_name] {
             subscriptions.push(cx.subscribe(
                 field,
@@ -963,6 +977,7 @@ impl SettingsWindow {
             openpgp: Default::default(),
             openpgp_passphrase,
             blocked_page: false,
+            filters,
             activity_page: false,
             _activation: None,
             titled_in: crate::i18n::language(),
@@ -997,6 +1012,7 @@ impl SettingsWindow {
         self.blocked = None;
         self.forget_usage();
         self.blocked_page = false;
+        self.filters.leave();
         self.activity_page = false;
         if let Some(account) = account {
             if self.alias_account.as_ref() != Some(&account) {
@@ -1105,6 +1121,7 @@ impl SettingsWindow {
         if self.blocked.is_some() {
             self.read_blocked(cx);
         }
+        self.filters.forget();
         if self.usage.is_some() {
             self.read_usage(cx);
         }
@@ -1650,11 +1667,13 @@ impl Render for SettingsWindow {
             Tab::Shortcuts => self.shortcuts(&t, window, cx),
             Tab::About => self.about(&t, cx),
             Tab::Diagnostics => self.diagnostics(&t, cx),
+            Tab::Filters => self.filters(&t, cx),
         };
         let hover = t.hover;
         // A page under the section: the back link's label and the page's title.
         let subpage = match tab {
             Tab::Privacy if self.blocked_page => Some((tab.label(), t!("settings-blocked"))),
+            Tab::Filters => self.filters.title().map(|title| (tab.label(), title)),
             Tab::Assistants if self.activity_page => {
                 Some((tab.label(), t!("settings-assistants-activity-all")))
             }
@@ -3621,7 +3640,8 @@ impl SettingsWindow {
         // From the form opened on an account's page, back to that page; from the page, back
         // to the list.
         let editing = !adding && self.editing_account.take().is_some();
-        let on_page = self.blocked_page || self.activity_page || adding || editing;
+        let on_page =
+            self.blocked_page || self.activity_page || adding || editing || self.filters.leave();
         self.blocked_page = false;
         self.activity_page = false;
         self.owner.update(cx, |n, cx| n.account_settings_back(cx));
