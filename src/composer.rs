@@ -3441,7 +3441,7 @@ impl Nimbra {
             .update(cx, |input, cx| input.set(draft.subject, usize::MAX, cx));
         // One field per line of the part the user wrote.
         // (The plain fields have no signature apart: a draft's stays in its text there.)
-        for (n, text) in draft.body.lines().take(400).enumerate() {
+        for (n, text) in draft.body.lines().enumerate() {
             let text = text.to_string();
             if n == 0 {
                 composer.lines[0].update(cx, |input, cx| input.set(text, 0, cx));

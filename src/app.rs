@@ -216,6 +216,9 @@ mod conversation_draft_tests;
 #[path = "draft_once_tests.rs"]
 mod draft_once_tests;
 #[cfg(test)]
+#[path = "draft_probe_tests.rs"]
+mod draft_probe_tests;
+#[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
 #[cfg(test)]
