@@ -169,6 +169,10 @@ pub(super) struct Composer {
     /// The message under the composer is about a failed save, and goes with the next one
     /// that works.
     pub(super) save_failed: bool,
+    /// Sent, with its time to undo over: it goes once the save that is running ends.
+    pub(super) going: bool,
+    /// That it waits for the network was said.
+    pub(super) said_waiting: bool,
     /// The account it is written from, when not the one shown (a reply in All inboxes).
     pub(super) account: Option<String>,
     /// The alias of that account it is sent from, with its name (`settings::Alias`);
@@ -1396,6 +1400,8 @@ impl Nimbra {
             in_drafts_at: now_ms(),
             checked_at: 0,
             save_failed: false,
+            going: false,
+            said_waiting: false,
             // A new message is from the account shown; an answer from its message's
             // (preferring the copy's account directly addressed in To / delivered_to).
             account: if kind == ComposeKind::New {
@@ -4039,6 +4045,7 @@ impl Nimbra {
         }
         let (_, mut composer) = self.parked.remove(pos);
         composer.sending = false;
+        (composer.going, composer.said_waiting) = (false, false);
         if composer.rich {
             composer.focus_body = true;
             self.pending_focus = Some(self.editor_focus.clone());
@@ -4635,6 +4642,9 @@ impl Nimbra {
         };
         if self.parked[pos].1.saving {
             // Wait for the draft save that is running, so nothing is left behind.
+            if self.parked[pos].0 == Parked::Sending {
+                self.going_out_soon(pos, cx);
+            }
             self.finish_parked_later(serial, Duration::from_millis(400), cx);
             return;
         }

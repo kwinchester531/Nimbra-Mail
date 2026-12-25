@@ -132,8 +132,9 @@ impl Nimbra {
         match (result, stuck.why()) {
             (Err(error), _) => self.heard_why(account, error),
             // It answers, but not to what waits: why is as it was.
-            (Ok(_), Some(_)) => {}
+            (Ok(_), Some(_)) => self.no_network = false,
             (Ok(_), None) => {
+                self.no_network = false;
                 self.unreached.remove(account);
             }
         }
@@ -162,6 +163,57 @@ impl Nimbra {
     /// The shown account's messages that wait for the connection.
     pub(super) fn waiting_mail(&self) -> impl Iterator<Item = &Arc<Job>> {
         self.waiting_mail_of(&self.account_id)
+    }
+
+    /// How many messages of the account shown are still to go out: those that wait, and those
+    /// on their way, which can no longer be undone.
+    pub(super) fn mail_to_go(&self) -> usize {
+        let undoable = |job: &Arc<Job>| {
+            job.composer.is_some_and(|serial| {
+                self.assistant_held == Some(serial)
+                    || self
+                        .parked
+                        .iter()
+                        .any(|(kind, c)| *kind == Parked::Sending && c.serial == serial && !c.going)
+            })
+        };
+        let sends = self.sends.iter();
+        sends
+            .filter(|job| job.account == self.account_id && !undoable(job))
+            .count()
+    }
+
+    /// The time to undo the message parked at `at` is over (or Send now was pressed), while
+    /// a save of its draft still runs: it is on its way, and with no network it waits.
+    pub(super) fn going_out_soon(&mut self, at: usize, cx: &mut Context<Self>) {
+        let composer = &mut self.parked[at].1;
+        composer.going = true;
+        let serial = composer.serial;
+        if !self.no_network {
+            self.update_sending_toast(serial, |toast| toast.can_undo = false, cx);
+            return;
+        }
+        if std::mem::replace(&mut composer.said_waiting, true) {
+            return;
+        }
+        if self.undo_sending == Some(serial) {
+            self.close_undo(cx);
+        }
+        let Some(job) = self.sends.iter().find(|j| j.composer == Some(serial)) else {
+            return;
+        };
+        let (kept, shown) = (job.kept(), job.account == self.account_id);
+        if kept {
+            self.notice = Some(t!("sending-offline-queued"));
+        } else {
+            self.tell_failure(t!("sending-offline-not-kept"));
+        }
+        if shown {
+            self.unreached
+                .insert(self.account_id.clone(), Unreached::Offline);
+            self.went_offline(cx);
+        }
+        cx.notify();
     }
 
     fn waiting_mail_of<'a>(&'a self, account: &'a str) -> impl Iterator<Item = &'a Arc<Job>> {
@@ -549,11 +601,15 @@ impl Nimbra {
             }
         })
         .detach();
+        let no_network = self.no_network;
         cx.spawn(async move |this, cx| {
             let sender = job.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
+                    if no_network {
+                        return Some(Err(mail::Offline.into()));
+                    }
                     let mut taken = Some(taken);
                     sender.send_with_copy(move || {
                         if let Some(taken) = taken.take() {
@@ -843,9 +899,7 @@ impl Nimbra {
                 self.fail(error, cx);
             }
             (NotSent::Queued, parked) => {
-                if let Some(at) = parked {
-                    self.parked.remove(at);
-                }
+                let said = parked.is_some_and(|at| self.parked.remove(at).1.said_waiting);
                 let kept = job.kept();
                 self.queue.push(job);
                 if shown && !offline {
@@ -861,6 +915,8 @@ impl Nimbra {
                         self.notice = Some(t!("sending-busy-queued"));
                     } else if kept && error.is::<mail::NoAnswer>() {
                         self.notice = Some(t!("sidebar-waiting-detail"));
+                    } else if said {
+                        // Once: it waited for a save of its draft first.
                     } else if kept {
                         self.notice = Some(t!("sending-offline-queued"));
                     } else {

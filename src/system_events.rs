@@ -611,7 +611,12 @@ impl Nimbra {
                 self.tell(t!("system-quit-would-lose"));
                 cx.notify();
             }
-            Event::Woke | Event::Online => self.check_when_settled(cx),
+            Event::Woke => self.check_when_settled(cx),
+            Event::Online => {
+                self.no_network = false;
+                self.check_when_settled(cx);
+            }
+            Event::NoNetwork => self.no_network = true,
             Event::DisplayOptions => self.display_options_changed(cx),
             #[cfg(target_os = "windows")]
             Event::Wallpaper => self.notify_sidebar(cx),
