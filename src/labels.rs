@@ -2767,6 +2767,59 @@ impl Nimbra {
         drop(self.labelled(label_id, true, cx));
     }
 
+    /// The rows the open menu is for (`menu_for`), while each is still listed.
+    fn menu_rows(&self) -> Option<Vec<usize>> {
+        let threads = &self.menu_for.as_ref()?.threads;
+        let rows: Vec<usize> = threads
+            .iter()
+            .filter_map(|(key, account)| self.row_of(key, account))
+            .filter(|i| !self.done[*i])
+            .collect();
+        (!rows.is_empty() && rows.len() == threads.len()).then_some(rows)
+    }
+
+    /// Label's ticks: for each of its labels, whether the threads it is for have it.
+    pub(super) fn label_ticks(&self) -> Vec<super::menus::Tick> {
+        let rows = self.menu_rows().unwrap_or_default();
+        self.menu_labels
+            .iter()
+            .map(|label| {
+                let on = rows
+                    .iter()
+                    .filter(|&&row| self.mails[row].labels.contains(&label.id))
+                    .count();
+                super::menus::Tick::of(on, rows.len())
+            })
+            .collect()
+    }
+
+    /// Label's label `index`, picked: on every thread the menu is for, or off them all when
+    /// each has it already. The menu stays open, with these ticks. None when the label or
+    /// the threads are gone (`menu_choice` says so).
+    pub(super) fn tick_label(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<super::menus::Tick>> {
+        let id = self.menu_labels.get(index)?.id.clone();
+        let rows = self.menu_rows()?;
+        let account = self.account_of(&self.mails[rows[0]]).to_string();
+        if !self.labels_of(&account).iter().any(|l| l.id == id) {
+            return None;
+        }
+        if rows.iter().all(|&row| self.mails[row].labels.contains(&id)) {
+            for row in rows {
+                self.remove_label(row, id.clone(), cx);
+            }
+        } else {
+            // `labelled` closes the menu, which stays.
+            let (menu, before) = (self.menu, self.targets_for.replace(rows));
+            drop(self.labelled(id, false, cx));
+            (self.menu, self.targets_for) = (menu, before);
+        }
+        Some(self.label_ticks())
+    }
+
     /// `apply_label`, over once the server has the label on every thread (`gather_after`).
     /// `say`: "Labelled" once it is done (a move's Undo pill says it instead).
     pub(super) fn labelled(
