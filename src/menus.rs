@@ -1430,6 +1430,11 @@ impl Render for NoticeToast {
     }
 }
 
+/// How tall the Undo pill is: a message's (`sending`) has a bar under the label and the button.
+fn undo_height(sending: bool) -> f32 {
+    if sending { 62. } else { 44. }
+}
+
 /// How wide the Undo pill is to show `says` whole beside its `undo` button: 300 at least.
 /// A bulk action's has `cancel` too; a message's (`sending`), Send now.
 fn undo_width(says: &str, undo: &str, cancel: Option<&str>, sending: bool, cx: &App) -> f32 {
@@ -1571,7 +1576,8 @@ impl Render for UndoToast {
                             .children(queue.as_ref().and_then(|toast| toast.cancel).map(|job| {
                                 button(&t, ButtonKind::Ghost, &t!("queue-cancel"), None)
                                     .id("queue-toast-cancel")
-                                    .mr(dp(-10.))
+                                    // Against Undo when it follows; otherwise at the edge.
+                                    .when(shows_undo, |b| b.mr(dp(-10.)))
                                     .press_soft()
                                     .text_color(t.text2)
                                     .on_hover(|hovered, _, _| {
@@ -4755,8 +4761,7 @@ impl Nimbra {
             countdown.is_some(),
             cx,
         );
-        // Room for the bar under the label and the button.
-        let size = (width, if countdown.is_some() { 62. } else { 44. });
+        let size = (width, undo_height(countdown.is_some()));
         self.close_undo(cx);
         // What it says, for the main window to say when it is a pop-up (`undo_echo`); not
         // an action's, whose progress would be said at every step.
@@ -4858,6 +4863,10 @@ impl Nimbra {
             return;
         };
         self.undo_window = Some(floating);
+        // A notice already up is in its place: shown again with the next frame, above it.
+        if over.is_none() && self.notice_window.is_some() {
+            self.notice_shown = None;
+        }
         cx.notify();
         self.undo_sending = sending.map(|(serial, _)| serial);
         self.undo_gen += 1;
@@ -4935,7 +4944,9 @@ impl Nimbra {
         // With where its button is on the keyboard, for a screen reader.
         let said = self.notice_spoken(&said);
         // Above the Undo pill when that is showing too.
-        let lift = if self.undo_window.is_some() { 54. } else { 0. } + self.update_lift();
+        let pill = self.undo_window.as_ref();
+        let pill = pill.map_or(0., |_| undo_height(self.undo_sending.is_some()) + 10.);
+        let lift = pill + self.update_lift();
         let origin = gpui::point(
             frame.origin.x + (frame.size.width - to_screen(width)) / 2. - to_screen(MENU_MARGIN),
             frame.origin.y + frame.size.height

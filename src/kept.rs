@@ -1809,30 +1809,35 @@ impl Nimbra {
         let own = self.own_of(&asked);
         self.finder_coming.kept = true;
         let shown = self.account_id.clone();
+        let stop = self.finder_stop.clone();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_spawn(async move {
-                    let mut mails: Vec<Mail> = Vec::new();
-                    for (account, db) in asked {
-                        let label = |name: &str| labels.id(Some(&account), name);
-                        let query = with_me(&query, &own, &account);
-                        let rows = if messages {
-                            db.search_messages(&query, FINDER_HITS, label)
-                        } else {
-                            db.search(&query, FINDER_HITS, label)
-                        };
-                        let Ok(rows) = rows else {
-                            continue;
-                        };
-                        let mark = (account != shown).then_some(account.as_str());
-                        mails.extend(
-                            rows.into_iter()
-                                .filter(|row| found_by_search(&row.labels, anywhere))
-                                .map(|row| kept_mail(row, mark)),
-                        );
-                    }
-                    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
-                    mails
+                    // Until something else is typed: a search nobody waits for any more only
+                    // holds up the one after it.
+                    nimbra_core::quota::unless(&stop, || {
+                        let mut mails: Vec<Mail> = Vec::new();
+                        for (account, db) in asked {
+                            let label = |name: &str| labels.id(Some(&account), name);
+                            let query = with_me(&query, &own, &account);
+                            let rows = if messages {
+                                db.search_messages(&query, FINDER_HITS, label)
+                            } else {
+                                db.search(&query, FINDER_HITS, label)
+                            };
+                            let Ok(rows) = rows else {
+                                continue;
+                            };
+                            let mark = (account != shown).then_some(account.as_str());
+                            mails.extend(
+                                rows.into_iter()
+                                    .filter(|row| found_by_search(&row.labels, anywhere))
+                                    .map(|row| kept_mail(row, mark)),
+                            );
+                        }
+                        mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
+                        mails
+                    })
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -1904,20 +1909,9 @@ impl Nimbra {
         } else {
             vec![self.account_id.clone()]
         };
-        let complete = |id: &String| {
-            window_of(&self.settings, id) == Window::Everything
-                && self.fills.get(id).is_some_and(|fill| {
-                    let progress = fill.progress();
-                    progress.done && progress.stalled.is_none()
-                })
-        };
-        let asked: Vec<(String, Arc<MailStore>)> = ids
-            .iter()
-            .filter_map(|id| Some((id.clone(), self.db_of(id)?)))
-            .collect();
-        if ids.is_empty() || asked.len() != ids.len() || !ids.iter().all(complete) {
+        let Some(asked) = self.kept_whole(&ids) else {
             return false;
-        }
+        };
         let own = self.own_of(&asked);
         let labels = self.label_ids();
         let generation = self.account_gen;
@@ -1969,6 +1963,55 @@ impl Nimbra {
         })
         .detach();
         true
+    }
+
+    /// The kept mail of each account in `ids`, when every one keeps all its mail and has it
+    /// all: then it answers a search whole (`mailstore::answers_whole`). `None` otherwise.
+    fn kept_whole(&self, ids: &[String]) -> Option<Vec<(String, Arc<MailStore>)>> {
+        let complete = |id: &String| {
+            window_of(&self.settings, id) == Window::Everything
+                && self.fills.get(id).is_some_and(|fill| {
+                    let progress = fill.progress();
+                    progress.done && progress.stalled.is_none()
+                })
+        };
+        let asked: Vec<(String, Arc<MailStore>)> = ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), self.db_of(id)?)))
+            .collect();
+        (!ids.is_empty() && asked.len() == ids.len() && ids.iter().all(complete)).then_some(asked)
+    }
+
+    /// How many conversations a search finds in all, counted in the kept mail when it
+    /// answers the search whole (`kept_whole`): exact, where the servers can only estimate.
+    /// `None` when it does not, the servers counting instead (`count_search`).
+    pub(super) fn kept_count(
+        &self,
+        query: &str,
+        asked: &[(Option<String>, Arc<nimbra_core::mail::Client>)],
+    ) -> Option<impl std::future::Future<Output = Option<(usize, bool)>> + use<>> {
+        if self.messages_in(View::Search) {
+            return None;
+        }
+        let request = finder::read_query(query).filter(mailstore::answers_whole)?;
+        let ids: Vec<String> = asked
+            .iter()
+            .map(|(id, _)| id.clone().unwrap_or_else(|| self.account_id.clone()))
+            .collect();
+        let asked = self.kept_whole(&ids)?;
+        let own = self.own_of(&asked);
+        let labels = self.label_ids();
+        Some(async move {
+            let request = searchable(&request);
+            let mut total = 0;
+            for (account, db) in asked {
+                let label = |name: &str| labels.id(Some(&account), name);
+                total += db
+                    .search_count(&with_me(&request, &own, &account), label)
+                    .ok()?;
+            }
+            Some((total, true))
+        })
     }
 
     /// A search lists what the kept mail has at once, while the servers are asked

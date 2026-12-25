@@ -195,8 +195,9 @@ settings-tray-detail =
         [macos] Deschideți Nimbra, verificați mesajele noi sau ieșiți din pictograma sa din bara de meniuri.
        *[other] La închiderea ferestrei, Nimbra rămâne pornită în zona de notificare, verifică mesajele noi și vă anunță. Ieșiți din meniul pictogramei.
     }
-# Linux, on a desktop with no tray (GNOME without an extension).
-settings-tray-none = Desktopul nu are o zonă de notificare în care să rămână Nimbra, așa că închiderea ferestrei închide Nimbra.
+# Linux, on a desktop with no tray (GNOME without an extension): in place of the two above.
+settings-tray-none = Păstrează Nimbra pornită în fundal
+settings-tray-none-detail = La închiderea ferestrei, Nimbra rămâne pornită, verifică mesajele noi și vă anunță. Deschideți din nou Nimbra pentru a readuce fereastra sau apăsați { -mod }Q în ea pentru a ieși.
 settings-auto-update = Actualizează automat
 # What the update check does: where it looks differs (the Mac's feed is on nimbra.me,
 # Windows' on Nimbra's GitHub releases, Linux's package source).
@@ -771,6 +772,7 @@ settings-important-only-important = Doar Importante.
 settings-mailbox-behaviors = Comportamentul căsuțelor
 settings-mailbox-behavior = Comportamentul căsuței
 settings-mailbox-archive = Arhivă
+settings-mailbox-archive-detail = Aici ajung e-mailurile marcate ca finalizate. În bara laterală apare ca Finalizate, nu la Dosare.
 settings-mailbox-trash = Coș de gunoi
 settings-mailbox-spam = Spam
 settings-mailbox-sent = Trimise

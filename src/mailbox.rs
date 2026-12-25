@@ -462,9 +462,9 @@ impl Nimbra {
     /// and brings it up to date.
     fn show_listed(&mut self, view: View, known: Option<Vec<Mail>>, cx: &mut Context<Self>) {
         let mut known = known.map(crate::data::flatten_mails);
-        // Drafts never kept here yet, with drafts written here that its server has not
-        // listed (or cannot be reached for: kept on this computer): those show at once.
-        if known.is_none() && view == View::Drafts && self.local_waiting() > 0 {
+        // Drafts never listed here yet, its server out of reach: those kept on this computer
+        // show at once.
+        if known.is_none() && view.base() == View::Drafts && self.lists_local() {
             known = Some(Vec::new());
         }
         // With what was changed here since it was kept (`pending`).
@@ -4092,7 +4092,10 @@ impl Nimbra {
         }
         self.read_beside(cx);
         let mail = &self.mails[self.selected];
-        let (false, Some(id)) = (mail.loaded, mail.id.clone()) else {
+        // A draft showing what its composer had (`composer::stands_in`), its save answered:
+        // read now, shown as it is until the server's copy takes its place.
+        let fresh = mail.loaded && !super::composer::stands_in(&mail.header);
+        let (false, Some(id)) = (fresh, mail.id.clone()) else {
             return;
         };
         let account = self.account_of(mail).to_string();
@@ -4177,7 +4180,14 @@ impl Nimbra {
         let Some(at) = visible.iter().position(|row| *row == self.selected) else {
             return;
         };
-        let open = crate::data::has_draft(&self.mails[self.selected]).then_some(at);
+        // Not one whose reader shows its draft as just written (`held_open`): what is kept
+        // of it is older.
+        let open = (crate::data::has_draft(&self.mails[self.selected])
+            && !self.held.as_ref().is_some_and(|held| {
+                super::composer::stands_in(&held.header)
+                    && self.thread_key(held) == self.thread_key(&self.mails[self.selected])
+            }))
+        .then_some(at);
         let beside: Vec<_> = [open, at.checked_sub(1), at.checked_add(1)]
             .into_iter()
             .flatten()
@@ -4319,7 +4329,12 @@ impl Nimbra {
                         // The inbox may have been reloaded meanwhile, so look the thread up again.
                         if let Some(row) = this.row_of(&id, &account) {
                             let open = this.open_messages(row);
+                            // The server's copy of a draft standing in, in its place.
+                            let before = (row == this.selected)
+                                .then(|| this.standing_in_key())
+                                .flatten();
                             this.mails[row].fill(messages);
+                            this.stood_in_now(before);
                             this.open_found(row);
                             this.keep_loaded(&account, &this.mails[row]);
                             this.open_again(row, &open);
@@ -4365,6 +4380,10 @@ impl Nimbra {
         removed: bool,
         cx: &mut Context<Self>,
     ) {
+        // The server knows nothing of a new draft that is kept on this computer.
+        if self.sync_local(index, change, cx) {
+            return;
+        }
         // Trashing a row made up for a new draft deletes that draft (`trash_made_up`).
         if change == mail::Change::Trash
             && let Some(id) = self.mails.get(index).and_then(|m| m.id.clone())
@@ -4386,11 +4405,14 @@ impl Nimbra {
         let key = (id.clone(), self.account_of(&self.mails[index]).to_string());
         if change == mail::Change::Untrash && self.discarding.remove(&key) {
             self.pending.forget(View::Drafts, &key.1, &id);
+            let row = self.mails[index].clone();
+            self.untrash_local(&row, &key.1, cx);
             return;
         }
         if change == mail::Change::Trash && removed && self.mailbox.base() == View::Drafts {
             self.pending.remove(View::Drafts, &key.1, &id);
             self.discarding.insert(key.clone());
+            self.trash_local(&key.0, &key.1);
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(UNDO_DELAY).await;
                 this.update(cx, |this, cx| this.discard_listed(client, key, cx))
@@ -4427,7 +4449,13 @@ impl Nimbra {
         if !self.discarding.remove(&key) {
             return;
         }
-        let (thread, account) = key;
+        // Kept on this computer: that copy goes, once the server's is gone if it has one.
+        let local = self.trashed_local(&key.0, &key.1);
+        // Saved here: deleted by its id, which a save keeps, as its thread may have just
+        // changed and not be found yet (`prefetch_draft`).
+        let by_id = self.saved_drafts.get(&key).cloned();
+        let by_id = by_id.or_else(|| local.as_ref().and_then(|draft| draft.job.mail().0));
+        let (thread, account) = key.clone();
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -4436,6 +4464,13 @@ impl Nimbra {
                     let thread = thread.clone();
                     async move {
                         let _working = working;
+                        if let Some(id) = by_id {
+                            match client.delete_draft(&id) {
+                                // Gone since (sent, say): the draft its thread has now.
+                                Err(error) if mail::is_gone(&error) => {}
+                                deleted => return anyhow::Ok((id, deleted)),
+                            }
+                        }
                         // A row of one message (conversations off) names its thread.
                         let draft = client.draft_for_thread(mail::thread_of_row(&thread))?;
                         let deleted = client.delete_draft(&draft.id);
@@ -4448,6 +4483,10 @@ impl Nimbra {
                 // above in memory, and would send it at its time.
                 let result = result.and_then(|(draft, deleted)| {
                     this.draft_used(&account, &draft, cx);
+                    // Another draft in the same conversation is not looked for by its id.
+                    if deleted.is_ok() && this.saved_drafts.get(&key) == Some(&draft) {
+                        this.saved_drafts.remove(&key);
+                    }
                     deleted
                 });
                 this.tally.touch(&account);
@@ -4462,7 +4501,12 @@ impl Nimbra {
                         "app-mailbox-draft-not-deleted",
                         error = error_text(&error)
                     ));
+                    if let Some(draft) = local {
+                        this.keep_trashed(draft);
+                    }
                     cx.notify();
+                } else if let Some(draft) = local {
+                    draft.job.forget();
                 }
             })
             .ok();

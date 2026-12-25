@@ -58,6 +58,13 @@ sending-why-in-drafts = { $why } Se on luonnoksissa.
 sending-why-kept = { $why } Se säilytetään tässä { -device }.
 sending-why-lost = { $why } Sitä ei voitu tallentaa minnekään, joten se katoaa, jos lopetat.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Viestiä ei lähetetä. Se siirtyy luonnoksiin, kun yhteys palaa.
+       *[other] Viestejä ei lähetetä. Ne siirtyvät luonnoksiin, kun yhteys palaa.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Viesti
 sending-quoted-subject = ”{ $subject }”

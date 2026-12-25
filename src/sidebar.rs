@@ -1082,8 +1082,8 @@ impl Nimbra {
     pub(super) fn offline_label(&self) -> String {
         let waiting = self.outbox.changes.len()
             + self.mail_to_go()
-            + self.away_changes()
-            + self.local_waiting();
+            + self.drafts_to_go()
+            + self.away_changes();
         match (self.why_waiting(), waiting) {
             (Some(Unreached::Slow(name)), 0) => {
                 t!("sidebar-slow", name = name.as_str()).to_string()

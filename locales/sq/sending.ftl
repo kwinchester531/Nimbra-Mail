@@ -58,6 +58,13 @@ sending-why-in-drafts = { $why } Është te Skicat.
 sending-why-kept = { $why } Ruhet në këtë { -device }.
 sending-why-lost = { $why } Nuk u ruajt dot askund, ndaj mbyllja e Nimbra-s e humb.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Mesazhi nuk do të dërgohet. Do të kalojë te Skicat kur të kthehet lidhja.
+       *[other] Mesazhet nuk do të dërgohen. Do të kalojnë te Skicat kur të kthehet lidhja.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Një mesazh
 sending-quoted-subject = “{ $subject }”

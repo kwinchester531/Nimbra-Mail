@@ -16,6 +16,9 @@ pub enum Event {
     OpenUrls(Vec<String>),
     /// A click on Nimbra's tray icon or an item of its menu (`tray`).
     Tray(crate::tray::Clicked),
+    /// The desktop's tray started (`tray::tray_came`).
+    #[cfg(target_os = "linux")]
+    TrayCame,
     /// A `mailto:` link clicked in a message, from the account it is in when known, and the
     /// window it was clicked in.
     Mailto {
@@ -33,7 +36,7 @@ pub enum Event {
     QuitPutOff,
     Woke,
     Online,
-    /// The network is gone (macOS, Linux).
+    /// The network is gone.
     NoNetwork,
     /// Reduce Motion, Reduce Transparency, Increase Contrast or the system's text size
     /// changed (read them again: `read_display_options`).
@@ -815,7 +818,10 @@ mod platform {
         #[cfg(target_os = "linux")]
         crate::freedesktop::install();
         #[cfg(target_os = "windows")]
-        crate::display_windows::install();
+        {
+            crate::display_windows::install();
+            crate::network_windows::watch();
+        }
     }
 
     pub fn display_options() -> DisplayOptions {

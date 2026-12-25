@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use gpui::{
@@ -77,6 +78,8 @@ pub(crate) use composer::pill_bindings as compose_pill_bindings;
 use composer::*;
 pub(crate) use labels::sheet_bindings as label_sheet_bindings;
 
+#[path = "local_drafts.rs"]
+mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
@@ -215,6 +218,9 @@ mod conversation_draft_tests;
 #[cfg(test)]
 #[path = "draft_once_tests.rs"]
 mod draft_once_tests;
+#[cfg(test)]
+#[path = "draft_probe_tests.rs"]
+mod draft_probe_tests;
 #[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
@@ -1174,12 +1180,12 @@ pub struct Nimbra {
     /// until Drafts is listed again, by row id: Edit draft on such a row brings its
     /// composer back, as Gmail does not know the row's id.
     closed_drafts: Vec<(String, Composer)>,
-    /// Drafts kept on this computer are saved again on a timer (`retry_local_later`).
-    pub(super) local_retrying: bool,
-    /// Drafts an earlier run kept on this computer that the server has not taken yet.
-    pub(super) local_left: Vec<Arc<crate::sending::Job>>,
-    /// One of those saves is on its way.
-    pub(super) local_left_saving: bool,
+    /// The closed drafts kept on this computer that their server has not taken yet.
+    local_drafts: Vec<local_drafts::LocalDraft>,
+    /// Those being saved at this moment, and whether each was deleted meanwhile.
+    local_asked: Vec<(Arc<Job>, bool)>,
+    /// The open ones are saved again on a timer (`retry_local_later`).
+    local_retrying: bool,
     /// The message the last one opened here took the place of, while Undo can bring it
     /// back (`replace_compose`).
     replaced: Option<composer::Replaced>,
@@ -1551,6 +1557,9 @@ pub struct Nimbra {
     finder_index: Option<Arc<[finder::Searchable]>>,
     finder_sel: usize,
     finder_gen: u64,
+    /// Set once something else is searched for: the search of the kept mail under way stops
+    /// (`kept_hits`).
+    finder_stop: Arc<AtomicBool>,
     /// What the panel's search is still waiting for (the server's answers show the
     /// loading line).
     finder_coming: finder::Coming,
@@ -1840,6 +1849,11 @@ pub struct Nimbra {
     /// The replies whose own copy took their place in their conversation, newest last: the
     /// Message-ID each showed with, and its copy's (`MailViews::take_over`).
     sent_copies: Vec<(String, String)>,
+    /// The open draft's row in Drafts, standing in for its draft (`composer::stands_in`),
+    /// moved to its new thread or replaced by the server's copy, oldest first: the key its
+    /// email showed under, and the one it shows under now (`MailViews::hand_over`, at the
+    /// reader's next frame).
+    stood_in: Vec<(String, String)>,
     undo_gen: usize,
     /// The pill in `undo_window` was offered by the command being handled and follows no
     /// action yet: an action that command begins shows in it (`toast_job`).
@@ -2425,6 +2439,7 @@ impl Nimbra {
             finder_index: None,
             finder_sel: 0,
             finder_gen: 0,
+            finder_stop: Arc::default(),
             finder_coming: finder::Coming::default(),
             finder_held: None,
             finder_query: String::new(),
@@ -2704,9 +2719,9 @@ impl Nimbra {
             drafts_fetching: Default::default(),
             draft_wanted: None,
             closed_drafts: Vec::new(),
+            local_drafts: Vec::new(),
+            local_asked: Vec::new(),
             local_retrying: false,
-            local_left: Vec::new(),
-            local_left_saving: false,
             replaced: None,
             hidden_drafts: HashMap::new(),
             sent_drafts: HashSet::new(),
@@ -2793,6 +2808,7 @@ impl Nimbra {
             undo_sending: None,
             on_its_way: Vec::new(),
             sent_copies: Vec::new(),
+            stood_in: Vec::new(),
             undo_gen: 0,
             undo_free: false,
             frame: None,

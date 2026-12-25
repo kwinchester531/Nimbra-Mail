@@ -187,8 +187,9 @@ settings-tray-detail =
         [macos] Öffne Nimbra, sieh nach neuen E-Mails oder beende Nimbra über das Symbol in der Menüleiste.
        *[other] Wenn du das Fenster schließt, läuft Nimbra im Infobereich weiter, sieht nach neuen E-Mails und benachrichtigt dich. Beenden kannst du es über das Menü des Symbols.
     }
-# Linux, on a desktop with no tray (GNOME without an extension).
-settings-tray-none = Dein Desktop hat keinen Infobereich, in dem Nimbra bleiben kann. Wenn du das Fenster schließt, wird Nimbra beendet.
+# Linux, on a desktop with no tray (GNOME without an extension): in place of the two above.
+settings-tray-none = Nimbra im Hintergrund weiterlaufen lassen
+settings-tray-none-detail = Wenn du das Fenster schließt, läuft Nimbra weiter, sieht nach neuen E-Mails und benachrichtigt dich. Öffne Nimbra erneut, um das Fenster zurückzuholen, oder drücke darin { -mod }Q, um Nimbra zu beenden.
 settings-auto-update = Automatisch aktualisieren
 # What the update check does: where it looks differs (the Mac's feed is on nimbra.me,
 # Windows' on Nimbra's GitHub releases, Linux's package source).
@@ -753,6 +754,7 @@ settings-important-only-important = Nur Wichtig.
 settings-mailbox-behaviors = Postfachverhalten
 settings-mailbox-behavior = Postfachverhalten
 settings-mailbox-archive = Archiv
+settings-mailbox-archive-detail = Hierhin kommen als erledigt markierte E-Mails. In der Seitenleiste steht er als Erledigt, nicht unter Ordner.
 settings-mailbox-trash = Papierkorb
 settings-mailbox-spam = Spam
 settings-mailbox-sent = Gesendet

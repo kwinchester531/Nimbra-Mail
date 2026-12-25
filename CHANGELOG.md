@@ -4,10 +4,32 @@
 
 ### New
 
-- **Four more color sets.** Catppuccin, Tokyo Night, Gruvbox and Rosé Pine join Settings › Appearance › Colors, each with a light and a dark version, and Custom can start from any of them. Thanks, [MDrueke](https://github.com/MDrueke).
+- **Drafts are kept on your computer while the server can't be reached.** Closing a draft with no connection, or when the server didn't answer, put it back on screen with an error. It now stays closed and shows in Drafts, and in its conversation if it is a reply, with a struck-through cloud. You can open, edit, send or delete it as usual, quitting doesn't lose it, and Nimbra saves it to your account once the server answers. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 
+- **Settings says where your Archive folder went.** On IMAP and Microsoft accounts, the folder used for Archive shows as Done in the sidebar and leaves the Folders list, which looked as if it was missing. Settings › Accounts › Mailbox behaviors now says so under Archive.
+- **Nimbra keeps running on Linux desktops without a tray.** On GNOME without an extension, closing the window quit Nimbra, so new mail went unnoticed. It now runs on, checking for mail and notifying you, and starts without a window when it opens at login. Open Nimbra again to bring the window back, or press Ctrl+Q in it to quit. Turn it off in Settings › General. Thanks, [rafaelmardojai](https://github.com/rafaelmardojai), for the idea.
+- **Linux: Nimbra's tray icon shows when the tray starts after Nimbra,** or is started again.
+
+### Fixed
+
+- **A bank's tax number is no longer shown as a verification code.** Emails from OTP Bank could show the Verification code card with the company number from their footer, as the bank's name was read as "one-time password". Real codes still show.
+- **Cancel stays inside the progress pill.** While many emails were being marked as read or starred, the Cancel button stuck out past the pill's edge. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **The Draft label on an open message is no longer cut off.** When there was little room beside the sender's name, only part of the label showed. The name now fades out in front of it, and in a very narrow window the label shrinks to its icon.
+- **Nimbra stays where it is when an assistant starts.** With Let assistants use Nimbra off and its window closed, an assistant set up to use Nimbra opened the window and put it in front of what you were doing, each time it started. Thanks, [nils-fl](https://github.com/nils-fl).
+- **An open email takes new colors right away.** With a dark theme, an email that Nimbra darkens kept its old background when you chose other colors in Settings › Appearance. On Windows and Linux, emails opened afterwards could keep it too. Thanks, [corentinclichy](https://github.com/corentinclichy).
+
+## [0.1.86] - 2026-12-25
+
+### New
+
+- **Four more color sets.** Catppuccin, Tokyo Night, Gruvbox and Rosé Pine join Settings › Appearance › Colors, each with a light and a dark version, and Custom can start from any of them. Thanks, [MDrueke](https://github.com/MDrueke).
+- **Cancel a message that waits to be sent.** With no connection, a waiting message now has Cancel under Actions, and Cancel all takes it too. It is not sent, and goes to Drafts with its files once you are online again. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
+### Changed
+
+- **Search results show sooner as you type.** With a lot of downloaded mail, the search panel finished looking for every letter you had typed before it got to the whole word. It now drops a search as soon as you type on or close the panel. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Signing out says what hasn't gone out yet.** Messages still waiting to be sent, and changes the server hasn't had yet, were deleted with the account without a word, and messages you had scheduled were not sent. The question before signing out now says how many there are of each, so you can wait or cancel.
 - **Emails take less memory and processor time on Linux.** An open email now uses about 25 to 35 MB less memory, and more than that on a computer without a graphics card. An email with a moving animation no longer keeps the processor busy.
 - Linux: Nimbra opens a little faster, and uses less memory until you open or write your first email.
@@ -17,6 +39,7 @@
 - **Nimbra rests when nothing moves on X11.** On Linux with X11 or XWayland, an open window woke the computer at every refresh of the screen, 60 times a second or more, even with nothing to draw. It now waits until something changes, which saves battery, and what you type shows a little sooner.
 - **Business Logos come from a company's main domain only.** Nimbra also asked the exact domain an email was sent from, so a sender could use a different one for each person and learn who had received their email, and when. A few brands that keep their logo there only, such as Target, no longer show one.
 - **Replying no longer moves a conversation up the inbox.** It keeps its place, at the time of the last email you received, and moves up when a new one comes in. Sent, Drafts and All Mail still go by the newest message, yours included. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Long lists stay smooth as more accounts answer.** In All inboxes and search, Nimbra could stutter for a moment when an account's emails joined a list of thousands. They now go in much faster. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 
@@ -80,6 +103,15 @@
 - **What you type in To right after starting a new message is there on Windows.** In the first message after Nimbra started, the keyboard went to the message's text while its editor loaded, and the address you typed was lost.
 - **Clicks made while an email opens count on Windows.** One made just as an email was loading could do nothing, so you had to click again.
 - **Notices go with Nimbra's window on Windows.** Closing the window while a message was being sent left "Sending" and "Sent" on the desktop on their own. They now go with it, and come back with it if there is still time to undo.
+- **Closing a window no longer quits Nimbra on a Mac with a Touch Bar.** Closing Settings, a menu or another window could make the app crash. Thanks, [tashimotor](https://github.com/tashimotor).
+- **A long draft keeps its end.** A draft of more than 400 lines opened from Drafts lost the rest, and the next save kept it that way. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A draft you erase is gone.** Emptying a saved draft and closing it left the old text in Drafts, or an empty draft. It is now discarded, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Deleting a draft just after writing it works.** Right after it was saved, it could stay in Drafts. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A draft shows your last edits as soon as you close it.** Drafts kept showing the old text until the server had saved the new one, and the email flickered then. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A draft you just closed opens again at once,** with your last edits. Edit draft and a double-click did nothing until it was saved. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Windows: Nimbra notices at once when the network goes away or comes back.** A message sent with no network says right away that it waits, and mail is checked as soon as you are online again. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A search of downloaded mail counts exactly.** With all your mail downloaded, “See all results” and the list's header showed the server's estimate, which could be far off. They now show how many there are. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A notice and the Undo pill no longer cover each other.** With a notice showing, sending or undoing something put the pill on top of it. The notice now moves up, and both can be read. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 

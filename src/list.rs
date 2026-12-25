@@ -4163,6 +4163,10 @@ impl Nimbra {
         if state.draft {
             parts.push(t!("list-row-draft").to_string());
         }
+        // What its struck-through cloud says in its tooltip.
+        if self.kept_locally(m) || (state.draft && self.local_draft_in(m)) {
+            parts.push(t!("list-saved-locally").to_string());
+        }
         if m.unread {
             parts.push(t!("list-row-unread-a11y").to_string());
         }

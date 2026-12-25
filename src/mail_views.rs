@@ -22,8 +22,9 @@ pub struct Look {
     /// Remote images allowed.
     pub images: bool,
     pub dark: bool,
-    /// Light emails given a dark page (`dark_mail.js`).
-    pub darkened: bool,
+    /// Light emails given a dark page (`dark_mail.js`), and its colour (`Theme::dark_surface`):
+    /// the page is painted with it as it loads, so other colours chosen load it again.
+    pub darkened: Option<[u8; 3]>,
 }
 
 /// Where a conversation was scrolled to at the last frame and when that changed, to tell
@@ -123,7 +124,7 @@ impl Wanted<'_> {
         Look {
             images: (look.images && !self.ahead) || self.images,
             dark: look.dark && !self.light,
-            darkened: look.darkened && !self.light,
+            darkened: look.darkened.filter(|_| !self.light),
         }
     }
 
@@ -219,7 +220,8 @@ pub struct Kept {
     zoom: f32,
     images: bool,
     dark: bool,
-    darkened: bool,
+    /// The dark page's colour (`Look::darkened`).
+    surface: Option<[u8; 3]>,
     /// PNG at the screen's pixels, in base64.
     png: String,
 }
@@ -258,7 +260,7 @@ impl Kept {
             look: Look {
                 images: self.images,
                 dark: self.dark,
-                darkened: self.darkened,
+                darkened: self.surface,
             },
             image: Arc::new(RenderImage::new([image::Frame::new(pixels)])),
             shown,
@@ -330,6 +332,9 @@ pub struct Slot {
     links: std::cell::RefCell<Rc<[crate::webview::PageLink]>>,
     /// The link its page rings for the keyboard (`mark_link`).
     marked: Cell<Option<usize>>,
+    /// Handed to another message (`MailViews::hand_over`): its page is loaded again, in
+    /// place, if that one's HTML is other than what it shows.
+    handed: Cell<bool>,
     tell: UnboundedSender<Event>,
 }
 
@@ -903,7 +908,12 @@ impl MailViews {
         for want in wanted {
             let look = want.look(look);
             let page = self.slots.get(&want.key).and_then(|slot| slot.page.get());
-            let does = want.does(page, look);
+            // Handed over from another message (`hand_over`): its HTML is loaded in place,
+            // over what that one showed, when it is other.
+            let handed = self.slots.get(&want.key).is_some_and(|slot| {
+                slot.handed.take() && slot.content.get() != content_of(want.html)
+            });
+            let does = want.does(page, look) && !handed;
             let Wanted {
                 key,
                 html,
@@ -974,6 +984,7 @@ impl MailViews {
                         found: Cell::new(None),
                         links: Default::default(),
                         marked: Cell::new(None),
+                        handed: Cell::new(false),
                         tell,
                     });
                     // The open email's view, made at launch: last time's picture of it, as
@@ -1011,7 +1022,7 @@ impl MailViews {
                 // Another page: its picture is of the old one.
                 slot.loaded.set(false);
                 slot.drop_snapshot();
-                slot.view.set_dark(look.dark, look.darkened);
+                slot.view.set_dark(look.dark, look.darkened.is_some());
                 let parts = crate::quoted::split(html);
                 slot.has_history.set(!history && parts.is_some());
                 let page = parts.map(|(own, old)| if history { old } else { own });
@@ -1068,7 +1079,7 @@ impl MailViews {
         let look = Look {
             images: false,
             dark: false,
-            darkened: false,
+            darkened: None,
         };
         self.sync(Vec::new(), look, "", self.zoom, false, None, window);
         if self.resting.is_none() && !self.slots.is_empty() {
@@ -1114,6 +1125,22 @@ impl MailViews {
             if let Some(slot) = self.slots.remove(&old) {
                 self.left.retain(|left| *left != old);
                 self.restarts.remove(&old);
+                self.slots.insert(new, slot);
+            }
+        }
+    }
+
+    /// Messages that took another's place in the reader (`moved`: the key it showed under,
+    /// and the one it shows under now, in order): each takes over the view of the one
+    /// before, which keeps its height and what it shows until its own page has loaded in
+    /// it, instead of a new view that starts blank. Before `sync`.
+    pub fn hand_over(&mut self, moved: &[(String, String)]) {
+        let keys: Vec<String> = self.slots.keys().cloned().collect();
+        for (old, new) in handed_over(keys, moved) {
+            if let Some(slot) = self.slots.remove(&old) {
+                self.left.retain(|left| *left != old);
+                self.restarts.remove(&old);
+                slot.handed.set(true);
                 self.slots.insert(new, slot);
             }
         }
@@ -1514,7 +1541,7 @@ impl MailViews {
                         zoom,
                         images: look.images,
                         dark: look.dark,
-                        darkened: look.darkened,
+                        surface: look.darkened,
                         png: base64::engine::general_purpose::STANDARD.encode(&png),
                     });
                     crate::memory::settle();
@@ -1711,6 +1738,23 @@ pub fn message_key(thread: &str, mail: &crate::data::Row, index: usize) -> Strin
     }
 }
 
+/// Which views move to which keys for `MailViews::hand_over`, in order, given the keys of
+/// the views there are: a message's view goes to the one that took its place, unless that
+/// one has a view already; one moved can move on, by a later step.
+fn handed_over(mut keys: Vec<String>, moved: &[(String, String)]) -> Vec<(String, String)> {
+    let mut steps = Vec::new();
+    for (old, new) in moved {
+        if old == new || keys.contains(new) {
+            continue;
+        }
+        if let Some(at) = keys.iter().position(|key| key == old) {
+            keys[at] = new.clone();
+            steps.push((old.clone(), new.clone()));
+        }
+    }
+    steps
+}
+
 /// The key (`message_key`) of a reply's own copy, `copy`, when `key` is the one of the
 /// reply as it showed from Send, `shown`.
 fn taken_over(key: &str, shown: &str, copy: &str) -> Option<String> {
@@ -1734,6 +1778,36 @@ mod tests {
             Some(copy)
         );
         assert_eq!(taken_over(&shown, "on-its-way:77", "<x@y>"), None);
+    }
+
+    #[test]
+    fn a_draft_s_server_copy_takes_over_the_view_of_what_stood_in_for_it() {
+        let mut row = crate::data::Row::default();
+        row.header.message_id = "nimbra-stands-in:3".into();
+        let stood = message_key("a:dt1", &row, 0);
+        // Saved as a new thread on IMAP: the row is listed under it, still standing in.
+        let moved = message_key("a:dt2", &row, 0);
+        row.header.message_id = "<saved@example.com>".into();
+        let copy = message_key("a:dt2", &row, 0);
+        let pairs = [
+            (stood.clone(), moved.clone()),
+            (moved.clone(), copy.clone()),
+        ];
+        // One view, from what stood in to the copy, through the new thread.
+        assert_eq!(
+            handed_over(vec![stood.clone(), "a:x<y>".into()], &pairs),
+            vec![
+                (stood.clone(), moved.clone()),
+                (moved.clone(), copy.clone())
+            ]
+        );
+        // Already there: the copy's own view shows.
+        assert_eq!(
+            handed_over(vec![stood.clone(), copy.clone()], &pairs),
+            vec![(stood.clone(), moved.clone())]
+        );
+        // None stood in: nothing moves.
+        assert!(handed_over(vec!["a:x<y>".into()], &pairs).is_empty());
     }
 
     #[test]
@@ -1808,7 +1882,7 @@ mod tests {
             zoom: 1.,
             images: true,
             dark: false,
-            darkened: false,
+            surface: None,
             png: base64::engine::general_purpose::STANDARD.encode(&png),
         };
         let kept: Kept = serde_json::from_slice(&serde_json::to_vec(&kept).unwrap()).unwrap();
@@ -1830,7 +1904,7 @@ mod tests {
             zoom: 1.,
             images: false,
             dark: false,
-            darkened: false,
+            surface: None,
             png: "bm90IGEgcGljdHVyZQ==".into(),
         };
         assert!(kept.read().is_none());
@@ -1943,7 +2017,7 @@ mod tests {
         let thread = Look {
             images: true,
             dark: false,
-            darkened: false,
+            darkened: None,
         };
         let want = |ahead, images| Wanted {
             key: "k".into(),
@@ -1974,7 +2048,7 @@ mod tests {
         let with = Look {
             images: true,
             dark: false,
-            darkened: false,
+            darkened: None,
         };
         let without = Look {
             images: false,
@@ -2006,6 +2080,20 @@ mod tests {
             ..without
         };
         assert!(!want(false, true).does(Some(with), dark));
+        // Darkened in the colours chosen before: painted again in the new ones, unless it is
+        // shown as in the light theme.
+        let darkened = |surface| Look {
+            darkened: Some(surface),
+            ..dark
+        };
+        let (was, now) = (darkened([14, 14, 20]), darkened([40, 42, 54]));
+        assert!(want(true, false).does(Some(was), was));
+        assert!(!want(true, false).does(Some(was), now));
+        let light = Wanted {
+            light: true,
+            ..want(true, false)
+        };
+        assert!(light.does(Some(light.look(was)), light.look(now)));
         assert!(!want(false, true).does(None, without));
     }
 
