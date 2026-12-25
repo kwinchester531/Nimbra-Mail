@@ -3514,10 +3514,9 @@ fn count_pill(t: &Theme, count: String) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        // As tall as the labels' pills and the paperclip's beside it (`pill`): their 16pt
-        // line, 2pt above and below, and the border's point each side.
-        .h(dp(22.))
-        .min_w(dp(22.))
+        // As tall as the labels' pills and the paperclip's beside it (`pill`).
+        .h(dp(20.))
+        .min_w(dp(20.))
         .px(dp(6.))
         .rounded_full()
         .bg(t.hover)
