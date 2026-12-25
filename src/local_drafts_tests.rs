@@ -604,3 +604,21 @@ fn a_scheduled_draft_kept_here_keeps_its_time_under_the_id_its_save_gives_it() {
         assert_eq!(waiting.item.at_ms, at_ms);
     });
 }
+
+#[test]
+fn the_cloud_of_a_draft_kept_here_stands_beside_its_buttons_under_the_pointer() {
+    let fake = server();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    kept_offline(&fake, &nimbra, cx);
+    drafts_row(&nimbra, cx).expect("listed in Drafts");
+    assert!(cx.debug_bounds("row-kept-cloud").is_none(), "not hovered");
+    let size = cx.update(|window, _| window.viewport_size());
+    let seen = (0..40).any(|step| {
+        let at = gpui::point(size.width * 0.3, px(20. + 10. * step as f32));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        cx.debug_bounds("row-kept-cloud").is_some()
+    });
+    assert!(seen, "shown with the buttons");
+}

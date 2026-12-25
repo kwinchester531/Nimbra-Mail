@@ -1011,6 +1011,12 @@ impl Nimbra {
         let quick = (selected || self.picked.len() < 2)
             && !self.in_scheduled()
             && !self.settings.row_buttons.is_empty();
+        // A draft kept on this computer only: a cloud struck through says so.
+        let kept_here = self.kept_locally(m);
+        let kept_cloud = || {
+            let cloud = icon("cloud-off", 12., t.text3);
+            div().flex().flex_none().items_center().child(cloud)
+        };
         let scheduled_at = self.scheduled_draft_at(m);
         let hover = if self.look.separation == Separation::Stripes {
             t.hover_striped()
@@ -1519,20 +1525,22 @@ impl Nimbra {
                                                     .child(format!("+{}", m.duplicates.len())),
                                             )
                                         })
-                                        // A draft kept on this computer only.
-                                        .when(self.kept_locally(m), |d| {
-                                            d.child(
-                                                div()
-                                                    .id(("local-draft", i))
-                                                    .flex_none()
+                                        // A draft kept on this computer only. Under the
+                                        // pointer it stands beside the quick actions.
+                                        .when(kept_here, |d| {
+                                            d.child(if quick {
+                                                kept_cloud().mr(dp(6.)).into_any_element()
+                                            } else {
+                                                kept_cloud()
                                                     .mr(dp(6.))
-                                                    .child(icon("cloud-off", 12., t.text3))
+                                                    .id(("local-draft", i))
                                                     .tooltip(tip(
                                                         t.dark,
                                                         t!("list-saved-locally"),
                                                         "",
-                                                    )),
-                                            )
+                                                    ))
+                                                    .into_any_element()
+                                            })
                                         })
                                         .child(mono(
                                             m.time.clone(),
@@ -1617,6 +1625,22 @@ impl Nimbra {
                                                 .gap(dp(2.))
                                                 .bg(strip)
                                                 .map(shown_on_hover)
+                                                .when(kept_here, |d| {
+                                                    d.child(
+                                                        kept_cloud()
+                                                            .id(("local-draft", i))
+                                                            .debug_selector(|| {
+                                                                "row-kept-cloud".into()
+                                                            })
+                                                            .size(dp(24.))
+                                                            .justify_center()
+                                                            .tooltip(tip(
+                                                                t.dark,
+                                                                t!("list-saved-locally"),
+                                                                "",
+                                                            )),
+                                                    )
+                                                })
                                                 .children(buttons.into_iter().map(
                                                     |(button, name, label, key)| {
                                                         let this = this.clone();
