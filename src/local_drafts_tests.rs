@@ -261,3 +261,74 @@ fn a_draft_left_kept_here_by_an_earlier_run_shows_in_drafts_until_it_is_saved() 
     assert_eq!(local(&nimbra, cx), 0);
     assert_eq!(kept_on_disk(&nimbra, cx), 0);
 }
+
+#[test]
+fn a_reply_kept_here_opens_again_from_its_conversation() {
+    let fake = server();
+    let at = super::composer::now_ms() - 3_600_000;
+    fake.add_message("t1", "m1", &["INBOX"], at);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    fake.offline.store(true, SeqCst);
+    nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+    cx.run_until_parked();
+    cx.simulate_input("Sounds good");
+    close_and_keep(&nimbra, cx);
+    wait(cx, Duration::from_secs(1));
+    // Edit draft on the conversation, not in Drafts: before, it asked the server, which
+    // has no copy, and nothing opened.
+    nimbra.update(cx, |n, cx| {
+        let row = n.row_of("t1", &n.account_id).expect("t1 listed");
+        n.selected = row;
+        n.open_draft(row, false, cx);
+    });
+    cx.run_until_parked();
+    nimbra.read_with(cx, |n, _| {
+        let composer = n.compose.as_ref().expect("its composer is back");
+        assert!(composer.local, "the one kept here");
+    });
+    close_and_keep(&nimbra, cx);
+    fake.offline.store(false, SeqCst);
+    wait(cx, crate::outbox::RETRY_EVERY);
+    wait(cx, Duration::from_secs(1));
+    let saved = drafts_on_server(&fake);
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert!(saved[0].starts_with("Sounds good"), "{saved:?}");
+}
+
+#[test]
+fn a_draft_left_kept_here_shows_at_launch_before_its_save_is_answered() {
+    let fake = server();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        let client = n.client_for(None).expect("signed in");
+        let store = n.store_of(&account);
+        let mail = crate::sending::QueuedMail {
+            draft_id: None,
+            outgoing: mail::Outgoing {
+                to: "mira@example.com".into(),
+                subject: "Lunch".into(),
+                body: "See you at noon".into(),
+                ..Default::default()
+            },
+        };
+        let stage = crate::sending::Stage::Writing;
+        let job =
+            crate::sending::Job::unfinished(account, 0, client, store, mail, stage).expect("a job");
+        assert!(job.keep());
+        n.pick_up_send(job, cx);
+        // Before: hidden until the server answered (on a lost connection, minutes).
+        assert_eq!(n.local_waiting(), 1, "shown at once, kept here");
+    });
+    wait(cx, Duration::from_secs(2));
+    assert_eq!(drafts_on_server(&fake).len(), 1, "saved once");
+    nimbra.read_with(cx, |n, _| assert_eq!(n.local_waiting(), 0));
+    assert_eq!(kept_on_disk(&nimbra, cx), 0, "nothing left on disk");
+}

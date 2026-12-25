@@ -1091,6 +1091,15 @@ impl Nimbra {
     /// answering) goes to Drafts. When the server still cannot take it, it stays on disk
     /// and is saved again with the drafts kept here (`retry_local_drafts`).
     fn pick_up_writing(&mut self, job: Arc<Job>, why: String, cx: &mut Context<Self>) {
+        // Shown at once in Drafts (and its conversation), kept here, then saved: never
+        // missing while its save waits on a slow or lost connection.
+        if job.kept() && self.restore_local(job.clone(), cx) {
+            self.retry_local_drafts(cx);
+            self.retry_local_later(cx);
+            self.tell_failure(t!("sending-why-in-drafts", why = why));
+            cx.notify();
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let saving = job.clone();
             let saved = cx
