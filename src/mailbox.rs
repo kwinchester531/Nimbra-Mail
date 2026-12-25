@@ -4321,7 +4321,12 @@ impl Nimbra {
                         // The inbox may have been reloaded meanwhile, so look the thread up again.
                         if let Some(row) = this.row_of(&id, &account) {
                             let open = this.open_messages(row);
+                            // The server's copy of a draft standing in, in its place.
+                            let before = (row == this.selected)
+                                .then(|| this.standing_in_key())
+                                .flatten();
                             this.mails[row].fill(messages);
+                            this.stood_in_now(before);
                             this.open_found(row);
                             this.keep_loaded(&account, &this.mails[row]);
                             this.open_again(row, &open);

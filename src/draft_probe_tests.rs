@@ -549,3 +549,55 @@ fn an_imap_draft_closed_from_drafts_shows_its_edits_in_the_reader_before_its_sav
     });
     assert_eq!(drafts(&fake).len(), 1);
 }
+
+/// The key the reader's email for the open row shows under (`mail_views::message_key`).
+fn shown_key(n: &Nimbra) -> String {
+    let mail = n.open_mail().expect("a row open");
+    crate::mail_views::message_key(&n.original_thread(&mail), &mail, 0)
+}
+
+#[test]
+fn an_imap_draft_s_server_copy_takes_over_the_view_its_edits_showed_in() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = imap_signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "dt1", cx), "dt1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let row = n.selected;
+        n.on_desk(None, cx, |n, cx| n.open_draft(row, false, cx));
+    });
+    cx.run_until_parked();
+    let stood = nimbra.update(cx, |n, cx| {
+        type_at_end(n, ", or one", cx);
+        n.close_compose(cx);
+        let stood = n.standing_in_key().expect("its edits stand in");
+        assert_eq!(stood, shown_key(n));
+        assert!(n.stood_in.is_empty(), "nothing has taken its place yet");
+        stood
+    });
+    wait(cx, Duration::from_secs(5));
+    nimbra.read_with(cx, |n, _| {
+        let mail = &n.mails[n.selected];
+        assert!(mail.loaded && !super::composer::stands_in(&mail.header));
+        // Its view went, in order, from the key its edits showed under (the old thread) to
+        // the server copy's (a new thread, and a new Message-ID).
+        let pairs = &n.stood_in;
+        assert!(!pairs.is_empty(), "handed over");
+        assert_eq!(pairs[0].0, stood);
+        for step in pairs.windows(2) {
+            assert_eq!(step[0].1, step[1].0, "{pairs:?}");
+        }
+        let copy = shown_key(n);
+        assert_eq!(pairs.last().map(|p| &p.1), Some(&copy), "{pairs:?}");
+        assert_ne!(copy, stood);
+        assert!(!copy.contains(":dt1<"), "a new thread: {copy}");
+        assert_eq!(n.standing_in_key(), None);
+    });
+    assert_eq!(drafts(&fake).len(), 1);
+}

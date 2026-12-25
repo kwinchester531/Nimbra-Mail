@@ -487,6 +487,10 @@ pub(super) fn stands_in(header: &crate::data::Header) -> bool {
     header.message_id.starts_with(STANDS_IN)
 }
 
+/// How many hand-overs of a view standing in are kept for the reader's next frame
+/// (`Nimbra::stood_in`).
+const STOOD_IN: usize = 8;
+
 /// Gmail gave a draft that was just saved a new message, so asking for it by what was
 /// listed can be answered "not found" for a moment.
 #[derive(Debug)]
@@ -3033,6 +3037,11 @@ impl Nimbra {
     /// listed again (`composer_saved`).
     fn show_in_drafts(&mut self, serial: u64, cx: &mut Context<Self>) {
         let shown = self.account_id.clone();
+        // Its row stands in anew, under the same key (`STANDS_IN`): a hand-over of when it
+        // last did, not yet made, is not for this one.
+        let standing = format!("<{STANDS_IN}{serial}>");
+        self.stood_in
+            .retain(|(old, new)| !old.contains(&standing) && !new.contains(&standing));
         let Some(composer) = self.composer_mut(serial) else {
             return;
         };
@@ -3373,6 +3382,35 @@ impl Nimbra {
                 .parked
                 .iter()
                 .any(|(kind, c)| its(c) && (c.saving || *kind == Parked::Closing))
+    }
+
+    /// The key the reader's email shows under now (`mail_views::message_key`) when the open
+    /// row stands in for its draft (`stands_in`): before it changes (`stood_in_now`).
+    pub(super) fn standing_in_key(&self) -> Option<String> {
+        let mail = self.open_mail()?;
+        stands_in(&mail.header)
+            .then(|| crate::mail_views::message_key(&self.original_thread(&mail), &mail, 0))
+    }
+
+    /// The open row stood in for its draft, its email under `before` (`standing_in_key`),
+    /// and has changed since: moved to the draft's new thread, or the server's copy in its
+    /// place. Its view goes to its new key at the reader's next frame, so it goes on
+    /// showing until the new page has loaded in it, instead of a view that starts blank.
+    pub(super) fn stood_in_now(&mut self, before: Option<String>) {
+        let Some(before) = before else {
+            return;
+        };
+        let Some(now) = self
+            .open_mail()
+            .map(|mail| crate::mail_views::message_key(&self.original_thread(&mail), &mail, 0))
+        else {
+            return;
+        };
+        if now != before {
+            self.stood_in.push((before, now));
+            let old = self.stood_in.len().saturating_sub(STOOD_IN);
+            self.stood_in.drain(..old);
+        }
     }
 
     /// Whether the draft `id` of `account` is `composer`'s.
@@ -3859,7 +3897,9 @@ impl Nimbra {
             self.sent_drafts.remove(&(thread, now_from.clone()));
         }
         if let Some((old, new)) = &moved {
+            let before = self.standing_in_key();
             self.redraft_row(&now_from, old, new, cx);
+            self.stood_in_now(before);
         }
         if let Some((thread, draft_id)) = known {
             self.remember_saved_draft(&now_from, thread, draft_id);

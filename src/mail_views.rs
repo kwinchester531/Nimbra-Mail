@@ -326,6 +326,9 @@ pub struct Slot {
     links: std::cell::RefCell<Rc<[crate::webview::PageLink]>>,
     /// The link its page rings for the keyboard (`mark_link`).
     marked: Cell<Option<usize>>,
+    /// Handed to another message (`MailViews::hand_over`): its page is loaded again, in
+    /// place, if that one's HTML is other than what it shows.
+    handed: Cell<bool>,
     tell: UnboundedSender<Event>,
 }
 
@@ -809,7 +812,12 @@ impl MailViews {
         for want in wanted {
             let look = want.look(look);
             let page = self.slots.get(&want.key).and_then(|slot| slot.page.get());
-            let does = want.does(page, look);
+            // Handed over from another message (`hand_over`): its HTML is loaded in place,
+            // over what that one showed, when it is other.
+            let handed = self.slots.get(&want.key).is_some_and(|slot| {
+                slot.handed.take() && slot.content.get() != content_of(want.html)
+            });
+            let does = want.does(page, look) && !handed;
             let Wanted {
                 key,
                 html,
@@ -879,6 +887,7 @@ impl MailViews {
                         found: Cell::new(None),
                         links: Default::default(),
                         marked: Cell::new(None),
+                        handed: Cell::new(false),
                         tell,
                     });
                     // The open email's view, made at launch: last time's picture of it, as
@@ -1019,6 +1028,22 @@ impl MailViews {
             if let Some(slot) = self.slots.remove(&old) {
                 self.left.retain(|left| *left != old);
                 self.restarts.remove(&old);
+                self.slots.insert(new, slot);
+            }
+        }
+    }
+
+    /// Messages that took another's place in the reader (`moved`: the key it showed under,
+    /// and the one it shows under now, in order): each takes over the view of the one
+    /// before, which keeps its height and what it shows until its own page has loaded in
+    /// it, instead of a new view that starts blank. Before `sync`.
+    pub fn hand_over(&mut self, moved: &[(String, String)]) {
+        let keys: Vec<String> = self.slots.keys().cloned().collect();
+        for (old, new) in handed_over(keys, moved) {
+            if let Some(slot) = self.slots.remove(&old) {
+                self.left.retain(|left| *left != old);
+                self.restarts.remove(&old);
+                slot.handed.set(true);
                 self.slots.insert(new, slot);
             }
         }
@@ -1576,6 +1601,23 @@ pub fn message_key(thread: &str, mail: &crate::data::Row, index: usize) -> Strin
     }
 }
 
+/// Which views move to which keys for `MailViews::hand_over`, in order, given the keys of
+/// the views there are: a message's view goes to the one that took its place, unless that
+/// one has a view already; one moved can move on, by a later step.
+fn handed_over(mut keys: Vec<String>, moved: &[(String, String)]) -> Vec<(String, String)> {
+    let mut steps = Vec::new();
+    for (old, new) in moved {
+        if old == new || keys.contains(new) {
+            continue;
+        }
+        if let Some(at) = keys.iter().position(|key| key == old) {
+            keys[at] = new.clone();
+            steps.push((old.clone(), new.clone()));
+        }
+    }
+    steps
+}
+
 /// The key (`message_key`) of a reply's own copy, `copy`, when `key` is the one of the
 /// reply as it showed from Send, `shown`.
 fn taken_over(key: &str, shown: &str, copy: &str) -> Option<String> {
@@ -1599,6 +1641,36 @@ mod tests {
             Some(copy)
         );
         assert_eq!(taken_over(&shown, "on-its-way:77", "<x@y>"), None);
+    }
+
+    #[test]
+    fn a_draft_s_server_copy_takes_over_the_view_of_what_stood_in_for_it() {
+        let mut row = crate::data::Row::default();
+        row.header.message_id = "nimbra-stands-in:3".into();
+        let stood = message_key("a:dt1", &row, 0);
+        // Saved as a new thread on IMAP: the row is listed under it, still standing in.
+        let moved = message_key("a:dt2", &row, 0);
+        row.header.message_id = "<saved@example.com>".into();
+        let copy = message_key("a:dt2", &row, 0);
+        let pairs = [
+            (stood.clone(), moved.clone()),
+            (moved.clone(), copy.clone()),
+        ];
+        // One view, from what stood in to the copy, through the new thread.
+        assert_eq!(
+            handed_over(vec![stood.clone(), "a:x<y>".into()], &pairs),
+            vec![
+                (stood.clone(), moved.clone()),
+                (moved.clone(), copy.clone())
+            ]
+        );
+        // Already there: the copy's own view shows.
+        assert_eq!(
+            handed_over(vec![stood.clone(), copy.clone()], &pairs),
+            vec![(stood.clone(), moved.clone())]
+        );
+        // None stood in: nothing moves.
+        assert!(handed_over(vec!["a:x<y>".into()], &pairs).is_empty());
     }
 
     #[test]

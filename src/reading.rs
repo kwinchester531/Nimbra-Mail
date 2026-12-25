@@ -1420,6 +1420,8 @@ impl Nimbra {
         let notches = self.notches(viewport);
         self.mail_views.set_notches(notches);
         self.mail_views.take_over(&self.sent_copies);
+        self.mail_views
+            .hand_over(&std::mem::take(&mut self.stood_in));
         if !self
             .mail_views
             .sync(wanted, look, &account, zoom, shown, cover, window)
