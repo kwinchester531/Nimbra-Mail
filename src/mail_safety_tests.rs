@@ -249,3 +249,19 @@ fn send_now_answers_while_the_draft_is_still_being_saved() {
     wait(cx, Duration::from_secs(1));
     assert_eq!(sent(&work).len(), 1);
 }
+
+#[test]
+fn a_message_being_written_when_the_sign_in_expires_is_kept_for_its_drafts() {
+    let [work, _] = two_servers();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&work));
+    write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+    expire_shown(&nimbra, cx);
+    cx.run_until_parked();
+    assert!(nimbra.read_with(cx, |n, _| n.compose.is_none()), "closed");
+    assert_eq!(
+        unsent(&ids[0]),
+        1,
+        "kept for its Drafts at the next sign-in"
+    );
+}
