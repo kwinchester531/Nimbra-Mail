@@ -1566,6 +1566,10 @@ impl Nimbra {
         else {
             return false;
         };
+        let own: HashMap<String, Vec<String>> = cursors
+            .iter()
+            .map(|(id, _)| (id.clone(), self.own_addresses(id)))
+            .collect();
         let labels = self.label_ids();
         let every = view.is_every();
         let shown = self.account_id.clone();
@@ -1579,6 +1583,7 @@ impl Nimbra {
                     let mut ended = HashSet::new();
                     for (account, db, at) in asked {
                         let label = |name: &str| labels.id(Some(&account), name);
+                        let request = with_me(&request, &own, &account);
                         let rows = match &at {
                             Some(last) => db.search_after(&request, listing::PAGE, label, last),
                             None => db.search(&request, listing::PAGE, label),
@@ -1675,6 +1680,7 @@ impl Nimbra {
         if asked.is_empty() {
             return;
         }
+        let own = self.own_of(&asked);
         self.finder_coming.kept = true;
         let shown = self.account_id.clone();
         cx.spawn(async move |this, cx| {
@@ -1683,6 +1689,7 @@ impl Nimbra {
                     let mut mails: Vec<Mail> = Vec::new();
                     for (account, db) in asked {
                         let label = |name: &str| labels.id(Some(&account), name);
+                        let query = with_me(&query, &own, &account);
                         let rows = if messages {
                             db.search_messages(&query, FINDER_HITS, label)
                         } else {
@@ -1717,6 +1724,15 @@ impl Nimbra {
 }
 
 impl Nimbra {
+    /// The addresses each of these accounts sends from (`own_addresses`), for a search's
+    /// `from:me` (`with_me`).
+    fn own_of(&self, asked: &[(String, Arc<MailStore>)]) -> HashMap<String, Vec<String>> {
+        asked
+            .iter()
+            .map(|(id, _)| (id.clone(), self.own_addresses(id)))
+            .collect()
+    }
+
     /// Whether `account`'s mail service is holding it back: it said to slow down
     /// (`is_busy`), or it is Gmail over IMAP and said `System Error (Failure)`
     /// (`gmail_limit_said`), which from any other server is no limit. What waits a cooldown
@@ -1776,6 +1792,7 @@ impl Nimbra {
         if ids.is_empty() || asked.len() != ids.len() || !ids.iter().all(complete) {
             return false;
         }
+        let own = self.own_of(&asked);
         let labels = self.label_ids();
         let generation = self.account_gen;
         let shown = self.account_id.clone();
@@ -1783,6 +1800,7 @@ impl Nimbra {
             let mails = cx
                 .background_spawn(kept_search_rows(
                     asked,
+                    own,
                     request,
                     labels,
                     view.is_every(),
@@ -1858,6 +1876,7 @@ impl Nimbra {
         if asked.is_empty() {
             return;
         }
+        let own = self.own_of(&asked);
         let labels = self.label_ids();
         let generation = self.account_gen;
         let shown = self.account_id.clone();
@@ -1865,6 +1884,7 @@ impl Nimbra {
             let mails = cx
                 .background_spawn(kept_search_rows(
                     asked,
+                    own,
                     request,
                     labels,
                     view.is_every(),
@@ -1962,6 +1982,7 @@ impl Nimbra {
 /// Trash and Spam only when the search says to look there (`in:`), as the servers.
 async fn kept_search_rows(
     asked: Vec<(String, Arc<MailStore>)>,
+    own: HashMap<String, Vec<String>>,
     request: nimbra_core::query::Query,
     labels: LabelIds,
     every: bool,
@@ -1973,6 +1994,7 @@ async fn kept_search_rows(
     let mut mails: Vec<Mail> = Vec::new();
     for (account, db) in asked {
         let label = |name: &str| labels.id(Some(&account), name);
+        let request = with_me(&request, &own, &account);
         let rows = if messages {
             db.search_messages(&request, listing::PAGE, label)
         } else {
@@ -2006,6 +2028,20 @@ fn searchable(query: &nimbra_core::query::Query) -> nimbra_core::query::Query {
         }
     }
     query
+}
+
+/// `query` with `from:me` and the like as `account`'s own addresses (`Query::with_me`):
+/// the kept mail would take "me" as a word and find anyone whose name starts so.
+fn with_me(
+    query: &nimbra_core::query::Query,
+    own: &HashMap<String, Vec<String>>,
+    account: &str,
+) -> nimbra_core::query::Query {
+    let addresses: Vec<&str> = own
+        .get(account)
+        .map(|a| a.iter().map(String::as_str).collect())
+        .unwrap_or_default();
+    query.with_me(&addresses)
 }
 
 /// Whether a row with these labels is a search result: never a shared mailbox's
@@ -2045,6 +2081,7 @@ mod tests {
         let found = |text: &str| {
             futures::executor::block_on(kept_search_rows(
                 vec![("a".into(), db.clone())],
+                HashMap::new(),
                 finder::read_query(text).unwrap(),
                 LabelIds::default(),
                 false,
@@ -2056,6 +2093,17 @@ mod tests {
         assert_eq!(rows.len(), listing::PAGE, "a full page: there is more");
         assert!(rows.iter().all(|m| !m.labels.iter().any(|l| l == "TRASH")));
         assert_eq!(found("subject in:trash").len(), listing::PAGE);
+    }
+
+    #[test]
+    fn from_me_in_kept_mail_is_the_accounts_own_addresses() {
+        let own = HashMap::from([("a".to_string(), vec!["me@example.org".to_string()])]);
+        let query = finder::read_query("from:me").unwrap();
+        assert_eq!(
+            with_me(&query, &own, "a").to_string(),
+            "from:me@example.org"
+        );
+        assert_eq!(with_me(&query, &own, "b").to_string(), "from:me");
     }
 
     #[test]
