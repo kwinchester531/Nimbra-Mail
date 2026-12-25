@@ -89,6 +89,7 @@
 - **A draft you just closed opens again at once,** with your last edits. Edit draft and a double-click did nothing until it was saved. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Windows: Nimbra notices at once when the network goes away or comes back.** A message sent with no network says right away that it waits, and mail is checked as soon as you are online again. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A search of downloaded mail counts exactly.** With all your mail downloaded, “See all results” and the list's header showed the server's estimate, which could be far off. They now show how many there are. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A notice and the Undo pill no longer cover each other.** With a notice showing, sending or undoing something put the pill on top of it. The notice now moves up, and both can be read. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
