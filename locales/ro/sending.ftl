@@ -61,6 +61,13 @@ sending-why-in-drafts = { $why } Este în Ciorne.
 sending-why-kept = { $why } Este păstrat pe acest { -device }.
 sending-why-lost = { $why } Nu a putut fi salvat nicăieri, așa că se pierde dacă închideți aplicația.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Mesajul nu va fi trimis. Va ajunge în Ciorne când revine conexiunea.
+       *[other] Mesajele nu vor fi trimise. Vor ajunge în Ciorne când revine conexiunea.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Un mesaj
 sending-quoted-subject = „{ $subject }”

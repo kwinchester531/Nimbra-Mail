@@ -58,6 +58,12 @@ sending-why-in-drafts = { $why } 임시 보관함에 있습니다.
 sending-why-kept = { $why } 이 { -device }에 보관되어 있습니다.
 sending-why-lost = { $why } 아무 곳에도 저장할 수 없었으므로 종료하면 사라집니다.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+       *[other] 메시지를 보내지 않습니다. 연결되면 임시 보관함에 저장됩니다.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = 메시지
 sending-quoted-subject = “{ $subject }”

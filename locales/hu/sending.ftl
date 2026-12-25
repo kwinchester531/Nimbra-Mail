@@ -59,6 +59,13 @@ sending-why-in-drafts = { $why } A Piszkozatokban van.
 sending-why-kept = { $why } Ezen a { -device } van tárolva.
 sending-why-lost = { $why } Sehová sem sikerült menteni, így kilépéskor elvész.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Az üzenet nem megy el. A Piszkozatokba kerül, amikor visszatér a kapcsolat.
+       *[other] Az üzenetek nem mennek el. A Piszkozatokba kerülnek, amikor visszatér a kapcsolat.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Egy üzenet
 sending-quoted-subject = „{ $subject }”

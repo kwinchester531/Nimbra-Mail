@@ -59,6 +59,13 @@ sending-why-in-drafts = { $why } Den ligger i Kladder.
 sending-why-kept = { $why } Den gemmes på denne { -device }.
 sending-why-lost = { $why } Den kunne ikke gemmes nogen steder, så den går tabt, hvis du afslutter.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Beskeden sendes ikke. Den lægges i Kladder, når forbindelsen er tilbage.
+       *[other] Beskederne sendes ikke. De lægges i Kladder, når forbindelsen er tilbage.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = En besked
 sending-quoted-subject = “{ $subject }”

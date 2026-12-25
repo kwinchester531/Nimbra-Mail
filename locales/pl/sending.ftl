@@ -63,6 +63,13 @@ sending-why-in-drafts = { $why } Jest w wersjach roboczych.
 sending-why-kept = { $why } Jest zachowana na tym { -device }.
 sending-why-lost = { $why } Nie udało się jej nigdzie zapisać, więc zamknięcie aplikacji oznacza jej utratę.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Wiadomość nie zostanie wysłana. Trafi do wersji roboczych, gdy połączenie wróci.
+       *[other] Wiadomości nie zostaną wysłane. Trafią do wersji roboczych, gdy połączenie wróci.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Wiadomość
 sending-quoted-subject = Wiadomość „{ $subject }”

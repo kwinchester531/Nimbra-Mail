@@ -59,6 +59,13 @@ sending-why-in-drafts = { $why } Taslaklarda duruyor.
 sending-why-kept = { $why } Bu { -device } üzerinde tutuluyor.
 sending-why-lost = { $why } Hiçbir yere kaydedilemedi; uygulamadan çıkarsanız kaybolur.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] İleti gönderilmeyecek. Bağlantı geri geldiğinde Taslaklara kaydedilecek.
+       *[other] İletiler gönderilmeyecek. Bağlantı geri geldiğinde Taslaklara kaydedilecek.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Bir ileti
 sending-quoted-subject = “{ $subject }”

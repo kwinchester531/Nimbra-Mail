@@ -59,6 +59,13 @@ sending-why-in-drafts = { $why } Βρίσκεται στα Πρόχειρα.
 sending-why-kept = { $why } Φυλάσσεται σε αυτόν τον { -device }.
 sending-why-lost = { $why } Δεν ήταν δυνατό να αποθηκευτεί πουθενά, οπότε θα χαθεί αν κλείσετε την εφαρμογή.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Το μήνυμα δεν θα σταλεί. Θα μπει στα Πρόχειρα μόλις επανέλθει η σύνδεση.
+       *[other] Τα μηνύματα δεν θα σταλούν. Θα μπουν στα Πρόχειρα μόλις επανέλθει η σύνδεση.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Ένα μήνυμα
 sending-quoted-subject = «{ $subject }»

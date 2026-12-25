@@ -3398,7 +3398,11 @@ impl Nimbra {
                 return false;
             }
             Some(DraftHolder::Sending) => {
-                self.tell(t!("scheduling-being-sent"));
+                self.tell(if self.goes_to_drafts(&whose, &draft.id) {
+                    t!("sending-called-back", n = 1)
+                } else {
+                    t!("scheduling-being-sent")
+                });
                 cx.notify();
                 return false;
             }

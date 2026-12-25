@@ -59,6 +59,13 @@ sending-why-in-drafts = { $why } Det ligger i Utkast.
 sending-why-kept = { $why } Det sparas på din { -device }.
 sending-why-lost = { $why } Det kunde inte sparas någonstans, så det går förlorat om du avslutar.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Meddelandet skickas inte. Det läggs i Utkast när anslutningen är tillbaka.
+       *[other] Meddelandena skickas inte. De läggs i Utkast när anslutningen är tillbaka.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Ett meddelande
 sending-quoted-subject = ”{ $subject }”
