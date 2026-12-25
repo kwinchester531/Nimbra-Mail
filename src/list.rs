@@ -1025,20 +1025,10 @@ impl Nimbra {
         let text = self.row_text();
         let width = self.list_w();
         let line = ((width - 120.) / text.char_w()).max(8.) as usize;
-        // On a narrow list the tag gives way so the sender's name stays readable.
-        let tag = row_tag(
-            t,
-            m,
-            self.first_label(m).map(|(index, label)| {
-                let account = self.account_of(m);
-                (
-                    self.label_shown(account, &label.name),
-                    self.label_tint(t, account, index),
-                )
-            }),
-        )
-        // By the list's width, not the text's: the pill keeps its own size.
-        .filter(|_| width - 120. >= 36. * 7.4);
+        // A sample mail's own tag. A thread's labels are fitted with the rest below.
+        let tag = row_tag(t, m, None)
+            // By the list's width, not the text's: the pill keeps its own size.
+            .filter(|_| width - 120. >= 36. * 7.4);
         // In search results, the mailbox each one is in (Inbox, Sent…, or Done when it has
         // no label or folder to say where), before its labels: the list mixes them. On
         // every row, as many more labels as there is room for, so a row says all it is
@@ -1057,8 +1047,9 @@ impl Nimbra {
         .then(|| t!("list-row-draft"));
         let account = self.account_of(m);
         let others: Vec<(SharedString, Hsla)> = if roomy && m.tag.is_none() {
-            self.more_labels(m)
+            self.first_label(m)
                 .into_iter()
+                .chain(self.more_labels(m))
                 .map(|(index, label)| {
                     (
                         short(self.label_shown(account, &label.name), 18),
@@ -1091,10 +1082,15 @@ impl Nimbra {
             } else {
                 draft.as_ref().map_or(0, |word| word.chars().count() + 6)
             };
+        // The names come first: on stacked lines the labels have what the sender's (or
+        // senders') names leave, up to 24 characters of them, so a narrow list shows "+N"
+        // rather than "Glen,…".
+        let (sender, more) = self.row_names(m);
         let kept = if text.one_line {
             sender_column(width) + 30. * text.char_w()
         } else {
-            16. * text.char_w()
+            let names = sender.chars().count() + more.as_ref().map_or(0, |m| m.len() + 1);
+            names.clamp(8, 24) as f32 * text.char_w()
         };
         // On stacked lines the quick actions come over the end of the sender's line under
         // the pointer, past the time's room: the labels stop short of them, so "+N" is never
@@ -1171,7 +1167,6 @@ impl Nimbra {
         let subject = short(&subject, subject_max);
         // A search's words, lit in its rows; the preview starts where they are found.
         let found: &[String] = if search { &self.search_words } else { &[] };
-        let (sender, more) = self.row_names(m);
         let sender_max = sender_max.saturating_sub(more.as_ref().map_or(0, |m| m.len() + 1));
         // On lines of its own the start of the email wraps to two lines; beside the
         // subject, what the subject leaves.
