@@ -99,6 +99,50 @@ pub(super) fn quiet_failure(busy: bool) -> bool {
 /// control character, which no server token has.
 const KEPT_MARK: &str = "\u{1}kept:";
 
+/// Where a search's next page starts in the kept mail, as kept among the next-page tokens
+/// (`load_more_kept_search`): each account searched with its last row listed, or none
+/// when none of its rows is listed yet. An account with no more is left out.
+const KEPT_SEARCH_MARK: &str = "\u{1}kept-search:";
+
+type SearchCursors = Vec<(String, Option<String>)>;
+
+pub(super) fn kept_search_token(cursors: &SearchCursors) -> Option<String> {
+    (!cursors.is_empty()).then(|| {
+        format!(
+            "{KEPT_SEARCH_MARK}{}",
+            serde_json::to_string(cursors).unwrap_or_default()
+        )
+    })
+}
+
+/// The cursors of a kept search's next page, in a next-page token, when it is one.
+pub(super) fn as_kept_search(token: &str) -> Option<SearchCursors> {
+    serde_json::from_str(token.strip_prefix(KEPT_SEARCH_MARK)?).ok()
+}
+
+/// Each account's cursor once `listed` (newest first, `account_of` each) are shown after
+/// `before`: its last row listed, or where it was. Accounts `ended` (they had no more) are
+/// left out.
+fn cursors_after(
+    before: &SearchCursors,
+    listed: &[Mail],
+    account_of: impl Fn(&Mail) -> String,
+    ended: &HashSet<String>,
+) -> SearchCursors {
+    before
+        .iter()
+        .filter(|(account, _)| !ended.contains(account))
+        .map(|(account, at)| {
+            let last = listed
+                .iter()
+                .rev()
+                .find(|m| account_of(m) == *account)
+                .and_then(|m| m.id.clone());
+            (account.clone(), last.or_else(|| at.clone()))
+        })
+        .collect()
+}
+
 /// The store's cursor, as kept among the next-page tokens.
 pub(super) fn kept_token(cursor: &str) -> String {
     format!("{KEPT_MARK}{cursor}")
@@ -1510,6 +1554,103 @@ impl Nimbra {
         true
     }
 
+    /// The next page of a search answered from the kept mail alone (`search_kept_only`):
+    /// each account's next matches after its cursor (`as_kept_search`), newest first, a page
+    /// of them. False when it cannot be asked.
+    pub(super) fn load_more_kept_search(&mut self, token: String, cx: &mut Context<Self>) -> bool {
+        let Some(cursors) = as_kept_search(&token) else {
+            return false;
+        };
+        let view = self.mailbox;
+        let query = self.query.clone();
+        let Some(request) = finder::read_query(&query) else {
+            return false;
+        };
+        let request = searchable(&request);
+        let Some(asked) = cursors
+            .iter()
+            .map(|(id, at)| Some((id.clone(), self.db_of(id)?, at.clone())))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        let labels = self.label_ids();
+        let every = view.is_every();
+        let shown = self.account_id.clone();
+        let generation = self.account_gen;
+        self.loading_more = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move {
+                    let mut mails = Vec::new();
+                    let mut ended = HashSet::new();
+                    for (account, db, at) in asked {
+                        let label = |name: &str| labels.id(Some(&account), name);
+                        let rows = match &at {
+                            Some(last) => db.search_after(&request, listing::PAGE, label, last),
+                            None => db.search(&request, listing::PAGE, label),
+                        }?;
+                        if rows.len() < listing::PAGE {
+                            ended.insert(account.clone());
+                        }
+                        let mark = (every || account != shown).then_some(account.as_str());
+                        mails.extend(rows.into_iter().map(|row| kept_mail(row, mark)));
+                    }
+                    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
+                    // Past the page: an account's rows not taken are asked for again next.
+                    let cut = mails.len() > listing::PAGE;
+                    mails.truncate(listing::PAGE);
+                    if cut {
+                        ended.clear();
+                    }
+                    anyhow::Ok((mails, ended))
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.account_gen != generation {
+                    return;
+                }
+                this.loading_more = false;
+                if this.mailbox != view
+                    || this.query != query
+                    || this.next_pages.get(&view) != Some(&token)
+                {
+                    cx.notify();
+                    return;
+                }
+                match found {
+                    Ok((mails, ended)) => {
+                        let next = cursors_after(
+                            &cursors,
+                            &mails,
+                            |m| this.account_of(m).to_string(),
+                            &ended,
+                        );
+                        match kept_search_token(&next).filter(|_| !mails.is_empty()) {
+                            Some(next) => this.next_pages.insert(view, next),
+                            None => this.next_pages.remove(&view),
+                        };
+                        let known: HashSet<_> =
+                            this.mails.iter().map(|m| this.thread_key(m)).collect();
+                        let fresh: Vec<Mail> = mails
+                            .into_iter()
+                            .filter(|m| !known.contains(&this.thread_key(m)))
+                            .collect();
+                        this.done.extend(std::iter::repeat_n(false, fresh.len()));
+                        this.mails.extend(fresh);
+                        this.cache.insert(this.mailbox, this.listed_light());
+                    }
+                    Err(error) => this.page_failed(view, error, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        true
+    }
+
     /// Whether the kept mail answers a search of `view` with its messages kept one by one: a
     /// list of messages, beside the servers' messages. Offline, the kept conversations stand
     /// in for them, as more of the mail is kept so.
@@ -1527,6 +1668,7 @@ impl Nimbra {
         };
         let labels = self.label_ids();
         let anywhere = query.has_place();
+        let query = searchable(&query);
         let scope = self.scope();
         // Every account is the Space shown's: never another Space's kept mail.
         let asked: Vec<(String, Arc<MailStore>)> = self
@@ -1660,17 +1802,29 @@ impl Nimbra {
                 if this.account_gen != generation || this.mailbox != view || this.query != query {
                     return;
                 }
-                if mails.len() >= listing::PAGE {
-                    // More than a page: the servers count and page it.
-                    this.server_search = Some(query);
-                    this.fetch_inbox(cx);
-                    return;
-                }
+                let full = mails.len() >= listing::PAGE;
                 eprintln!(
                     "nimbra: Search from the kept mail alone ({} threads)",
                     mails.len()
                 );
-                this.search_total = Some((query, (mails.len(), true)));
+                // A full page goes on from the kept mail as the list is scrolled; its total
+                // is the servers' count until the last page is in (`search_total`).
+                let start: SearchCursors = ids.iter().map(|id| (id.clone(), None)).collect();
+                let cursors = cursors_after(
+                    &start,
+                    &mails,
+                    |m| this.account_of(m).to_string(),
+                    &HashSet::new(),
+                );
+                match kept_search_token(&cursors).filter(|_| full) {
+                    Some(token) => {
+                        this.next_pages.insert(view, token);
+                    }
+                    None => {
+                        this.next_pages.remove(&view);
+                        this.search_total = Some((query, (mails.len(), true)));
+                    }
+                }
                 this.install(mails, cx);
                 this.status = Status::Ready;
                 cx.notify();
@@ -1823,6 +1977,7 @@ async fn kept_search_rows(
     messages: bool,
 ) -> Vec<Mail> {
     let anywhere = request.has_place();
+    let request = searchable(&request);
     let mut mails: Vec<Mail> = Vec::new();
     for (account, db) in asked {
         let label = |name: &str| labels.id(Some(&account), name);
@@ -1844,6 +1999,23 @@ async fn kept_search_rows(
     mails
 }
 
+/// `query` as the kept mail is asked it: without `in:`, Trash and Spam left out by the
+/// search itself (`hidden_from_search`), so a page is filled past newer mail in them rather
+/// than cut short when they are dropped after (and taken for the whole answer).
+fn searchable(query: &nimbra_core::query::Query) -> nimbra_core::query::Query {
+    use nimbra_core::query::{Group, Place, Term, What};
+    let mut query = query.clone();
+    if !query.has_place() {
+        for place in [Place::Trash, Place::Spam] {
+            query.groups.push(Group(vec![Term {
+                not: true,
+                what: What::In(place),
+            }]));
+        }
+    }
+    query
+}
+
 /// Whether a row with these labels is a search result: never a shared mailbox's
 /// (`mail::SHARED`), which is listed in its own folders alone; one in Trash or Spam only
 /// when the search looks there (`anywhere`, `hidden_from_search`).
@@ -1861,6 +2033,38 @@ fn hidden_from_search(labels: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_of_kept_mail_fills_its_page_past_newer_trash() {
+        use nimbra_core::testing::Fake;
+        let fake = Fake::new("me@example.com");
+        let now = nimbra_core::query::midnight(nimbra_core::query::today()) * 1000;
+        // The newest matches deleted, older ones in the inbox.
+        for n in 0..40 {
+            fake.add(Fake::thread(&format!("t{n}"), &["TRASH"], now - n * 60_000));
+        }
+        for n in 40..140 {
+            fake.add(Fake::thread(&format!("i{n}"), &["INBOX"], now - n * 60_000));
+        }
+        let db = MailStore::temp();
+        let page = nimbra_core::mailstore::page;
+        page(&*fake, &db, View::Inbox, None, None, 200).unwrap();
+        page(&*fake, &db, View::Trash, None, None, 200).unwrap();
+        let found = |text: &str| {
+            futures::executor::block_on(kept_search_rows(
+                vec![("a".into(), db.clone())],
+                finder::read_query(text).unwrap(),
+                LabelIds::default(),
+                false,
+                "a".into(),
+                false,
+            ))
+        };
+        let rows = found("subject");
+        assert_eq!(rows.len(), listing::PAGE, "a full page: there is more");
+        assert!(rows.iter().all(|m| !m.labels.iter().any(|l| l == "TRASH")));
+        assert_eq!(found("subject in:trash").len(), listing::PAGE);
+    }
 
     #[test]
     fn in_anywhere_says_where_to_look_not_what_to_find() {

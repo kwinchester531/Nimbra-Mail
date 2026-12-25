@@ -5246,6 +5246,14 @@ impl Nimbra {
             }
             return;
         }
+        if let Some(token) = self.more().cloned()
+            && kept::as_kept_search(&token).is_some()
+        {
+            if !self.load_more_kept_search(token, cx) {
+                self.more_failed.insert(self.mailbox);
+            }
+            return;
+        }
         // With threads cleared from the list, what follows moved up, and a page token from
         // before could start past it: ask from the top, once the clearing is through, for
         // as many as are listed and a page. Rows already read cost nothing.
