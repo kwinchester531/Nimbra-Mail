@@ -462,6 +462,11 @@ impl Nimbra {
     /// and brings it up to date.
     fn show_listed(&mut self, view: View, known: Option<Vec<Mail>>, cx: &mut Context<Self>) {
         let mut known = known.map(crate::data::flatten_mails);
+        // Drafts never kept here yet, with drafts written here that its server has not
+        // listed (or cannot be reached for: kept on this computer): those show at once.
+        if known.is_none() && view == View::Drafts && self.local_waiting() > 0 {
+            known = Some(Vec::new());
+        }
         // With what was changed here since it was kept (`pending`).
         if let Some(mails) = known.as_mut() {
             let shown = self.account_id.clone();

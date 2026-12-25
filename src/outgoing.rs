@@ -1087,6 +1087,40 @@ impl Nimbra {
         .detach();
     }
 
+    /// A message that was being written at quit (or kept on this computer, its server not
+    /// answering) goes to Drafts. When the server still cannot take it, it stays on disk
+    /// and is saved again with the drafts kept here (`retry_local_drafts`).
+    fn pick_up_writing(&mut self, job: Arc<Job>, why: String, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let saving = job.clone();
+            let saved = cx
+                .background_executor()
+                .spawn(async move { saving.to_drafts() })
+                .await;
+            this.update(cx, |this, cx| {
+                let said = if saved {
+                    this.tally.touch(&job.account);
+                    t!("sending-why-in-drafts", why = why)
+                } else if job.kept() {
+                    // Shown in Drafts (and its conversation) as kept here, as it was before
+                    // quitting; saved again until the server has it.
+                    if !this.restore_local(job.clone(), cx) {
+                        this.local_left.push(job);
+                    }
+                    this.retry_local_later(cx);
+                    t!("sending-why-saved-locally", why = why)
+                } else {
+                    this.stranded.push(job);
+                    t!("sending-why-lost", why = why)
+                };
+                this.tell_failure(said);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// A message found in the store: quit, a crash or a switch of accounts got in its way.
     pub(super) fn pick_up_send(&mut self, job: Arc<Job>, cx: &mut Context<Self>) {
         use crate::outbox::PickUp;
@@ -1112,7 +1146,7 @@ impl Nimbra {
                 cx,
             ),
             PickUp::Writing => {
-                self.send_to_drafts(job, t!("sending-quit-writing", what = what).to_string(), cx)
+                self.pick_up_writing(job, t!("sending-quit-writing", what = what).to_string(), cx)
             }
             PickUp::Unscheduled => self.send_to_drafts(
                 job,
@@ -1342,6 +1376,11 @@ impl Nimbra {
             let unsaved = composer.saving || (composer.dirty() && composer.has_content(cx));
             if at.is_none() && !unsaved {
                 continue;
+            }
+            // Kept on this computer already: the copy written now, as it is at quit, takes
+            // its place, so the next launch finds one.
+            if let Some(kept) = &composer.local_job {
+                kept.forget();
             }
             let account = composer.account.clone().unwrap_or(self.account_id.clone());
             let client = self.client_for(composer.account.as_deref());
