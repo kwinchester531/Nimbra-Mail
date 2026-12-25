@@ -3434,7 +3434,7 @@ impl Nimbra {
             .update(cx, |input, cx| input.set(draft.subject, usize::MAX, cx));
         // One field per line of the part the user wrote.
         // (The plain fields have no signature apart: a draft's stays in its text there.)
-        for (n, text) in draft.body.lines().take(400).enumerate() {
+        for (n, text) in draft.body.lines().enumerate() {
             let text = text.to_string();
             if n == 0 {
                 composer.lines[0].update(cx, |input, cx| input.set(text, 0, cx));
@@ -4141,6 +4141,16 @@ impl Nimbra {
     pub(super) fn close_compose(&mut self, cx: &mut Context<Self>) {
         self.compose_ask = false;
         self.pending_focus = Some(self.focus.clone());
+        // A draft saved before and erased since: closing it discards it (with Undo), as
+        // saving it empty would keep an empty draft, and not saving it the erased text.
+        if self
+            .compose
+            .as_ref()
+            .is_some_and(|c| c.draft_id.is_some() && c.dirty() && !c.sending && !c.has_content(cx))
+        {
+            self.discard_compose(cx);
+            return;
+        }
         let Some(mut composer) = self.compose.take() else {
             return;
         };

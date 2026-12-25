@@ -4419,6 +4419,9 @@ impl Nimbra {
         if !self.discarding.remove(&key) {
             return;
         }
+        // Saved here: deleted by its id, which a save keeps, as its thread may have just
+        // changed and not be found yet (`prefetch_draft`).
+        let by_id = self.saved_drafts.get(&key).cloned();
         let (thread, account) = key;
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
@@ -4428,16 +4431,29 @@ impl Nimbra {
                     let thread = thread.clone();
                     async move {
                         let _working = working;
+                        let delete = |id: String| client.delete_draft(&id).map(|()| id);
                         // A row of one message (conversations off) names its thread.
-                        client
-                            .draft_for_thread(mail::thread_of_row(&thread))
-                            .and_then(|draft| client.delete_draft(&draft.id))
+                        let by_thread = || {
+                            client
+                                .draft_for_thread(mail::thread_of_row(&thread))
+                                .and_then(|draft| delete(draft.id))
+                        };
+                        match by_id.map(delete) {
+                            // Gone since (sent, say): the draft its thread has now.
+                            Some(Err(error)) if mail::is_gone(&error) => by_thread(),
+                            Some(deleted) => deleted,
+                            None => by_thread(),
+                        }
                     }
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.tally.touch(&account);
                 this.recount_drafts_soon(&account, cx);
+                // Deleted: nothing is left to send at its time.
+                if let Ok(id) = &result {
+                    this.draft_used(&account, id, cx);
+                }
                 if let Err(error) = result
                     && !mail::is_gone(&error)
                     && !error.is::<mail::DraftGone>()
