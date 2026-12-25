@@ -1352,6 +1352,32 @@ impl Nimbra {
         }
     }
 
+    /// A thread just deleted for good leaves the store. One with messages outside Trash and
+    /// Spam (a reply that came since, the user's own in Sent) is checked again, as those stay.
+    pub(super) fn forget_deleted(&self, account: &str, id: &str, cx: &mut Context<Self>) {
+        let (Some(db), Some(client)) = (self.db_of(account), self.client_for(Some(account))) else {
+            return;
+        };
+        let (account, id) = (account.to_string(), id.to_string());
+        cx.spawn(async move |this, cx| {
+            let asked = id.clone();
+            let whole = cx
+                .background_executor()
+                .spawn(async move { db.forget_deleted(&asked) })
+                .await;
+            match whole {
+                Ok(true) => {}
+                Ok(false) => {
+                    this.update(cx, |this, cx| this.recheck_kept(&account, client, id, cx))
+                        .ok();
+                }
+                // Left in the store, it would be listed again: said, at least.
+                Err(_) => eprintln!("nimbra: a deleted thread could not leave the kept mail"),
+            }
+        })
+        .detach();
+    }
+
     /// Keeps the messages of a thread just loaded, so it opens at once later, offline
     /// too. Without waiting. Never a reply on its way shown there (`outgoing::kept_row`).
     pub(super) fn keep_loaded(&self, account: &str, row: &crate::data::Row) {

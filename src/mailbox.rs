@@ -2444,7 +2444,8 @@ impl Nimbra {
                         let every =
                             nimbra_core::watching::check_interval(this.settings.check_every);
                         // Sooner while changes wait there for a connection.
-                        let waiting = !this.away_waiting.is_empty();
+                        let mail = |job: &Arc<Job>| job.account != this.account_id;
+                        let waiting = !this.away_waiting.is_empty() || this.queue.iter().any(mail);
                         if waiting {
                             crate::outbox::RETRY_EVERY
                         } else {
@@ -4911,7 +4912,9 @@ impl Nimbra {
     ) -> Option<Going> {
         let made: Vec<_> = ids.iter().map(|id| (id.clone(), action.clone())).collect();
         let waits = if account == self.account_id {
-            let queued = |(id, _): &(String, outbox::Action)| ids.contains(id);
+            // Emptying Trash waits for every change: one may be restoring what is in it.
+            let empties = matches!(action, outbox::Action::Empty(_));
+            let queued = |(id, _): &(String, outbox::Action)| empties || ids.contains(id);
             self.outbox.changes.iter().any(queued)
         } else {
             self.away_waiting.contains(account)

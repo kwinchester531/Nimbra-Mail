@@ -25,7 +25,6 @@ sending-not-sent-error = Δεν στάλθηκε: { $error }
 sending-offline-queued = Είστε εκτός σύνδεσης. Το μήνυμα θα σταλεί μόλις επανέλθει η σύνδεση.
 sending-offline-not-kept = Είστε εκτός σύνδεσης και το μήνυμα δεν μπορεί να φυλαχτεί σε αυτόν τον { -device }. Μην κλείσετε την εφαρμογή μέχρι να σταλεί.
 sending-busy-queued = Ο διακομιστής αλληλογραφίας είναι απασχολημένος. Το μήνυμα θα σταλεί σε λίγο.
-sending-when-account-opens = Το «{ $subject }» θα σταλεί την επόμενη φορά που θα ανοίξετε τον λογαριασμό του.
 
 # Back online after waiting. { $unsure } is "yes" when the message may already have gone
 # out; { $saved } is "yes" when it was saved to Drafts.
