@@ -4421,6 +4421,9 @@ impl Nimbra {
         if !self.discarding.remove(&key) {
             return;
         }
+        // Saved here: deleted by its id, which a save keeps, as its thread may have just
+        // changed and not be found yet (`prefetch_draft`).
+        let by_id = self.saved_drafts.get(&key).cloned();
         let (thread, account) = key;
         let working = self.writes.begin();
         cx.spawn(async move |this, cx| {
@@ -4430,6 +4433,13 @@ impl Nimbra {
                     let thread = thread.clone();
                     async move {
                         let _working = working;
+                        if let Some(id) = by_id {
+                            match client.delete_draft(&id) {
+                                // Gone since (sent, say): the draft its thread has now.
+                                Err(error) if mail::is_gone(&error) => {}
+                                deleted => return anyhow::Ok((id, deleted)),
+                            }
+                        }
                         // A row of one message (conversations off) names its thread.
                         let draft = client.draft_for_thread(mail::thread_of_row(&thread))?;
                         let deleted = client.delete_draft(&draft.id);
