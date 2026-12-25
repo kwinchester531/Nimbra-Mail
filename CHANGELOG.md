@@ -83,6 +83,7 @@
 - **Closing a window no longer quits Nimbra on a Mac with a Touch Bar.** Closing Settings, a menu or another window could make the app crash. Thanks, [tashimotor](https://github.com/tashimotor).
 - **A long draft keeps its end.** A draft of more than 400 lines opened from Drafts lost the rest, and the next save kept it that way. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A draft you erase is gone.** Emptying a saved draft and closing it left the old text in Drafts, or an empty draft. It is now discarded, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Deleting a draft just after writing it works.** Right after it was saved, it could stay in Drafts. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 

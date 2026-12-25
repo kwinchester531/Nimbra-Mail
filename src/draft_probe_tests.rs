@@ -153,3 +153,32 @@ fn a_draft_erased_while_it_is_first_being_saved_is_not_kept() {
     wait(cx, Duration::from_secs(30));
     assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
 }
+
+#[test]
+fn a_draft_deleted_in_drafts_just_after_a_save_moved_it_is_deleted() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    edit_in_drafts(&nimbra, "dt1", cx);
+    nimbra.update(cx, |n, cx| type_at_end(n, ", or one", cx));
+    wait(cx, Duration::from_secs(5));
+    let thread = fake.draft_threads.lock().unwrap().get("d1").cloned();
+    let thread = thread.expect("saved");
+    assert_ne!(
+        thread, "dt1",
+        "a draft that is no reply is in a new thread at each save"
+    );
+    nimbra.update(cx, |n, cx| n.close_compose(cx));
+    cx.run_until_parked();
+    // As Gmail does for a moment after a save: not found by its new thread yet, only by
+    // its id.
+    fake.draft_threads.lock().unwrap().clear();
+    nimbra.update(cx, |n, cx| {
+        let row = n
+            .row_of(&thread, &n.account_id.clone())
+            .expect("listed by its thread");
+        n.trash_thread(row, cx);
+    });
+    wait(cx, Duration::from_secs(10));
+    assert!(drafts(&fake).is_empty(), "deleted");
+}
