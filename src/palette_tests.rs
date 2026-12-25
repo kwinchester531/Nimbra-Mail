@@ -54,6 +54,27 @@ fn a_mailbox_found_by_its_name_opens_on_return() {
     assert!(nimbra.read_with(cx, |n, _| n.mailbox.base() == View::Sent));
 }
 
+/// An empty mailbox has no list, but the palette still shows over it and takes the keys:
+/// its field has the keyboard, so a palette not drawn would leave every key with nothing.
+#[test]
+fn the_palette_opens_over_an_empty_mailbox() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server()]);
+    nimbra.update(cx, |nimbra, cx| nimbra.select_mailbox(View::Spam, cx));
+    cx.run_until_parked();
+    assert!(rows(&nimbra, cx).is_empty(), "nothing in Spam");
+    cx.simulate_keystrokes("secondary-k escape");
+    cx.run_until_parked();
+    assert!(
+        !nimbra.read_with(cx, |n, _| n.palette),
+        "Esc closes the palette"
+    );
+    palette(&nimbra, cx, "sent");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(nimbra.read_with(cx, |n, _| n.mailbox.base() == View::Sent));
+}
+
 #[test]
 fn words_no_command_has_search_the_mail() {
     let mut app = gpui::TestAppContext::single();

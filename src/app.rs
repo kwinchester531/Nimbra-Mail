@@ -6916,7 +6916,7 @@ impl Nimbra {
             // A press on a row, with Swipe with the mouse on, followed anywhere in the
             // window (`swiping.rs`). Whether or not the sidebar is on screen.
             .when(self.swipes.mouse, |d| d.child(self.mouse_swipe_events(cx)))
-            .when(self.palette && !empty, |d| d.child(self.palette(&t, cx)))
+            .when(self.palette, |d| d.child(self.palette(&t, cx)))
             .when(
                 self.compose.is_some() && !composing_elsewhere && !self.compose_docked(),
                 |d| d.child(self.compose_view(&t, viewport, None, false, cx)),
