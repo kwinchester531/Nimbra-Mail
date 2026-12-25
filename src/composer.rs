@@ -884,7 +884,15 @@ impl Composer {
             || !self.kept.is_empty()
             || [&self.to, &self.cc, &self.bcc, &self.subject]
                 .iter()
-                .chain(self.lines.iter().collect::<Vec<_>>().iter())
+                // The plain lines only where they are what is written: beside the editor
+                // they keep the text a draft opened with (`edit_draft`), erased or not.
+                .chain(
+                    self.lines
+                        .iter()
+                        .filter(|_| !self.rich)
+                        .collect::<Vec<_>>()
+                        .iter(),
+                )
                 .any(|input| !input.read(cx).text().trim().is_empty())
     }
 
@@ -4548,6 +4556,16 @@ impl Nimbra {
     pub(super) fn close_compose(&mut self, cx: &mut Context<Self>) {
         self.compose_ask = false;
         self.pending_focus = Some(self.focus.clone());
+        // A draft saved before and erased since: closing it discards it (with Undo), as
+        // saving it empty would keep an empty draft, and not saving it the erased text.
+        if self
+            .compose
+            .as_ref()
+            .is_some_and(|c| c.draft_id.is_some() && c.dirty() && !c.sending && !c.has_content(cx))
+        {
+            self.discard_compose(cx);
+            return;
+        }
         let Some(mut composer) = self.compose.take() else {
             return;
         };
