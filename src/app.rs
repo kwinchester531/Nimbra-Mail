@@ -78,6 +78,8 @@ pub(crate) use composer::pill_bindings as compose_pill_bindings;
 use composer::*;
 pub(crate) use labels::sheet_bindings as label_sheet_bindings;
 
+#[path = "local_drafts.rs"]
+mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
@@ -226,6 +228,9 @@ mod first_sync_tests;
 #[path = "kept_rows_tests.rs"]
 mod kept_rows_tests;
 #[cfg(test)]
+#[path = "local_drafts_tests.rs"]
+mod local_drafts_tests;
+#[cfg(test)]
 #[path = "mail_safety_tests.rs"]
 mod mail_safety_tests;
 #[cfg(test)]
@@ -345,6 +350,10 @@ actions!(
         SaveDraft,
         ToggleFullCompose,
         AttachFiles,
+        /// Shows the message's Cc and Bcc fields, with the keyboard in Cc, or hides them.
+        ToggleCcBcc,
+        /// The search panel's Trash and Spam switch (`finder.rs`).
+        SearchAnywhere,
         SendLaterMenu,
         ToggleOriginal,
         /// A summary of the open conversation from the user's own model (`ai_ui`).
@@ -1175,6 +1184,12 @@ pub struct Nimbra {
     /// until Drafts is listed again, by row id: Edit draft on such a row brings its
     /// composer back, as Gmail does not know the row's id.
     closed_drafts: Vec<(String, Composer)>,
+    /// The closed drafts kept on this computer that their server has not taken yet.
+    local_drafts: Vec<local_drafts::LocalDraft>,
+    /// Those being saved at this moment, and whether each was deleted meanwhile.
+    local_asked: Vec<(Arc<Job>, bool)>,
+    /// The open ones are saved again on a timer (`retry_local_later`).
+    local_retrying: bool,
     /// The message the last one opened here took the place of, while Undo can bring it
     /// back (`replace_compose`).
     replaced: Option<composer::Replaced>,
@@ -2336,7 +2351,6 @@ impl Nimbra {
             InputEvent::Up => this.finder_step(-1, cx),
             InputEvent::Enter => this.finder_open_selected(cx),
             InputEvent::BackspaceAtStart => this.drop_place(cx),
-            InputEvent::AltTab => this.toggle_anywhere(cx),
             _ => {}
         });
         let palette_input = cx.new(|cx| {
@@ -2356,7 +2370,7 @@ impl Nimbra {
                     InputEvent::Up | InputEvent::BackTab => this.palette_step(-1, cx),
                     InputEvent::Enter => this.run_palette(cx),
                     InputEvent::BackspaceAtStart => this.palette_back(cx),
-                    InputEvent::Blur | InputEvent::AltTab => {}
+                    InputEvent::Blur => {}
                 },
             );
         // As it was left. NIMBRA_SIDEBAR=closed or open overrides that (screenshots).
@@ -2711,6 +2725,9 @@ impl Nimbra {
             drafts_fetching: Default::default(),
             draft_wanted: None,
             closed_drafts: Vec::new(),
+            local_drafts: Vec::new(),
+            local_asked: Vec::new(),
+            local_retrying: false,
             replaced: None,
             hidden_drafts: HashMap::new(),
             sent_drafts: HashSet::new(),
@@ -6369,6 +6386,9 @@ impl Nimbra {
                     this.pick_files(cx)
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &ToggleCcBcc, window, cx| this.toggle_cc(Some(window), cx)),
+            )
             .on_action(
                 cx.listener(|this, _: &SendLaterMenu, window, cx| this.open_send_later(window, cx)),
             )

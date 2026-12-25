@@ -203,8 +203,9 @@ settings-tray-detail =
         [macos] Открывайте Nimbra, проверяйте почту или завершайте её работу через значок в строке меню.
        *[other] После закрытия окна Nimbra продолжает работать в области уведомлений, проверяет почту и присылает уведомления. Завершить её можно через меню значка.
     }
-# Linux, on a desktop with no tray (GNOME without an extension).
-settings-tray-none = На вашем рабочем столе нет области уведомлений, где могла бы остаться Nimbra, поэтому при закрытии окна Nimbra завершает работу.
+# Linux, on a desktop with no tray (GNOME without an extension): in place of the two above.
+settings-tray-none = Оставлять Nimbra работать в фоне
+settings-tray-none-detail = После закрытия окна Nimbra продолжает работать, проверяет почту и присылает уведомления. Чтобы вернуть окно, откройте Nimbra снова, а чтобы завершить её, нажмите в нём { -mod }Q.
 settings-auto-update = Обновлять автоматически
 # What the update check does: where it looks differs (the Mac's feed is on nimbra.me,
 # Windows' on Nimbra's GitHub releases, Linux's package source).
@@ -790,6 +791,7 @@ settings-important-only-important = Только Важные.
 settings-mailbox-behaviors = Поведение ящиков
 settings-mailbox-behavior = Поведение ящика
 settings-mailbox-archive = Архив
+settings-mailbox-archive-detail = Сюда попадают письма, отмеченные готовыми. На боковой панели эта папка показана как «Готово», а не в разделе «Папки».
 settings-mailbox-trash = Корзина
 settings-mailbox-spam = Спам
 settings-mailbox-sent = Отправленные

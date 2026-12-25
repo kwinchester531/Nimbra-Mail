@@ -187,8 +187,9 @@ settings-tray-detail =
         [macos] Open Nimbra, haal e-mail op of stop via het symbool in de menubalk.
        *[other] Als je het venster sluit, blijft Nimbra actief in het systeemvak, haalt e-mail op en stuurt je meldingen. Stop via het menu van het symbool.
     }
-# Linux, on a desktop with no tray (GNOME without an extension).
-settings-tray-none = Je bureaublad heeft geen systeemvak om Nimbra in te houden, dus als je het venster sluit, stopt Nimbra.
+# Linux, on a desktop with no tray (GNOME without an extension): in place of the two above.
+settings-tray-none = Houd Nimbra actief op de achtergrond
+settings-tray-none-detail = Als je het venster sluit, blijft Nimbra actief, haalt e-mail op en stuurt je meldingen. Open Nimbra opnieuw om het venster terug te halen, of druk daarin op { -mod }Q om te stoppen.
 settings-auto-update = Werk automatisch bij
 # What the update check does: where it looks differs (the Mac's feed is on nimbra.me,
 # Windows' on Nimbra's GitHub releases, Linux's package source).
@@ -753,6 +754,7 @@ settings-important-only-important = Alleen Belangrijk.
 settings-mailbox-behaviors = Gedrag van mailboxen
 settings-mailbox-behavior = Gedrag van mailbox
 settings-mailbox-archive = Archief
+settings-mailbox-archive-detail = Hier komt e-mail die je als klaar markeert. In de zijbalk staat deze map als Klaar, niet onder Mappen.
 settings-mailbox-trash = Prullenmand
 settings-mailbox-spam = Spam
 settings-mailbox-sent = Verstuurd

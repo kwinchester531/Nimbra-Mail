@@ -187,8 +187,9 @@ settings-tray-detail =
         [macos] Öppna Nimbra, hämta ny post eller avsluta från symbolen i menyraden.
        *[other] När du stänger fönstret fortsätter Nimbra att köras i meddelandefältet, hämtar ny post och meddelar dig. Avsluta från symbolens meny.
     }
-# Linux, on a desktop with no tray (GNOME without an extension).
-settings-tray-none = Ditt skrivbord har inget meddelandefält där Nimbra kan ligga kvar, så Nimbra avslutas när du stänger fönstret.
+# Linux, on a desktop with no tray (GNOME without an extension): in place of the two above.
+settings-tray-none = Låt Nimbra köras i bakgrunden
+settings-tray-none-detail = När du stänger fönstret fortsätter Nimbra att köras, hämtar ny post och meddelar dig. Öppna Nimbra igen för att få tillbaka fönstret, eller tryck på { -mod }Q i det för att avsluta.
 settings-auto-update = Uppdatera automatiskt
 # What the update check does: where it looks differs (the Mac's feed is on nimbra.me,
 # Windows' on Nimbra's GitHub releases, Linux's package source).
@@ -753,6 +754,7 @@ settings-important-only-important = Bara Viktigt.
 settings-mailbox-behaviors = Brevlådebeteenden
 settings-mailbox-behavior = Brevlådebeteende
 settings-mailbox-archive = Arkiv
+settings-mailbox-archive-detail = Hit går e-post du markerar som klar. Den visas som Klart i sidofältet, inte under Mappar.
 settings-mailbox-trash = Papperskorg
 settings-mailbox-spam = Skräppost
 settings-mailbox-sent = Skickat
