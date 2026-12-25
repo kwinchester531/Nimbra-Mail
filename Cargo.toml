@@ -1,0 +1,6 @@
+[package]
+name = "winnet"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+windows = { version = "0.62", features = ["Foundation", "Networking_Connectivity"] }

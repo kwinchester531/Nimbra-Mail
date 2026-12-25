@@ -1,0 +1,28 @@
+name: Windows network check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build
+      - name: Network off and on
+        run: |
+          $p = Start-Process target\debug\winnet.exe -PassThru -NoNewWindow -RedirectStandardOutput out.txt
+          Start-Sleep 5
+          $up = Get-NetAdapter | Where-Object Status -eq Up
+          $up | Format-Table Name, InterfaceDescription
+          $up | Disable-NetAdapter -Confirm:$false
+          Start-Sleep 8
+          $up | Enable-NetAdapter -Confirm:$false
+          Start-Sleep 25
+          Stop-Process $p
+          Get-Content out.txt
+          $said = Get-Content out.txt | Select-String 'NoNetwork|Online' | ForEach-Object { $_.Matches.Value }
+          if (($said -join ',') -notmatch '^NoNetwork.*Online$') { exit 1 }
