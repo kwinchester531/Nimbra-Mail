@@ -2,6 +2,7 @@
 //! undoing it. Also picking several threads to act on at once.
 
 use super::*;
+use crate::data::Earlier;
 use crate::outbox;
 
 // A thread put away until later, kept with its account: the engine's, as both apps keep it.
@@ -1205,6 +1206,124 @@ impl Nimbra {
         }
     }
 
+    /// A draft's own Discard, wherever its conversation is listed: deleted for good once
+    /// Undo is over, as Discard in the composer and Delete in Drafts do, never to Trash. It
+    /// leaves the conversation at once; the rest of it stays. In Drafts it goes as Delete
+    /// does there (`sync`).
+    pub(super) fn discard_message(&mut self, at: usize, cx: &mut Context<Self>) {
+        let index = self.selected;
+        let Some(mail) = self.mails.get(index) else {
+            return;
+        };
+        if self.in_drafts() {
+            return self.trash(cx);
+        }
+        if mail.earlier.is_empty() {
+            return self.delete_message(at, cx);
+        }
+        let (Some(header), Some(client), Some(id)) = (
+            self.message_header_at(at),
+            self.client_at(index),
+            mail.id.clone(),
+        ) else {
+            return;
+        };
+        let key = (id, self.account_of(mail).to_string());
+        let Some(draft) = self.take_message(&key, &header.key, None, cx) else {
+            return;
+        };
+        // Out of Drafts' list and count until Undo, as there (`sync`).
+        self.pending.remove(View::Drafts, &key.1, &key.0);
+        self.shift_counts(&key.1, &[("DRAFT".to_string(), 0, -1)]);
+        self.discarding.insert(key.clone());
+        self.offer_undo(t!("actions-removed-discarded"), cx);
+        self.undo_discard = Some((key.clone(), draft));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(UNDO_DELAY).await;
+            this.update(cx, |this, cx| {
+                this.undo_discard.take_if(|(k, _)| *k == key);
+                this.discard_listed(client, key, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Undo of a draft's own Discard: kept, and back in its conversation.
+    pub(super) fn undo_discard_message(
+        &mut self,
+        (key, draft): (ThreadKey, Earlier),
+        cx: &mut Context<Self>,
+    ) {
+        if self.discarding.remove(&key) {
+            self.pending.forget(View::Drafts, &key.1, &key.0);
+            self.shift_counts(&key.1, &[("DRAFT".to_string(), 0, 1)]);
+            self.take_message(&key, "", Some(draft), cx);
+        }
+    }
+
+    /// Takes the message `message` out of the conversation `key` wherever it is loaded (the
+    /// list shown and those kept for a return), or puts `back` in again; what was taken.
+    fn take_message(
+        &mut self,
+        key: &ThreadKey,
+        message: &str,
+        back: Option<Earlier>,
+        cx: &mut Context<Self>,
+    ) -> Option<Earlier> {
+        let shown = self.account_id.clone();
+        let mut taken = None;
+        for row in self
+            .mails
+            .iter_mut()
+            .chain(self.cache.values_mut().flatten())
+            .filter(|m| {
+                m.loaded
+                    && m.id.as_deref() == Some(key.0.as_str())
+                    && m.account.as_deref().unwrap_or(&shown) == key.1
+            })
+        {
+            let mut messages = row.messages();
+            match &back {
+                Some(draft) => {
+                    if messages.iter().any(|m| m.header.key == draft.header.key) {
+                        continue;
+                    }
+                    let at = messages.partition_point(|m| m.header.date_ms <= draft.header.date_ms);
+                    messages.insert(at, draft.clone());
+                    if row.message_labels.len() == row.message_count {
+                        row.message_labels.insert(at, vec!["DRAFT".into()]);
+                    }
+                    row.message_count += 1;
+                }
+                None => {
+                    let Some(at) = messages.iter().position(|m| m.header.key == message) else {
+                        continue;
+                    };
+                    let gone = messages.remove(at);
+                    if row.message_labels.len() == row.message_count {
+                        row.message_labels.remove(at);
+                    }
+                    row.message_count = row.message_count.saturating_sub(1);
+                    taken.get_or_insert(gone);
+                }
+            }
+            let shown = messages
+                .iter()
+                .filter(|m| m.header.bin == row.listed_in)
+                .count();
+            row.thread = (shown > 1).then(|| shown.to_string());
+            row.fill(
+                messages
+                    .into_iter()
+                    .map(super::outgoing::as_message)
+                    .collect(),
+            );
+        }
+        cx.notify();
+        taken
+    }
+
     /// A deleted message's own Restore: back where it was, among the others.
     pub(super) fn restore_message(&mut self, at: usize, cx: &mut Context<Self>) {
         if let Some(header) = self.message_header_at(at) {
@@ -2121,6 +2240,10 @@ impl Nimbra {
         // A message deleted alone: back in its conversation.
         if let Some(message) = self.undo_message.take() {
             self.undo_delete_message(message, cx);
+            return;
+        }
+        if let Some(draft) = self.undo_discard.take() {
+            self.undo_discard_message(draft, cx);
             return;
         }
         // Threads snoozed where they stay listed: the snooze is cancelled.

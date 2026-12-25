@@ -4428,7 +4428,7 @@ impl Nimbra {
     }
 
     /// Deletes the draft behind a row deleted in Drafts (`sync`), unless Undo took it back.
-    fn discard_listed(
+    pub(super) fn discard_listed(
         &mut self,
         client: Arc<mail::Client>,
         key: ThreadKey,

@@ -2047,7 +2047,7 @@ pub(super) fn kept_row(row: &crate::data::Row) -> std::borrow::Cow<'_, crate::da
 
 /// A message as the engine gives it, from what a conversation holds of it: an open one as
 /// unread, which opens it again (`listing::Row::fill`).
-fn as_message(e: Earlier) -> mail::Message {
+pub(super) fn as_message(e: Earlier) -> mail::Message {
     let h = e.header;
     mail::Message {
         others: h
