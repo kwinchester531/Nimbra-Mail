@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **Search results show sooner as you type.** With a lot of downloaded mail, the search panel finished looking for every letter you had typed before it got to the whole word. It now drops a search as soon as you type on or close the panel. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Signing out says what hasn't gone out yet.** Messages still waiting to be sent, and changes the server hasn't had yet, were deleted with the account without a word, and messages you had scheduled were not sent. The question before signing out now says how many there are of each, so you can wait or cancel.
 - **Emails take less memory and processor time on Linux.** An open email now uses about 25 to 35 MB less memory, and more than that on a computer without a graphics card. An email with a moving animation no longer keeps the processor busy.
 - Linux: Nimbra opens a little faster, and uses less memory until you open or write your first email.
