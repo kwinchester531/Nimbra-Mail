@@ -64,6 +64,13 @@ sending-why-in-drafts = { $why } It is in Drafts.
 sending-why-kept = { $why } It is kept on this { -device }.
 sending-why-lost = { $why } It could not be saved anywhere, so quitting loses it.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] The message won’t be sent. It goes to Drafts when the connection is back.
+       *[other] The messages won’t be sent. They go to Drafts when the connection is back.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = A message
 sending-quoted-subject = “{ $subject }”

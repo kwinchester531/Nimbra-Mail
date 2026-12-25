@@ -58,6 +58,13 @@ sending-why-in-drafts = { $why } Het staat in Concepten.
 sending-why-kept = { $why } Het wordt bewaard op deze { -device }.
 sending-why-lost = { $why } Het kon nergens worden bewaard, dus stoppen betekent dat het verloren gaat.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Het bericht wordt niet verstuurd. Het komt in Concepten zodra de verbinding terug is.
+       *[other] De berichten worden niet verstuurd. Ze komen in Concepten zodra de verbinding terug is.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Een bericht
 sending-quoted-subject = “{ $subject }”

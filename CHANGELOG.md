@@ -5,6 +5,7 @@
 ### New
 
 - **Four more color sets.** Catppuccin, Tokyo Night, Gruvbox and Rosé Pine join Settings › Appearance › Colors, each with a light and a dark version, and Custom can start from any of them. Thanks, [MDrueke](https://github.com/MDrueke).
+- **Cancel a message that waits to be sent.** With no connection, a waiting message now has Cancel under Actions, and Cancel all takes it too. It is not sent, and goes to Drafts with its files once you are online again. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 
