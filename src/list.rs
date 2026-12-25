@@ -1096,7 +1096,17 @@ impl Nimbra {
         } else {
             16. * text.char_w()
         };
-        let room = ((width - 120. - kept - clip_w) / 7.4 - taken as f32).max(0.) as usize;
+        // On stacked lines the quick actions come over the end of the sender's line under
+        // the pointer, past the time's room: the labels stop short of them, so "+N" is never
+        // under them where it could not be pointed at.
+        let under_actions = if quick && !text.one_line {
+            let buttons = self.settings.row_buttons.len() as f32;
+            (buttons * 26. + QUICK_FADE - 13. * 7.4).max(0.)
+        } else {
+            0.
+        };
+        let room =
+            ((width - 120. - kept - clip_w - under_actions) / 7.4 - taken as f32).max(0.) as usize;
         let lengths: Vec<usize> = others.iter().map(|(label, _)| chip(label)).collect();
         let fits = chips_that_fit(&lengths, room);
         let hidden: Vec<SharedString> = others[fits..].iter().map(|(l, _)| l.clone()).collect();
