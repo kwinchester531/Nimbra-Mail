@@ -1778,20 +1778,9 @@ impl Nimbra {
         } else {
             vec![self.account_id.clone()]
         };
-        let complete = |id: &String| {
-            window_of(&self.settings, id) == Window::Everything
-                && self.fills.get(id).is_some_and(|fill| {
-                    let progress = fill.progress();
-                    progress.done && progress.stalled.is_none()
-                })
-        };
-        let asked: Vec<(String, Arc<MailStore>)> = ids
-            .iter()
-            .filter_map(|id| Some((id.clone(), self.db_of(id)?)))
-            .collect();
-        if ids.is_empty() || asked.len() != ids.len() || !ids.iter().all(complete) {
+        let Some(asked) = self.kept_whole(&ids) else {
             return false;
-        }
+        };
         let own = self.own_of(&asked);
         let labels = self.label_ids();
         let generation = self.account_gen;
@@ -1843,6 +1832,55 @@ impl Nimbra {
         })
         .detach();
         true
+    }
+
+    /// The kept mail of each account in `ids`, when every one keeps all its mail and has it
+    /// all: then it answers a search whole (`mailstore::answers_whole`). `None` otherwise.
+    fn kept_whole(&self, ids: &[String]) -> Option<Vec<(String, Arc<MailStore>)>> {
+        let complete = |id: &String| {
+            window_of(&self.settings, id) == Window::Everything
+                && self.fills.get(id).is_some_and(|fill| {
+                    let progress = fill.progress();
+                    progress.done && progress.stalled.is_none()
+                })
+        };
+        let asked: Vec<(String, Arc<MailStore>)> = ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), self.db_of(id)?)))
+            .collect();
+        (!ids.is_empty() && asked.len() == ids.len() && ids.iter().all(complete)).then_some(asked)
+    }
+
+    /// How many conversations a search finds in all, counted in the kept mail when it
+    /// answers the search whole (`kept_whole`): exact, where the servers can only estimate.
+    /// `None` when it does not, the servers counting instead (`count_search`).
+    pub(super) fn kept_count(
+        &self,
+        query: &str,
+        asked: &[(Option<String>, Arc<nimbra_core::mail::Client>)],
+    ) -> Option<impl std::future::Future<Output = Option<(usize, bool)>> + use<>> {
+        if self.messages_in(View::Search) {
+            return None;
+        }
+        let request = finder::read_query(query).filter(mailstore::answers_whole)?;
+        let ids: Vec<String> = asked
+            .iter()
+            .map(|(id, _)| id.clone().unwrap_or_else(|| self.account_id.clone()))
+            .collect();
+        let asked = self.kept_whole(&ids)?;
+        let own = self.own_of(&asked);
+        let labels = self.label_ids();
+        Some(async move {
+            let request = searchable(&request);
+            let mut total = 0;
+            for (account, db) in asked {
+                let label = |name: &str| labels.id(Some(&account), name);
+                total += db
+                    .search_count(&with_me(&request, &own, &account), label)
+                    .ok()?;
+            }
+            Some((total, true))
+        })
     }
 
     /// A search lists what the kept mail has at once, while the servers are asked
