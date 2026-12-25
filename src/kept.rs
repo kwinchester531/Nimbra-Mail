@@ -1629,27 +1629,27 @@ impl Nimbra {
                     // Until something else is typed: a search nobody waits for any more only
                     // holds up the one after it.
                     nimbra_core::quota::unless(&stop, || {
-                    let mut mails: Vec<Mail> = Vec::new();
-                    for (account, db) in asked {
-                        let label = |name: &str| labels.id(Some(&account), name);
-                        let query = with_me(&query, &own, &account);
-                        let rows = if messages {
-                            db.search_messages(&query, FINDER_HITS, label)
-                        } else {
-                            db.search(&query, FINDER_HITS, label)
-                        };
-                        let Ok(rows) = rows else {
-                            continue;
-                        };
-                        let mark = (account != shown).then_some(account.as_str());
-                        mails.extend(
-                            rows.into_iter()
-                                .filter(|row| found_by_search(&row.labels, anywhere))
-                                .map(|row| kept_mail(row, mark)),
-                        );
-                    }
-                    mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
-                    mails
+                        let mut mails: Vec<Mail> = Vec::new();
+                        for (account, db) in asked {
+                            let label = |name: &str| labels.id(Some(&account), name);
+                            let query = with_me(&query, &own, &account);
+                            let rows = if messages {
+                                db.search_messages(&query, FINDER_HITS, label)
+                            } else {
+                                db.search(&query, FINDER_HITS, label)
+                            };
+                            let Ok(rows) = rows else {
+                                continue;
+                            };
+                            let mark = (account != shown).then_some(account.as_str());
+                            mails.extend(
+                                rows.into_iter()
+                                    .filter(|row| found_by_search(&row.labels, anywhere))
+                                    .map(|row| kept_mail(row, mark)),
+                            );
+                        }
+                        mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
+                        mails
                     })
                 })
                 .await;
