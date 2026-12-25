@@ -1752,7 +1752,7 @@ fn an_expired_sign_in_keeps_the_mail_kept_on_this_computer() {
 }
 
 /// The sign-in of the account shown ended, as its server says.
-fn expire_shown(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) {
+pub(super) fn expire_shown(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) {
     nimbra.update(cx, |n, cx| {
         let account = n.account_id.clone();
         // Nor does what is saved sign it in again.

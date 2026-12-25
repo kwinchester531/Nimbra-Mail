@@ -887,13 +887,31 @@ impl Nimbra {
                     // Its labels as its store last kept them, for every account's mailboxes:
                     // read here, as the window waits on nothing it reads (`refresh_every_labels`).
                     let labels = store.load::<Saved>("meta").map(|saved| saved.labels);
-                    anyhow::Ok((store, waiting, snoozed, inbox_empty, db, tally, labels))
+                    // Its messages that did not go before Nimbra last closed.
+                    let unsent = Job::left_behind(&key, &client, &store);
+                    anyhow::Ok((
+                        store,
+                        waiting,
+                        snoozed,
+                        inbox_empty,
+                        db,
+                        tally,
+                        labels,
+                        unsent,
+                    ))
                 })
                 .await;
-            let Ok((store, waiting, snoozed, inbox_empty, db, tally, labels)) = opened else {
+            let Ok((store, waiting, snoozed, inbox_empty, db, tally, labels, unsent)) = opened
+            else {
                 return;
             };
             this.update(cx, |this, cx| {
+                // Shown meanwhile too: its own opening passed over those found here.
+                if this.client_for(Some(&account)).is_some() {
+                    for job in unsent {
+                        this.pick_up_send(job, cx);
+                    }
+                }
                 // Not if it was opened or signed out meanwhile.
                 if account != this.account_id && this.others.contains_key(&account) {
                     if !waiting.is_empty() {
@@ -2558,7 +2576,7 @@ fn check_shared_mailbox(
 /// the accounts turned off), keeping the picture the user chose.
 fn clear_store(store: &Arc<crate::store::Store>) {
     let chosen = store.load::<serde_json::Value>(nimbra_core::accounts::CHOSEN_PHOTO);
-    store.clear_soon();
+    store.clear_mail_soon();
     if let Some(chosen) = chosen {
         store.save_soon(nimbra_core::accounts::CHOSEN_PHOTO, chosen);
     }

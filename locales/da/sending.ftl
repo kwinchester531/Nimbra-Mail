@@ -25,7 +25,6 @@ sending-not-sent-error = Ikke sendt: { $error }
 sending-offline-queued = Du er offline. Beskeden sendes, når forbindelsen er tilbage.
 sending-offline-not-kept = Du er offline, og beskeden kan ikke gemmes på denne { -device }. Afslut ikke, før den er sendt.
 sending-busy-queued = Mailserveren har travlt. Beskeden sendes om lidt.
-sending-when-account-opens = “{ $subject }” sendes, næste gang du åbner kontoen.
 
 # Back online after waiting. { $unsure } is "yes" when the message may already have gone
 # out; { $saved } is "yes" when it was saved to Drafts.
