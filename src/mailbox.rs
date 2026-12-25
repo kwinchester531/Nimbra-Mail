@@ -4810,6 +4810,7 @@ impl Nimbra {
                     .map(|(made, _)| made.clone())
                     .collect();
                 let write_down = Going::writer(&store, &going);
+                let no_network = this.update(cx, |this, _| this.no_network).unwrap_or(false);
                 let results = cx
                     .background_executor()
                     .spawn(async move {
@@ -4833,7 +4834,11 @@ impl Nimbra {
                         if !sent.is_empty() {
                             write_down();
                             let sent_steps: Vec<_> = sent.iter().map(|(_, s)| s.clone()).collect();
-                            let sent_results = leaving::Step::run_all(&sent_steps, &*client);
+                            let sent_results = if no_network {
+                                leaving::Step::end_all(&sent_steps, || mail::Offline.into())
+                            } else {
+                                leaving::Step::run_all(&sent_steps, &*client)
+                            };
                             for ((index, _), result) in sent.iter().zip(sent_results) {
                                 results[*index] = Some(result);
                             }
