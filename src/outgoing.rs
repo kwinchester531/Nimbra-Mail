@@ -1886,6 +1886,10 @@ pub(super) fn on_its_way(header: &Header) -> bool {
 /// `row` as it may be kept on disk (the store, a mailbox's record): without the replies on
 /// their way shown in it, which only this run shows.
 pub(super) fn kept_row(row: &crate::data::Row) -> std::borrow::Cow<'_, crate::data::Row> {
+    // A draft shown as its composer had it, not as the server has it: kept without it.
+    if row.loaded && super::composer::stands_in(&row.header) {
+        return std::borrow::Cow::Owned(row.without_content());
+    }
     let holds = std::iter::once(&row.header)
         .chain(row.earlier.iter().map(|e| &e.header))
         .chain(row.aside.iter().map(|e| &e.header))

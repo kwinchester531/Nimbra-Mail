@@ -84,6 +84,7 @@
 - **A long draft keeps its end.** A draft of more than 400 lines opened from Drafts lost the rest, and the next save kept it that way. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A draft you erase is gone.** Emptying a saved draft and closing it left the old text in Drafts, or an empty draft. It is now discarded, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Deleting a draft just after writing it works.** Right after it was saved, it could stay in Drafts. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A draft shows your last edits as soon as you close it.** Drafts kept showing the old text until the server had saved the new one, and the email flickered then. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 

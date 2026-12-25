@@ -1834,6 +1834,11 @@ pub struct Nimbra {
     /// The replies whose own copy took their place in their conversation, newest last: the
     /// Message-ID each showed with, and its copy's (`MailViews::take_over`).
     sent_copies: Vec<(String, String)>,
+    /// The open draft's row in Drafts, standing in for its draft (`composer::stands_in`),
+    /// moved to its new thread or replaced by the server's copy, oldest first: the key its
+    /// email showed under, and the one it shows under now (`MailViews::hand_over`, at the
+    /// reader's next frame).
+    stood_in: Vec<(String, String)>,
     undo_gen: usize,
     /// The pill in `undo_window` was offered by the command being handled and follows no
     /// action yet: an action that command begins shows in it (`toast_job`).
@@ -2784,6 +2789,7 @@ impl Nimbra {
             undo_sending: None,
             on_its_way: Vec::new(),
             sent_copies: Vec::new(),
+            stood_in: Vec::new(),
             undo_gen: 0,
             undo_free: false,
             frame: None,
