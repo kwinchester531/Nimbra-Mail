@@ -1170,7 +1170,11 @@ impl Nimbra {
         }
         // A draft in it may have been written on, or sent, since: its old text is not shown.
         // The reply written here is no message of it yet (`leave_out_own_drafts`): saved, or
-        // on its way, it leaves the others as they are.
+        // on its way, it leaves the others as they are. One showing what its composer had
+        // (`composer::stands_in`) is as new as it gets.
+        if super::composer::stands_in(&held.header) {
+            return crate::data::with_messages_of(held, now);
+        }
         let messages = held.messages();
         let draft = self.mailbox.base() == View::Drafts
             || messages

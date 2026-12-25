@@ -502,3 +502,50 @@ fn a_draft_deleted_in_drafts_just_after_a_save_moved_it_is_deleted() {
     wait(cx, Duration::from_secs(10));
     assert!(drafts(&fake).is_empty(), "deleted");
 }
+
+/// The open row's text, as the reader shows it now (`held_open`, while it is read again).
+fn shown_text(n: &Nimbra) -> String {
+    let mail = n.open_mail().expect("a row open");
+    let text: Vec<String> = mail.body.iter().map(|b| b.text.to_string()).collect();
+    text.join("\n")
+}
+
+#[test]
+fn an_imap_draft_closed_from_drafts_shows_its_edits_in_the_reader_before_its_save_is_answered() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = imap_signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    wait(cx, Duration::from_secs(1));
+    // Open in the reader, then Edit draft on it.
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "dt1", cx), "dt1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let row = n.selected;
+        n.on_desk(None, cx, |n, cx| n.open_draft(row, false, cx));
+    });
+    cx.run_until_parked();
+    assert!(written(&nimbra, cx).is_some(), "open");
+    nimbra.update(cx, |n, cx| {
+        type_at_end(n, ", or one", cx);
+        n.close_compose(cx);
+        // Its save is on its way (on a slow server, for seconds): the reader has the
+        // edits already, not the old text or a wait.
+        let mail = &n.mails[n.selected];
+        assert!(n.draft_saving(mail), "still saving");
+        assert!(mail.loaded, "nothing to wait for");
+        assert!(!n.reader_loading());
+        assert_eq!(shown_text(n), "See you at noon, or one");
+    });
+    wait(cx, Duration::from_secs(5));
+    // Saved: the server's copy took its place.
+    nimbra.read_with(cx, |n, _| {
+        let mail = &n.mails[n.selected];
+        assert!(mail.loaded && !super::composer::stands_in(&mail.header));
+        assert!(shown_text(n).starts_with("Body of"), "{}", shown_text(n));
+    });
+    assert_eq!(drafts(&fake).len(), 1);
+}

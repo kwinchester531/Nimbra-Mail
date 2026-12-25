@@ -476,6 +476,17 @@ pub(super) fn made_up(id: &str) -> bool {
     id.starts_with(MADE_UP)
 }
 
+/// How the Message-ID of a draft's row in Drafts starts while it shows its composer's
+/// content instead of the server's (`show_in_drafts`): never a real one.
+const STANDS_IN: &str = "nimbra-stands-in:";
+
+/// Whether this message is a draft's row in Drafts showing what its composer had when it
+/// was closed or saved (`show_in_drafts`), not yet read from the server: read once its save
+/// is answered (`load_selected`), never kept as it is (`outgoing::kept_row`).
+pub(super) fn stands_in(header: &crate::data::Header) -> bool {
+    header.message_id.starts_with(STANDS_IN)
+}
+
 /// Gmail gave a draft that was just saved a new message, so asking for it by what was
 /// listed can be answered "not found" for a moment.
 #[derive(Debug)]
@@ -3064,6 +3075,10 @@ impl Nimbra {
             return;
         };
         let new = composer.listed_new;
+        // A reply shown in its conversation is shown there (`show_on_its_way`), its row in
+        // Drafts read again as before.
+        let in_conversation = composer.answers.is_some() && composer.reply.is_some();
+        let kept = composer.kept.clone();
         let first = out.to.split(',').next().unwrap_or_default().trim();
         let (name, address) = match first.split_once('<') {
             Some((name, rest)) => (
@@ -3174,6 +3189,25 @@ impl Nimbra {
             mail.refresh_time();
             if new {
                 mail.header = row.header.clone();
+                mail.body = row.body.clone();
+                mail.html = row.html.clone();
+                mail.loaded = true;
+            } else if view.base() == View::Drafts
+                && !in_conversation
+                && mail.earlier.is_empty()
+                && mail.message_count <= 1
+            {
+                // The draft alone in its row in Drafts: shown as it was written at once, not
+                // once a slow server has saved it and been asked for it again (its row does
+                // not open meanwhile, `draft_saving`). Read then (`load_selected`), its
+                // copy taking this one's place where the reader shows it.
+                mail.subject = row.subject.clone();
+                mail.header.message_id = format!("{STANDS_IN}{serial}");
+                mail.header.to = row.header.to.clone();
+                mail.header.cc = row.header.cc.clone();
+                mail.header.bcc = people(&out.bcc);
+                mail.header.date_ms = row.header.date_ms;
+                mail.header.attachments = kept.clone();
                 mail.body = row.body.clone();
                 mail.html = row.html.clone();
                 mail.loaded = true;
