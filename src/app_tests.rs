@@ -7057,3 +7057,134 @@ fn a_reply_written_in_its_conversation_leaves_the_drafts_count_once_sent() {
         assert_eq!(n.counts.get("DRAFT").map(|c| c.1), Some(0));
     });
 }
+
+/// A search the kept mail answers whole (every message kept): newer matches in Trash take
+/// nothing from the page, and a long answer goes on from the kept mail as the list pages
+/// down, all of it, the servers never asked for the list.
+#[test]
+fn a_kept_search_lists_every_match_past_newer_trash_a_page_at_a_time() {
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    for n in 0..40 {
+        fake.add(Fake::thread(&format!("t{n}"), &["TRASH"], now - n * 60_000));
+    }
+    for n in 40..110 {
+        fake.add(Fake::thread(&format!("i{n}"), &["INBOX"], now - n * 60_000));
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_after(&mut app, std::slice::from_ref(&fake), |_| {
+        let mut settings = crate::settings::load();
+        settings.keep_mail = nimbra_core::mailstore::Window::Everything;
+        crate::settings::save(&settings).expect("the tests' settings");
+        crate::settings::flush();
+    });
+    // Trash kept too, as when it was opened.
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Trash, cx));
+    let done = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| n.fills[&n.account_id].progress().done)
+    };
+    for _ in 0..600 {
+        if done(cx) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        wait(cx, Duration::from_secs(1));
+    }
+    assert!(done(cx), "everything kept");
+    nimbra.update(cx, |n, cx| n.search_for("subject", None, cx));
+    cx.run_until_parked();
+    let listed = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            assert!(
+                n.mails
+                    .iter()
+                    .all(|m| m.id.as_deref().is_some_and(|id| id.starts_with('i')))
+            );
+            n.mails.len()
+        })
+    };
+    assert_eq!(listed(cx), nimbra_core::listing::PAGE);
+    for _ in 0..5 {
+        nimbra.update(cx, |n, cx| n.load_more(cx));
+        cx.run_until_parked();
+    }
+    assert_eq!(listed(cx), 70, "every match in the inbox");
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.more().is_none());
+        assert_eq!(n.search_total(), Some((70, true)));
+        assert!(
+            n.server_search.is_none(),
+            "the list never asked the servers"
+        );
+    });
+}
+
+/// The same under All inboxes: every account's matches, newest first, a page at a time
+/// from the kept mail, none twice, once every account keeps all its mail.
+#[test]
+fn a_kept_search_of_every_account_pages_from_the_kept_mail() {
+    let now = chrono::Utc::now().timestamp_millis();
+    let (work, home) = (Fake::new("me@work.example"), Fake::new("me@home.example"));
+    for n in 0..50 {
+        work.add(Fake::thread(
+            &format!("w{n:02}"),
+            &["INBOX"],
+            now - (2 * n) * 60_000,
+        ));
+        home.add(Fake::thread(
+            &format!("h{n:02}"),
+            &["INBOX"],
+            now - (2 * n + 1) * 60_000,
+        ));
+    }
+    let mut app = gpui::TestAppContext::single();
+    let servers = [work, home];
+    let (_one, ids, nimbra, cx) = launched_after(&mut app, &servers, |ids| {
+        let mut settings = crate::settings::load();
+        settings.keep_mail = nimbra_core::mailstore::Window::Everything;
+        crate::settings::save(&settings).expect("the tests' settings");
+        crate::settings::flush();
+        left_on_all_inboxes(&ids[0]);
+    });
+    let done = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            ids.iter()
+                .all(|id| n.fills.get(id).is_some_and(|f| f.progress().done))
+        })
+    };
+    for _ in 0..600 {
+        if done(cx) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        wait(cx, Duration::from_secs(1));
+    }
+    assert!(done(cx), "everything kept");
+    nimbra.update(cx, |n, cx| n.search_for("subject", None, cx));
+    cx.run_until_parked();
+    let listed = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            assert!(n.mailbox.is_every(), "every account searched");
+            n.mails
+                .iter()
+                .filter_map(|m| m.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(listed(cx).len(), nimbra_core::listing::PAGE);
+    for _ in 0..6 {
+        nimbra.update(cx, |n, cx| n.load_more(cx));
+        cx.run_until_parked();
+    }
+    let every: Vec<String> = (0..50)
+        .flat_map(|n| [format!("w{n:02}"), format!("h{n:02}")])
+        .collect();
+    assert_eq!(listed(cx), every, "all of them, newest first, none twice");
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.more().is_none());
+        assert!(
+            n.server_search.is_none(),
+            "the list never asked the servers"
+        );
+    });
+}
