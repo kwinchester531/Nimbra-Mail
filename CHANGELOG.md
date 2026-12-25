@@ -21,6 +21,14 @@
 ### Fixed
 
 - **A message you send with no network says at once that it waits.** With Wi-Fi off, Nimbra could take a minute or more to notice: Send now did nothing, and the message wasn't listed as waiting. It now shows as waiting right away and goes out when the network is back. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Mail not sent yet survives an expired sign-in.** Messages waiting to go out were deleted when an account's sign-in expired, and so was the message you were writing. The waiting ones now go out after you sign in again, and the one you were writing is in Drafts. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Clearing downloaded mail keeps what isn't on a server yet:** messages waiting to be sent, Send later, snoozes, reminders and changes waiting for the connection. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Unsent mail of your other accounts goes out by itself.** After a restart it waited, without a word, until you opened its account. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A scheduled message the server refuses says why.** It was tried again and again in silence. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Delete forever deletes only what is in Trash.** It also erased the conversation's messages outside Trash, such as a reply that came since or your own in Sent. Empty Trash now waits for messages you are restoring. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **On IMAP and Microsoft accounts, Archive and Delete never land on another email.** They could after the server numbered a folder anew. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Different emails with the same Message-ID all show.** Some scanners give every email the same one: only one was listed, and archiving or deleting it erased the others. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Restore puts emails back where they were after a dropped connection,** not in the Inbox or in both places. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A search of downloaded mail lists every match.** With all your mail downloaded, a common word could list two emails out of thousands, and scrolling brought no more. A search with `is:starred`, `from:` or a date could miss older emails too. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A long search goes on past 200 emails in a folder.** On IMAP accounts, scrolling stopped there though the server had found more. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **`from:me` and `to:me` find your own mail.** They listed anyone whose name starts with "me", such as Megan, and missed your own address. Thanks, [kwinchester531](https://github.com/kwinchester531).
