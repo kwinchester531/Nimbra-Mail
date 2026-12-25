@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- **A message you send with no network says at once that it waits.** With Wi-Fi off, Nimbra could take a minute or more to notice: Send now did nothing, and the message wasn't listed as waiting. It now shows as waiting right away and goes out when the network is back. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A search of downloaded mail lists every match.** With all your mail downloaded, a common word could list two emails out of thousands, and scrolling brought no more. A search with `is:starred`, `from:` or a date could miss older emails too. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A long search goes on past 200 emails in a folder.** On IMAP accounts, scrolling stopped there though the server had found more. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **`from:me` and `to:me` find your own mail.** They listed anyone whose name starts with "me", such as Megan, and missed your own address. Thanks, [kwinchester531](https://github.com/kwinchester531).
