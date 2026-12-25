@@ -86,6 +86,8 @@ pub(super) enum RowAction {
     MoveToInbox,
     Trash,
     DeleteForever,
+    /// In Drafts, or for a conversation that is only a draft: deleted for good (`sync`).
+    DiscardDraft,
     ReportSpam,
     /// Opens Move to or Labels beside the menu, for the thread (`row_sub`).
     MoveTo,
@@ -112,6 +114,7 @@ impl RowAction {
             RowAction::MoveToInbox => ("inbox", t!("actions-menu-move-to-inbox")),
             RowAction::Trash => ("trash", t!("actions-menu-move-to-trash")),
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
+            RowAction::DiscardDraft => ("trash", t!("reading-discard-draft")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
             RowAction::Label => ("tag", t!("reading-add-label")),
@@ -131,7 +134,7 @@ impl RowAction {
             RowAction::MarkRead | RowAction::MarkUnread => "mark-unread",
             RowAction::Star | RowAction::Unstar => "toggle-star",
             RowAction::Done => "mark-done",
-            RowAction::Trash => "trash",
+            RowAction::Trash | RowAction::DiscardDraft => "trash",
             RowAction::ReportSpam => "report-spam",
             RowAction::MoveTo => "move-to",
             RowAction::Label => "label",
@@ -3159,6 +3162,8 @@ impl Nimbra {
                 }
                 if self.mailbox.base() == View::Trash {
                     actions.push(RowAction::DeleteForever);
+                } else if self.discards_draft(index) {
+                    actions.push(RowAction::DiscardDraft);
                 } else {
                     actions.push(RowAction::Trash);
                 }
@@ -4614,7 +4619,7 @@ impl Nimbra {
             RowAction::MarkRead | RowAction::MarkUnread => self.toggle_unread(cx),
             RowAction::Star | RowAction::Unstar => self.toggle_star(cx),
             RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
-            RowAction::Trash | RowAction::DeleteForever => self.trash(cx),
+            RowAction::Trash | RowAction::DeleteForever | RowAction::DiscardDraft => self.trash(cx),
             RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
             // Offered for one thread only; the pickers open from `menu_choice`.
             RowAction::OpenInGmail
@@ -4639,12 +4644,13 @@ impl Nimbra {
             | RowAction::MoveToInbox
             | RowAction::Trash
             | RowAction::DeleteForever
+            | RowAction::DiscardDraft
             | RowAction::ReportSpam => {
                 // That row alone. Only if it is the open one does the next open, as with E;
                 // any other leaves what is open as it is, and nothing else is marked read.
                 let open = row == self.selected && self.picked.len() < 2;
                 match action {
-                    RowAction::Trash | RowAction::DeleteForever => {
+                    RowAction::Trash | RowAction::DeleteForever | RowAction::DiscardDraft => {
                         self.trash_thread(row, cx);
                     }
                     RowAction::ReportSpam => self.remove_thread(row, mail::Change::Spam, cx),

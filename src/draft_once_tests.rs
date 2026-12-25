@@ -264,9 +264,12 @@ fn discarded_from_its_conversation(undo: bool) {
         assert!(mira.contains(&MessageAction::Delete));
         assert!(!mira.contains(&MessageAction::DiscardDraft));
     });
+    let drafts = |n: &Nimbra| n.counts.get("DRAFT").map(|c| c.1);
+    let before = nimbra.read_with(cx, |n, _| drafts(n).unwrap_or(0));
     nimbra.update(cx, |n, cx| n.discard_message(0, cx));
     cx.run_until_parked();
     nimbra.read_with(cx, |n, _| {
+        assert_eq!(drafts(n), Some(before - 1), "off Drafts' count at once");
         let row = n.row_of("t1", &n.account_id).expect("still listed");
         assert_eq!(n.selected, row, "still open");
         assert!(!n.mails[row].header.draft, "Mira's message is the latest");
@@ -278,6 +281,7 @@ fn discarded_from_its_conversation(undo: bool) {
         nimbra.read_with(cx, |n, _| {
             let row = n.row_of("t1", &n.account_id).expect("still listed");
             assert!(n.mails[row].header.draft, "the draft is back");
+            assert_eq!(drafts(n), Some(before));
             assert_eq!(n.mails[row].earlier.len(), 1);
         });
     }
@@ -288,6 +292,27 @@ fn discarded_from_its_conversation(undo: bool) {
         .iter()
         .any(|(_, change)| change.contains("rash"));
     assert!(!trashed, "never to Trash");
+}
+
+#[test]
+fn a_draft_deleted_in_drafts_leaves_its_count_at_once_and_says_discard() {
+    use super::menus::RowAction;
+    let fake = a_draft();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    wait(cx, Duration::from_secs(1));
+    let drafts = |n: &Nimbra| n.counts.get("DRAFT").map(|c| c.1).unwrap_or(0);
+    nimbra.update(cx, |n, cx| {
+        let before = drafts(n);
+        assert!(before >= 1, "counted: {before}");
+        n.selected = n.row_of("t1", &n.account_id).expect("in Drafts");
+        assert!(n.discards_draft(n.selected));
+        assert_eq!(super::reading::trash_word(true), t!("compose-discard"));
+        assert_eq!(RowAction::DiscardDraft.label().1, t!("reading-discard-draft"));
+        n.remove_selected(mail::Change::Trash, cx);
+        assert_eq!(drafts(n), before - 1);
+    });
 }
 
 #[test]

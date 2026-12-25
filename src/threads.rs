@@ -1231,6 +1231,7 @@ impl Nimbra {
         };
         // Out of Drafts' list and count until Undo, as there (`sync`).
         self.pending.remove(View::Drafts, &key.1, &key.0);
+        self.shift_counts(&key.1, &[("DRAFT".to_string(), 0, -1)]);
         self.discarding.insert(key.clone());
         self.offer_undo(t!("actions-removed-discarded"), cx);
         self.undo_discard = Some((key.clone(), draft));
@@ -1253,6 +1254,7 @@ impl Nimbra {
     ) {
         if self.discarding.remove(&key) {
             self.pending.forget(View::Drafts, &key.1, &key.0);
+            self.shift_counts(&key.1, &[("DRAFT".to_string(), 0, 1)]);
             self.take_message(&key, "", Some(draft), cx);
         }
     }
