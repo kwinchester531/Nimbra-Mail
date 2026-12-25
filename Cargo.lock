@@ -4799,7 +4799,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.126"
-source = "git+https://github.com/kwinchester531/core?branch=test%2Fsearch-fixes#e29a1e2ca9fc7c77b9ccb2a9c3cf064a8dbed6ab"
+source = "git+https://github.com/kwinchester531/core?branch=test%2Fsearch-local#2b17c1ad02d375cedf032fbd8fb752740b055789"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
