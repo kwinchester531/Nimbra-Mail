@@ -180,3 +180,19 @@ fn a_snooze_is_over_only_after_the_change_that_made_it_went_out() {
     cx.run_until_parked();
     assert!(!asked_of(&fake, "t1").is_empty());
 }
+
+#[test]
+fn a_message_being_written_when_the_sign_in_expires_is_kept_for_its_drafts() {
+    let [work, _] = two_servers();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&work));
+    write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+    expire_shown(&nimbra, cx);
+    cx.run_until_parked();
+    assert!(nimbra.read_with(cx, |n, _| n.compose.is_none()), "closed");
+    assert_eq!(
+        unsent(&ids[0]),
+        1,
+        "kept for its Drafts at the next sign-in"
+    );
+}
