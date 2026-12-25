@@ -615,7 +615,7 @@ impl Nimbra {
             this.update(cx, |this, cx| {
                 this.sending_scheduled.remove(&sending);
                 let outcome = outcome.filter(|outcome| *outcome != SendReport::NotSaved);
-                match outcome {
+                match &outcome {
                     Some(SendReport::Sent(_)) => {
                         this.notice = Some(t!("scheduling-sent-now", subject = &subject))
                     }
@@ -626,7 +626,7 @@ impl Nimbra {
                     Some(SendReport::Unknown) => {
                         this.tell_failure(super::outgoing::maybe_sent_notice(&subject))
                     }
-                    Some(SendReport::NotSaved) | None => {
+                    Some(SendReport::Refused(_) | SendReport::NotSaved) | None => {
                         this.tell_failure(t!("scheduling-not-sent", subject = &subject))
                     }
                 }

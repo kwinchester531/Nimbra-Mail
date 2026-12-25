@@ -25,7 +25,6 @@ sending-not-sent-error = Niet verstuurd: { $error }
 sending-offline-queued = Je bent offline. Het bericht wordt verstuurd zodra de verbinding terug is.
 sending-offline-not-kept = Je bent offline en het bericht kan niet op deze { -device } worden bewaard. Stop Nimbra niet voordat het verstuurd is.
 sending-busy-queued = De mailserver is even druk. Het bericht wordt zo verstuurd.
-sending-when-account-opens = “{ $subject }” wordt verstuurd zodra je het account weer opent.
 
 # Back online after waiting. { $unsure } is "yes" when the message may already have gone
 # out; { $saved } is "yes" when it was saved to Drafts.

@@ -13,6 +13,9 @@ use std::{cell::Cell, rc::Rc};
 /// (`file_kept_copies`).
 const FILE_COPIES_EVERY: Duration = Duration::from_secs(5 * 60);
 
+/// How long a scheduled message the server refused waits before it is tried again.
+const REFUSED_AGAIN: Duration = Duration::from_secs(5 * 60);
+
 /// Send, while From is changing and the files are still being read from the old account.
 fn moving_attachments() -> SharedString {
     t!("sending-moving-attachments")
@@ -159,9 +162,40 @@ impl Nimbra {
 
     /// The shown account's messages that wait for the connection.
     pub(super) fn waiting_mail(&self) -> impl Iterator<Item = &Arc<Job>> {
-        self.queue
+        self.waiting_mail_of(&self.account_id)
+    }
+
+    fn waiting_mail_of<'a>(&'a self, account: &'a str) -> impl Iterator<Item = &'a Arc<Job>> {
+        self.queue.iter().filter(move |job| job.account == account)
+    }
+
+    /// Takes the waiting messages that a catch-up got through, or could not send, out of
+    /// the queue.
+    fn drop_through(&mut self) {
+        let left = |job: &Arc<Job>| matches!(job.stage(), Stage::Held | Stage::Out);
+        let through: Vec<_> = self
+            .queue
             .iter()
-            .filter(|job| job.account == self.account_id)
+            .filter(|job| !left(job))
+            .cloned()
+            .collect();
+        self.queue.retain(left);
+        self.sends
+            .retain(|job| !through.iter().any(|t| Arc::ptr_eq(t, job)));
+    }
+
+    /// The conversations of `account` whose changes the server never took (`CaughtUp::
+    /// not_made`) are looked at again: they were moved in its lists here all the same.
+    fn recheck_not_made(
+        &mut self,
+        account: &str,
+        client: &Arc<mail::Client>,
+        result: &anyhow::Result<CaughtUp>,
+        cx: &mut Context<Self>,
+    ) {
+        for id in result.iter().flat_map(|done| &done.not_made) {
+            self.recheck_kept(account, client.clone(), id.clone(), cx);
+        }
     }
 
     /// How many messages of the account shown are still to go out: those that wait, and those
@@ -243,7 +277,7 @@ impl Nimbra {
         true
     }
 
-    /// Makes the changes that wait for an account that is not shown.
+    /// Makes the changes, and sends the messages, that wait for an account that is not shown.
     pub(super) async fn catch_up_away(
         this: &gpui::WeakEntity<Self>,
         cx: &mut gpui::AsyncApp,
@@ -251,25 +285,26 @@ impl Nimbra {
         client: &Arc<mail::Client>,
     ) {
         let claimed = this.update(cx, |this, _| {
-            if !this.away_waiting.contains(account) {
+            let queue: Vec<_> = this.waiting_mail_of(account).cloned().collect();
+            if !this.away_waiting.contains(account) && queue.is_empty() {
                 return None;
             }
             let store = this.other_stores.get(account).cloned()?;
             // One at a time per account, with the shown account's loop too.
             this.catching_up.insert(account.to_string()).then(|| {
                 let stuck = this.stuck.remove(account).unwrap_or_default();
-                (store, stuck)
+                (store, queue, stuck)
             })
         });
-        let Ok(Some((store, mut stuck))) = claimed else {
+        let Ok(Some((store, queue, mut stuck))) = claimed else {
             return;
         };
-        let (client, kept_in) = (client.clone(), store.clone());
+        let (asked, kept_in) = (client.clone(), store.clone());
         let (result, stuck) = cx
             .background_executor()
             .spawn(async move {
                 let changes = kept_in.load::<Outbox>("outbox").unwrap_or_default().changes;
-                (catch_up(&*client, &changes, &[], &mut stuck), stuck)
+                (catch_up(&*asked, &changes, &queue, &mut stuck), stuck)
             })
             .await;
         let made = result.as_ref().map_or(0, |done| done.changes);
@@ -279,6 +314,13 @@ impl Nimbra {
             this.stuck.insert(account.to_string(), stuck);
             let queued = this.away_queued;
             let left = this.drop_caught_up(account, Some(&store), made, true, cx);
+            this.drop_through();
+            this.recheck_not_made(account, client, &result, cx);
+            if let Ok(CaughtUp { sent, kept, .. }) = &result
+                && let Some(said) = busy_over_notice(*sent, 0, kept)
+            {
+                this.tell(said);
+            }
             cx.notify();
             (left, queued)
         }) else {
@@ -429,10 +471,11 @@ impl Nimbra {
                     Ok(Ok(None)) => continue,
                     _ => break,
                 };
+                let asked = client.clone();
                 let (result, stuck) = cx
                     .background_executor()
                     .spawn(async move {
-                        let result = catch_up_with_report(&*client, &changes, &queue, &mut stuck);
+                        let result = catch_up_with_report(&*asked, &changes, &queue, &mut stuck);
                         (result, stuck)
                     })
                     .await;
@@ -450,17 +493,13 @@ impl Nimbra {
                     this.stuck.insert(account.clone(), stuck);
                     let changed = result.as_ref().map_or(0, |done| done.changes);
                     this.drop_caught_up(&account, store.as_ref(), changed, false, cx);
-                    let left = |job: &Arc<Job>| matches!(job.stage(), Stage::Held | Stage::Out);
-                    let through: Vec<_> =
-                        this.queue.iter().filter(|job| !left(job)).cloned().collect();
-                    this.queue.retain(left);
-                    this.sends
-                        .retain(|job| !through.iter().any(|t| Arc::ptr_eq(t, job)));
+                    this.drop_through();
+                    this.recheck_not_made(&account, &client, &result, cx);
                     if this.retry_gen != attempt {
                         return true;
                     }
                     match result {
-                        Ok(CaughtUp { changes, set_aside, sent, kept }) => {
+                        Ok(CaughtUp { changes, set_aside, sent, kept, .. }) => {
                             if this.outbox.changes.is_empty() && this.waiting_mail().next().is_none() {
                                 let was_offline = std::mem::take(&mut this.offline) && !was_slow;
                                 // Said of the messages that went, not after one that did not.
@@ -854,11 +893,7 @@ impl Nimbra {
             self.drop_on_its_way(serial, cx);
         }
         match (not_sent(signed_out, waits, unsure, shown, room), parked) {
-            (NotSent::SignedOut, _) => {
-                self.compose = None;
-                self.composer_gone(cx);
-                self.fail(error, cx);
-            }
+            (NotSent::SignedOut, _) => self.fail(error, cx),
             (NotSent::Queued, parked) => {
                 let said = parked.is_some_and(|at| self.parked.remove(at).1.said_waiting);
                 let kept = job.kept();
@@ -867,10 +902,14 @@ impl Nimbra {
                     // The server answers: it is not offline, only busy for now.
                     self.notice = Some(t!("sending-busy-queued"));
                     self.retry_waiting(cx);
-                } else if shown {
-                    self.heard_why(&self.account_id.clone(), &error);
-                    let slow = error.is::<mail::NoAnswer>();
-                    if kept && slow {
+                } else {
+                    // Another account's goes at its next check (`catch_up_away`).
+                    if shown {
+                        self.heard_why(&self.account_id.clone(), &error);
+                    }
+                    if !offline {
+                        self.notice = Some(t!("sending-busy-queued"));
+                    } else if kept && error.is::<mail::NoAnswer>() {
                         self.notice = Some(t!("sidebar-waiting-detail"));
                     } else if said {
                         // Once: it waited for a save of its draft first.
@@ -879,9 +918,9 @@ impl Nimbra {
                     } else {
                         self.tell_failure(t!("sending-offline-not-kept"));
                     }
-                    self.went_offline(cx);
-                } else {
-                    self.notice = Some(t!("sending-when-account-opens", subject = subject));
+                    if shown {
+                        self.went_offline(cx);
+                    }
                 }
             }
             // Back on screen to look at.
@@ -943,19 +982,21 @@ impl Nimbra {
 
     /// Forgets an account's unsent mail: whoever signs in next must not send it.
     pub(super) fn abandon_sends(&mut self, account: &str) {
+        for job in self.sends.iter().filter(|job| job.account == account) {
+            job.forget();
+        }
+        self.let_go_sends(account);
+    }
+
+    /// Stops looking after an account's unsent mail. What is on disk stays there.
+    pub(super) fn let_go_sends(&mut self, account: &str) {
         // Its sends forgotten never end: their replies are not on their way.
         self.on_its_way.retain(|w| w.account != account);
         self.queue.retain(|job| job.account != account);
         self.stranded.retain(|job| job.account != account);
         self.homeless.remove(account);
         self.steps.forget(account);
-        self.sends.retain(|job| {
-            let keep = job.account != account;
-            if !keep {
-                job.forget();
-            }
-            keep
-        });
+        self.sends.retain(|job| job.account != account);
     }
 
     /// A notice that stays for its time: what it says happened to the user's mail.
@@ -1178,6 +1219,56 @@ impl Nimbra {
             self.store.clone()
         } else {
             self.other_stores.get(account).cloned()
+        }
+    }
+
+    /// What is being written from `account`, whose sign-in has just expired, written down
+    /// as at quit (`leaving`): its composers go with the account's mail, and signing in
+    /// again puts what they had in its Drafts (`PickUp::Writing`) rather than losing it.
+    pub(super) fn keep_writing_of(&self, account: &str, cx: &mut Context<Self>) {
+        let shown = self.account_id.clone();
+        let of = |c: &&Composer| c.account.as_deref().unwrap_or(&shown) == account;
+        let closing = self
+            .parked
+            .iter()
+            .filter(|(kind, _)| *kind == Parked::Closing)
+            .map(|(_, composer)| composer);
+        let jobs: Vec<_> = self
+            .compose
+            .iter()
+            .chain(closing)
+            .filter(of)
+            .filter(|c| c.saving || (c.dirty() && c.has_content(cx)))
+            .filter_map(|composer| {
+                let client = self.client_for(composer.account.as_deref())?;
+                let mail = QueuedMail {
+                    draft_id: composer.draft_id.clone(),
+                    outgoing: super::composer::sent_as(
+                        &self.settings.accounts,
+                        account,
+                        composer.outgoing(cx),
+                    ),
+                };
+                let store = self.store_of(account);
+                Job::unfinished(
+                    account.to_string(),
+                    composer.serial,
+                    client,
+                    store,
+                    mail,
+                    Stage::Writing,
+                )
+                .ok()
+            })
+            .collect();
+        for job in jobs {
+            cx.background_executor()
+                .spawn(async move {
+                    if !job.keep() {
+                        eprintln!("nimbra: could not keep what was being written");
+                    }
+                })
+                .detach();
         }
     }
 
@@ -1542,6 +1633,12 @@ impl Nimbra {
                 due.push((account.clone(), store.clone(), item));
             }
         }
+        let refused = &self.refused_scheduled;
+        due.retain(|(owner, _, item)| {
+            let from = item.account.as_deref().unwrap_or(owner);
+            let at = refused.get(&(from.to_string(), item.draft_id.clone()));
+            at.is_none_or(|at| at.elapsed() >= REFUSED_AGAIN)
+        });
         for (owner, store, item) in due {
             // Sent from the draft's own account, or else from the account it is kept in.
             let from = item.account.as_deref().unwrap_or(&owner);
@@ -1589,6 +1686,15 @@ impl Nimbra {
                         // Offline and the like (or not marked as on its way): tried again
                         // on the next check.
                         Some(SendReport::NotSaved) | None => {}
+                        // Told once: it stays on the schedule, and may go later.
+                        Some(SendReport::Refused(why)) => {
+                            let now = std::time::Instant::now();
+                            let again = this.refused_scheduled.insert(sending.clone(), now);
+                            if again.is_none() {
+                                let not_sent = t!("sending-not-sent", subject = subject);
+                                this.tell_failure(format!("{not_sent} {why}"));
+                            }
+                        }
                     }
                     if outcome.is_some() && matches!(this.mailbox.base(), View::Sent | View::Drafts)
                     {

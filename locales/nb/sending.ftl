@@ -25,7 +25,6 @@ sending-not-sent-error = Ikke sendt: { $error }
 sending-offline-queued = Du er frakoblet. Meldingen sendes når tilkoblingen er tilbake.
 sending-offline-not-kept = Du er frakoblet, og meldingen kan ikke lagres på denne { -device }. Ikke avslutt før den er sendt.
 sending-busy-queued = E-postserveren er opptatt. Meldingen sendes om litt.
-sending-when-account-opens = «{ $subject }» sendes neste gang du åpner kontoen.
 
 # Back online after waiting. { $unsure } is "yes" when the message may already have gone
 # out; { $saved } is "yes" when it was saved to Drafts.

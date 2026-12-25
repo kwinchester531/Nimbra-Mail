@@ -221,6 +221,9 @@ mod kept_rows_tests;
 #[path = "no_network_tests.rs"]
 mod no_network_tests;
 #[cfg(test)]
+#[path = "mail_safety_tests.rs"]
+mod mail_safety_tests;
+#[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
 #[cfg(test)]
@@ -1319,6 +1322,8 @@ pub struct Nimbra {
     scheduled: Vec<Scheduled>,
     /// Scheduled drafts being sent right now.
     sending_scheduled: HashSet<(String, String)>,
+    /// Those the server refused, and when: told once, and tried again after `REFUSED_AGAIN`.
+    refused_scheduled: HashMap<(String, String), std::time::Instant>,
     /// The other accounts' send-later lists, as last read, by the account keeping each.
     scheduled_away: HashMap<String, Vec<Scheduled>>,
     /// The drafts of the scheduled messages, by (account, draft id), for Scheduled's rows.
@@ -2672,6 +2677,7 @@ impl Nimbra {
             composer_serial: 0,
             scheduled: Vec::new(),
             sending_scheduled: HashSet::new(),
+            refused_scheduled: HashMap::new(),
             scheduled_away: HashMap::new(),
             scheduled_drafts: HashMap::new(),
             scheduled_fetching: HashSet::new(),
@@ -4519,6 +4525,19 @@ impl Nimbra {
             return;
         }
         if self.shown_signed_out(&error) {
+            // What is being written from it goes with it, written down (while its connection
+            // and store are here) for its Drafts once it signs in again: not another
+            // account's.
+            let shown = self.account_id.clone();
+            self.keep_writing_of(&shown, cx);
+            if self
+                .compose
+                .as_ref()
+                .is_some_and(|c| c.account.as_deref().unwrap_or(&shown) == shown)
+            {
+                self.compose = None;
+                self.composer_gone(cx);
+            }
             self.connection = None;
             // Closed, but kept on disk: signing in again (to the same address, which the
             // sign-in checks) opens it where it was. Only signing out or removing the
@@ -4534,7 +4553,8 @@ impl Nimbra {
             self.inboxes_saved_empty.remove(&self.account_id);
             let shown = self.account_id.clone();
             self.forget_photo(&shown);
-            self.abandon_sends(&shown);
+            // On disk still: signing in again picks them up (`Job::recover`).
+            self.let_go_sends(&shown);
             self.parked
                 .retain(|(_, c)| c.account.as_ref().is_some_and(|a| *a != shown));
             self.next_pages.clear();
