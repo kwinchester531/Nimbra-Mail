@@ -4799,6 +4799,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.126"
+source = "git+https://github.com/kwinchester531/core?branch=perf%2Fhuge-mailboxes#c22d5c6bfa0b03b7d9ad370187a7b78681623534"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
