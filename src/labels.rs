@@ -1056,56 +1056,118 @@ impl Nimbra {
 
     /// Takes a label (of the thread's own account) off the thread in that row.
     pub(super) fn remove_label(&mut self, index: usize, label_id: String, cx: &mut Context<Self>) {
-        let client = self.client_at(index);
-        let Some(mail) = self.mails.get_mut(index) else {
-            return;
-        };
-        mail.labels.retain(|id| *id != label_id);
-        if let (Some(client), Some(id)) = (client, mail.id.clone()) {
-            let account = self.account_of(&self.mails[index]).to_string();
-            self.unlabel(client, account, id, label_id, cx);
-        }
-        cx.notify();
+        drop(self.remove_label_from(&[index], label_id, cx));
     }
 
-    /// Takes a label off a thread on the server: written down first, and kept for the
-    /// connection when offline (`going_out`).
+    /// `remove_label` for each of `rows`, all of one account: the server is told a batch at a
+    /// time. Undoes what `label_row` did here, in the label's count and its mailbox too.
+    /// Over once the server has it.
+    fn remove_label_from(
+        &mut self,
+        rows: &[usize],
+        label_id: String,
+        cx: &mut Context<Self>,
+    ) -> super::mailbox::Over {
+        let mut from: Option<(Arc<mail::Client>, String)> = None;
+        let mut ids = Vec::new();
+        for &row in rows {
+            let client = self.client_at(row);
+            let Some(mail) = self.mails.get_mut(row) else {
+                continue;
+            };
+            let counted = mail.unread
+                && mail.labels.contains(&label_id)
+                && mail.labels.iter().any(|l| l == "INBOX");
+            mail.labels.retain(|id| *id != label_id);
+            let (Some(client), Some(id)) = (client, mail.id.clone()) else {
+                continue;
+            };
+            let account = self.account_of(&self.mails[row]).to_string();
+            if counted {
+                self.shift_counts(&account, &[(label_id.clone(), -1, 0)]);
+            }
+            if account == self.account_id
+                && let Some(position) = self.labels.iter().position(|l| l.id == label_id)
+            {
+                self.pending.remove(View::Label(position), &account, &id);
+            }
+            from = Some((client, account));
+            ids.push(id);
+        }
+        cx.notify();
+        match from {
+            Some((client, account)) => self.unlabel(client, account, ids, label_id, cx),
+            None => super::mailbox::over().1,
+        }
+    }
+
+    /// Takes a label off threads on the server, a batch at a time: written down first, and
+    /// kept for the connection when offline (`going_out`). Over once it has answered.
     pub(super) fn unlabel(
         &mut self,
         client: Arc<mail::Client>,
         account: String,
-        id: String,
+        ids: Vec<String>,
         label_id: String,
         cx: &mut Context<Self>,
-    ) {
+    ) -> super::mailbox::Over {
+        let (end, over) = super::mailbox::over();
         let taking = outbox::Action::Relabel {
             add: Vec::new(),
             remove: vec![label_id.clone()],
         };
-        let Some(going) = self.going_out(&account, std::slice::from_ref(&id), taking, cx) else {
-            return;
-        };
+        let mut goings = Vec::new();
+        for ids in ids.chunks(super::mailbox::BATCH) {
+            if let Some(going) = self.going_out(&account, ids, taking.clone(), cx) {
+                goings.push((going, ids.to_vec()));
+            }
+        }
+        if goings.is_empty() {
+            return over;
+        }
         let working = self.writes.begin();
+        let after = self.tick_after.clone();
+        let turn = self.turns.wait(&account);
         cx.spawn(async move |this, cx| {
-            let write_down = going.write_down();
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let _working = working;
-                    write_down();
-                    client.remove_label(&id, &label_id)
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                if !this.came_back(going, result.as_ref().err(), cx)
-                    && let Err(error) = result
+            let _turn = turn.await;
+            if let Some(after) = after {
+                after.await.ok();
+            }
+            let _working = working;
+            let mut failed = None;
+            for (going, ids) in goings {
+                let (client, label_id) = (client.clone(), label_id.clone());
+                let write_down = going.write_down();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        write_down();
+                        match &ids[..] {
+                            [id] => client.remove_label(id, &label_id),
+                            ids => client
+                                .relabel_many(ids, &[], &[&label_id])
+                                .into_iter()
+                                .collect(),
+                        }
+                    })
+                    .await;
+                let kept = this.update(cx, |this, cx| {
+                    this.came_back(going, result.as_ref().err(), cx)
+                });
+                if let Err(error) = result
+                    && !matches!(kept, Ok(true))
                 {
-                    this.fail_change(error, cx);
+                    failed.get_or_insert(error);
                 }
-            })
-            .ok();
+            }
+            // Once, however many threads it was for.
+            if let Some(error) = failed {
+                this.update(cx, |this, cx| this.fail_change(error, cx)).ok();
+            }
+            end.send(()).ok();
         })
         .detach();
+        over
     }
 
     /// The thread is back in the inbox (or in line for it, offline) after Undo of a move to
@@ -1121,7 +1183,7 @@ impl Nimbra {
             return;
         }
         if let Some(client) = self.client_for(Some(account)) {
-            self.unlabel(client, key.1, key.0, label, cx);
+            drop(self.unlabel(client, key.1, vec![key.0], label, cx));
         }
     }
 
@@ -2571,9 +2633,13 @@ impl Nimbra {
             return over;
         };
         let working = self.writes.begin();
+        let after = self.tick_after.clone();
         let turn = self.turns.wait(&account);
         cx.spawn(async move |this, cx| {
             let turn = turn.await;
+            if let Some(after) = after {
+                after.await.ok();
+            }
             let write_down = going.write_down();
             let result = cx
                 .background_executor()
@@ -2714,8 +2780,12 @@ impl Nimbra {
                 let working = self.writes.begin();
                 let turn = self.turns.wait(&account);
                 let label_id = label_id.clone();
+                let after = self.tick_after.clone();
                 Some(cx.spawn(async move |this, cx| {
                     let turn = turn.await;
+                    if let Some(after) = after {
+                        after.await.ok();
+                    }
                     let write_down = going.write_down();
                     let failed = cx
                         .background_executor()
@@ -2807,16 +2877,19 @@ impl Nimbra {
         if !self.labels_of(&account).iter().any(|l| l.id == id) {
             return None;
         }
-        if rows.iter().all(|&row| self.mails[row].labels.contains(&id)) {
-            for row in rows {
-                self.remove_label(row, id.clone(), cx);
-            }
+        // After the tick before it, however fast they come.
+        self.tick_after = self.ticked.take();
+        let over = if rows.iter().all(|&row| self.mails[row].labels.contains(&id)) {
+            self.remove_label_from(&rows, id, cx)
         } else {
             // `labelled` closes the menu, which stays.
             let (menu, before) = (self.menu, self.targets_for.replace(rows));
-            drop(self.labelled(id, false, cx));
+            let over = self.labelled(id, false, cx);
             (self.menu, self.targets_for) = (menu, before);
-        }
+            over
+        };
+        self.tick_after = None;
+        self.ticked = Some(over);
         Some(self.label_ticks())
     }
 

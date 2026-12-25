@@ -1812,6 +1812,10 @@ pub struct Nimbra {
     row_box: (f32, f32, f32),
     /// What `targets` gives for now, in place of the open or picked rows.
     targets_for: Option<Vec<usize>>,
+    /// Label's last tick, over once the server has it, and what the one being made waits
+    /// for (`tick_label`): on and off again must reach the server in that order.
+    ticked: Option<mailbox::Over>,
+    tick_after: Option<mailbox::Over>,
     /// What the open menu, the snooze panel and the label sheet were opened for. A refresh
     /// can move or remove rows under each, so they check before acting (see `still_meant`).
     menu_for: Option<MeantFor>,
@@ -2768,6 +2772,8 @@ impl Nimbra {
             row_picker: false,
             row_box: (0., 0., 0.),
             targets_for: None,
+            ticked: None,
+            tick_after: None,
             revealing: Vec::new(),
             address_room: Default::default(),
             menu_for: None,
