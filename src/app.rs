@@ -218,6 +218,9 @@ mod first_sync_tests;
 #[path = "kept_rows_tests.rs"]
 mod kept_rows_tests;
 #[cfg(test)]
+#[path = "mail_safety_tests.rs"]
+mod mail_safety_tests;
+#[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
 #[cfg(test)]
@@ -1316,6 +1319,8 @@ pub struct Nimbra {
     scheduled: Vec<Scheduled>,
     /// Scheduled drafts being sent right now.
     sending_scheduled: HashSet<(String, String)>,
+    /// Those the server refused, and when: told once, and tried again after `REFUSED_AGAIN`.
+    refused_scheduled: HashMap<(String, String), std::time::Instant>,
     /// The other accounts' send-later lists, as last read, by the account keeping each.
     scheduled_away: HashMap<String, Vec<Scheduled>>,
     /// The drafts of the scheduled messages, by (account, draft id), for Scheduled's rows.
@@ -2665,6 +2670,7 @@ impl Nimbra {
             composer_serial: 0,
             scheduled: Vec::new(),
             sending_scheduled: HashSet::new(),
+            refused_scheduled: HashMap::new(),
             scheduled_away: HashMap::new(),
             scheduled_drafts: HashMap::new(),
             scheduled_fetching: HashSet::new(),
@@ -4527,7 +4533,8 @@ impl Nimbra {
             self.inboxes_saved_empty.remove(&self.account_id);
             let shown = self.account_id.clone();
             self.forget_photo(&shown);
-            self.abandon_sends(&shown);
+            // On disk still: signing in again picks them up (`Job::recover`).
+            self.let_go_sends(&shown);
             self.parked
                 .retain(|(_, c)| c.account.as_ref().is_some_and(|a| *a != shown));
             self.next_pages.clear();
