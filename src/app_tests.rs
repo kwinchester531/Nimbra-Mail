@@ -7188,3 +7188,56 @@ fn a_kept_search_of_every_account_pages_from_the_kept_mail() {
         );
     });
 }
+
+/// `from:me` is the account's own address on every page of a search of the kept mail, not
+/// the word: Megan's mail, newer and older, is never listed.
+#[test]
+fn from_me_stays_the_accounts_own_address_on_later_pages() {
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    for n in 0..100 {
+        let mine = n % 2 == 0;
+        let id = format!("{}{n}", if mine { "own" } else { "other" });
+        let mut row = Fake::thread(&id, &["INBOX"], now - n * 60_000);
+        (row.sender, row.sender_address) = if mine {
+            ("Ana".into(), "me@example.com".into())
+        } else {
+            ("Me Megan".into(), "megan@example.net".into())
+        };
+        row.senders = vec![row.sender_address.clone()];
+        fake.add(row);
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_after(&mut app, std::slice::from_ref(&fake), |_| {
+        let mut settings = crate::settings::load();
+        settings.keep_mail = nimbra_core::mailstore::Window::Everything;
+        crate::settings::save(&settings).expect("the tests' settings");
+        crate::settings::flush();
+    });
+    let done = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| n.fills[&n.account_id].progress().done)
+    };
+    for _ in 0..600 {
+        if done(cx) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        wait(cx, Duration::from_secs(1));
+    }
+    assert!(done(cx), "everything kept");
+    nimbra.update(cx, |n, cx| n.search_for("from:me", None, cx));
+    cx.run_until_parked();
+    let listed = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            let ids: Vec<String> = n.mails.iter().filter_map(|m| m.id.clone()).collect();
+            assert!(ids.iter().all(|id| id.starts_with("own")), "{ids:?}");
+            ids.len()
+        })
+    };
+    assert_eq!(listed(cx), nimbra_core::listing::PAGE);
+    for _ in 0..4 {
+        nimbra.update(cx, |n, cx| n.load_more(cx));
+        cx.run_until_parked();
+    }
+    assert_eq!(listed(cx), 50);
+}

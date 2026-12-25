@@ -1574,6 +1574,10 @@ impl Nimbra {
         else {
             return false;
         };
+        let own: HashMap<String, Vec<String>> = cursors
+            .iter()
+            .map(|(id, _)| (id.clone(), self.own_addresses(id)))
+            .collect();
         let labels = self.label_ids();
         let every = view.is_every();
         let shown = self.account_id.clone();
@@ -1587,6 +1591,7 @@ impl Nimbra {
                     let mut ended = HashSet::new();
                     for (account, db, at) in asked {
                         let label = |name: &str| labels.id(Some(&account), name);
+                        let request = with_me(&request, &own, &account);
                         let rows = match &at {
                             Some(last) => db.search_after(&request, listing::PAGE, label, last),
                             None => db.search(&request, listing::PAGE, label),
@@ -2084,6 +2089,7 @@ mod tests {
         let found = |text: &str| {
             futures::executor::block_on(kept_search_rows(
                 vec![("a".into(), db.clone())],
+                HashMap::new(),
                 finder::read_query(text).unwrap(),
                 LabelIds::default(),
                 false,
