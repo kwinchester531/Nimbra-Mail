@@ -1520,10 +1520,23 @@ impl Nimbra {
                             }))
                             // The labels it has no room for, named when it is pointed at.
                             .children(past.map(|(past, names)| {
-                                // The same pill as the message count's beside the names.
-                                count_pill(t, past.to_string())
+                                // The labels' own pill, without a dot: one height with
+                                // them, the message count's and the paperclip's.
+                                div()
                                     .id(("row-more-labels", i))
+                                    .relative()
+                                    .top(dp(-0.5))
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .px(dp(8.))
+                                    .py(dp(2.))
+                                    .rounded_full()
+                                    .bg(t.hover)
+                                    .border_1()
+                                    .border_color(t.border)
                                     .tooltip(tip(t.dark, names, ""))
+                                    .child(meta(past, t.text2))
                             }))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
@@ -3501,9 +3514,10 @@ fn count_pill(t: &Theme, count: String) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .h(dp(18.))
-        .min_w(dp(18.))
-        .px(dp(5.))
+        // As tall as the labels' pills and the paperclip's beside it (`pill`).
+        .h(dp(20.))
+        .min_w(dp(20.))
+        .px(dp(6.))
         .rounded_full()
         .bg(t.hover)
         .border_1()
