@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **A search of downloaded mail lists every match.** With all your mail downloaded, a common word could list two emails out of thousands, and scrolling brought no more. A search with `is:starred`, `from:` or a date could miss older emails too. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A long search goes on past 200 emails in a folder.** On IMAP accounts, scrolling stopped there though the server had found more. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Each Bcc recipient of an S/MIME encrypted email gets an email of their own.** Sent shows one for each of them, beside the one everyone else gets. If sending stops halfway, only those who have not got theirs yet are left to send to.
 
