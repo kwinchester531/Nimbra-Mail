@@ -1125,7 +1125,7 @@ impl Nimbra {
             + place
                 .as_ref()
                 .map_or(0, |(_, name)| name.chars().count() + 6)
-            + past.as_ref().map_or(0, |(p, _)| p.len() + 1);
+            + past.as_ref().map_or(0, |(p, _)| p.len() + 4);
         // The time, the count, the star and the tag keep their own size whatever the mail
         // text's: their room is counted at the default size (7.4pt a character), then in
         // characters of the row's text.
@@ -1501,14 +1501,22 @@ impl Nimbra {
                             }))
                             // The labels it has no room for, named when it is pointed at.
                             .children(past.map(|(past, names)| {
+                                // Shaped as the labels' pills, so it reads as one of them.
                                 div()
                                     .id(("row-more-labels", i))
+                                    .relative()
+                                    .top(dp(-0.5))
+                                    .flex()
                                     .flex_none()
-                                    .px(dp(3.))
-                                    .rounded(dp(4.))
-                                    .hover(|s| s.bg(t.hover))
+                                    .items_center()
+                                    .px(dp(7.))
+                                    .py(dp(2.))
+                                    .rounded_full()
+                                    .bg(t.hover)
+                                    .border_1()
+                                    .border_color(t.border)
                                     .tooltip(tip(t.dark, names, ""))
-                                    .child(meta(past, t.text3))
+                                    .child(meta(past, t.text2))
                             }))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
@@ -3425,8 +3433,9 @@ pub(super) fn chips_that_fit(lengths: &[usize], room: usize) -> usize {
     let mut used = 0;
     for (shown, length) in lengths.iter().enumerate() {
         let rest = lengths.len() - shown - 1;
+        // "+N" in its own pill: its digits, the sign, and the pill's padding.
         let count = if rest > 0 {
-            rest.to_string().len() + 2
+            rest.to_string().len() + 5
         } else {
             0
         };
@@ -4997,8 +5006,8 @@ mod tests {
         assert_eq!(chips_that_fit(&[10, 10, 10], 30), 3);
         // The third does not fit: two, and "+1" beside them.
         assert_eq!(chips_that_fit(&[10, 10, 10], 29), 2);
-        // The second would fit, but not with the "+1" after it.
-        assert_eq!(chips_that_fit(&[10, 10, 10], 22), 1);
+        // The second would fit, but not with the "+1" pill after it.
+        assert_eq!(chips_that_fit(&[10, 10, 10], 25), 1);
         // No room: every one counted.
         assert_eq!(chips_that_fit(&[10, 10], 5), 0);
         assert_eq!(chips_that_fit(&[], 0), 0);
