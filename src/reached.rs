@@ -80,6 +80,7 @@ impl Nimbra {
     pub(super) fn answered(&mut self, account: &str) {
         let now = chrono::Utc::now().timestamp_millis();
         self.reached.at_ms.insert(account.to_string(), now);
+        self.no_network = false;
         self.reached.behind.remove(account);
         self.reached.signed_out.remove(account);
         let Some((text, accounts)) = &mut self.reached.said else {

@@ -1202,7 +1202,7 @@ impl Nimbra {
         let waiting = offline.then(|| {
             let label = self.offline_label();
             let nothing = self.outbox.changes.is_empty()
-                && self.waiting_mail().next().is_none()
+                && self.mail_to_go() == 0
                 && self.away_changes() == 0;
             match self.why_waiting() {
                 Some(Unreached::Offline) => Pill::Offline(label),
@@ -1252,7 +1252,7 @@ impl Nimbra {
                 .flatten();
             let shown = Waiting::of(&self.outbox.changes);
             // Messages first, as the Offline pill counts them.
-            waiting.extend(waiting_mail_row(self.waiting_mail().count(), whose));
+            waiting.extend(waiting_mail_row(self.mail_to_go(), whose));
             waiting.extend(self.waiting_rows_of(&self.account_id, &shown, whose));
         }
         for (account, email, queued) in away {

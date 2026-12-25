@@ -2039,7 +2039,10 @@ impl Nimbra {
         self.parked
             .iter()
             .rev()
-            .find(|(kind, _)| matches!(kind, Parked::Sending | Parked::Discarded))
+            .find(|(kind, c)| match kind {
+                Parked::Sending => !c.going,
+                kind => *kind == Parked::Discarded,
+            })
             .map(|(_, c)| c.serial)
     }
 

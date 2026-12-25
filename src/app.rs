@@ -218,6 +218,9 @@ mod first_sync_tests;
 #[path = "kept_rows_tests.rs"]
 mod kept_rows_tests;
 #[cfg(test)]
+#[path = "no_network_tests.rs"]
+mod no_network_tests;
+#[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
 #[cfg(test)]
@@ -1358,6 +1361,9 @@ pub struct Nimbra {
     sent_chosen: HashSet<String>,
     /// Those of `sends` that could not leave this Mac and wait for the connection.
     queue: Vec<Arc<Job>>,
+    /// This computer has no network, as the system says: what goes out waits at once, not
+    /// after a kept connection has timed out.
+    no_network: bool,
     /// Messages between Send and Gmail having them, of every account.
     sends: Vec<Arc<Job>>,
     /// The serial of a message an assistant sent (`mcp`) while Undo can still stop it, and
@@ -2458,6 +2464,7 @@ impl Nimbra {
             filing_copies: HashSet::new(),
             sent_chosen: HashSet::new(),
             queue: Vec::new(),
+            no_network: false,
             sends: Vec::new(),
             assistant_held: None,
             assistant_serial: 0,
