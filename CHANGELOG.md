@@ -86,6 +86,7 @@
 - **Deleting a draft just after writing it works.** Right after it was saved, it could stay in Drafts. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A draft shows your last edits as soon as you close it.** Drafts kept showing the old text until the server had saved the new one, and the email flickered then. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A draft you just closed opens again at once,** with your last edits. Edit draft and a double-click did nothing until it was saved. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Windows: Nimbra notices at once when the network goes away or comes back.** A message sent with no network says right away that it waits, and mail is checked as soon as you are online again. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 

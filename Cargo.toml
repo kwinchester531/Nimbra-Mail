@@ -111,6 +111,7 @@ windows-core = "0.62"
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",
   "Foundation",
+  "Networking_Connectivity",
   "UI_Notifications",
   "UI_ViewManagement",
   "Win32_Foundation",
