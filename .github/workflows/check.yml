@@ -16,7 +16,7 @@ jobs:
         run: |
           $p = Start-Process target\debug\winnet.exe -PassThru -NoNewWindow -RedirectStandardOutput out.txt
           Start-Sleep 5
-          $up = Get-NetAdapter | Where-Object Status -eq Up
+          $up = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.Name -notlike 'vEthernet*' }
           $up | Format-Table Name, InterfaceDescription
           $up | Disable-NetAdapter -Confirm:$false
           Start-Sleep 8
