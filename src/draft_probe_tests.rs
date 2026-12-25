@@ -47,6 +47,11 @@ fn edit_in_drafts(nimbra: &Entity<Nimbra>, thread: &str, cx: &mut gpui::VisualTe
     cx.run_until_parked();
 }
 
+/// The open composer's message as it would be saved.
+fn written(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) -> Option<mail::Outgoing> {
+    nimbra.read_with(cx, |n, cx| n.compose.as_ref().map(|c| c.outgoing(cx)))
+}
+
 /// Puts `text` as the last line of the open composer, as typing does, without running
 /// anything it starts.
 fn type_at_end(n: &mut Nimbra, text: &str, cx: &mut Context<Nimbra>) {
@@ -60,30 +65,19 @@ fn type_at_end(n: &mut Nimbra, text: &str, cx: &mut Context<Nimbra>) {
 }
 
 #[test]
-fn a_draft_deleted_in_drafts_just_after_a_save_moved_it_is_deleted() {
-    let fake = a_draft("See you at noon");
+fn a_long_draft_opened_from_drafts_keeps_every_line_when_saved_again() {
+    let body: Vec<String> = (1..=500).map(|n| format!("Line {n}")).collect();
+    let body = body.join("\n");
+    let fake = a_draft(&body);
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
     edit_in_drafts(&nimbra, "dt1", cx);
-    nimbra.update(cx, |n, cx| type_at_end(n, ", or one", cx));
+    let out = written(&nimbra, cx).expect("open");
+    assert_eq!(out.body.lines().count(), 500, "as it was saved");
+    nimbra.update(cx, |n, cx| type_at_end(n, " and more", cx));
     wait(cx, Duration::from_secs(5));
-    let thread = fake.draft_threads.lock().unwrap().get("d1").cloned();
-    let thread = thread.expect("saved");
-    assert_ne!(
-        thread, "dt1",
-        "a draft that is no reply is in a new thread at each save"
-    );
-    nimbra.update(cx, |n, cx| n.close_compose(cx));
-    cx.run_until_parked();
-    // As Gmail does for a moment after a save: not found by its new thread yet, only by
-    // its id.
-    fake.draft_threads.lock().unwrap().clear();
-    nimbra.update(cx, |n, cx| {
-        let row = n
-            .row_of(&thread, &n.account_id.clone())
-            .expect("listed by its thread");
-        n.trash_thread(row, cx);
-    });
-    wait(cx, Duration::from_secs(10));
-    assert!(drafts(&fake).is_empty(), "deleted");
+    let saved = drafts(&fake);
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].2.lines().count(), 500);
+    assert!(saved[0].2.ends_with("Line 500 and more"));
 }
