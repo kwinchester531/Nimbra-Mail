@@ -81,3 +81,75 @@ fn a_long_draft_opened_from_drafts_keeps_every_line_when_saved_again() {
     assert_eq!(saved[0].2.lines().count(), 500);
     assert!(saved[0].2.ends_with("Line 500 and more"));
 }
+
+#[test]
+fn a_draft_emptied_and_closed_does_not_keep_what_it_had() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    edit_in_drafts(&nimbra, "dt1", cx);
+    nimbra.update(cx, |n, cx| {
+        let composer = n.compose.as_mut().expect("open");
+        composer.chips = Default::default();
+        for input in [composer.to.clone(), composer.subject.clone()]
+            .into_iter()
+            .chain(composer.lines.iter().cloned())
+        {
+            input.update(cx, |input, cx| input.set(String::new(), 0, cx));
+        }
+        n.composer_changed(cx);
+    });
+    wait(cx, Duration::from_secs(5));
+    nimbra.update(cx, |n, cx| n.close_compose(cx));
+    wait(cx, Duration::from_secs(30));
+    // Discarded once the time to undo is over: not kept with what was erased, nor empty.
+    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+}
+
+#[test]
+fn a_draft_emptied_in_the_editor_and_closed_is_discarded() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    edit_in_drafts(&nimbra, "dt1", cx);
+    nimbra.update(cx, |n, cx| {
+        let composer = n.compose.as_mut().expect("open");
+        // Erased in the editor (which tests do not have, so said here, and closed before it
+        // is drawn), where the signature stays apart; the plain lines beside it keep the text
+        // the draft opened with.
+        composer.rich = true;
+        composer.text = String::new();
+        composer.html = String::new();
+        composer.chips = Default::default();
+        for input in [composer.to.clone(), composer.subject.clone()] {
+            input.update(cx, |input, cx| input.set(String::new(), 0, cx));
+        }
+        composer.edits += 1;
+        assert!(!composer.has_content(cx));
+        n.close_compose(cx);
+    });
+    wait(cx, Duration::from_secs(30));
+    // Discarded once the time to undo is over: not kept with what was erased.
+    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+}
+
+#[test]
+fn a_draft_erased_while_it_is_first_being_saved_is_not_kept() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| {
+        n.open_compose(ComposeKind::New, cx);
+        type_at_end(n, "See you at noon", cx);
+        // Its first save starts, and it is erased and closed before the answer.
+        n.save_draft(cx);
+        let composer = n.compose.as_ref().expect("open");
+        assert!(composer.saving && composer.draft_id.is_none());
+        let line = composer.lines[0].clone();
+        line.update(cx, |input, cx| input.set(String::new(), 0, cx));
+        n.composer_changed(cx);
+        n.close_compose(cx);
+    });
+    wait(cx, Duration::from_secs(30));
+    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+}

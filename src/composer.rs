@@ -591,6 +591,9 @@ pub(super) enum OnClose {
     Show,
     /// A draft from Drafts, its edits saved since it opened: its row there brought up to date.
     Update,
+    /// A draft saved before and erased since: discarded, with Undo. Saved empty, it would
+    /// stay in Drafts with nothing in it; not saved, with the text that was erased.
+    Discard,
     /// Nothing to keep: a message as it opened (a reply's or forward's filled-in fields, a
     /// draft as it is in Drafts), or one emptied again.
     Drop,
@@ -847,7 +850,15 @@ impl Composer {
             || !self.kept.is_empty()
             || [&self.to, &self.cc, &self.bcc, &self.subject]
                 .iter()
-                .chain(self.lines.iter().collect::<Vec<_>>().iter())
+                // The plain lines only where they are what is written: beside the editor
+                // they keep the text a draft opened with (`edit_draft`), erased or not.
+                .chain(
+                    self.lines
+                        .iter()
+                        .filter(|_| !self.rich)
+                        .collect::<Vec<_>>()
+                        .iter(),
+                )
                 .any(|input| !input.read(cx).text().trim().is_empty())
     }
 
@@ -857,7 +868,10 @@ impl Composer {
 
     /// What Close does with it: the one rule for whether closing keeps it in Drafts.
     pub(super) fn on_close(&self, cx: &App) -> OnClose {
-        if self.saving || (self.dirty() && self.has_content(cx)) {
+        let erased = self.dirty() && !self.sending && !self.has_content(cx);
+        if erased && (self.draft_id.is_some() || self.saving) {
+            OnClose::Discard
+        } else if self.saving || (self.dirty() && self.has_content(cx)) {
             OnClose::Save
         } else if self.draft_id.is_some() && self.listed_as.is_none() {
             OnClose::Show
@@ -4165,6 +4179,14 @@ impl Nimbra {
     pub(super) fn close_compose(&mut self, cx: &mut Context<Self>) {
         self.compose_ask = false;
         self.pending_focus = Some(self.focus.clone());
+        if self
+            .compose
+            .as_ref()
+            .is_some_and(|c| c.on_close(cx) == OnClose::Discard)
+        {
+            self.discard_compose(cx);
+            return;
+        }
         let Some(mut composer) = self.compose.take() else {
             return;
         };
@@ -4225,7 +4247,8 @@ impl Nimbra {
                 let account = account.unwrap_or_else(|| self.account_id.clone());
                 self.drafts_changed(&account, cx);
             }
-            OnClose::Drop => {}
+            // Discarded above, before it was taken.
+            OnClose::Discard | OnClose::Drop => {}
         }
         cx.notify();
     }
@@ -4454,7 +4477,8 @@ impl Nimbra {
         let serial = composer.serial;
         // "Draft saved" and Undo only for what Close keeps in Drafts: one it drops (a reply
         // or forward as it opened, a draft as it is in Drafts) has nothing to bring back.
-        let worth = composer.on_close(cx) != OnClose::Drop;
+        let does = composer.on_close(cx);
+        let worth = does != OnClose::Drop;
         // Known before it closes, so a composer that closing lets go is kept (`keep_replaced`).
         self.replaced = worth.then_some(Replaced {
             serial,
@@ -4465,7 +4489,12 @@ impl Nimbra {
         let Some(replaced) = self.replaced.take() else {
             return;
         };
-        self.offer_undo(t!("compose-draft-saved"), cx);
+        let said = if does == OnClose::Discard {
+            t!("compose-draft-discarded")
+        } else {
+            t!("compose-draft-saved")
+        };
+        self.offer_undo(said, cx);
         // The message opening in its place takes ⌘Z for its own text.
         if let Some(pill) = &self.undo_window {
             pill.update(cx, |pill, cx| {

@@ -82,6 +82,7 @@
 - **Notices go with Nimbra's window on Windows.** Closing the window while a message was being sent left "Sending" and "Sent" on the desktop on their own. They now go with it, and come back with it if there is still time to undo.
 - **Closing a window no longer quits Nimbra on a Mac with a Touch Bar.** Closing Settings, a menu or another window could make the app crash. Thanks, [tashimotor](https://github.com/tashimotor).
 - **A long draft keeps its end.** A draft of more than 400 lines opened from Drafts lost the rest, and the next save kept it that way. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **A draft you erase is gone.** Emptying a saved draft and closing it left the old text in Drafts, or an empty draft. It is now discarded, with Undo. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.85] - 2026-12-24
 
