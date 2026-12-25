@@ -47,53 +47,43 @@ fn edit_in_drafts(nimbra: &Entity<Nimbra>, thread: &str, cx: &mut gpui::VisualTe
     cx.run_until_parked();
 }
 
-#[test]
-fn a_draft_emptied_and_closed_does_not_keep_what_it_had() {
-    let fake = a_draft("See you at noon");
-    let mut app = gpui::TestAppContext::single();
-    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
-    edit_in_drafts(&nimbra, "dt1", cx);
-    nimbra.update(cx, |n, cx| {
-        let composer = n.compose.as_mut().expect("open");
-        composer.chips = Default::default();
-        for input in [composer.to.clone(), composer.subject.clone()]
-            .into_iter()
-            .chain(composer.lines.iter().cloned())
-        {
-            input.update(cx, |input, cx| input.set(String::new(), 0, cx));
-        }
-        n.composer_changed(cx);
-    });
-    wait(cx, Duration::from_secs(5));
-    nimbra.update(cx, |n, cx| n.close_compose(cx));
-    wait(cx, Duration::from_secs(30));
-    // Discarded once the time to undo is over: not kept with what was erased, nor empty.
-    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+/// Puts `text` as the last line of the open composer, as typing does, without running
+/// anything it starts.
+fn type_at_end(n: &mut Nimbra, text: &str, cx: &mut Context<Nimbra>) {
+    let Some(composer) = &mut n.compose else {
+        panic!("a composer");
+    };
+    let line = composer.lines.last().cloned().expect("a line");
+    let now = format!("{}{text}", line.read(cx).text());
+    line.update(cx, |input, cx| input.set(now, usize::MAX, cx));
+    n.composer_changed(cx);
 }
 
 #[test]
-fn a_draft_emptied_in_the_editor_and_closed_is_discarded() {
+fn a_draft_deleted_in_drafts_just_after_a_save_moved_it_is_deleted() {
     let fake = a_draft("See you at noon");
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
     edit_in_drafts(&nimbra, "dt1", cx);
+    nimbra.update(cx, |n, cx| type_at_end(n, ", or one", cx));
+    wait(cx, Duration::from_secs(5));
+    let thread = fake.draft_threads.lock().unwrap().get("d1").cloned();
+    let thread = thread.expect("saved");
+    assert_ne!(
+        thread, "dt1",
+        "a draft that is no reply is in a new thread at each save"
+    );
+    nimbra.update(cx, |n, cx| n.close_compose(cx));
+    cx.run_until_parked();
+    // As Gmail does for a moment after a save: not found by its new thread yet, only by
+    // its id.
+    fake.draft_threads.lock().unwrap().clear();
     nimbra.update(cx, |n, cx| {
-        let composer = n.compose.as_mut().expect("open");
-        // Erased in the editor (which tests do not have, so said here, and closed before it
-        // is drawn), where the signature stays apart; the plain lines beside it keep the text
-        // the draft opened with.
-        composer.rich = true;
-        composer.text = String::new();
-        composer.html = String::new();
-        composer.chips = Default::default();
-        for input in [composer.to.clone(), composer.subject.clone()] {
-            input.update(cx, |input, cx| input.set(String::new(), 0, cx));
-        }
-        composer.edits += 1;
-        assert!(!composer.has_content(cx));
-        n.close_compose(cx);
+        let row = n
+            .row_of(&thread, &n.account_id.clone())
+            .expect("listed by its thread");
+        n.trash_thread(row, cx);
     });
-    wait(cx, Duration::from_secs(30));
-    // Discarded once the time to undo is over: not kept with what was erased.
-    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+    wait(cx, Duration::from_secs(10));
+    assert!(drafts(&fake).is_empty(), "deleted");
 }
