@@ -7090,6 +7090,34 @@ fn a_reply_written_in_its_conversation_leaves_the_drafts_count_once_sent() {
     });
 }
 
+/// Typing on in the search panel gives up the search of the kept mail for what was typed
+/// before, and the one for what is typed now goes on.
+#[test]
+fn typing_on_in_the_search_panel_stops_the_search_before() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &["INBOX"], 1));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_after(&mut app, std::slice::from_ref(&fake), |_| {});
+    let typed = |text: &str, cx: &mut gpui::VisualTestContext| {
+        nimbra.update(cx, |n, cx| {
+            n.finder
+                .update(cx, |field, cx| field.set(text.into(), usize::MAX, cx));
+            n.finder_changed(cx);
+            n.finder_stop.clone()
+        })
+    };
+    let stopped = |stop: &AtomicBool| stop.load(std::sync::atomic::Ordering::SeqCst);
+    let first = typed("sub", cx);
+    assert!(!stopped(&first));
+    let second = typed("subject", cx);
+    assert!(stopped(&first));
+    cx.run_until_parked();
+    assert!(!stopped(&second));
+    nimbra.read_with(cx, |n, _| assert_eq!(n.finder_hits.len(), 1));
+    nimbra.update(cx, |n, cx| n.close_finder(cx));
+    assert!(stopped(&second));
+}
+
 /// A search the kept mail answers whole (every message kept): newer matches in Trash take
 /// nothing from the page, and a long answer goes on from the kept mail as the list pages
 /// down, all of it, the servers never asked for the list.

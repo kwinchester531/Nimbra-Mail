@@ -1055,6 +1055,7 @@ impl Nimbra {
     /// Lets go of the panel's search: answers still on their way are no longer wanted.
     fn reset_finder_search(&mut self) {
         self.finder_gen += 1;
+        std::mem::take(&mut self.finder_stop).store(true, std::sync::atomic::Ordering::SeqCst);
         self.finder_coming = Coming::default();
         self.finder_held = None;
         self.finder_more = false;
