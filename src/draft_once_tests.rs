@@ -245,6 +245,61 @@ fn a_draft_s_own_menu_edits_it_and_no_other_message_s_does() {
     }
 }
 
+/// A reply's draft in its conversation outside Drafts is discarded from its own ⋯, as in
+/// Drafts: deleted for good once Undo is over, never to Trash, Mira's message staying open.
+/// `undo`: taken back before then, it is kept and shown again.
+fn discarded_from_its_conversation(undo: bool) {
+    use super::menus::MessageAction;
+    let fake = a_reply_in_drafts();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    a_reply_in_drafts_open(View::Inbox, &nimbra, cx);
+    nimbra.read_with(cx, |n, _| {
+        let actions: Vec<_> = n.message_menu(0).into_iter().map(|(a, ..)| a).collect();
+        assert!(actions.last() == Some(&MessageAction::DiscardDraft));
+        assert!(!actions.contains(&MessageAction::Delete));
+        assert!(!actions.contains(&MessageAction::MarkUnreadFromHere));
+        assert!(!actions.contains(&MessageAction::ForwardAsAttachment));
+        let mira: Vec<_> = n.message_menu(1).into_iter().map(|(a, ..)| a).collect();
+        assert!(mira.contains(&MessageAction::Delete));
+        assert!(!mira.contains(&MessageAction::DiscardDraft));
+    });
+    nimbra.update(cx, |n, cx| n.discard_message(0, cx));
+    cx.run_until_parked();
+    nimbra.read_with(cx, |n, _| {
+        let row = n.row_of("t1", &n.account_id).expect("still listed");
+        assert_eq!(n.selected, row, "still open");
+        assert!(!n.mails[row].header.draft, "Mira's message is the latest");
+        assert!(n.mails[row].earlier.is_empty() && n.mails[row].aside.is_empty());
+    });
+    if undo {
+        nimbra.update(cx, |n, cx| n.undo(cx));
+        cx.run_until_parked();
+        nimbra.read_with(cx, |n, _| {
+            let row = n.row_of("t1", &n.account_id).expect("still listed");
+            assert!(n.mails[row].header.draft, "the draft is back");
+            assert_eq!(n.mails[row].earlier.len(), 1);
+        });
+    }
+    wait(cx, UNDO_DELAY + Duration::from_secs(1));
+    assert_eq!(fake.drafts.lock().unwrap().is_empty(), !undo);
+    let trashed = fake
+        .asked()
+        .iter()
+        .any(|(_, change)| change.contains("rash"));
+    assert!(!trashed, "never to Trash");
+}
+
+#[test]
+fn a_draft_discarded_from_its_conversation_is_deleted_for_good() {
+    discarded_from_its_conversation(false);
+}
+
+#[test]
+fn a_draft_discarded_from_its_conversation_and_undone_is_kept() {
+    discarded_from_its_conversation(true);
+}
+
 /// Discards t1's draft and quits, offline or not, then opens the app again offline, on the
 /// mail kept here alone: whether Drafts lists it.
 fn in_drafts_after_discarding_and_quitting(offline: bool) -> bool {

@@ -4392,13 +4392,15 @@ impl Nimbra {
             return;
         };
         // In Drafts, deleting deletes the draft itself, for good once Undo is over, as
-        // Gmail does; its conversation's other messages stay where they are.
+        // Gmail does; its conversation's other messages stay where they are. So does a
+        // conversation that is only a draft, wherever it is listed.
+        let drafts = self.discards_draft(index);
         let key = (id.clone(), self.account_of(&self.mails[index]).to_string());
         if change == mail::Change::Untrash && self.discarding.remove(&key) {
             self.pending.forget(View::Drafts, &key.1, &id);
             return;
         }
-        if change == mail::Change::Trash && removed && self.mailbox.base() == View::Drafts {
+        if change == mail::Change::Trash && removed && drafts {
             self.pending.remove(View::Drafts, &key.1, &id);
             self.discarding.insert(key.clone());
             cx.spawn(async move |this, cx| {
@@ -4427,8 +4429,18 @@ impl Nimbra {
         self.sync_thread(client, account, id, change, removed, cx);
     }
 
+    /// Whether deleting row `index` deletes its draft (`sync`): in Drafts, or a
+    /// conversation that is only a draft.
+    pub(super) fn discards_draft(&self, index: usize) -> bool {
+        self.mailbox.base() == View::Drafts
+            || self
+                .mails
+                .get(index)
+                .is_some_and(|m| m.header.draft && m.earlier.is_empty() && m.aside.is_empty())
+    }
+
     /// Deletes the draft behind a row deleted in Drafts (`sync`), unless Undo took it back.
-    fn discard_listed(
+    pub(super) fn discard_listed(
         &mut self,
         client: Arc<mail::Client>,
         key: ThreadKey,

@@ -34,6 +34,8 @@ pub(super) enum MessageAction {
     EditDraft,
     /// To Trash, the rest of the conversation staying (`delete_message`).
     Delete,
+    /// A draft, deleted for good, the rest of the conversation staying (`discard_message`).
+    DiscardDraft,
     /// A message deleted alone, back among the others (`restore_message`).
     Restore,
     /// It and every later one unread, then back to the list (`mark_unread_from`).
@@ -68,7 +70,7 @@ impl MessageAction {
             Self::EditDraft | Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 0,
             Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 1,
             Self::Print | Self::CopyLink | Self::ViewSource => 2,
-            Self::Category | Self::Block | Self::Delete | Self::Restore => 3,
+            Self::Category | Self::Block | Self::Delete | Self::DiscardDraft | Self::Restore => 3,
         }
     }
 }
@@ -3976,12 +3978,14 @@ impl Nimbra {
         let Some(header) = self.message_header_at(at) else {
             return Vec::new();
         };
-        let draft = self.mailbox.base() == View::Drafts && !demo;
+        // A draft, in Drafts or in its conversation elsewhere: written, not yet sent.
+        let is_draft = self.draft_message(mail) == Some(at);
+        let draft = is_draft || (self.mailbox.base() == View::Drafts && !demo);
         let mut items = Vec::new();
         // In groups (`MessageAction::group`), each under a line: what keeps or passes it on,
         // how it reads, what is seldom wanted, then what removes it last, away from the
         // harmless ones.
-        if self.draft_message(mail) == Some(at) {
+        if is_draft {
             items.push((MessageAction::EditDraft, "pencil", t!("reading-edit-draft")));
         }
         if !draft {
@@ -4068,7 +4072,13 @@ impl Nimbra {
         // Last. With others beside it, this one alone, out of a bin (there the conversation
         // goes, as the toolbar's Delete); a lone message is its conversation.
         let in_bin = matches!(self.mailbox.base(), View::Trash | View::Spam);
-        if !draft && !in_bin && header.bin == Some(mail::Bin::Trash) {
+        if is_draft {
+            items.push((
+                MessageAction::DiscardDraft,
+                "trash",
+                t!("reading-discard-draft"),
+            ));
+        } else if !draft && !in_bin && header.bin == Some(mail::Bin::Trash) {
             // One deleted alone, shown with the others ("Show"): back among them.
             items.push((
                 MessageAction::Restore,
@@ -4347,6 +4357,7 @@ impl Nimbra {
                     self.edit_message(at, in_window, cx)
                 }
                 Some(MessageAction::Delete) => self.delete_message(at, cx),
+                Some(MessageAction::DiscardDraft) => self.discard_message(at, cx),
                 Some(MessageAction::Restore) => self.restore_message(at, cx),
                 Some(MessageAction::MarkUnreadFromHere) => self.mark_unread_from(at, cx),
                 Some(MessageAction::Block) => {
@@ -4725,6 +4736,7 @@ impl Nimbra {
         // A new pill is for what it says: a message deleted before it is not undone, nor one
         // put away for another (`replace_compose`).
         self.undo_message = None;
+        self.undo_discard = None;
         self.replaced = None;
         let countdown = sending.map(|(_, countdown)| countdown);
         // Something else to undo now: Z no longer schedules a cancelled message again.
