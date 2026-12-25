@@ -5427,6 +5427,9 @@ fn an_inbox_saved_unchanged_is_not_written_again() {
             .load::<Vec<nimbra_core::listing::Row>>(&record)
             .is_some()
     };
+    // Checked once, as the thread opened has its files settled by its messages kept.
+    nimbra.update(cx, |n, cx| n.refresh(cx));
+    cx.run_until_parked();
     nimbra.update(cx, |n, cx| n.persist(cx));
     assert!(saved());
     // Gone from the disk behind its back: a save of the same rows does not write them,
@@ -7104,6 +7107,8 @@ fn a_kept_search_lists_every_match_past_newer_trash_a_page_at_a_time() {
         })
     };
     assert_eq!(listed(cx), nimbra_core::listing::PAGE);
+    // Counted in the kept mail: exact before the rest is listed.
+    nimbra.read_with(cx, |n, _| assert_eq!(n.search_total(), Some((70, true))));
     for _ in 0..5 {
         nimbra.update(cx, |n, cx| n.load_more(cx));
         cx.run_until_parked();
