@@ -137,6 +137,11 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = E palexuar
 list-row-starred-a11y = E preferuar
 list-row-draft = Skicë
+list-row-labels =
+    { $n ->
+        [one] { $n } etiketë
+       *[other] { $n } etiketa
+    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } dhe { $n } tjetër

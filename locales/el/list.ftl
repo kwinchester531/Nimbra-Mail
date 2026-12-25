@@ -137,6 +137,11 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Μη αναγνωσμένο
 list-row-starred-a11y = Με αστέρι
 list-row-draft = Πρόχειρο
+list-row-labels =
+    { $n ->
+        [one] { $n } ετικέτα
+       *[other] { $n } ετικέτες
+    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } και { $n } ακόμη

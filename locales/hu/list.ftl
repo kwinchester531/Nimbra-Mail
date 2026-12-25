@@ -137,6 +137,11 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Olvasatlan
 list-row-starred-a11y = Csillagozott
 list-row-draft = Piszkozat
+list-row-labels =
+    { $n ->
+        [one] { $n } címke
+       *[other] { $n } címke
+    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } és még { $n }

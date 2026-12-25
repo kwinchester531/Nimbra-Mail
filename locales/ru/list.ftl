@@ -147,6 +147,13 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Непрочитано
 list-row-starred-a11y = Помечено
 list-row-draft = Черновик
+list-row-labels =
+    { $n ->
+        [one] { $n } ярлык
+        [few] { $n } ярлыка
+        [many] { $n } ярлыков
+       *[other] { $n } ярлыка
+    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } и ещё { $n }

@@ -7334,3 +7334,35 @@ fn from_me_stays_the_accounts_own_address_on_later_pages() {
     }
     assert_eq!(listed(cx), 50);
 }
+
+#[test]
+fn a_row_in_a_label_shows_its_other_labels_and_how_many_more() {
+    let fake = Fake::new("me@example.com");
+    fake.add_message("t1", "m1", &["INBOX"], 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |nimbra, _| {
+        nimbra.labels = ["Work", "Travel", "Receipts", "Family"]
+            .iter()
+            .enumerate()
+            .map(|(n, name)| mail::Label::new(format!("L{n}"), name.to_string()))
+            .collect();
+        let row = &mut nimbra.mails[0].row;
+        row.labels = ["INBOX", "L0", "L1", "L2", "L3"].map(String::from).to_vec();
+        // In Work: Travel first, then Receipts and Family, never Work.
+        nimbra.mailbox = View::Label(0);
+        let mail = &nimbra.mails[0];
+        let first = nimbra.first_label(mail).map(|(_, l)| l.name.clone());
+        let more: Vec<&str> = nimbra
+            .more_labels(mail)
+            .iter()
+            .map(|(_, l)| l.name.as_str())
+            .collect();
+        assert_eq!(first.as_deref(), Some("Travel"));
+        assert_eq!(more, ["Receipts", "Family"], "not the open Work");
+        // In the inbox: Work first, then the other three.
+        nimbra.mailbox = View::Inbox;
+        let mail = &nimbra.mails[0];
+        assert_eq!(nimbra.more_labels(mail).len(), 3);
+    });
+}

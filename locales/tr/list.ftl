@@ -137,6 +137,10 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Okunmamış
 list-row-starred-a11y = Yıldızlı
 list-row-draft = Taslak
+list-row-labels =
+    { $n ->
+       *[other] { $n } etiket
+    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } ve { $n } kişi daha

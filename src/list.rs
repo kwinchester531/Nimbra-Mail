@@ -1026,75 +1026,127 @@ impl Nimbra {
         let text = self.row_text();
         let width = self.list_w();
         let line = ((width - 120.) / text.char_w()).max(8.) as usize;
-        // On a narrow list the tag gives way so the sender's name stays readable.
-        let tag = row_tag(
-            t,
-            m,
-            self.first_label(m).map(|(index, label)| {
-                let account = self.account_of(m);
-                (
-                    self.label_shown(account, &label.name),
-                    self.label_tint(t, account, index),
-                )
-            }),
-        )
-        // By the list's width, not the text's: the pill keeps its own size.
-        .filter(|_| width - 120. >= 36. * 7.4);
+        // A sample mail's own tag. A thread's labels are fitted with the rest below.
+        let tag = row_tag(t, m, None)
+            // By the list's width, not the text's: the pill keeps its own size.
+            .filter(|_| width - 120. >= 36. * 7.4);
         // In search results, the mailbox each one is in (Inbox, Sent…, or Done when it has
-        // no label or folder to say where), before its labels: the list mixes them. A
-        // second label too, and how many more. Gives way on a narrow list, as the tag does.
+        // no label or folder to say where), before its labels: the list mixes them. On
+        // every row, as many more labels as there is room for, so a row says all it is
+        // filed under wherever it is listed; the rest are counted ("+N"), and named when it
+        // is pointed at. Gives way on a narrow list, as the tag does.
         let search = self.mailbox.base() == View::Search;
         let roomy = width - 120. >= 36. * 7.4;
         let place = search
             .then(|| mailbox_of(&m.labels, m.tag.is_some() || self.first_label(m).is_some()))
             .flatten()
             .filter(|_| roomy);
-        let (second, past) = if search && roomy && m.tag.is_none() {
-            self.more_labels(m)
-        } else {
-            (None, 0)
-        };
-        // Where the sender would be cut for it, the second label is counted instead.
-        let (second, past) = match second {
-            Some(_) if width - 120. < 60. * 7.4 => (None, past + 1),
-            second => (second, past),
-        };
         // One of its messages was never sent. Drafts among a search's mailboxes says it
         // already.
         let draft = (self.holds_draft(m)
             && place.as_ref().is_none_or(|(icon, _)| *icon != "draft"))
         .then(|| t!("list-row-draft"));
-        let second = second.map(|(index, label)| {
+        let account = self.account_of(m);
+        let others: Vec<(SharedString, Hsla)> = if roomy && m.tag.is_none() {
+            self.first_label(m)
+                .into_iter()
+                .chain(self.more_labels(m))
+                .map(|(index, label)| {
+                    (
+                        short(self.label_shown(account, &label.name), 18),
+                        self.label_tint(t, account, index),
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // Their room: what the row has past its time, star, mailbox, first label, draft
+        // word and paperclip, and past what the sender (and on one line, the subject)
+        // keeps first. Counted at the default size, 7.4pt a character, as the extras are.
+        let chip = |label: &SharedString| label.chars().count() + 6;
+        let attached = Attached::of(m);
+        let clip_w = if attached.any() && (text.one_line || self.no_split()) {
+            pill_chars(attached, text.char_w()) as f32 * text.char_w()
+        } else {
+            0.
+        };
+        let taken = 13
+            + if m.thread.is_some() { 3 } else { 0 }
+            + if m.starred { 3 } else { 0 }
+            + tag.as_ref().map_or(0, |(label, _)| chip(label))
+            + place
+                .as_ref()
+                .map_or(0, |(_, name)| name.chars().count() + 6)
+            + if text.one_line {
+                0
+            } else {
+                draft.as_ref().map_or(0, |word| word.chars().count() + 6)
+            };
+        // The names come first: on stacked lines the labels have what the sender's (or
+        // senders') names leave, up to 24 characters of them, so a narrow list shows "+N"
+        // rather than "Glen,…".
+        let (sender, more) = self.row_names(m);
+        let kept = if text.one_line {
+            sender_column(width) + 30. * text.char_w()
+        } else {
+            let names = sender.chars().count() + more.as_ref().map_or(0, |m| m.len() + 1);
+            names.clamp(8, 24) as f32 * text.char_w()
+        };
+        // On stacked lines the quick actions come over the end of the sender's line under
+        // the pointer, past the time's room: the labels stop short of them, so "+N" is never
+        // under them where it could not be pointed at.
+        let under_actions = if quick && !text.one_line {
+            let buttons = self.settings.row_buttons.len() as f32;
+            (buttons * 26. + QUICK_FADE - 13. * 7.4).max(0.)
+        } else {
+            0.
+        };
+        let room =
+            ((width - 120. - kept - clip_w - under_actions) / 7.4 - taken as f32).max(0.) as usize;
+        let lengths: Vec<usize> = others.iter().map(|(label, _)| chip(label)).collect();
+        let fits = chips_that_fit(&lengths, room);
+        // The next one, cut short, in what is left before the "+N", rather than a gap.
+        let mut others = others;
+        let fits = match squeezed_chip(&lengths, fits, room) {
+            Some(chars) => {
+                others[fits].0 = short(&others[fits].0, chars);
+                fits + 1
+            }
+            None => fits,
+        };
+        let hidden: Vec<SharedString> = others[fits..].iter().map(|(l, _)| l.clone()).collect();
+        let shown_more: Vec<(SharedString, Hsla)> = others.into_iter().take(fits).collect();
+        // "+N" after labels; with none shown beside it, "N labels", which says what it counts.
+        let past = (!hidden.is_empty()).then(|| {
             (
-                short(self.label_shown(self.account_of(m), &label.name), 18),
-                self.label_tint(t, self.account_of(m), index),
+                if shown_more.is_empty() && tag.is_none() {
+                    t!("list-row-labels", n = hidden.len())
+                } else {
+                    SharedString::from(format!("+{}", hidden.len()))
+                },
+                SharedString::from(hidden.join(", ")),
             )
         });
-        let past = (past > 0).then(|| format!("+{past}"));
         // For a screen reader, only while one listens: the row in words (`row_words`).
         let listening = spoken.is_some();
         let spoken = spoken.map(|set| {
             let shown = place
                 .iter()
                 .map(|(_, name)| name.clone())
-                .chain(
-                    [tag.as_ref(), second.as_ref()]
-                        .into_iter()
-                        .flatten()
-                        .map(|(l, _)| l.clone()),
-                )
+                .chain(tag.iter().chain(shown_more.iter()).map(|(l, _)| l.clone()))
                 .collect::<Vec<_>>();
             (set, shown)
         });
-        let tag_chars = [tag.as_ref(), second.as_ref()]
-            .into_iter()
-            .flatten()
+        let tag_chars = tag
+            .iter()
+            .chain(shown_more.iter())
             .map(|(label, _)| label.chars().count() + 6)
             .sum::<usize>()
             + place
                 .as_ref()
                 .map_or(0, |(_, name)| name.chars().count() + 6)
-            + past.as_ref().map_or(0, |p| p.len() + 1);
+            + past.as_ref().map_or(0, |(p, _)| p.len() + 4);
         // The time, the count, the star and the tag keep their own size whatever the mail
         // text's: their room is counted at the default size (7.4pt a character), then in
         // characters of the row's text.
@@ -1130,7 +1182,6 @@ impl Nimbra {
         let subject = short(&subject, subject_max);
         // A search's words, lit in its rows; the preview starts where they are found.
         let found: &[String] = if search { &self.search_words } else { &[] };
-        let (sender, more) = self.row_names(m);
         let sender_max = sender_max.saturating_sub(more.as_ref().map_or(0, |m| m.len() + 1));
         // On lines of its own the start of the email wraps to two lines; beside the
         // subject, what the subject leaves.
@@ -1465,10 +1516,29 @@ impl Nimbra {
                             .children(place.map(|(icon_name, name)| {
                                 place_chip(t, icon_name, &name).relative().top(dp(-0.5))
                             }))
-                            .children(tag.into_iter().chain(second).map(|(label, tint)| {
+                            .children(tag.into_iter().chain(shown_more).map(|(label, tint)| {
                                 pill(t, &label, tint).relative().top(dp(-0.5))
                             }))
-                            .children(past.map(|past| meta(past, t.text3)))
+                            // The labels it has no room for, named when it is pointed at.
+                            .children(past.map(|(past, names)| {
+                                // The labels' own pill, without a dot: one height with
+                                // them, the message count's and the paperclip's.
+                                div()
+                                    .id(("row-more-labels", i))
+                                    .relative()
+                                    .top(dp(-0.5))
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .px(dp(8.))
+                                    .py(dp(2.))
+                                    .rounded_full()
+                                    .bg(t.hover)
+                                    .border_1()
+                                    .border_color(t.border)
+                                    .tooltip(tip(t.dark, names, ""))
+                                    .child(meta(past, t.text2))
+                            }))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
                                 d.child(
@@ -3378,6 +3448,45 @@ fn stripe_hex<'a>(
         .map(|(_, hex)| *hex)
 }
 
+/// How many of a row's labels, `lengths` long (in characters, padding counted), fit in
+/// `room` characters, in order: with room left for the "+N" that counts the rest.
+pub(super) fn chips_that_fit(lengths: &[usize], room: usize) -> usize {
+    let mut used = 0;
+    for (shown, length) in lengths.iter().enumerate() {
+        let rest = lengths.len() - shown - 1;
+        // "+N" in its own pill: its digits, the sign, and the pill's padding.
+        let count = if rest > 0 {
+            rest.to_string().len() + 5
+        } else {
+            0
+        };
+        if used + length + count > room {
+            return shown;
+        }
+        used += length;
+    }
+    lengths.len()
+}
+
+/// Past the `fits` labels that fit whole (`chips_that_fit`), how many characters of the
+/// next one's name fit in what is left of `room`, with the "+N" for any after it: at least
+/// 4 and an ellipsis, else `None`.
+pub(super) fn squeezed_chip(lengths: &[usize], fits: usize, room: usize) -> Option<usize> {
+    if fits >= lengths.len() {
+        return None;
+    }
+    let used: usize = lengths[..fits].iter().sum();
+    let rest = lengths.len() - fits - 1;
+    let count = if rest > 0 {
+        rest.to_string().len() + 5
+    } else {
+        0
+    };
+    // The pill's own room (6) and the ellipsis.
+    let chars = room.checked_sub(used + count + 6 + 1)?;
+    (chars >= 4).then_some(chars)
+}
+
 /// The sender's column on one-line rows, in a list `width` wide, so subjects line up.
 pub(super) fn sender_column(width: f32) -> f32 {
     ((width - 120.) * 0.3).clamp(90., 220.)
@@ -3406,9 +3515,10 @@ fn count_pill(t: &Theme, count: String) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .h(dp(18.))
-        .min_w(dp(18.))
-        .px(dp(5.))
+        // As tall as the labels' pills and the paperclip's beside it (`pill`).
+        .h(dp(20.))
+        .min_w(dp(20.))
+        .px(dp(6.))
         .rounded_full()
         .bg(t.hover)
         .border_1()
@@ -4933,6 +5043,30 @@ mod tests {
                 t!("list-idle-unread", n = 3, count = crate::i18n::number(3))
             );
         }
+    }
+
+    #[test]
+    fn as_many_labels_as_fit_are_shown_with_room_for_the_count() {
+        // All fit: no count needed.
+        assert_eq!(chips_that_fit(&[10, 10, 10], 30), 3);
+        // The third does not fit: two, and "+1" beside them.
+        assert_eq!(chips_that_fit(&[10, 10, 10], 29), 2);
+        // The second would fit, but not with the "+1" pill after it.
+        assert_eq!(chips_that_fit(&[10, 10, 10], 25), 1);
+        // No room: every one counted.
+        assert_eq!(chips_that_fit(&[10, 10], 5), 0);
+        assert_eq!(chips_that_fit(&[], 0), 0);
+    }
+
+    #[test]
+    fn the_next_label_is_cut_short_into_the_room_left_before_the_count() {
+        // A 24-character pill in 14: 7 letters and "…", then "+4".
+        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 21), Some(8));
+        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 14), None);
+        // The last one needs no count after it.
+        assert_eq!(squeezed_chip(&[10, 24], 1, 25), Some(8));
+        // All fit whole: nothing to cut.
+        assert_eq!(squeezed_chip(&[10], 1, 25), None);
     }
 }
 
