@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bank's tax number is no longer shown as a verification code.** Emails from OTP Bank could show the Verification code card with the company number from their footer, as the bank's name was read as "one-time password". Real codes still show.
+
+## [0.1.86] - 2026-12-25
+
 ### New
 
 - **Four more color sets.** Catppuccin, Tokyo Night, Gruvbox and Rosé Pine join Settings › Appearance › Colors, each with a light and a dark version, and Custom can start from any of them. Thanks, [MDrueke](https://github.com/MDrueke).
