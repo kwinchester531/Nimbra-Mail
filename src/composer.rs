@@ -175,6 +175,11 @@ pub(super) struct Composer {
     pub(super) going: bool,
     /// That it waits for the network was said.
     pub(super) said_waiting: bool,
+    /// Its last save could not reach the server (offline, or no answer): what it holds is
+    /// kept on this computer (`local_job`) and saved again until the server has it.
+    pub(super) local: bool,
+    /// That copy on disk, so quitting or a crash cannot lose it: forgotten once saved.
+    pub(super) local_job: Option<Arc<nimbra_core::sending::Job>>,
     /// The account it is written from, when not the one shown (a reply in All inboxes).
     pub(super) account: Option<String>,
     /// The alias of that account it is sent from, with its name (`settings::Alias`);
@@ -483,6 +488,23 @@ fn rethread<'a>(
 /// Whether a row's thread id is one made up for a new draft: never sent to the provider.
 pub(super) fn made_up(id: &str) -> bool {
     id.starts_with(MADE_UP)
+}
+
+/// A save that did not reach the server, or got no answer from it: worth making again by
+/// itself, the draft kept on this computer meanwhile. Not a refusal (too big, sent
+/// elsewhere…), which the composer says.
+/// Lets go of the copy of `composer`'s draft kept on this computer: sent, discarded.
+fn forget_local(composer: &mut Composer) {
+    composer.local = false;
+    if let Some(job) = composer.local_job.take() {
+        job.forget();
+    }
+}
+
+pub(super) fn waits_for_server(error: &anyhow::Error) -> bool {
+    mail::retry_later(error)
+        || error.is::<mail::Offline>()
+        || error.chain().any(|c| c.is::<mail::NoAnswer>())
 }
 
 /// Gmail gave a draft that was just saved a new message, so asking for it by what was
@@ -1405,6 +1427,8 @@ impl Nimbra {
             save_failed: false,
             going: false,
             said_waiting: false,
+            local: false,
+            local_job: None,
             // A new message is from the account shown; an answer from its message's
             // (preferring the copy's account directly addressed in To / delivered_to).
             account: if kind == ComposeKind::New {
@@ -2630,8 +2654,24 @@ impl Nimbra {
             bring_forward(window, cx);
             return;
         }
-        // A row made up for a draft written here: its own composer comes back.
-        if made_up(&thread_id) {
+        // A reply kept on this computer, opened from its conversation: its composer comes
+        // back, as nothing on the server has it yet.
+        if !self.in_drafts()
+            && let Some(serial) = self.local_closed_in(mail)
+        {
+            self.unpark(serial, cx);
+            if let Some(composer) = &mut self.compose {
+                composer.keep_draft = true;
+            }
+            if in_window && self.compose.is_some() {
+                self.detach_compose(cx);
+            }
+            cx.notify();
+            return;
+        }
+        // A row made up for a draft written here, or a draft kept on this computer: its own
+        // composer comes back.
+        if made_up(&thread_id) || self.kept_locally(mail) {
             self.reopen_made_up(&thread_id, in_window, cx);
             return;
         }
@@ -3340,10 +3380,58 @@ impl Nimbra {
             c.listed_as.as_deref() == Some(id) && c.account.as_deref().unwrap_or(shown) == account
         };
         self.compose.iter().any(|c| its(c) && c.saving)
-            || self
-                .parked
-                .iter()
-                .any(|(kind, c)| its(c) && (c.saving || *kind == Parked::Closing))
+            || self.parked.iter().any(|(kind, c)| {
+                // Kept on this computer between saves: it opens (`reopen_made_up`).
+                its(c) && (c.saving || (*kind == Parked::Closing && !c.local))
+            })
+    }
+
+    /// Whether row `mail` (in Drafts) is a draft that is kept on this computer only, its
+    /// last save not on the server yet.
+    pub(super) fn kept_locally(&self, mail: &Mail) -> bool {
+        let Some(id) = mail.id.as_deref() else {
+            return false;
+        };
+        let account = self.account_of(mail);
+        let shown = self.account_id.as_str();
+        self.local_drafts().any(|c| {
+            c.listed_as.as_deref() == Some(id) && c.account.as_deref().unwrap_or(shown) == account
+        })
+    }
+
+    /// The closed composer, by its serial, of a draft in row `m`'s conversation that is
+    /// kept on this computer only.
+    fn local_closed_in(&self, m: &Mail) -> Option<u64> {
+        let id = m.id.as_deref()?;
+        let account = self.account_of(m);
+        let shown = self.account_id.as_str();
+        let thread = mail::thread_of_row(id);
+        self.parked
+            .iter()
+            .find(|(kind, c)| {
+                *kind == Parked::Closing
+                    && c.local
+                    && c.account.as_deref().unwrap_or(shown) == account
+                    && c.draft_thread()
+                        .is_some_and(|t| mail::thread_of_row(&t) == thread)
+            })
+            .map(|(_, c)| c.serial)
+    }
+
+    /// Whether row `m`'s conversation has a draft, written here, that is kept on this
+    /// computer only (a reply its server has not taken yet).
+    pub(super) fn local_draft_in(&self, m: &Mail) -> bool {
+        let Some(id) = m.id.as_deref() else {
+            return false;
+        };
+        let account = self.account_of(m);
+        let shown = self.account_id.as_str();
+        let thread = mail::thread_of_row(id);
+        self.local_drafts().any(|c| {
+            c.account.as_deref().unwrap_or(shown) == account
+                && c.draft_thread()
+                    .is_some_and(|t| mail::thread_of_row(&t) == thread)
+        })
     }
 
     /// Whether the draft `id` of `account` is `composer`'s.
@@ -3739,6 +3827,7 @@ impl Nimbra {
         let mut moved: Option<(String, String)> = None;
         let mut elsewhere = false;
         let mut dropped = false;
+        let mut went_local = false;
         let ok = match result {
             // Its From changed while this was saving: that draft is in the wrong account's
             // Drafts. Delete it there and save again from the account chosen.
@@ -3786,6 +3875,11 @@ impl Nimbra {
                 if std::mem::take(&mut composer.save_failed) {
                     composer.error = None;
                 }
+                // On the server now: the copy kept here goes.
+                composer.local = false;
+                if let Some(job) = composer.local_job.take() {
+                    job.forget();
+                }
                 true
             }
             // Sent from another device or Gmail on the web: never saved over again. What
@@ -3803,6 +3897,17 @@ impl Nimbra {
             Err(error) if error.is::<mail::ForwardedGone>() && composer.drop_forwarded_files() => {
                 composer.after_save = None;
                 dropped = true;
+                false
+            }
+            // The server could not be reached, or did not answer: kept on this computer, and
+            // saved again until the server has it (`keep_locally`). Not a step that needs
+            // the draft on the server now (Send later), which says so as before.
+            Err(error) if waits_for_server(&error) && composer.after_save.is_none() => {
+                if std::mem::take(&mut composer.save_failed) {
+                    composer.error = None;
+                }
+                composer.local = true;
+                went_local = true;
                 false
             }
             Err(error) => {
@@ -3889,6 +3994,8 @@ impl Nimbra {
                     refresh = true;
                 }
             }
+            // Kept on this computer: it stays closed, listed in Drafts, until it is saved.
+            (Some(Parked::Closing), _) if went_local => {}
             // Back on screen with what went wrong. Closing it asks again (Save or Discard),
             // even for a draft kept before: saving the same way would only fail again.
             (Some(Parked::Closing), _) if !ok => {
@@ -3921,6 +4028,9 @@ impl Nimbra {
         if let Some((id, account)) = made_up {
             self.pending.forget(View::Drafts, &account, &id);
         }
+        if went_local {
+            self.keep_locally(serial, cx);
+        }
         // Drafts fetched ahead may be older than what was just saved.
         if ok {
             self.drafts_ready.clear();
@@ -3939,6 +4049,207 @@ impl Nimbra {
             self.load_selected(cx);
         }
         cx.notify();
+    }
+
+    /// Writes composer `serial`'s draft, which the server does not have yet, to this
+    /// computer's store (over the copy written before), so quitting or a crash cannot lose
+    /// it: an unfinished message, which the next launch saves to Drafts. It is saved again
+    /// every `RETRY_EVERY` meanwhile (`retry_local_drafts`).
+    pub(super) fn keep_locally(&mut self, serial: u64, cx: &mut Context<Self>) {
+        let shown = self.account_id.clone();
+        let Some(composer) = self.composer_mut(serial) else {
+            return;
+        };
+        let from = composer.account.clone();
+        let account = from.clone().unwrap_or(shown);
+        let draft_id = composer.draft_id.clone();
+        let old = composer.local_job.take();
+        let Some(composer) = self
+            .composers()
+            .chain(self.parked.iter().map(|(_, c)| c))
+            .find(|c| c.serial == serial)
+        else {
+            return;
+        };
+        let outgoing = sent_as(&self.settings.accounts, &account, composer.outgoing(cx));
+        let client = self.client_for(from.as_deref());
+        let store = self.store_of(&account);
+        let job = client.and_then(|client| {
+            let mail = nimbra_core::sending::QueuedMail { draft_id, outgoing };
+            let stage = nimbra_core::sending::Stage::Writing;
+            nimbra_core::sending::Job::unfinished(account, serial, client, store, mail, stage).ok()
+        });
+        if let Some(composer) = self.composer_mut(serial) {
+            composer.local_job = job.clone();
+        }
+        cx.background_spawn(async move {
+            if let Some(old) = old {
+                old.forget();
+            }
+            if let Some(job) = job {
+                job.keep();
+            }
+        })
+        .detach();
+        self.retry_local_later(cx);
+        cx.notify();
+    }
+
+    /// A draft an earlier run kept on this computer (`job`, its server not answering yet)
+    /// back as it was before quitting: a closed composer listed in Drafts, kept here and
+    /// saved again until the server has it. False when no composer can be made for it now
+    /// (another is open): it is saved again apart then (`local_left`).
+    pub(super) fn restore_local(
+        &mut self,
+        job: Arc<nimbra_core::sending::Job>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.compose.is_some() {
+            return false;
+        }
+        let (draft_id, outgoing) = job.mail();
+        let draft = mail::Draft {
+            id: draft_id.clone().unwrap_or_default(),
+            thread_id: outgoing
+                .reply
+                .as_ref()
+                .map(|r| r.thread_id.clone())
+                .unwrap_or_default(),
+            from: outgoing.from.clone(),
+            to: outgoing.to.clone(),
+            cc: outgoing.cc.clone(),
+            bcc: outgoing.bcc.clone(),
+            attachments: outgoing.kept.clone(),
+            subject: outgoing.subject.clone(),
+            body: outgoing.body.clone(),
+            quoted: None,
+            html: outgoing.html.clone(),
+            reply: outgoing.reply.clone(),
+            protection: outgoing.protection,
+        };
+        let account = (job.account != self.account_id).then(|| job.account.clone());
+        if !self.edit_draft(draft, account, cx) {
+            return false;
+        }
+        let Some(mut composer) = self.compose.take() else {
+            return false;
+        };
+        self.composer_gone(cx);
+        // What the editor would hold once shown, so a save before then has the text.
+        if let Some(html) = composer.load.clone() {
+            composer.html = html;
+        }
+        // Its plain text likewise: the signature, kept apart, is added back on saving.
+        composer.text = match composer.signature {
+            Some(_) => outgoing
+                .body
+                .split("\n\n-- \n")
+                .next()
+                .unwrap_or_default()
+                .to_string(),
+            None => outgoing.body.clone(),
+        };
+        composer.files = outgoing.files.clone();
+        composer.draft_id = draft_id;
+        composer.keep_draft = true;
+        composer.local = true;
+        composer.local_job = Some(job);
+        // Not on the server: unsaved until a save works.
+        composer.edits = composer.saved_edits + 1;
+        composer.saved = false;
+        let serial = composer.serial;
+        // A reply: shown in its conversation as its draft, as when it was closed.
+        self.show_on_its_way(&composer, true, cx);
+        self.parked.push((Parked::Closing, composer));
+        self.show_in_drafts(serial, cx);
+        cx.notify();
+        true
+    }
+
+    /// Composers whose draft is kept on this computer only: open, or closed and listed in
+    /// Drafts.
+    pub(super) fn local_drafts(&self) -> impl Iterator<Item = &Composer> {
+        self.composers()
+            .chain(
+                self.parked
+                    .iter()
+                    .filter(|(kind, _)| *kind == Parked::Closing)
+                    .map(|(_, c)| c),
+            )
+            .filter(|c| c.local)
+    }
+
+    /// How many drafts wait on this computer for their server: written here, or left by an
+    /// earlier run.
+    pub(super) fn local_waiting(&self) -> usize {
+        self.local_drafts().count() + self.local_left.len()
+    }
+
+    /// Saves the drafts kept on this computer again every `RETRY_EVERY` (sooner when the
+    /// network comes back), until the server has them all.
+    pub(super) fn retry_local_later(&mut self, cx: &mut Context<Self>) {
+        if self.local_retrying {
+            return;
+        }
+        self.local_retrying = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                crate::integration::pause(
+                    cx.background_executor().timer(crate::outbox::RETRY_EVERY),
+                )
+                .await;
+                let more = this
+                    .update(cx, |this, cx| this.retry_local_drafts(cx))
+                    .unwrap_or(false);
+                if !more {
+                    this.update(cx, |this, _| this.local_retrying = false).ok();
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Saves each draft kept on this computer again (one save at a time each: one already
+    /// on its way saves again by itself if it misses edits). Whether any are left.
+    pub(super) fn retry_local_drafts(&mut self, cx: &mut Context<Self>) -> bool {
+        let local: Vec<(u64, bool)> = self.local_drafts().map(|c| (c.serial, c.saving)).collect();
+        for (serial, saving) in &local {
+            if !saving {
+                self.save_composer(*serial, false, cx);
+            }
+        }
+        // Left from an earlier run (`pick_up_writing`): to Drafts, one try at a time.
+        if !self.local_left.is_empty() && !self.local_left_saving {
+            self.local_left_saving = true;
+            let left = self.local_left.clone();
+            cx.spawn(async move |this, cx| {
+                let saved: Vec<bool> = cx
+                    .background_executor()
+                    .spawn(async move { left.iter().map(|job| job.to_drafts()).collect() })
+                    .await;
+                this.update(cx, |this, cx| {
+                    this.local_left_saving = false;
+                    let mut saved = saved.into_iter();
+                    let mut accounts = Vec::new();
+                    this.local_left.retain(|job| {
+                        let gone = saved.next().unwrap_or(false);
+                        if gone {
+                            accounts.push(job.account.clone());
+                        }
+                        !gone
+                    });
+                    for account in accounts {
+                        this.tally.touch(&account);
+                        this.drafts_changed(&account, cx);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+        !local.is_empty() || !self.local_left.is_empty()
     }
 
     /// A draft saved here is listed under its thread `thread` now: opened by its id from
@@ -4649,7 +4960,9 @@ impl Nimbra {
         }
         match self.parked[pos].0 {
             Parked::Sending => {
-                let (_, composer) = self.parked.remove(pos);
+                let (_, mut composer) = self.parked.remove(pos);
+                // Sent as it is now: a copy kept here for Drafts goes (sending keeps its own).
+                forget_local(&mut composer);
                 // Sent now: a schedule it had is over.
                 if let Some(id) = composer.draft_id.clone() {
                     let account = composer.account.clone().unwrap_or(self.account_id.clone());
@@ -4660,7 +4973,8 @@ impl Nimbra {
                 self.dispatch(composer, cx);
             }
             Parked::Discarded => {
-                let (_, composer) = self.parked.remove(pos);
+                let (_, mut composer) = self.parked.remove(pos);
+                forget_local(&mut composer);
                 // Deleted: nothing is left to send at its time.
                 if let Some(id) = composer.draft_id.clone() {
                     let account = composer.account.clone().unwrap_or(self.account_id.clone());
@@ -6417,6 +6731,9 @@ impl Nimbra {
             t!("compose-status-sending")
         } else if composer.saving {
             t!("compose-status-saving")
+        } else if composer.local {
+            // Its last save is on this computer only: saved again until the server has it.
+            t!("compose-status-saved-locally")
         } else if composer.saved {
             t!("compose-status-saved")
         } else if self.connection.is_none() {
@@ -9459,7 +9776,7 @@ mod window_tests {
     }
 
     #[test]
-    fn a_draft_that_fails_to_save_on_close_asks_again_and_can_be_discarded() {
+    fn a_draft_that_cannot_reach_its_server_on_close_is_kept_and_can_still_be_discarded() {
         let fake = Fake::new("me@example.com");
         let mut app = gpui::TestAppContext::single();
         let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
@@ -9470,16 +9787,22 @@ mod window_tests {
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
-        assert!(open(&nimbra, cx), "back with what went wrong");
-        assert!(error(&nimbra, cx).is_some());
-        // Kept as a draft before, closing still asks: not the same save failing again.
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        assert!(open(&nimbra, cx));
-        assert!(asking(&nimbra, cx));
-        cx.simulate_keystrokes(DONT_SAVE);
-        cx.run_until_parked();
-        assert!(!open(&nimbra, cx));
+        // Kept on this computer, listed in Drafts: not back on screen with an error.
+        assert!(!open(&nimbra, cx), "stays closed");
+        assert_eq!(nimbra.read_with(cx, |n, _| n.local_waiting()), 1);
+        // Discarded from Drafts: nothing kept, and nothing saved once the server is back.
+        nimbra.update(cx, |n, cx| {
+            let id = n
+                .local_drafts()
+                .find_map(|c| c.listed_as.clone())
+                .expect("its row");
+            n.trash_made_up(&id, cx);
+        });
+        wait(cx, Duration::from_secs(1));
+        assert_eq!(nimbra.read_with(cx, |n, _| n.local_waiting()), 0);
+        fake.offline
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        wait(cx, crate::outbox::RETRY_EVERY * 2);
         assert!(drafts(&fake).is_empty());
     }
 

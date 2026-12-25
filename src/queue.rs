@@ -876,6 +876,20 @@ fn waiting_mail_row(messages: usize, whose: Option<&str>) -> Option<Row> {
     })
 }
 
+/// The drafts kept on this computer that wait to be saved, in one row: they are saved again
+/// by themselves, so there is nothing to press.
+fn waiting_drafts_row(drafts: usize, whose: Option<&str>) -> Option<Row> {
+    (drafts > 0).then(|| Row {
+        icon: "draft",
+        alert: false,
+        title: t!("compose-save-draft").to_string(),
+        count: t!("queue-count", done = 0, total = drafts).to_string(),
+        line: whose.map_or(Line::None, |whose| Line::Note(whose.to_string())),
+        press: None,
+        job: None,
+    })
+}
+
 /// What a row's second line is.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Line {
@@ -1253,6 +1267,7 @@ impl Nimbra {
             let shown = Waiting::of(&self.outbox.changes);
             // Messages first, as the Offline pill counts them.
             waiting.extend(waiting_mail_row(self.mail_to_go(), whose));
+            waiting.extend(waiting_drafts_row(self.local_waiting(), whose));
             waiting.extend(self.waiting_rows_of(&self.account_id, &shown, whose));
         }
         for (account, email, queued) in away {

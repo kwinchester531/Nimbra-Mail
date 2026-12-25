@@ -79,3 +79,5 @@ sending-a-message = Zpráva
 sending-quoted-subject = Zpráva „{ $subject }“
 sending-quit-writing = { $what } se psala, když se Nimbra ukončila.
 sending-quit-unscheduled = { $what } nebyla naplánována, než se Nimbra ukončila.
+# A draft written before quitting could not reach its server yet. { $why } is the sentence before.
+sending-why-saved-locally = { $why } Je uložen místně a do konceptů se přesune, jakmile server odpoví.
