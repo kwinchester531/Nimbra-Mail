@@ -252,6 +252,33 @@ fn a_draft_emptied_and_closed_does_not_keep_what_it_had() {
 }
 
 #[test]
+fn a_draft_emptied_in_the_editor_and_closed_is_discarded() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    edit_in_drafts(&nimbra, "dt1", cx);
+    nimbra.update(cx, |n, cx| {
+        let composer = n.compose.as_mut().expect("open");
+        // Erased in the editor (which tests do not have, so said here, and closed before it
+        // is drawn), where the signature stays apart; the plain lines beside it keep the text
+        // the draft opened with.
+        composer.rich = true;
+        composer.text = String::new();
+        composer.html = String::new();
+        composer.chips = Default::default();
+        for input in [composer.to.clone(), composer.subject.clone()] {
+            input.update(cx, |input, cx| input.set(String::new(), 0, cx));
+        }
+        composer.edits += 1;
+        assert!(!composer.has_content(cx));
+        n.close_compose(cx);
+    });
+    wait(cx, Duration::from_secs(30));
+    // Discarded once the time to undo is over: not kept with what was erased.
+    assert!(drafts(&fake).is_empty(), "{:?}", drafts(&fake));
+}
+
+#[test]
 fn a_draft_deleted_from_drafts_while_open_in_its_window_is_not_saved_back() {
     let fake = a_draft("See you at noon");
     let mut app = gpui::TestAppContext::single();
