@@ -1080,7 +1080,10 @@ impl Nimbra {
     /// Why (`why_waiting`), and how much is waiting to go out: the shown account's changes
     /// and messages, and the changes of every other account.
     pub(super) fn offline_label(&self) -> String {
-        let waiting = self.outbox.changes.len() + self.mail_to_go() + self.away_changes();
+        let waiting = self.outbox.changes.len()
+            + self.mail_to_go()
+            + self.drafts_to_go()
+            + self.away_changes();
         match (self.why_waiting(), waiting) {
             (Some(Unreached::Slow(name)), 0) => {
                 t!("sidebar-slow", name = name.as_str()).to_string()

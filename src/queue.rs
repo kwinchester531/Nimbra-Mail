@@ -862,14 +862,27 @@ pub(super) fn waiting_rows(
         .collect()
 }
 
-/// The messages waiting to be sent, in one row: they go by themselves once online, so
-/// there is nothing to press.
-fn waiting_mail_row(messages: usize, whose: Option<&str>) -> Option<Row> {
+/// The messages waiting to be sent, in one row. `cancel`: some can still be called back.
+fn waiting_mail_row(messages: usize, cancel: bool, whose: Option<&str>) -> Option<Row> {
     (messages > 0).then(|| Row {
         icon: "send",
         alert: false,
         title: t!("compose-send").to_string(),
         count: t!("queue-count", done = 0, total = messages).to_string(),
+        line: whose.map_or(Line::None, |whose| Line::Note(whose.to_string())),
+        press: cancel.then_some(Press::CancelMail),
+        job: None,
+    })
+}
+
+/// The drafts that wait to be saved, in one row: they are saved by themselves once online,
+/// so there is nothing to press.
+fn waiting_drafts_row(drafts: usize, whose: Option<&str>) -> Option<Row> {
+    (drafts > 0).then(|| Row {
+        icon: "draft",
+        alert: false,
+        title: t!("compose-save-draft").to_string(),
+        count: t!("queue-count", done = 0, total = drafts).to_string(),
         line: whose.map_or(Line::None, |whose| Line::Note(whose.to_string())),
         press: None,
         job: None,
@@ -894,6 +907,8 @@ pub(super) enum Press {
     Undo,
     /// Takes a kind of change out of an account's offline queue, and puts its threads back.
     CancelWaiting(String, outbox::Action),
+    /// Calls back the shown account's messages waiting to be sent: they go to Drafts.
+    CancelMail,
     CancelAll,
     /// Shows an action's threads in place of the list.
     Open(u64),
@@ -1032,7 +1047,12 @@ impl Rows {
         self.now.iter().any(|row| {
             matches!(
                 row.press,
-                Some(Press::Cancel(_) | Press::CancelWaiting(..) | Press::Retry(_))
+                Some(
+                    Press::Cancel(_)
+                        | Press::CancelWaiting(..)
+                        | Press::CancelMail
+                        | Press::Retry(_)
+                )
             )
         })
     }
@@ -1202,7 +1222,7 @@ impl Nimbra {
         let waiting = offline.then(|| {
             let label = self.offline_label();
             let nothing = self.outbox.changes.is_empty()
-                && self.mail_to_go() == 0
+                && self.mail_to_go() + self.drafts_to_go() == 0
                 && self.away_changes() == 0;
             match self.why_waiting() {
                 Some(Unreached::Offline) => Pill::Offline(label),
@@ -1252,7 +1272,9 @@ impl Nimbra {
                 .flatten();
             let shown = Waiting::of(&self.outbox.changes);
             // Messages first, as the Offline pill counts them.
-            waiting.extend(waiting_mail_row(self.mail_to_go(), whose));
+            let cancel = self.can_cancel_mail();
+            waiting.extend(waiting_mail_row(self.mail_to_go(), cancel, whose));
+            waiting.extend(waiting_drafts_row(self.drafts_to_go(), whose));
             waiting.extend(self.waiting_rows_of(&self.account_id, &shown, whose));
         }
         for (account, email, queued) in away {
@@ -1395,6 +1417,7 @@ impl Nimbra {
                 self.undo(cx);
             }
             Press::CancelWaiting(account, action) => self.cancel_waiting(account, &action, cx),
+            Press::CancelMail => self.cancel_mail(cx),
             Press::Open(job) => self.jobs.open = Some(job),
             Press::Back => self.jobs.open = None,
             Press::CancelThread(job, (account, thread)) => {
@@ -1411,6 +1434,7 @@ impl Nimbra {
                         Some(Press::CancelWaiting(account, action)) => {
                             self.cancel_waiting(account, &action, cx)
                         }
+                        Some(Press::CancelMail) => self.cancel_mail(cx),
                         _ => {}
                     }
                 }
@@ -2762,8 +2786,8 @@ mod tests {
 
     #[test]
     fn messages_waiting_to_be_sent_have_a_row() {
-        assert!(waiting_mail_row(0, None).is_none());
-        let row = waiting_mail_row(2, None).expect("a row");
+        assert!(waiting_mail_row(0, false, None).is_none());
+        let row = waiting_mail_row(2, false, None).expect("a row");
         assert_eq!((row.icon, row.line, row.press), ("send", Line::None, None));
         assert_eq!(
             row.count,

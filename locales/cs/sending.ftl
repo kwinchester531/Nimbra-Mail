@@ -74,6 +74,13 @@ sending-why-kept = { $why } Je uložená na { $os ->
     }.
 sending-why-lost = { $why } Nešlo ji nikam uložit, takže ukončením aplikace se ztratí.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Zpráva se neodešle. Až bude připojení zpět, uloží se do konceptů.
+       *[other] Zprávy se neodešlou. Až bude připojení zpět, uloží se do konceptů.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Zpráva
 sending-quoted-subject = Zpráva „{ $subject }“

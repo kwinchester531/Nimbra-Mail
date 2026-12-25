@@ -63,6 +63,13 @@ sending-why-in-drafts = { $why } Лист у «Чернетках».
 sending-why-kept = { $why } Він зберігається на цьому { -device }.
 sending-why-lost = { $why } Його не вдалося ніде зберегти, тож після виходу він буде втрачений.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Лист не буде надіслано. Він потрапить у «Чернетки», коли з’єднання відновиться.
+       *[other] Листи не буде надіслано. Вони потраплять у «Чернетки», коли з’єднання відновиться.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Лист
 sending-quoted-subject = «{ $subject }»

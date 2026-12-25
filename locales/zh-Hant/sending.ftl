@@ -57,6 +57,12 @@ sending-why-in-drafts = { $why }它在草稿中。
 sending-why-kept = { $why }它保存在這部{ -device }上。
 sending-why-lost = { $why }它無法儲存在任何地方，結束 Nimbra 就會遺失。
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+       *[other] 郵件不會寄出。連線恢復後會存入草稿。
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = 一封郵件
 sending-quoted-subject = 「{ $subject }」

@@ -16,6 +16,29 @@ const FILE_COPIES_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How long a scheduled message the server refused waits before it is tried again.
 const REFUSED_AGAIN: Duration = Duration::from_secs(5 * 60);
 
+/// A message called back that was saved in Drafts, or could not be: the draft it had before,
+/// and the one it is now.
+type ToDrafts = (Arc<Job>, Option<String>, anyhow::Result<String>);
+
+/// Whether a message called back is saved again later: the server was not there, or its
+/// answer never came.
+fn draft_waits(error: &anyhow::Error) -> bool {
+    mail::retry_later(error) || outbox::failed(error) != outbox::Failed::Refused
+}
+
+/// Puts the messages of `queue` called back in Drafts, once the server answers. Blocking.
+fn save_called_back(queue: Vec<Arc<Job>>, answers: bool) -> Vec<ToDrafts> {
+    let called_back = |job: &Arc<Job>| answers && job.stage() == Stage::Writing;
+    queue
+        .into_iter()
+        .filter(called_back)
+        .map(|job| {
+            let (before, saved) = (job.mail().0, job.save_draft());
+            (job, before, saved)
+        })
+        .collect()
+}
+
 /// Send, while From is changing and the files are still being read from the old account.
 fn moving_attachments() -> SharedString {
     t!("sending-moving-attachments")
@@ -172,7 +195,8 @@ impl Nimbra {
     /// Takes the waiting messages that a catch-up got through, or could not send, out of
     /// the queue.
     fn drop_through(&mut self) {
-        let left = |job: &Arc<Job>| matches!(job.stage(), Stage::Held | Stage::Out);
+        let left =
+            |job: &Arc<Job>| matches!(job.stage(), Stage::Held | Stage::Out | Stage::Writing);
         let through: Vec<_> = self
             .queue
             .iter()
@@ -201,7 +225,10 @@ impl Nimbra {
     /// How many messages of the account shown are still to go out: those that wait, and those
     /// on their way, which can no longer be undone.
     pub(super) fn mail_to_go(&self) -> usize {
-        let undoable = |job: &Arc<Job>| {
+        let not_to_go = |job: &Arc<Job>| {
+            if job.stage() == Stage::Writing {
+                return true; // called back
+            }
             job.composer.is_some_and(|serial| {
                 self.assistant_held == Some(serial)
                     || self
@@ -212,8 +239,95 @@ impl Nimbra {
         };
         let sends = self.sends.iter();
         sends
-            .filter(|job| job.account == self.account_id && !undoable(job))
+            .filter(|job| job.account == self.account_id && !not_to_go(job))
             .count()
+    }
+
+    /// How many messages of the account shown were called back and still go to Drafts.
+    pub(super) fn drafts_to_go(&self) -> usize {
+        let sends = self.sends.iter();
+        sends
+            .filter(|job| job.account == self.account_id && job.stage() == Stage::Writing)
+            .count()
+    }
+
+    /// Whether the draft `id` of `account` is a message called back that is still to be saved.
+    pub(super) fn goes_to_drafts(&self, account: &str, id: &str) -> bool {
+        self.sends.iter().any(|job| {
+            job.account == account
+                && job.stage() == Stage::Writing
+                && job.mail().0.as_deref() == Some(id)
+        })
+    }
+
+    /// Whether `job`, of the account shown, waits with nothing of it out: for the connection,
+    /// or for a save of its draft before it goes.
+    fn can_call_back(&self, job: &Arc<Job>) -> bool {
+        let saving = |(kind, c): &(Parked, Composer)| {
+            *kind == Parked::Sending && c.going && Some(c.serial) == job.composer
+        };
+        job.account == self.account_id
+            && job.stage() == Stage::Held
+            && (self.queue.iter().any(|q| Arc::ptr_eq(q, job)) || self.parked.iter().any(saving))
+    }
+
+    pub(super) fn can_cancel_mail(&self) -> bool {
+        self.sends.iter().any(|job| self.can_call_back(job))
+    }
+
+    /// Cancel on the messages waiting to be sent: they go to Drafts instead, once there is a
+    /// connection. One that goes out at this moment is sent (`Job::call_back`).
+    pub(super) fn cancel_mail(&mut self, cx: &mut Context<Self>) {
+        let sends = self.sends.iter();
+        let called_back: Vec<Arc<Job>> = sends
+            .filter(|job| self.can_call_back(job) && job.call_back())
+            .cloned()
+            .collect();
+        if called_back.is_empty() {
+            return;
+        }
+        for serial in called_back.iter().filter_map(|job| job.composer) {
+            if self.undo_sending == Some(serial) {
+                self.close_undo(cx);
+            }
+            self.drop_on_its_way(serial, cx);
+        }
+        self.notice = Some(t!("sending-called-back", n = called_back.len()));
+        self.write_down(called_back, cx);
+    }
+
+    /// Messages called back are on disk as that, so a later run does not send them.
+    fn write_down(&self, called_back: Vec<Arc<Job>>, cx: &mut Context<Self>) {
+        let working = self.writes.begin();
+        cx.background_executor()
+            .spawn(async move {
+                let _working = working;
+                for job in called_back {
+                    job.keep();
+                }
+            })
+            .detach();
+    }
+
+    /// What became of the messages called back, once the server was there to save them.
+    fn drafts_went(&mut self, drafts: Vec<ToDrafts>, cx: &mut Context<Self>) {
+        for (job, before, saved) in drafts {
+            match saved {
+                Ok(now) => {
+                    self.draft_resaved(&job.account, before.as_deref(), &now, cx);
+                    self.drafts_changed(&job.account, cx);
+                }
+                Err(error) if draft_waits(&error) => continue,
+                // It is on disk for the next launch.
+                Err(_) => {
+                    let subject = short(&job.subject(), 40);
+                    let why = t!("sending-not-sent", subject = &subject).to_string();
+                    self.tell_failure(t!("sending-why-kept", why = why));
+                }
+            }
+            self.queue.retain(|j| !Arc::ptr_eq(j, &job));
+            self.sends.retain(|j| !Arc::ptr_eq(j, &job));
+        }
     }
 
     /// The time to undo the message parked at `at` is over (or Send now was pressed), while
@@ -300,11 +414,13 @@ impl Nimbra {
             return;
         };
         let (asked, kept_in) = (client.clone(), store.clone());
-        let (result, stuck) = cx
+        let (result, stuck, drafts) = cx
             .background_executor()
             .spawn(async move {
                 let changes = kept_in.load::<Outbox>("outbox").unwrap_or_default().changes;
-                (catch_up(&*asked, &changes, &queue, &mut stuck), stuck)
+                let result = catch_up(&*asked, &changes, &queue, &mut stuck);
+                let drafts = save_called_back(queue, result.is_ok());
+                (result, stuck, drafts)
             })
             .await;
         let made = result.as_ref().map_or(0, |done| done.changes);
@@ -314,6 +430,7 @@ impl Nimbra {
             this.stuck.insert(account.to_string(), stuck);
             let queued = this.away_queued;
             let left = this.drop_caught_up(account, Some(&store), made, true, cx);
+            this.drafts_went(drafts, cx);
             this.drop_through();
             this.recheck_not_made(account, client, &result, cx);
             if let Ok(CaughtUp { sent, kept, .. }) = &result
@@ -472,11 +589,12 @@ impl Nimbra {
                     _ => break,
                 };
                 let asked = client.clone();
-                let (result, stuck) = cx
+                let (result, stuck, drafts) = cx
                     .background_executor()
                     .spawn(async move {
                         let result = catch_up_with_report(&*asked, &changes, &queue, &mut stuck);
-                        (result, stuck)
+                        let drafts = save_called_back(queue, result.is_ok());
+                        (result, stuck, drafts)
                     })
                     .await;
                 // What became of the copies in Sent of the messages that went, apart.
@@ -493,6 +611,7 @@ impl Nimbra {
                     this.stuck.insert(account.clone(), stuck);
                     let changed = result.as_ref().map_or(0, |done| done.changes);
                     this.drop_caught_up(&account, store.as_ref(), changed, false, cx);
+                    this.drafts_went(drafts, cx);
                     this.drop_through();
                     this.recheck_not_made(&account, &client, &result, cx);
                     if this.retry_gen != attempt {
@@ -567,6 +686,13 @@ impl Nimbra {
             return;
         };
         job.set_draft(composer.draft_id.clone());
+        if job.stage() == Stage::Writing {
+            // Called back while its draft was being saved: over that, not beside it.
+            self.write_down(vec![job.clone()], cx);
+            self.queue.push(job);
+            self.retry_waiting(cx);
+            return;
+        }
         composer.sending = true;
         self.parked.push((Parked::InFlight, composer));
         self.send_job(job, cx);
@@ -1048,16 +1174,25 @@ impl Nimbra {
             let saving = job.clone();
             let saved = cx
                 .background_executor()
-                .spawn(async move { (saving.mail().0, saving.saved_as_draft()) })
+                .spawn(async move { (saving.mail().0, saving.save_draft()) })
                 .await;
             this.update(cx, |this, cx| {
                 let (before, saved) = saved;
-                if let Some(now) = &saved {
+                if let Ok(now) = &saved {
                     this.draft_resaved(&job.account, before.as_deref(), now, cx);
                 }
-                let said = if saved.is_some() {
+                let said = if saved.is_ok() {
                     t!("sending-why-in-drafts", why = why)
                 } else if job.kept() {
+                    // Offline as the app opened: saved once it is back, not at a later launch.
+                    if job.stage() == Stage::Writing
+                        && job.account == this.account_id
+                        && saved.is_err_and(|error| draft_waits(&error))
+                    {
+                        this.sends.push(job.clone());
+                        this.queue.push(job);
+                        this.went_offline(cx);
+                    }
                     t!("sending-why-kept", why = why)
                 } else {
                     this.stranded.push(job);

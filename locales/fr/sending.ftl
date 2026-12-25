@@ -58,6 +58,13 @@ sending-why-in-drafts = { $why } Il est dans Brouillons.
 sending-why-kept = { $why } Il est conservé sur votre { -device }.
 sending-why-lost = { $why } Il n’a pu être enregistré nulle part : quitter Nimbra le fera perdre.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] Le message ne sera pas envoyé. Il ira dans Brouillons au retour de la connexion.
+       *[other] Les messages ne seront pas envoyés. Ils iront dans Brouillons au retour de la connexion.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Un message
 sending-quoted-subject = « { $subject } »

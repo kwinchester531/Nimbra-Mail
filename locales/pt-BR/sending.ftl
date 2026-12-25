@@ -58,6 +58,13 @@ sending-why-in-drafts = { $why } Ela está em Rascunhos.
 sending-why-kept = { $why } Ela está guardada neste { -device }.
 sending-why-lost = { $why } Não foi possível salvá-la em lugar nenhum, então sair do Nimbra a perde.
 
+# Cancel on the messages waiting to be sent; { $n } is how many.
+sending-called-back =
+    { $n ->
+        [one] A mensagem não será enviada. Ela vai para Rascunhos quando a conexão voltar.
+       *[other] As mensagens não serão enviadas. Elas vão para Rascunhos quando a conexão voltar.
+    }
+
 # A message found unfinished when Nimbra opens. { $what } is "A message" or the quoted subject.
 sending-a-message = Uma mensagem
 sending-quoted-subject = “{ $subject }”

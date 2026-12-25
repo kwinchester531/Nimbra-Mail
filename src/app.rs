@@ -218,11 +218,11 @@ mod first_sync_tests;
 #[path = "kept_rows_tests.rs"]
 mod kept_rows_tests;
 #[cfg(test)]
-#[path = "no_network_tests.rs"]
-mod no_network_tests;
-#[cfg(test)]
 #[path = "mail_safety_tests.rs"]
 mod mail_safety_tests;
+#[cfg(test)]
+#[path = "no_network_tests.rs"]
+mod no_network_tests;
 #[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
