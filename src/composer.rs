@@ -838,7 +838,15 @@ impl Composer {
             || !self.kept.is_empty()
             || [&self.to, &self.cc, &self.bcc, &self.subject]
                 .iter()
-                .chain(self.lines.iter().collect::<Vec<_>>().iter())
+                // The plain lines only where they are what is written: beside the editor
+                // they keep the text a draft opened with (`edit_draft`), erased or not.
+                .chain(
+                    self.lines
+                        .iter()
+                        .filter(|_| !self.rich)
+                        .collect::<Vec<_>>()
+                        .iter(),
+                )
                 .any(|input| !input.read(cx).text().trim().is_empty())
     }
 
