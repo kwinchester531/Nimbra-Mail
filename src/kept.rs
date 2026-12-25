@@ -1536,9 +1536,13 @@ impl Nimbra {
         let own = self.own_of(&asked);
         self.finder_coming.kept = true;
         let shown = self.account_id.clone();
+        let stop = self.finder_stop.clone();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_spawn(async move {
+                    // Until something else is typed: a search nobody waits for any more only
+                    // holds up the one after it.
+                    nimbra_core::quota::unless(&stop, || {
                     let mut mails: Vec<Mail> = Vec::new();
                     for (account, db) in asked {
                         let label = |name: &str| labels.id(Some(&account), name);
@@ -1560,6 +1564,7 @@ impl Nimbra {
                     }
                     mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
                     mails
+                    })
                 })
                 .await;
             this.update(cx, |this, cx| {

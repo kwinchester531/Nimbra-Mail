@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use gpui::{
@@ -1508,6 +1509,9 @@ pub struct Nimbra {
     finder_index: Option<Arc<[finder::Searchable]>>,
     finder_sel: usize,
     finder_gen: u64,
+    /// Set once something else is searched for: the search of the kept mail under way stops
+    /// (`kept_hits`).
+    finder_stop: Arc<AtomicBool>,
     /// What the panel's search is still waiting for (the server's answers show the
     /// loading line).
     finder_coming: finder::Coming,
@@ -2380,6 +2384,7 @@ impl Nimbra {
             finder_index: None,
             finder_sel: 0,
             finder_gen: 0,
+            finder_stop: Arc::default(),
             finder_coming: finder::Coming::default(),
             finder_held: None,
             finder_query: String::new(),
