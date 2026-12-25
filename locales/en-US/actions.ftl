@@ -247,3 +247,7 @@ actions-menu-label-a11y = Label actions
 # For screen readers: the arrows beside the month in the Snooze and Send later calendar.
 actions-snooze-previous-month-a11y = Previous month
 actions-snooze-next-month-a11y = Next month
+actions-menu-mute = Mute
+actions-menu-unmute = Unmute
+actions-muted = Conversation muted
+actions-unmuted = Conversation unmuted

@@ -1455,6 +1455,7 @@ impl Nimbra {
                             // Filled, like the reader's star. Centred as is: its middle sits
                             // level with the name's letters.
                             .when(m.starred, |d| d.child(icon("star-fill", 13., t.amber)))
+                            .when(self.is_muted(m), |d| d.child(icon("bell-off", 13., t.text3)))
                             // Half a point up: measured, its box and letters sat a third of a
                             // point below the name's middle, and its lowercase looked lower.
                             // Every account's results: whose each is.

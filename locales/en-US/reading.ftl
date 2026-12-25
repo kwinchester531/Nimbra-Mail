@@ -317,3 +317,5 @@ reading-labels-a11y = Labels
 # On an open email that came to other accounts too. { $accounts } is their addresses, separated
 # by commas.
 reading-also-in = Also in { $accounts }
+reading-muted = Muted. New replies skip your inbox and don't notify you.
+reading-unmute = Unmute

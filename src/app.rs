@@ -1782,6 +1782,8 @@ pub struct Nimbra {
     revealing: Vec<&'static str>,
     /// What each item of the open ⋯ menu does, in order.
     more_actions: Vec<menus::MoreAction>,
+    /// Muted conversations (prototype).
+    pub(super) muted: std::collections::HashSet<String>,
     /// What a message's own ⋯ menu offered, in order, when it opened (`message_menu`).
     message_actions: Vec<menus::MessageAction>,
     /// The message (by its place in the reader) the next writing help card is about, when
@@ -2750,6 +2752,7 @@ impl Nimbra {
             menu_at: (0., 0.),
             row_actions: Vec::new(),
             more_actions: Vec::new(),
+            muted: Default::default(),
             message_actions: Vec::new(),
             ai_message: None,
             more_from: None,

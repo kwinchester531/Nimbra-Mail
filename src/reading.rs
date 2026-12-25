@@ -5572,7 +5572,8 @@ impl Nimbra {
             Vec::new()
         };
         let aside = aside_line(mail);
-        if labels.is_empty() && !trash && !spam && aside.is_none() {
+        let muted = self.is_muted(mail) && !trash && !spam;
+        if labels.is_empty() && !trash && !spam && aside.is_none() && !muted {
             return None;
         }
         let thread = (key, account);
@@ -5720,6 +5721,39 @@ impl Nimbra {
                                     cx.notify();
                                 },
                             )),
+                        ),
+                )
+            })
+            .when(muted, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(dp(10.))
+                        .px(dp(14.))
+                        .py(dp(8.))
+                        .rounded(dp(10.))
+                        .bg(t.hover)
+                        .border_1()
+                        .border_color(t.border)
+                        .child(icon("bell-off", 15., t.text3))
+                        .child(
+                            div()
+                                .id("muted-note")
+                                .role(gpui::Role::Label)
+                                .aria_value(t!("reading-muted"))
+                                .flex_1()
+                                .min_w(dp(0.))
+                                .child(t!("reading-muted")),
+                        )
+                        .child(
+                            button(t, ButtonKind::Secondary, &t!("reading-unmute"), None)
+                                .id("unmute")
+                                .reader_stop(self.key_stop("unmute", cx), 9., t.violet)
+                                .a11y_button(t!("reading-unmute"))
+                                .flex_none()
+                                .press_soft()
+                                .on_click(cx.listener(move |this, _, _, cx| this.toggle_mute(cx))),
                         ),
                 )
             })

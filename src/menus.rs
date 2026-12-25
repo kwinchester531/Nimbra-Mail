@@ -25,6 +25,7 @@ pub(super) enum MoreAction {
     AiTranslate,
     /// The conversation's note, to write or change (`note_card.rs`).
     Note,
+    Mute,
 }
 
 /// What a message's own ⋯ menu (in its header, beside Reply) can do, to that message.
@@ -96,6 +97,7 @@ pub(super) enum RowAction {
     CopyLink,
     /// Searches for mail related to the thread (`finder::Related`).
     Find(super::finder::Related),
+    Mute(bool),
 }
 
 impl RowAction {
@@ -111,6 +113,8 @@ impl RowAction {
             RowAction::Trash => ("trash", t!("actions-menu-move-to-trash")),
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
+            RowAction::Mute(false) => ("bell-off", t!("actions-menu-mute")),
+            RowAction::Mute(true) => ("bell", t!("actions-menu-unmute")),
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
             RowAction::Label => ("tag", t!("reading-add-label")),
             RowAction::Note(false) => ("sticky-note", t!("notes-add")),
@@ -131,6 +135,7 @@ impl RowAction {
             RowAction::Done => "mark-done",
             RowAction::Trash => "trash",
             RowAction::ReportSpam => "report-spam",
+            RowAction::Mute(_) => "mute",
             RowAction::MoveTo => "move-to",
             RowAction::Label => "label",
             RowAction::Note(_) => "note",
@@ -3152,6 +3157,10 @@ impl Nimbra {
                 if !many && self.mails[index].message_id().is_some() {
                     actions.push(RowAction::CopyLink);
                 }
+                if !matches!(self.mailbox.base(), View::Spam | View::Trash) {
+                    let muted = self.is_muted(&self.mails[index]);
+                    actions.push(RowAction::Mute(muted));
+                }
                 // What takes it away last, away from the harmless ones (the ⋯ menus' order).
                 if !self.is_demo() && !matches!(self.mailbox.base(), View::Spam | View::Trash) {
                     actions.push(RowAction::ReportSpam);
@@ -3957,6 +3966,8 @@ impl Nimbra {
                 t!("actions-menu-open-in-gmail"),
             ));
         }
+        let muted = self.open_mail().is_some_and(|m| self.is_muted(&m));
+        items.push((MoreAction::Mute, if muted { "bell" } else { "bell-off" }, if muted { t!("actions-menu-unmute") } else { t!("actions-menu-mute") }));
         // Last, as it takes the conversation away. Not in Spam, where the reader's own
         // banner says Not spam.
         if !demo && self.mailbox.base() != View::Spam {
@@ -4327,6 +4338,7 @@ impl Nimbra {
                 }
                 Some(MoreAction::OpenInGmail) => self.open_in_gmail(cx),
                 Some(MoreAction::Spam) => self.remove_selected(mail::Change::Spam, cx),
+                Some(MoreAction::Mute) => self.toggle_mute(cx),
                 Some(MoreAction::AiSummarize) => {
                     self.ai_message = None;
                     self.ai_summarize(self.more_from, cx)
@@ -4606,6 +4618,7 @@ impl Nimbra {
             RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
             RowAction::Trash | RowAction::DeleteForever => self.trash(cx),
             RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
+            RowAction::Mute(_) => self.toggle_mute(cx),
             // Offered for one thread only; the pickers open from `menu_choice`.
             RowAction::OpenInGmail
             | RowAction::CopyLink
@@ -4645,6 +4658,10 @@ impl Nimbra {
                 if open && self.done[row] {
                     self.open_selected(cx);
                 }
+            }
+            RowAction::Mute(_) => {
+                self.selected = row;
+                self.toggle_mute(cx)
             }
             RowAction::OpenInGmail => self.open_in_gmail_at(row, cx),
             RowAction::CopyLink => {
@@ -5671,5 +5688,29 @@ mod tests {
         // Alone, or the submenu itself: they close.
         assert!(closes_unfocused(false, false));
         assert!(closes_unfocused(true, true));
+    }
+}
+
+impl Nimbra {
+    /// Prototype: mutes (archives) or unmutes the open conversation.
+    pub(super) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.mails.get(self.selected).map(|m| m.id.clone().unwrap_or_else(|| m.subject.to_string())) else { return };
+        if self.muted.remove(&id) {
+            self.offer_undo(t!("actions-unmuted"), cx);
+            cx.notify();
+            return;
+        }
+        self.muted.insert(id);
+        if inbox_like(self.mailbox.base()) {
+            self.remove_selected(mail::Change::Archive, cx);
+        }
+        self.offer_undo(t!("actions-muted"), cx);
+        cx.notify();
+    }
+}
+
+impl Nimbra {
+    pub(super) fn is_muted(&self, m: &Mail) -> bool {
+        self.muted.contains(&m.id.clone().unwrap_or_else(|| m.subject.to_string()))
     }
 }
