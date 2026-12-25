@@ -837,11 +837,7 @@ impl Nimbra {
             self.drop_on_its_way(serial, cx);
         }
         match (not_sent(signed_out, waits, unsure, shown, room), parked) {
-            (NotSent::SignedOut, _) => {
-                self.compose = None;
-                self.composer_gone(cx);
-                self.fail(error, cx);
-            }
+            (NotSent::SignedOut, _) => self.fail(error, cx),
             (NotSent::Queued, parked) => {
                 if let Some(at) = parked {
                     self.parked.remove(at);
@@ -1167,6 +1163,56 @@ impl Nimbra {
             self.store.clone()
         } else {
             self.other_stores.get(account).cloned()
+        }
+    }
+
+    /// What is being written from `account`, whose sign-in has just expired, written down
+    /// as at quit (`leaving`): its composers go with the account's mail, and signing in
+    /// again puts what they had in its Drafts (`PickUp::Writing`) rather than losing it.
+    pub(super) fn keep_writing_of(&self, account: &str, cx: &mut Context<Self>) {
+        let shown = self.account_id.clone();
+        let of = |c: &&Composer| c.account.as_deref().unwrap_or(&shown) == account;
+        let closing = self
+            .parked
+            .iter()
+            .filter(|(kind, _)| *kind == Parked::Closing)
+            .map(|(_, composer)| composer);
+        let jobs: Vec<_> = self
+            .compose
+            .iter()
+            .chain(closing)
+            .filter(of)
+            .filter(|c| c.saving || (c.dirty() && c.has_content(cx)))
+            .filter_map(|composer| {
+                let client = self.client_for(composer.account.as_deref())?;
+                let mail = QueuedMail {
+                    draft_id: composer.draft_id.clone(),
+                    outgoing: super::composer::sent_as(
+                        &self.settings.accounts,
+                        account,
+                        composer.outgoing(cx),
+                    ),
+                };
+                let store = self.store_of(account);
+                Job::unfinished(
+                    account.to_string(),
+                    composer.serial,
+                    client,
+                    store,
+                    mail,
+                    Stage::Writing,
+                )
+                .ok()
+            })
+            .collect();
+        for job in jobs {
+            cx.background_executor()
+                .spawn(async move {
+                    if !job.keep() {
+                        eprintln!("nimbra: could not keep what was being written");
+                    }
+                })
+                .detach();
         }
     }
 
