@@ -25,7 +25,6 @@ sending-not-sent-error = Nicht gesendet: { $error }
 sending-offline-queued = Du bist offline. Die Nachricht wird gesendet, sobald die Verbindung wieder da ist.
 sending-offline-not-kept = Du bist offline, und die Nachricht kann nicht auf diesem { -device } behalten werden. Beende Nimbra nicht, bevor sie gesendet wurde.
 sending-busy-queued = Der Mailserver ist gerade ausgelastet. Die Nachricht wird gleich gesendet.
-sending-when-account-opens = „{ $subject }“ wird gesendet, wenn du ihr Konto das nächste Mal öffnest.
 
 # Back online after waiting. { $unsure } is "yes" when the message may already have gone
 # out; { $saved } is "yes" when it was saved to Drafts.
