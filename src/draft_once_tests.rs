@@ -327,6 +327,118 @@ fn a_draft_discarded_from_its_conversation_and_undone_is_kept() {
     discarded_from_its_conversation(true);
 }
 
+/// t1 open in the Inbox, its draft just discarded from its own ⋯.
+fn just_discarded(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) {
+    a_reply_in_drafts_open(View::Inbox, nimbra, cx);
+    nimbra.update(cx, |n, cx| n.discard_message(0, cx));
+    cx.run_until_parked();
+}
+
+fn shows_draft(n: &Nimbra) -> bool {
+    let row = n.row_of("t1", &n.account_id).expect("t1 listed");
+    let mail = &n.mails[row];
+    mail.header.draft || mail.earlier.iter().any(|e| e.header.draft)
+}
+
+#[test]
+fn undo_of_a_discarded_draft_ends_with_its_pill_and_brings_back_nothing_else() {
+    let fake = a_reply_in_drafts();
+    let at = super::composer::now_ms() - 180_000;
+    fake.add_message("t2", "m2", &["INBOX"], at);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    just_discarded(&nimbra, cx);
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.history.is_empty() && n.can_undo(), "its own Undo is on");
+        assert!(n.undo_window.is_some(), "its pill");
+    });
+    wait(cx, UNDO_DELAY + Duration::from_secs(1));
+    // Before: the pill stayed under the pointer, and its Undo was for something else.
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.undo_window.is_none(), "gone with the draft");
+        assert!(!n.can_undo());
+    });
+}
+
+#[test]
+fn a_draft_beside_another_in_its_conversation_goes_to_trash_and_the_other_stays() {
+    use super::menus::MessageAction;
+    let fake = a_reply_in_drafts();
+    let at = super::composer::now_ms() - 30_000;
+    fake.add_message("t1", "m-d2", &["DRAFT"], at);
+    put_draft(&fake, "d2", "Make it one");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "t1", cx), "t1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        assert!(n.mails[n.selected].header.draft);
+        let actions: Vec<_> = n.message_menu(0).into_iter().map(|(a, ..)| a).collect();
+        assert!(actions.contains(&MessageAction::Delete));
+        assert!(!actions.contains(&MessageAction::DiscardDraft));
+        n.discard_message(0, cx);
+    });
+    wait(cx, UNDO_DELAY + Duration::from_secs(1));
+    // The server finds a draft by its conversation alone: neither is deleted for good.
+    assert_eq!(fake.drafts.lock().unwrap().len(), 2);
+    let trashed: Vec<_> = fake
+        .asked()
+        .into_iter()
+        .filter(|(_, c)| c == "Trash")
+        .collect();
+    assert_eq!(trashed.len(), 1, "{trashed:?}");
+    assert!(trashed[0].0.contains("m-d2"), "{trashed:?}");
+}
+
+#[test]
+fn a_discarded_draft_the_server_could_not_delete_is_back_in_its_conversation() {
+    let fake = a_reply_in_drafts();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    just_discarded(&nimbra, cx);
+    assert!(!nimbra.read_with(cx, |n, _| shows_draft(n)));
+    fake.offline.store(true, SeqCst);
+    wait(cx, UNDO_DELAY + Duration::from_secs(1));
+    assert!(nimbra.read_with(cx, |n, _| shows_draft(n)), "back");
+    assert_eq!(fake.drafts.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_discarded_draft_stays_out_of_its_conversation_opened_again_before_it_is_deleted() {
+    let fake = a_reply_in_drafts();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    just_discarded(&nimbra, cx);
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.load_body("t1".into(), account, cx);
+    });
+    wait(cx, Duration::from_secs(1));
+    assert!(!nimbra.read_with(cx, |n, _| shows_draft(n)));
+    // Undo still brings it back.
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    wait(cx, UNDO_DELAY + Duration::from_secs(1));
+    assert!(nimbra.read_with(cx, |n, _| shows_draft(n)));
+    assert_eq!(fake.drafts.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn removing_its_account_ends_the_undo_of_a_discarded_draft() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, a_reply_in_drafts());
+    just_discarded(&nimbra, cx);
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.forget_mail_of(&account, cx);
+        assert!(n.undo_discard.is_none() && n.undo_window.is_none());
+    });
+}
+
 /// Discards t1's draft and quits, offline or not, then opens the app again offline, on the
 /// mail kept here alone: whether Drafts lists it.
 fn in_drafts_after_discarding_and_quitting(offline: bool) -> bool {

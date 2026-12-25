@@ -86,7 +86,7 @@ pub(super) enum RowAction {
     MoveToInbox,
     Trash,
     DeleteForever,
-    /// In Drafts, or for a conversation that is only a draft: deleted for good (`sync`).
+    /// In Drafts: the draft, deleted for good (`sync`).
     DiscardDraft,
     ReportSpam,
     /// Opens Move to or Labels beside the menu, for the thread (`row_sub`).
@@ -4079,13 +4079,15 @@ impl Nimbra {
         // goes, as the toolbar's Delete); a lone message is its conversation.
         let in_bin = matches!(self.mailbox.base(), View::Trash | View::Spam);
         // A lone draft outside Drafts is its conversation: deleted as one (`delete_message`).
-        if is_draft && (self.mailbox.base() == View::Drafts || !mail.earlier.is_empty()) {
+        // One beside another draft goes to Trash: only that is sure to be the one picked.
+        let discards = !mail.earlier.is_empty() && self.discards(mail, at);
+        if is_draft && (self.mailbox.base() == View::Drafts || discards) {
             items.push((
                 MessageAction::DiscardDraft,
                 "trash",
                 t!("reading-discard-draft"),
             ));
-        } else if is_draft {
+        } else if is_draft && (mail.earlier.is_empty() || !header.key.is_empty()) {
             items.push((
                 MessageAction::Delete,
                 "trash",

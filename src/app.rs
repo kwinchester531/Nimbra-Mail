@@ -1675,7 +1675,10 @@ pub struct Nimbra {
     /// and the message's key.
     undo_message: Option<(ThreadKey, String)>,
     /// A draft discarded from its conversation (its own ⋯), for Undo (`discard_message`).
-    undo_discard: Option<(ThreadKey, crate::data::Earlier)>,
+    undo_discard: Option<ThreadKey>,
+    /// The drafts discarded from their conversations, by conversation: not shown there again
+    /// when it is read before they are gone, and put back if they could not be deleted.
+    discarded: HashMap<ThreadKey, threads::Discarded>,
     /// A label dropped in another (`drag_labels`): where Undo puts it back.
     undo_nested: Option<drag_labels::Nested>,
     /// The label being dragged in the sidebar, for its rows to show where it would go.
@@ -2600,6 +2603,7 @@ impl Nimbra {
             undo_in_place: None,
             undo_message: None,
             undo_discard: None,
+            discarded: HashMap::new(),
             undo_nested: None,
             dragged_label: None,
             nest_holding: Default::default(),

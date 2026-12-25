@@ -22,6 +22,7 @@
 - **Nimbra stays where it is when an assistant starts.** With Let assistants use Nimbra off and its window closed, an assistant set up to use Nimbra opened the window and put it in front of what you were doing, each time it started. Thanks, [nils-fl](https://github.com/nils-fl).
 - **An open email takes new colors right away.** With a dark theme, an email that Nimbra darkens kept its old background when you chose other colors in Settings › Appearance. On Windows and Linux, emails opened afterwards could keep it too. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - **The Trash and Spam shortcut in search works on Windows and Linux.** It was Alt+Tab, which switches windows there. It is now Alt+T, and ⌥T on a Mac, where ⌥⇥ still works too. You can change it in Settings › Shortcuts.
+- **A draft in a conversation can be discarded, like any draft.** Outside Drafts, a draft's ⋯ menu had Delete this message, which moved it to Trash, and actions that make no sense for a message not sent yet. It now has the same menu as in Drafts, with Discard draft, which deletes it for good after a few seconds to undo. In Drafts, the Delete button and menu item now say Discard too. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.86] - 2026-12-25
 
