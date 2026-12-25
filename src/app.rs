@@ -4529,6 +4529,19 @@ impl Nimbra {
             return;
         }
         if self.shown_signed_out(&error) {
+            // What is being written from it goes with it, written down (while its connection
+            // and store are here) for its Drafts once it signs in again: not another
+            // account's.
+            let shown = self.account_id.clone();
+            self.keep_writing_of(&shown, cx);
+            if self
+                .compose
+                .as_ref()
+                .is_some_and(|c| c.account.as_deref().unwrap_or(&shown) == shown)
+            {
+                self.compose = None;
+                self.composer_gone(cx);
+            }
             self.connection = None;
             // Closed, but kept on disk: signing in again (to the same address, which the
             // sign-in checks) opens it where it was. Only signing out or removing the

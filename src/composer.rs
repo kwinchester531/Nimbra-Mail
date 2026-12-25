@@ -3710,18 +3710,9 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         let result = match result {
+            // The message being written goes with the account signed out, as its closed ones
+            // do, and is kept for its Drafts (`fail`).
             Err(error) if self.shown_signed_out(&error) => {
-                // The message being written goes with the account signed out, as its closed
-                // ones do (`fail`): not another account's, which the failed save need not be.
-                let shown = self.account_id.clone();
-                if self
-                    .compose
-                    .as_ref()
-                    .is_some_and(|c| c.account.as_deref().unwrap_or(&shown) == shown)
-                {
-                    self.compose = None;
-                    self.composer_gone(cx);
-                }
                 self.fail(error, cx);
                 return;
             }
