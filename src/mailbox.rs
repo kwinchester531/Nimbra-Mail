@@ -4092,7 +4092,10 @@ impl Nimbra {
         }
         self.read_beside(cx);
         let mail = &self.mails[self.selected];
-        let (false, Some(id)) = (mail.loaded, mail.id.clone()) else {
+        // A draft showing what its composer had (`composer::stands_in`), its save answered:
+        // read now, shown as it is until the server's copy takes its place.
+        let fresh = mail.loaded && !super::composer::stands_in(&mail.header);
+        let (false, Some(id)) = (fresh, mail.id.clone()) else {
             return;
         };
         let account = self.account_of(mail).to_string();
@@ -4177,7 +4180,14 @@ impl Nimbra {
         let Some(at) = visible.iter().position(|row| *row == self.selected) else {
             return;
         };
-        let open = crate::data::has_draft(&self.mails[self.selected]).then_some(at);
+        // Not one whose reader shows its draft as just written (`held_open`): what is kept
+        // of it is older.
+        let open = (crate::data::has_draft(&self.mails[self.selected])
+            && !self.held.as_ref().is_some_and(|held| {
+                super::composer::stands_in(&held.header)
+                    && self.thread_key(held) == self.thread_key(&self.mails[self.selected])
+            }))
+        .then_some(at);
         let beside: Vec<_> = [open, at.checked_sub(1), at.checked_add(1)]
             .into_iter()
             .flatten()
@@ -4319,7 +4329,12 @@ impl Nimbra {
                         // The inbox may have been reloaded meanwhile, so look the thread up again.
                         if let Some(row) = this.row_of(&id, &account) {
                             let open = this.open_messages(row);
+                            // The server's copy of a draft standing in, in its place.
+                            let before = (row == this.selected)
+                                .then(|| this.standing_in_key())
+                                .flatten();
                             this.mails[row].fill(messages);
+                            this.stood_in_now(before);
                             this.open_found(row);
                             this.keep_loaded(&account, &this.mails[row]);
                             this.open_again(row, &open);
