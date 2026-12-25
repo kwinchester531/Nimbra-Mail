@@ -601,3 +601,85 @@ fn an_imap_draft_s_server_copy_takes_over_the_view_its_edits_showed_in() {
     });
     assert_eq!(drafts(&fake).len(), 1);
 }
+
+/// Closes the open composer on dt1, opened from its row in Drafts on an IMAP server, with
+/// ", or one" added: its save is on its way.
+fn close_from_drafts_on_imap(nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext) -> usize {
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Drafts, cx));
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        assert!(n.open_listed(&account, "dt1", cx), "dt1 is listed");
+    });
+    wait(cx, Duration::from_secs(1));
+    nimbra.update(cx, |n, cx| {
+        let row = n.selected;
+        n.on_desk(None, cx, |n, cx| n.open_draft(row, false, cx));
+    });
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| {
+        type_at_end(n, ", or one", cx);
+        n.close_compose(cx);
+        assert!(n.compose.is_none(), "closed");
+        assert!(n.draft_saving(&n.mails[n.selected]), "still saving");
+        n.selected
+    })
+}
+
+#[test]
+fn an_imap_draft_opened_again_while_its_save_is_on_its_way_comes_back_with_its_edits() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = imap_signed_in(&mut app, fake.clone());
+    let row = close_from_drafts_on_imap(&nimbra, cx);
+    // Edit draft in the reader, before the save is answered: the composer is back at once.
+    nimbra.update(cx, |n, cx| {
+        n.on_desk(None, cx, |n, cx| n.open_draft(row, false, cx))
+    });
+    let out = written(&nimbra, cx).expect("back on screen");
+    assert_eq!(out.body, "See you at noon, or one");
+    wait(cx, Duration::from_secs(5));
+    // Its save answered to it: the draft it saves over from now on, and one draft in all.
+    nimbra.read_with(cx, |n, _| {
+        let composer = n.compose.as_ref().expect("still open");
+        assert!(!composer.saving);
+        let saved = composer.draft_id.clone().expect("saved");
+        assert!(fake.drafts.lock().unwrap().contains_key(&saved), "{saved}");
+    });
+    let saved = drafts(&fake);
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(saved[0].2, "See you at noon, or one");
+    // Written on and closed again: saved over it, once.
+    nimbra.update(cx, |n, cx| {
+        type_at_end(n, " at the latest", cx);
+        n.close_compose(cx);
+    });
+    wait(cx, Duration::from_secs(10));
+    let saved = drafts(&fake);
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(saved[0].2, "See you at noon, or one at the latest");
+}
+
+#[test]
+fn an_imap_draft_double_clicked_while_its_save_is_on_its_way_comes_back_in_a_window() {
+    let fake = a_draft("See you at noon");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = imap_signed_in(&mut app, fake.clone());
+    let row = close_from_drafts_on_imap(&nimbra, cx);
+    nimbra.update(cx, |n, cx| {
+        n.on_desk(None, cx, |n, cx| {
+            n.click_row(row, gpui::Modifiers::default(), 2, cx)
+        })
+    });
+    cx.run_until_parked();
+    let back = nimbra.read_with(cx, |n, cx| {
+        n.composers()
+            .map(|c| c.outgoing(cx).body)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(back, vec!["See you at noon, or one".to_string()]);
+    wait(cx, Duration::from_secs(5));
+    let saved = drafts(&fake);
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(saved[0].2, "See you at noon, or one");
+}

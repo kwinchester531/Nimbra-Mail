@@ -271,8 +271,20 @@ impl Nimbra {
         clicks: usize,
         cx: &mut Context<Self>,
     ) {
-        // A draft being saved does not open until its save is answered.
-        if self.mails.get(i).is_some_and(|m| self.draft_saving(m)) {
+        // A draft being saved does not open until its save is answered. A double-click
+        // brings back the composer closed on it, its last edits still on their way
+        // (`open_draft`).
+        let again = clicks >= 2
+            && !modifiers.platform
+            && !modifiers.shift
+            && !modifiers.control
+            && self.mailbox.base() == View::Drafts
+            && !self.is_demo();
+        if self
+            .mails
+            .get(i)
+            .is_some_and(|m| self.draft_saving(m) && !(again && self.closing_on(m).is_some()))
+        {
             return;
         }
         // A row chosen: a thread asked for earlier does not take over when it is listed.

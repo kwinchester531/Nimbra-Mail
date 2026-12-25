@@ -2631,7 +2631,15 @@ impl Nimbra {
         let Some(thread_id) = mail.id.clone() else {
             return;
         };
-        if self.compose.is_some() || self.draft_saving(mail) {
+        if self.compose.is_some() {
+            return;
+        }
+        if self.draft_saving(mail) {
+            // Closed on it, its last edits still on their way: that composer comes back,
+            // with them, its save going on (`composer_saved`). Any other waits for its save.
+            if let Some(serial) = self.closing_on(mail) {
+                self.bring_back(serial, in_window, cx);
+            }
             return;
         }
         // Already open in another window: that one comes forward, so two composers never
@@ -2793,6 +2801,30 @@ impl Nimbra {
                 serial
             }
         };
+        self.bring_back(serial, in_window, cx);
+    }
+
+    /// The composer closed on the draft in this row of Drafts whose last edits are still
+    /// being saved (`Parked::Closing`), by its serial: Edit draft brings it back
+    /// (`bring_back`) rather than wait for that save.
+    pub(super) fn closing_on(&self, mail: &Mail) -> Option<u64> {
+        let id = mail.id.as_deref()?;
+        let account = self.account_of(mail);
+        let shown = self.account_id.as_str();
+        self.parked
+            .iter()
+            .find(|(kind, c)| {
+                *kind == Parked::Closing
+                    && c.listed_as.as_deref() == Some(id)
+                    && c.account.as_deref().unwrap_or(shown) == account
+            })
+            .map(|(_, c)| c.serial)
+    }
+
+    /// Edit draft on a row whose composer was closed and is kept (parked, or set aside):
+    /// it comes back, `in_window` in a window of its own. A save it has on its way goes on,
+    /// answered to it on screen (`composer_saved`).
+    fn bring_back(&mut self, serial: u64, in_window: bool, cx: &mut Context<Self>) {
         self.unpark(serial, cx);
         // Its row in Drafts was opened: a draft the user kept.
         if let Some(composer) = &mut self.compose {
