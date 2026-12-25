@@ -18,6 +18,7 @@
 - **Nimbra rests when nothing moves on X11.** On Linux with X11 or XWayland, an open window woke the computer at every refresh of the screen, 60 times a second or more, even with nothing to draw. It now waits until something changes, which saves battery, and what you type shows a little sooner.
 - **Business Logos come from a company's main domain only.** Nimbra also asked the exact domain an email was sent from, so a sender could use a different one for each person and learn who had received their email, and when. A few brands that keep their logo there only, such as Target, no longer show one.
 - **Replying no longer moves a conversation up the inbox.** It keeps its place, at the time of the last email you received, and moves up when a new one comes in. Sent, Drafts and All Mail still go by the newest message, yours included. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Long lists stay smooth as more accounts answer.** In All inboxes and search, Nimbra could stutter for a moment when an account's emails joined a list of thousands. They now go in much faster. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 
