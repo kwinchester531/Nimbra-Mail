@@ -2685,6 +2685,14 @@ impl Nimbra {
             bring_forward(window, cx);
             return;
         }
+        // A reply kept on this computer, opened from its conversation: its composer comes
+        // back, as nothing on the server has it yet.
+        if !self.in_drafts() {
+            if let Some(serial) = self.local_closed_in(mail) {
+                self.bring_back(serial, in_window, cx);
+                return;
+            }
+        }
         // A row made up for a draft written here, or a draft kept on this computer: its own
         // composer comes back.
         if made_up(&thread_id) || self.kept_locally(mail) {
@@ -3465,6 +3473,25 @@ impl Nimbra {
         self.local_drafts().any(|c| {
             c.listed_as.as_deref() == Some(id) && c.account.as_deref().unwrap_or(shown) == account
         })
+    }
+
+    /// The closed composer, by its serial, of a draft in row `m`'s conversation that is
+    /// kept on this computer only.
+    fn local_closed_in(&self, m: &Mail) -> Option<u64> {
+        let id = m.id.as_deref()?;
+        let account = self.account_of(m);
+        let shown = self.account_id.as_str();
+        let thread = mail::thread_of_row(id);
+        self.parked
+            .iter()
+            .find(|(kind, c)| {
+                *kind == Parked::Closing
+                    && c.local
+                    && c.account.as_deref().unwrap_or(shown) == account
+                    && c.draft_thread()
+                        .is_some_and(|t| mail::thread_of_row(&t) == thread)
+            })
+            .map(|(_, c)| c.serial)
     }
 
     /// Whether row `m`'s conversation has a draft, written here, that is kept on this
