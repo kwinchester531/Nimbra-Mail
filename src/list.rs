@@ -1105,11 +1105,25 @@ impl Nimbra {
             ((width - 120. - kept - clip_w - under_actions) / 7.4 - taken as f32).max(0.) as usize;
         let lengths: Vec<usize> = others.iter().map(|(label, _)| chip(label)).collect();
         let fits = chips_that_fit(&lengths, room);
+        // The next one, cut short, in what is left before the "+N", rather than a gap.
+        let mut others = others;
+        let fits = match squeezed_chip(&lengths, fits, room) {
+            Some(chars) => {
+                others[fits].0 = short(&others[fits].0, chars);
+                fits + 1
+            }
+            None => fits,
+        };
         let hidden: Vec<SharedString> = others[fits..].iter().map(|(l, _)| l.clone()).collect();
         let shown_more: Vec<(SharedString, Hsla)> = others.into_iter().take(fits).collect();
+        // "+N" after labels; with none shown beside it, "N labels", which says what it counts.
         let past = (!hidden.is_empty()).then(|| {
             (
-                SharedString::from(format!("+{}", hidden.len())),
+                if shown_more.is_empty() && tag.is_none() {
+                    t!("list-row-labels", n = hidden.len())
+                } else {
+                    SharedString::from(format!("+{}", hidden.len()))
+                },
                 SharedString::from(hidden.join(", ")),
             )
         });
@@ -1506,22 +1520,10 @@ impl Nimbra {
                             }))
                             // The labels it has no room for, named when it is pointed at.
                             .children(past.map(|(past, names)| {
-                                // Shaped as the labels' pills, so it reads as one of them.
-                                div()
+                                // The same pill as the message count's beside the names.
+                                count_pill(t, past.to_string())
                                     .id(("row-more-labels", i))
-                                    .relative()
-                                    .top(dp(-0.5))
-                                    .flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .px(dp(7.))
-                                    .py(dp(2.))
-                                    .rounded_full()
-                                    .bg(t.hover)
-                                    .border_1()
-                                    .border_color(t.border)
                                     .tooltip(tip(t.dark, names, ""))
-                                    .child(meta(past, t.text2))
                             }))
                             .child(beside.unwrap_or_else(|| div().flex_1()))
                             .when(clip, |d| {
@@ -3452,6 +3454,25 @@ pub(super) fn chips_that_fit(lengths: &[usize], room: usize) -> usize {
     lengths.len()
 }
 
+/// Past the `fits` labels that fit whole (`chips_that_fit`), how many characters of the
+/// next one's name fit in what is left of `room`, with the "+N" for any after it: at least
+/// 4 and an ellipsis, else `None`.
+pub(super) fn squeezed_chip(lengths: &[usize], fits: usize, room: usize) -> Option<usize> {
+    if fits >= lengths.len() {
+        return None;
+    }
+    let used: usize = lengths[..fits].iter().sum();
+    let rest = lengths.len() - fits - 1;
+    let count = if rest > 0 {
+        rest.to_string().len() + 5
+    } else {
+        0
+    };
+    // The pill's own room (6) and the ellipsis.
+    let chars = room.checked_sub(used + count + 6 + 1)?;
+    (chars >= 4).then_some(chars)
+}
+
 /// The sender's column on one-line rows, in a list `width` wide, so subjects line up.
 pub(super) fn sender_column(width: f32) -> f32 {
     ((width - 120.) * 0.3).clamp(90., 220.)
@@ -5016,6 +5037,17 @@ mod tests {
         // No room: every one counted.
         assert_eq!(chips_that_fit(&[10, 10], 5), 0);
         assert_eq!(chips_that_fit(&[], 0), 0);
+    }
+
+    #[test]
+    fn the_next_label_is_cut_short_into_the_room_left_before_the_count() {
+        // A 24-character pill in 14: 7 letters and "…", then "+4".
+        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 21), Some(8));
+        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 14), None);
+        // The last one needs no count after it.
+        assert_eq!(squeezed_chip(&[10, 24], 1, 25), Some(8));
+        // All fit whole: nothing to cut.
+        assert_eq!(squeezed_chip(&[10], 1, 25), None);
     }
 }
 
