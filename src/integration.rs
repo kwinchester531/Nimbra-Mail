@@ -33,7 +33,7 @@ pub enum Event {
     QuitPutOff,
     Woke,
     Online,
-    /// The network is gone (macOS, Linux).
+    /// The network is gone.
     NoNetwork,
     /// Reduce Motion, Reduce Transparency, Increase Contrast or the system's text size
     /// changed (read them again: `read_display_options`).
@@ -815,7 +815,10 @@ mod platform {
         #[cfg(target_os = "linux")]
         crate::freedesktop::install();
         #[cfg(target_os = "windows")]
-        crate::display_windows::install();
+        {
+            crate::display_windows::install();
+            crate::network_windows::watch();
+        }
     }
 
     pub fn display_options() -> DisplayOptions {
