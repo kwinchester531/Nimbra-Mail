@@ -37,6 +37,7 @@ app-view-snoozed = Odłożone
 app-view-reminders = Przypomnienia
 app-view-screener = Gatekeeper
 app-view-scheduled = Zaplanowane
+app-view-files = Pliki
 app-view-drafts = Wersje robocze
 app-view-sent = Wysłane
 app-view-done = Gotowe

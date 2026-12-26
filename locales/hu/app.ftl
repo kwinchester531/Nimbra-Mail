@@ -37,6 +37,7 @@ app-view-snoozed = Elhalasztott
 app-view-reminders = Emlékeztetők
 app-view-screener = Gatekeeper
 app-view-scheduled = Ütemezett
+app-view-files = Fájlok
 app-view-drafts = Piszkozatok
 app-view-sent = Elküldött
 app-view-done = Kész

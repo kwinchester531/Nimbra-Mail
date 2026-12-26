@@ -161,3 +161,42 @@ list-loading-a11y = Levelek betöltése
 list-loading-more-a11y = További beszélgetések betöltése
 
 list-duplicate-also-in = Itt is: { $accounts }
+
+## Files: every file attached to the mail kept on this device.
+
+files-all = Minden fájl
+files-kind-image = Képek
+files-kind-pdf = PDF-ek
+files-kind-document = Dokumentumok
+files-kind-sheet = Táblázatok
+files-kind-slides = Bemutatók
+files-kind-video = Videók
+files-kind-audio = Hang
+files-kind-archive = ZIP-fájlok
+files-kind-invite = Meghívók
+files-kind-code = Kód
+files-kind-other = Egyéb fájlok
+files-anyone = Bárki
+files-you = Én
+files-find = Fájl keresése
+files-kinds-a11y = Fájltípus
+files-senders-a11y = Küldő
+files-since = Fájlok az ezen a { -device } { $date } óta tárolt levelekből.
+files-everything = Fájlok az ezen a { -device } tárolt összes levélből.
+files-kept = Fájlok az ezen a { -device } tárolt levelekből.
+files-keep-more = Több megtartása…
+files-downloading = A régebbi levelek még töltődnek.
+files-empty = Még nincsenek fájlok
+files-empty-line = Az elküldött és kapott fájlok.
+files-empty-match = Nincs egyező fájl
+files-show-all = Minden fájl mutatása
+files-save-all = Összes mentése
+files-clear = Törlés
+files-picked = { $n ->
+    [one] 1 fájl kiválasztva
+   *[other] { $n } fájl kiválasztva
+}
+files-saved = { $n ->
+    [one] 1 fájl mentve ide: { $folder }.
+   *[other] { $n } fájl mentve ide: { $folder }.
+}

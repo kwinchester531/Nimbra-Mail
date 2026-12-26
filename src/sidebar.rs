@@ -2151,6 +2151,7 @@ impl Nimbra {
                 View::Sent => ("send", None),
                 // Done is done: nothing there waits for you, so no count.
                 View::Done => ("done", None),
+                View::Files => ("clip", None),
                 View::AllMail => ("archive", None),
                 // Its unread: a real message caught there is seen.
                 View::Spam => ("ban", unread_in("SPAM")),
@@ -2170,7 +2171,7 @@ impl Nimbra {
                     crate::scheduled_box::count(self.waiting_listed(view.is_every()).len()),
                 );
             }
-            if view.is_every() && view.base() != View::Done {
+            if view.is_every() && !matches!(view.base(), View::Done | View::Files) {
                 let (icon_name, _) = look_own(view.base());
                 return (icon_name, self.every_count(view));
             }

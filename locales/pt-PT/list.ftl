@@ -165,3 +165,42 @@ list-loading-a11y = A carregar correio
 list-loading-more-a11y = A carregar mais conversas
 
 list-duplicate-also-in = Também em { $accounts }
+
+## Files: every file attached to the mail kept on this device.
+
+files-all = Todos os ficheiros
+files-kind-image = Imagens
+files-kind-pdf = PDF
+files-kind-document = Documentos
+files-kind-sheet = Folhas de cálculo
+files-kind-slides = Apresentações
+files-kind-video = Vídeos
+files-kind-audio = Áudio
+files-kind-archive = Ficheiros ZIP
+files-kind-invite = Convites
+files-kind-code = Código
+files-kind-other = Outros ficheiros
+files-anyone = Qualquer pessoa
+files-you = Eu
+files-find = Procurar um ficheiro
+files-kinds-a11y = Tipo de ficheiro
+files-senders-a11y = Enviado por
+files-since = Ficheiros do correio guardado neste { -device } desde { $date }.
+files-everything = Ficheiros de todo o correio guardado neste { -device }.
+files-kept = Ficheiros do correio guardado neste { -device }.
+files-keep-more = Guardar mais…
+files-downloading = O correio mais antigo ainda está a ser descarregado.
+files-empty = Ainda sem ficheiros
+files-empty-line = Ficheiros que enviou e recebeu.
+files-empty-match = Nenhum ficheiro corresponde
+files-show-all = Mostrar todos os ficheiros
+files-save-all = Guardar todos
+files-clear = Limpar
+files-picked = { $n ->
+    [one] 1 ficheiro escolhido
+   *[other] { $n } ficheiros escolhidos
+}
+files-saved = { $n ->
+    [one] 1 ficheiro guardado em { $folder }.
+   *[other] { $n } ficheiros guardados em { $folder }.
+}

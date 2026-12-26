@@ -37,6 +37,7 @@ app-view-snoozed = Σε αναβολή
 app-view-reminders = Υπενθυμίσεις
 app-view-screener = Gatekeeper
 app-view-scheduled = Προγραμματισμένα
+app-view-files = Αρχεία
 app-view-drafts = Πρόχειρα
 app-view-sent = Απεσταλμένα
 app-view-done = Ολοκληρωμένα

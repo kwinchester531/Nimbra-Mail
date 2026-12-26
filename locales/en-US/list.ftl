@@ -184,3 +184,42 @@ list-loading-more-a11y = Loading more conversations
 # The same email came to other accounts too: the tooltip of the row's "+1", and what a screen
 # reader says for it. { $accounts } is their addresses, separated by commas.
 list-duplicate-also-in = Also in { $accounts }
+
+## Files: every file attached to the mail kept on this device.
+
+files-all = All files
+files-kind-image = Images
+files-kind-pdf = PDFs
+files-kind-document = Documents
+files-kind-sheet = Spreadsheets
+files-kind-slides = Presentations
+files-kind-video = Videos
+files-kind-audio = Audio
+files-kind-archive = Zip files
+files-kind-invite = Calendar invites
+files-kind-code = Code
+files-kind-other = Other files
+files-anyone = Anyone
+files-you = You
+files-find = Find a file
+files-kinds-a11y = File type
+files-senders-a11y = Sent by
+files-since = Files from mail kept on this { -device } since { $date }.
+files-everything = Files from all the mail kept on this { -device }.
+files-kept = Files from the mail kept on this { -device }.
+files-keep-more = Keep more…
+files-downloading = Older mail is still downloading.
+files-empty = No files yet
+files-empty-line = Files you’ve sent and received.
+files-empty-match = No files match
+files-show-all = Show all files
+files-picked = { $n ->
+    [one] 1 file picked
+   *[other] { $n } files picked
+}
+files-save-all = Save all
+files-clear = Clear
+files-saved = { $n ->
+    [one] Saved 1 file to { $folder }.
+   *[other] Saved { $n } files to { $folder }.
+}

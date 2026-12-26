@@ -37,6 +37,7 @@ app-view-snoozed = Snoozat
 app-view-reminders = Påminnelser
 app-view-screener = Gatekeeper
 app-view-scheduled = Schemalagt
+app-view-files = Filer
 app-view-drafts = Utkast
 app-view-sent = Skickat
 app-view-done = Klart

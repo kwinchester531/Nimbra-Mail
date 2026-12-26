@@ -41,6 +41,7 @@ app-view-snoozed = Posticipati
 app-view-reminders = Promemoria
 app-view-screener = Gatekeeper
 app-view-scheduled = Programmati
+app-view-files = File
 app-view-drafts = Bozze
 app-view-sent = Inviati
 app-view-done = Fatti

@@ -253,7 +253,7 @@ impl Nimbra {
             return;
         }
         let kept = self.listed_light();
-        if self.mailbox.base() != View::Search {
+        if !matches!(self.mailbox.base(), View::Search | View::Files) {
             self.cache.insert(self.mailbox, kept);
         }
     }
@@ -310,6 +310,11 @@ impl Nimbra {
         // A mailbox clicked before, whose list is still being read, is not wanted now.
         self.opening = None;
         if self.mailbox == view || matches!(self.status, Status::SignedOut | Status::SigningIn) {
+            return;
+        }
+        // Listed from the kept mail's files, the sample's too.
+        if view.base() == View::Files {
+            self.show_files(view, cx);
             return;
         }
         if self.is_demo() {
@@ -453,7 +458,7 @@ impl Nimbra {
     }
 
     /// Goes to a mailbox, leaving the list of the one before for a later return.
-    fn enter_mailbox(&mut self, view: View) {
+    pub(super) fn enter_mailbox(&mut self, view: View) {
         self.remember_mailbox();
         self.page_failures = 0;
         self.picked.clear();
@@ -468,6 +473,11 @@ impl Nimbra {
     /// Puts what is known of the mailbox entered on screen (`None`: nothing, it is loaded)
     /// and brings it up to date.
     fn show_listed(&mut self, view: View, known: Option<Vec<Mail>>, cx: &mut Context<Self>) {
+        // Files lists files, not a mailbox's threads (an account switched to while in it).
+        if view.base() == View::Files {
+            self.show_files(view, cx);
+            return;
+        }
         let mut known = known.map(crate::data::flatten_mails);
         // Drafts never listed here yet, its server out of reach: those kept on this computer
         // show at once.
@@ -837,6 +847,20 @@ impl Nimbra {
         if self.in_screener() {
             self.check_screener(cx);
             self.show_screener(cx);
+            return;
+        }
+        if self.in_files() {
+            // Opened into at launch (where the window was left), its store just open: set
+            // up as when chosen, or it waits on the loading screen.
+            if self.status == Status::Loading || self.files.find.is_none() {
+                self.show_files(self.mailbox, cx);
+            } else {
+                self.load_files(cx);
+            }
+            // No mailbox is checked here for the fills to wait on: they go on (and fill
+            // the files in).
+            self.fill_ready = true;
+            self.tend_fills(cx);
             return;
         }
         if self.fetching() {
@@ -1557,7 +1581,8 @@ impl Nimbra {
     /// so it shows before (and without) an answer from its server.
     fn show_kept_of(&mut self, account: &str, cx: &mut Context<Self>) {
         let view = self.mailbox;
-        if !view.is_every() {
+        // Files reads every account's files itself (`refresh`).
+        if !view.is_every() || self.in_files() {
             return;
         }
         let accounts = self.every_accounts(view);
@@ -1755,7 +1780,9 @@ impl Nimbra {
             return;
         };
         // All inboxes mixes accounts: it is never saved in any one account's store.
-        if matches!(self.mailbox, View::Search | View::Every(_)) || self.status != Status::Ready {
+        if matches!(self.mailbox, View::Search | View::Files | View::Every(_))
+            || self.status != Status::Ready
+        {
             return;
         }
         // Keep the store small: the newest threads of a mailbox, and the full text of the
@@ -2853,6 +2880,10 @@ impl Nimbra {
         // So is the Screener.
         if self.in_screener() {
             self.show_screener(cx);
+            return;
+        }
+        if self.in_files() {
+            self.load_files(cx);
             return;
         }
         if self.mailbox.base() == View::Search && self.search_kept_only(cx) {
@@ -4146,6 +4177,9 @@ impl Nimbra {
     /// is open anyway), its quoted history too when only that has the words, and scrolls
     /// to them (`found_scroll`).
     fn open_found(&mut self, row: usize) {
+        if self.show_file(row) {
+            return;
+        }
         let found = (self.mailbox.base() == View::Search)
             .then(|| super::finder::found_place(&self.mails[row], &self.search_words))
             .flatten();

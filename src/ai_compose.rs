@@ -371,6 +371,7 @@ impl Nimbra {
                     .find(|l| l.label() == language)
                     .map(|l| l.english().to_string())
                     .unwrap_or_default(),
+                note: String::new(),
             })
             .collect()
     }

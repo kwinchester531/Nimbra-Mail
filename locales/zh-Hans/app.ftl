@@ -37,6 +37,7 @@ app-view-snoozed = 已延后
 app-view-reminders = 提醒
 app-view-screener = Gatekeeper
 app-view-scheduled = 已安排
+app-view-files = 文件
 app-view-drafts = 草稿
 app-view-sent = 已发送
 app-view-done = 已完成

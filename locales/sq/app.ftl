@@ -37,6 +37,7 @@ app-view-snoozed = Të shtyrat
 app-view-reminders = Kujtesat
 app-view-screener = Gatekeeper
 app-view-scheduled = Të planifikuara
+app-view-files = Skedarë
 app-view-drafts = Skicat
 app-view-sent = Të dërguarat
 app-view-done = Kryer

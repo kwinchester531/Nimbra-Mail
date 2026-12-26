@@ -1835,6 +1835,9 @@ impl Nimbra {
 
     /// X: the open thread in or out of the picked ones.
     pub(super) fn pick_thread(&mut self, cx: &mut Context<Self>) {
+        if self.in_files() && !self.palette {
+            return self.files_pick_one(cx);
+        }
         if self.palette || !self.visible().contains(&self.selected) {
             return;
         }
@@ -1850,6 +1853,9 @@ impl Nimbra {
     pub(super) fn pick_more(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.palette || self.pane == Pane::Sidebar {
             return;
+        }
+        if self.in_files() {
+            return self.files_pick_more(delta, cx);
         }
         let visible = self.visible();
         let Some(open) = visible.iter().position(|i| *i == self.selected) else {

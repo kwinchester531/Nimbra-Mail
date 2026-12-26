@@ -184,6 +184,8 @@ impl Menu {
             Menu::AvatarColor(_) => t!("actions-menu-avatar-color"),
             Menu::Account => t!("actions-menu-account-a11y"),
             Menu::Category(_) => t!("actions-menu-always-show-in"),
+            Menu::FileKinds => t!("files-kinds-a11y"),
+            Menu::FileSenders => t!("files-senders-a11y"),
         }
     }
 }
@@ -248,6 +250,10 @@ pub(super) enum Menu {
     /// Automatic or a inbox category for a message's sender, from its ⋯
     /// (`choose_category`), by the message's place as `Message`'s.
     Category(usize),
+    /// Files' type and sender filters, from their chips in the list header
+    /// (`files_view.rs`).
+    FileKinds,
+    FileSenders,
 }
 
 /// What an item of the signature menu does.
@@ -858,6 +864,8 @@ pub(super) struct MenuPopup {
     pub(super) arrows: Vec<usize>,
     /// The items with a line over them, starting a group (a message's menu).
     pub(super) breaks: Vec<usize>,
+    /// Words drawn at the right of each item, dimmed (Files' counts).
+    pub(super) trail: Vec<SharedString>,
     /// A message's menu: the row with the light and dark switch (`toggle_light`), and
     /// whether its email is light.
     pub(super) switch: Option<(usize, bool)>,
@@ -2537,6 +2545,27 @@ fn appearance_switch(light: bool, t: &Theme) -> Div {
 impl MenuPopup {
     /// The row of item `index`: its icon and label (or `name`), and `after` it: a label's
     /// fold arrow, or the labels it is in.
+    /// A sender in the picker whose name or address is cut short (or left out for room):
+    /// both said whole, "name · address", when its row is pointed at.
+    fn whole_on_hover(
+        &self,
+        row: Stateful<Div>,
+        label: &labels::PickLabel,
+        shown: &str,
+        left: f32,
+        t: &Theme,
+        cx: &App,
+    ) -> Stateful<Div> {
+        if label.note.is_empty() {
+            return row;
+        }
+        let note_whole = left > 0. && sidebar::fit_at(&label.note, left, 13., cx) == label.note;
+        if shown == label.own && note_whole {
+            return row;
+        }
+        row.tooltip(tip(t.dark, format!("{} · {}", label.own, label.note), ""))
+    }
+
     fn row(
         &self,
         index: usize,
@@ -2620,6 +2649,12 @@ impl MenuPopup {
                 Tick::Some => Some(icon("minus", 15., t.text3)),
                 Tick::All => Some(icon("done", 15., t.violet)),
             }))
+            .children(
+                self.trail
+                    .get(index)
+                    .filter(|n| !n.is_empty())
+                    .map(|n| mono(n.clone(), t.text3).text_size(dp(12.))),
+            )
             .children(
                 self.switch
                     .filter(|(row, _)| *row == index)
@@ -2725,13 +2760,20 @@ impl MenuPopup {
                     let path = label.whole.strip_suffix(&label.own).unwrap_or_default();
                     let path = path.trim_end_matches('/');
                     let left = room - text_width(&label.own, 13., crate::theme::SANS, cx) - 4.;
+                    let path = if label.note.is_empty() {
+                        path
+                    } else {
+                        &label.note
+                    };
                     let within = (!path.is_empty() && left > 0.).then(|| {
                         div()
                             .text_color(t.text3)
                             .child(fit(path, left))
                             .into_any_element()
                     });
-                    self.row(item, Some(fit(&label.own, room)), within, t, cx)
+                    let name = fit(&label.own, room);
+                    self.row(item, Some(name.clone()), within, t, cx)
+                        .map(|d| self.whole_on_hover(d, label, &name, left, t, cx))
                         .into_any_element()
                 } else {
                     // Its own part of the name, in from the label it is under.
@@ -2748,7 +2790,12 @@ impl MenuPopup {
                     let path = label.whole.strip_suffix(&label.own).unwrap_or_default();
                     let path = path.trim_end_matches('/');
                     let left = room - text_width(&label.own, 13., crate::theme::SANS, cx) - 4.;
-                    let within = (label.inbox && !path.is_empty() && left > 0.).then(|| {
+                    let (path, shown) = if label.note.is_empty() {
+                        (path, label.inbox)
+                    } else {
+                        (label.note.as_str(), true)
+                    };
+                    let within = (shown && !path.is_empty() && left > 0.).then(|| {
                         div()
                             .text_color(t.text3)
                             .child(fit(path, left))
@@ -2766,8 +2813,10 @@ impl MenuPopup {
                         ),
                         (arrow, within) => arrow.or(within),
                     };
+                    let name = fit(&label.own, room);
                     let row = self
-                        .row(item, Some(fit(&label.own, room)), after, t, cx)
+                        .row(item, Some(name.clone()), after, t, cx)
+                        .map(|d| self.whole_on_hover(d, label, &name, left, t, cx))
                         // As the sidebar's tree: how deep, and whether its labels show.
                         .aria_label(label.own.clone())
                         .aria_level(label.depth + 1)
@@ -2995,6 +3044,8 @@ impl Nimbra {
         let mut nowhere = false;
         let mut arrows = Vec::new();
         let mut breaks = Vec::new();
+        // Words at the right of each item (Files' counts).
+        let mut trail: Vec<SharedString> = Vec::new();
         let mut switch = None;
         let mut colors = None;
         let mut template_tree = Vec::new();
@@ -3048,6 +3099,17 @@ impl Nimbra {
             Menu::From => Vec::new(),
             // Drawn from the queue (`queue.rs`).
             Menu::Queue => Vec::new(),
+            Menu::FileKinds => {
+                let (items, counts) = self.file_kind_items(&t);
+                breaks = vec![1];
+                trail = counts;
+                items
+            }
+            Menu::FileSenders => {
+                let (items, counts) = self.file_sender_items(&t);
+                trail = counts;
+                items
+            }
             Menu::Copy => vec![("copy", t!("actions-menu-copy"), t.text2)],
             Menu::Ai(page) => {
                 self.ai_menu_window = Some(window.window_handle());
@@ -3428,6 +3490,9 @@ impl Nimbra {
             // The templates, searched, then Save as template and Manage templates.
             let rest = template_tree.len();
             (rest > 0).then_some((template_tree, rest, None))
+        } else if menu == Menu::FileSenders {
+            // Files' senders, to search.
+            Some((self.file_sender_tree(), items.len(), None))
         } else {
             (matches!(menu, Menu::Labels | Menu::MoveTo) && enabled && !tree.is_empty())
                 .then_some((tree, account_labels.len(), None))
@@ -3482,7 +3547,17 @@ impl Nimbra {
             // signature's name), rather than cutting it off.
             let longest = items
                 .iter()
-                .map(|(_, label, _)| text_width(label, 13., crate::theme::SANS, cx))
+                .enumerate()
+                .map(|(i, (_, label, _))| {
+                    text_width(label, 13., crate::theme::SANS, cx)
+                        + trail.get(i).map_or(0., |n| {
+                            if n.is_empty() {
+                                0.
+                            } else {
+                                12. + text_width(n, 12., crate::theme::MONO, cx)
+                            }
+                        })
+                })
                 .fold(0., f32::max);
             let tick = if ticks.is_empty() { 0. } else { TICK_ROOM };
             let width = MENU_WIDTH.max((longest + MENU_ROW_CHROME + tick).ceil());
@@ -3526,6 +3601,11 @@ impl Nimbra {
             Menu::Labels | Menu::MoveTo | Menu::Quick if beside.is_none() => match anchored {
                 Some((left, bottom, _)) => (left, bottom + 4.),
                 None => (pane_left + 150., 50.),
+            },
+            // Under Files' chips, from their left edge.
+            Menu::FileKinds | Menu::FileSenders => match anchored {
+                Some((left, bottom, _)) => (left, bottom + 4.),
+                None => (pane_left, 50.),
             },
             // Under the list header's pill, from its left edge.
             Menu::Queue => match anchored {
@@ -3603,6 +3683,8 @@ impl Nimbra {
                 | Menu::More
                 | Menu::Message(_)
                 | Menu::Queue
+                | Menu::FileKinds
+                | Menu::FileSenders
                 | Menu::AvatarColor(_)
         ) && beside.is_none()
         {
@@ -3734,6 +3816,7 @@ impl Nimbra {
                     active: None,
                     arrows: arrows.clone(),
                     breaks,
+                    trail,
                     switch,
                     colors,
                     sub,
@@ -4711,6 +4794,7 @@ impl Nimbra {
             // Actions has no items: its rows have buttons of their own; nor the colours,
             // whose swatches pick (`MenuPopup::pick_color`).
             (Menu::Queue | Menu::AvatarColor(_) | Menu::Account, _) => {}
+            (Menu::FileKinds | Menu::FileSenders, index) => self.pick_file_filter(menu, index, cx),
         }
     }
 
@@ -5653,6 +5737,8 @@ impl Nimbra {
             | Menu::Account
             | Menu::Hidden(_)
             | Menu::Queue
+            | Menu::FileKinds
+            | Menu::FileSenders
             | Menu::AvatarColor(_) => {
                 return None;
             }

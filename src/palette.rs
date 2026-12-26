@@ -231,6 +231,7 @@ pub(super) fn view_icon(view: View) -> &'static str {
         View::Drafts => "draft",
         View::Sent => "send",
         View::Done => "done",
+        View::Files => "clip",
         View::AllMail => "archive",
         View::Spam => "ban",
         View::Trash => "trash",

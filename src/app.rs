@@ -83,6 +83,8 @@ mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
+#[path = "files_view.rs"]
+mod files_view;
 #[path = "new_senders.rs"]
 mod new_senders;
 #[path = "scheduled_view.rs"]
@@ -225,6 +227,9 @@ mod draft_once_tests;
 #[cfg(test)]
 #[path = "draft_probe_tests.rs"]
 mod draft_probe_tests;
+#[cfg(test)]
+#[path = "files_view_tests.rs"]
+mod files_view_tests;
 #[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
@@ -1604,6 +1609,8 @@ pub struct Nimbra {
     /// on this Mac, then Gmail's), the highlighted row (0 is "All results"), and whether
     /// Gmail is still being asked.
     finder_open: bool,
+    /// The Files view's filter and rows (`files_view.rs`).
+    files: files_view::Files,
     finder: Entity<TextInput>,
     _finder_events: gpui::Subscription,
     finder_hits: Vec<Hit>,
@@ -2530,6 +2537,7 @@ impl Nimbra {
             day_ends: None,
             day_timer: None,
             finder_open: false,
+            files: Default::default(),
             finder,
             _finder_events: finder_events,
             finder_hits: Vec::new(),
@@ -3743,6 +3751,7 @@ impl Nimbra {
             View::Reminders => t!("app-view-reminders"),
             View::Scheduled => t!("app-view-scheduled"),
             View::Screener => t!("app-view-screener"),
+            View::Files => t!("app-view-files"),
             View::Drafts => t!("app-view-drafts"),
             View::Sent => t!("app-view-sent"),
             View::Done => t!("app-view-done"),
@@ -4886,6 +4895,10 @@ impl Nimbra {
         if self.is_demo() && !self.sample_listed_here(i) {
             return false;
         }
+        // Files: each listed file's conversation (the sample's that have one).
+        if self.in_files() {
+            return !self.done[i] && (!self.is_demo() || self.files_hold(i));
+        }
         // The sample's scheduled messages are in Scheduled only.
         if self.is_demo() && self.mails[i].labels.iter().any(|l| l == SCHEDULED_LABEL) {
             return self.mailbox.base() == View::Scheduled && !self.done[i];
@@ -4933,6 +4946,8 @@ impl Nimbra {
                 self.space_band_scroll.reveal(self.space_cursor);
             }
             self.reveal_cursor.set(true);
+        } else if self.in_files() {
+            self.files_step(delta, cx);
         } else if delta.abs() == 1 && self.aimless() {
             // No row lit (no split) or none open (beside the reader): the first J or K
             // lights, or opens, the one it moves from.
@@ -6366,7 +6381,8 @@ impl Nimbra {
         if self.peek.moving() || self.sidebar_sliding() {
             window.request_animation_frame();
         }
-        let empty = !self.any_visible();
+        // Files says itself what it has none of, under its filters.
+        let empty = !self.any_visible() && !self.in_files();
         // An inbox known to be empty, checked again: the sky, waiting.
         // Also while it opens to what was empty last time.
         let zero_waiting = empty && self.zero_while_loading();

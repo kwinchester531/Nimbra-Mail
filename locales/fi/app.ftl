@@ -37,6 +37,7 @@ app-view-snoozed = Torkutetut
 app-view-reminders = Muistutukset
 app-view-screener = Gatekeeper
 app-view-scheduled = Ajastetut
+app-view-files = Tiedostot
 app-view-drafts = Luonnokset
 app-view-sent = Lähetetyt
 app-view-done = Valmiit

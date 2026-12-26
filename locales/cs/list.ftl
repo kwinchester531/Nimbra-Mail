@@ -175,3 +175,58 @@ list-loading-a11y = Načítání pošty
 list-loading-more-a11y = Načítání dalších konverzací
 
 list-duplicate-also-in = Také v { $accounts }
+
+## Files: every file attached to the mail kept on this device.
+
+files-all = Všechny soubory
+files-kind-image = Obrázky
+files-kind-pdf = PDF
+files-kind-document = Dokumenty
+files-kind-sheet = Tabulky
+files-kind-slides = Prezentace
+files-kind-video = Videa
+files-kind-audio = Zvuk
+files-kind-archive = Soubory ZIP
+files-kind-invite = Pozvánky
+files-kind-code = Kód
+files-kind-other = Ostatní soubory
+files-anyone = Kdokoli
+files-you = Já
+files-find = Najít soubor
+files-kinds-a11y = Typ souboru
+files-senders-a11y = Odesílatel
+files-since = Soubory z pošty uložené na { $os ->
+        [macos] tomto Macu
+        [windows] tomto PC
+       *[linux] tomto počítači
+    } od { $date }.
+files-everything = Soubory z veškeré pošty uložené na { $os ->
+        [macos] tomto Macu
+        [windows] tomto PC
+       *[linux] tomto počítači
+    }.
+files-kept = Soubory z pošty uložené na { $os ->
+        [macos] tomto Macu
+        [windows] tomto PC
+       *[linux] tomto počítači
+    }.
+files-keep-more = Uchovat víc…
+files-downloading = Starší pošta se ještě stahuje.
+files-empty = Zatím žádné soubory
+files-empty-line = Soubory, které jste odeslali a přijali.
+files-empty-match = Žádné odpovídající soubory
+files-show-all = Zobrazit všechny soubory
+files-save-all = Uložit vše
+files-clear = Zrušit
+files-picked = { $n ->
+    [one] Vybrán 1 soubor
+    [few] Vybrány { $n } soubory
+    [many] Vybráno { $n } souboru
+   *[other] Vybráno { $n } souborů
+}
+files-saved = { $n ->
+    [one] 1 soubor uložen do složky { $folder }.
+    [few] { $n } soubory uloženy do složky { $folder }.
+    [many] { $n } souboru uloženo do složky { $folder }.
+   *[other] { $n } souborů uloženo do složky { $folder }.
+}

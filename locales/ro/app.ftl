@@ -37,6 +37,7 @@ app-view-snoozed = Amânate
 app-view-reminders = Mementouri
 app-view-screener = Gatekeeper
 app-view-scheduled = Programate
+app-view-files = Fișiere
 app-view-drafts = Ciorne
 app-view-sent = Trimise
 app-view-done = Finalizate

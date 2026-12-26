@@ -3220,6 +3220,8 @@ pub(super) struct PickLabel {
     pub(super) inbox: bool,
     /// Another name the search finds it by (a language's English name); empty for labels.
     pub(super) also: String,
+    /// Said after the name, dimmed and cut off first (a sender's address); empty for labels.
+    pub(super) note: String,
 }
 
 /// An account's labels as a tree, as the sidebar has them: each parent just before the
@@ -3265,6 +3267,7 @@ pub(super) fn pick_tree(labels: &[mail::Label], inbox: &str) -> Vec<PickLabel> {
             parent: false,
             inbox: under_inbox.is_some() && depth == 0,
             also: String::new(),
+            note: String::new(),
         });
     }
     tree

@@ -39,6 +39,7 @@ app-view-reminders = Rappels
 # does not know waits there for an answer.
 app-view-screener = Gatekeeper
 app-view-scheduled = Programmés
+app-view-files = Fichiers
 app-view-drafts = Brouillons
 app-view-sent = Envoyés
 app-view-done = Terminés

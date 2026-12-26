@@ -37,6 +37,7 @@ app-view-snoozed = Pospuestos
 app-view-reminders = Recordatorios
 app-view-screener = Gatekeeper
 app-view-scheduled = Programados
+app-view-files = Archivos
 app-view-drafts = Borradores
 app-view-sent = Enviados
 app-view-done = Hechos

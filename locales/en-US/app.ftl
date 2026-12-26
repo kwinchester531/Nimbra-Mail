@@ -40,6 +40,7 @@ app-view-reminders = Reminders
 # does not know waits there for an answer.
 app-view-screener = Gatekeeper
 app-view-scheduled = Scheduled
+app-view-files = Files
 app-view-drafts = Drafts
 app-view-sent = Sent
 app-view-done = Done

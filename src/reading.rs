@@ -5326,8 +5326,15 @@ impl Nimbra {
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
+                // The file chosen in Files: outlined, and brought into view once.
+                let target = self.file_target(att);
                 card(t)
                     .id(("attachment", base + i))
+                    .when(target, |d| {
+                        d.relative()
+                            .border_color(t.violet)
+                            .when(self.found_scroll.get(), |d| d.child(self.found_mark(0.)))
+                    })
                     .role(gpui::Role::ListItem)
                     .aria_label(att.name.clone())
                     .when_some(said, |d, said| d.aria_description(said))
@@ -5520,7 +5527,9 @@ impl Nimbra {
         let indent = attachments_indent(under_email && !above);
         let width = width - indent;
         let all = (self.thread_key(m), base);
-        let shown = if above && !self.all_files.contains(&all) {
+        // The file chosen in Files shows, however many are above it.
+        let target = attachments.iter().any(|att| self.file_target(att));
+        let shown = if above && !target && !self.all_files.contains(&all) {
             let cards: Vec<f32> = attachments
                 .iter()
                 .map(|att| card_width(att, width, cx))

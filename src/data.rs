@@ -575,7 +575,7 @@ pub fn tone_for(name: &str) -> Tone {
 }
 
 /// A short label for a time, as the Mac shows times (`when`), and how old it is.
-fn format_time(timestamp_ms: i64) -> (String, crate::when::Age) {
+pub(crate) fn format_time(timestamp_ms: i64) -> (String, crate::when::Age) {
     use chrono::{Local, TimeZone};
     let Some(when) = Local.timestamp_millis_opt(timestamp_ms).single() else {
         return (String::new(), crate::when::Age::Year(0));

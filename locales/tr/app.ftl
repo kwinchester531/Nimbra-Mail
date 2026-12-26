@@ -37,6 +37,7 @@ app-view-snoozed = Ertelenenler
 app-view-reminders = Anımsatıcılar
 app-view-screener = Gatekeeper
 app-view-scheduled = Planlananlar
+app-view-files = Dosyalar
 app-view-drafts = Taslaklar
 app-view-sent = Gönderilenler
 app-view-done = Bitenler
