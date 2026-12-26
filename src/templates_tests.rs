@@ -113,6 +113,42 @@ fn escape_lets_the_question_go_and_keeps_writing() {
 }
 
 #[test]
+fn the_send_key_does_not_send_from_the_question() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake);
+    write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+    ask_name(&nimbra, cx);
+    cx.simulate_keystrokes("ctrl-enter cmd-enter");
+    nimbra.update(cx, |n, cx| n.send_mail(cx));
+    cx.run_until_parked();
+    assert!(asking(&nimbra, cx));
+    nimbra.read_with(cx, |n, _| {
+        assert!(!n.compose.as_ref().unwrap().sending, "nothing is sent");
+    });
+}
+
+#[test]
+fn with_no_name_it_says_untitled_is_replaced() {
+    let fake = Fake::new("me@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake);
+    nimbra.update(cx, |n, _| {
+        n.settings
+            .save_template("", "Untitled", "", "<p>First</p>")
+            .unwrap();
+    });
+    write_new(cx, "mira@example.com", "Lunch", "See you at noon");
+    ask_name(&nimbra, cx);
+    cx.simulate_keystrokes("backspace");
+    cx.run_until_parked();
+    crate::app::a11y_tests::screen_reader_on(cx);
+    let tree = crate::app::a11y_tests::A11yTree::of(cx);
+    tree.expect("Status", &t!("compose-templates-replaces"));
+    tree.expect("Button", &t!("compose-templates-replace"));
+}
+
+#[test]
 fn a_name_typed_replaces_the_one_offered() {
     let fake = Fake::new("me@example.com");
     let mut app = gpui::TestAppContext::single();

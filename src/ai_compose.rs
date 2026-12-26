@@ -717,7 +717,7 @@ impl Nimbra {
 
     /// The keyboard goes back to the message: the editor, which takes it again as it shows,
     /// or the plain composer's last line.
-    fn back_to_message(&mut self, cx: &App) {
+    pub(super) fn back_to_message(&mut self, cx: &App) {
         let Some(composer) = self.compose.as_mut() else {
             return;
         };

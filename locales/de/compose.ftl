@@ -221,4 +221,5 @@ compose-templates-saved = Als Vorlage „{ $name }“ gespeichert
 compose-templates-empty = Schreib etwas in die Nachricht, um sie als Vorlage zu speichern.
 compose-templates-too-large = Zu groß für eine Vorlage. Entferne ein Bild und versuche es noch einmal.
 compose-templates-full = Du kannst höchstens { $n } Vorlagen haben. Lösche eine in Einstellungen › Verfassen.
+compose-templates-no-room = Für weitere Vorlagen ist kein Platz mehr. Lösche eine in Einstellungen › Verfassen.
 compose-templates-taken = Eine andere Vorlage hat schon diesen Namen.

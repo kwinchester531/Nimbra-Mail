@@ -3,7 +3,7 @@
 settings-backup = Резервна копія
 settings-backup-title = Резервна копія параметрів
 # Shown under the buttons until one is used.
-settings-backup-detail = Параметри, облікові записи, підписи, адреси, нотатки, кольори міток, скорочення й дії жестів в одному файлі. Паролі, дані входу й пошта не потрапляють у нього. Файл не зашифровано.
+settings-backup-detail = Параметри, облікові записи, підписи, шаблони, адреси, нотатки, кольори міток, скорочення й дії жестів в одному файлі. Паролі, дані входу й пошта не потрапляють у нього. Файл не зашифровано.
 settings-backup-export = Експортувати…
 settings-backup-import = Імпортувати…
 # The button of the system's Open dialog.
@@ -21,6 +21,12 @@ settings-backup-imported = Імпортовано з «{ $name }».
 # Follows the sentence after importing. { $accounts } lists the accounts the file added,
 # signed out ("a, b and c").
 settings-backup-imported-added = Увійдіть у { $accounts } на бічній панелі.
+settings-backup-imported-templates-skipped =
+    { $n ->
+        [one] Не вдалося додати { $n } шаблон.
+        [few] Не вдалося додати { $n } шаблони.
+       *[other] Не вдалося додати { $n } шаблонів.
+    }
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -55,4 +61,10 @@ settings-backup-replace-spaces =
     { $n ->
         [few] Його { $n } простори замінять ваші.
        *[other] Його { $n } просторів замінять ваші.
+    }
+settings-backup-replace-templates =
+    { $n ->
+        [one] До ваших додасться { $n } шаблон.
+        [few] До ваших додадуться { $n } шаблони.
+       *[other] До ваших додасться { $n } шаблонів.
     }

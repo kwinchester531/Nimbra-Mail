@@ -2360,7 +2360,12 @@ impl Nimbra {
         Some(
             holder
                 // Its own keys, and none of the answers' (`shortcuts::ANSWERING`).
-                .key_context("Composer ComposeCard")
+                // While Save as template asks for a name, only the question's.
+                .key_context(if self.naming_template() {
+                    crate::shortcuts::MODAL
+                } else {
+                    "Composer ComposeCard"
+                })
                 .on_action(cx.listener(|this, _: &SendMail, _, cx| this.send_mail(cx)))
                 .on_action(cx.listener(|this, _: &SaveDraft, _, cx| this.save_draft(cx)))
                 .on_action(cx.listener(|this, _: &AttachFiles, _, cx| this.pick_files(cx)))
@@ -4424,6 +4429,8 @@ impl Nimbra {
             if !self.compose_ask {
                 self.compose_ask = true;
                 if let Some(composer) = &mut self.compose {
+                    // One question at a time: this one would be under it.
+                    composer.template_ask = None;
                     composer.suggest = None;
                 }
                 self.sync_suggestions(cx);
@@ -4473,6 +4480,7 @@ impl Nimbra {
         };
         self.composer_gone(cx);
         composer.suggest = None;
+        composer.template_ask = None;
         let serial = composer.serial;
         match composer.on_close(cx) {
             OnClose::Save => {

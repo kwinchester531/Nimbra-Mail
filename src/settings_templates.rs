@@ -133,7 +133,10 @@ impl SettingsWindow {
         gone: &Template,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let said = t!("settings-templates-deleted", name = gone.name.clone());
+        let error = self.template_undo_error.clone();
+        let color = if error.is_some() { t.rose } else { t.text2 };
+        let said =
+            error.unwrap_or_else(|| t!("settings-templates-deleted", name = gone.name.clone()));
         row_with(
             t,
             div()
@@ -141,7 +144,7 @@ impl SettingsWindow {
                 .role(Role::Status)
                 .aria_live(gpui::Live::Polite)
                 .aria_label(said.clone())
-                .text_color(t.text2)
+                .text_color(color)
                 .truncate()
                 .child(said)
                 .into_any_element(),
@@ -203,13 +206,22 @@ impl SettingsWindow {
         let mut gone = None;
         self.set(cx, |n| gone = n.settings.delete_template(id));
         self.template_deleted = gone;
+        self.template_undo_error = None;
         self.pending_focus = Some(self.stops.handle("template-undo", cx));
         cx.notify();
     }
 
     fn undo_delete_template(&mut self, cx: &mut Context<Self>) {
-        if let Some((at, template)) = self.template_deleted.take() {
-            self.set(cx, |n| n.settings.restore_template(at, template));
+        if let Some((at, template)) = self.template_deleted.clone() {
+            let mut result = Ok(());
+            self.set(cx, |n| {
+                result = n.settings.restore_template(at, template);
+            });
+            // Kept, to try again once there is room or the name is free.
+            self.template_undo_error = result.err().map(crate::app::templates::why_not);
+            if self.template_undo_error.is_none() {
+                self.template_deleted = None;
+            }
         }
         cx.notify();
     }

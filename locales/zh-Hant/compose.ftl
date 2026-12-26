@@ -215,4 +215,5 @@ compose-templates-saved = 已儲存為範本「{ $name }」
 compose-templates-empty = 請先在內文中寫點內容，再儲存為範本。
 compose-templates-too-large = 內容太大，無法儲存為範本。請刪除一張圖片後再試一次。
 compose-templates-full = 最多可有 { $n } 個範本。請在「設定 › 撰寫」中刪除一個。
+compose-templates-no-room = 範本已沒有可用空間。請在「設定 › 撰寫」中刪除一個。
 compose-templates-taken = 已有同名的範本。

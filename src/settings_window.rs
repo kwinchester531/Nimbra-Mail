@@ -327,6 +327,8 @@ pub(super) struct SettingsWindow {
     template_renaming: Option<settings_templates::Renaming>,
     template_name: Entity<TextInput>,
     template_deleted: Option<(usize, nimbra_core::settings::Template)>,
+    /// Why Undo could not put it back.
+    template_undo_error: Option<SharedString>,
     /// The formatted text and HTML editor: the composer's (a web view), a second one, made
     /// the first time it is needed.
     sig_editor: Option<std::rc::Rc<crate::editor::EditorView>>,
@@ -853,6 +855,7 @@ impl SettingsWindow {
             template_renaming: None,
             template_name,
             template_deleted: None,
+            template_undo_error: None,
             sig_editor: None,
             sig_ai: None,
             sig_ai_memory: None,

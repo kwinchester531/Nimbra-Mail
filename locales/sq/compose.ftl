@@ -221,4 +221,5 @@ compose-templates-saved = U ruajt si shablloni “{ $name }”
 compose-templates-empty = Shkruani diçka në mesazh për ta ruajtur si shabllon.
 compose-templates-too-large = Shumë i madh për shabllon. Hiqni një figurë dhe riprovoni.
 compose-templates-full = Mund të keni deri në { $n } shabllone. Fshini një te Preferencat › Shkrimi.
+compose-templates-no-room = Nuk ka më vend për shabllone. Fshini një te Preferencat › Shkrimi.
 compose-templates-taken = Një shabllon tjetër e ka këtë emër.

@@ -227,4 +227,5 @@ compose-templates-saved = Salvat ca șablonul „{ $name }”
 compose-templates-empty = Scrieți ceva în mesaj ca să-l salvați ca șablon.
 compose-templates-too-large = Prea mare pentru un șablon. Scoateți o imagine și încercați din nou.
 compose-templates-full = Puteți avea cel mult { $n } șabloane. Ștergeți unul din Setări › Compunere.
+compose-templates-no-room = Nu mai este loc pentru șabloane. Ștergeți unul din Setări › Compunere.
 compose-templates-taken = Alt șablon are deja acest nume.

@@ -3,7 +3,7 @@
 settings-backup = Kopja rezervë
 settings-backup-title = Ruani një kopje të preferencave
 # Shown under the buttons until one is used.
-settings-backup-detail = Preferencat, llogaritë, nënshkrimet, adresat, shënimet, ngjyrat e etiketave, shkurtoret dhe veprimet me rrëshqitje, në një skedar. Fjalëkalimet, hyrjet dhe posta mbeten jashtë. Skedari nuk është i enkriptuar.
+settings-backup-detail = Preferencat, llogaritë, nënshkrimet, shabllonet, adresat, shënimet, ngjyrat e etiketave, shkurtoret dhe veprimet me rrëshqitje, në një skedar. Fjalëkalimet, hyrjet dhe posta mbeten jashtë. Skedari nuk është i enkriptuar.
 settings-backup-export = Eksporto…
 settings-backup-import = Importo…
 # The button of the system's Open dialog.
@@ -21,6 +21,11 @@ settings-backup-imported = U importua nga “{ $name }”.
 # Follows the sentence after importing. { $accounts } lists the accounts the file added,
 # signed out ("a, b and c").
 settings-backup-imported-added = Hyni në { $accounts } nga shiriti anësor.
+settings-backup-imported-templates-skipped =
+    { $n ->
+        [one] { $n } shabllon nuk mund të shtohej.
+       *[other] { $n } shabllone nuk mund të shtoheshin.
+    }
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -51,3 +56,8 @@ settings-backup-replace-missing =
 # device, signed out ("a, b and c"): passwords and sign-ins are never in the file.
 settings-backup-replace-added = Shton gjithashtu { $accounts }, pa hyrë: hyni sapo të mbarojë.
 settings-backup-replace-spaces = { $n } hapësirat e tij zëvendësojnë tuajat.
+settings-backup-replace-templates =
+    { $n ->
+        [one] Shton { $n } shabllon te tuajat.
+       *[other] Shton { $n } shabllone te tuajat.
+    }

@@ -221,4 +221,5 @@ compose-templates-saved = Tallennettu mallipohjaksi ”{ $name }”
 compose-templates-empty = Kirjoita viestiin jotain, jotta voit tallentaa sen mallipohjaksi.
 compose-templates-too-large = Liian suuri mallipohjaksi. Poista kuva ja yritä uudelleen.
 compose-templates-full = Mallipohjia voi olla enintään { $n }. Poista jokin kohdassa Asetukset › Kirjoittaminen.
+compose-templates-no-room = Mallipohjille ei ole enää tilaa. Poista jokin kohdassa Asetukset › Kirjoittaminen.
 compose-templates-taken = Toisella mallipohjalla on jo tämä nimi.

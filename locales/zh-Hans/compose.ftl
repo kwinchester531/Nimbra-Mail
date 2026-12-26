@@ -215,4 +215,5 @@ compose-templates-saved = 已存为模板“{ $name }”
 compose-templates-empty = 请先在正文中写点内容，再存为模板。
 compose-templates-too-large = 内容太大，无法存为模板。请删掉一张图片后重试。
 compose-templates-full = 最多可有 { $n } 个模板。请在“设置 › 撰写”中删除一个。
+compose-templates-no-room = 模板已没有可用空间。请在“设置 › 撰写”中删除一个。
 compose-templates-taken = 已有同名的模板。

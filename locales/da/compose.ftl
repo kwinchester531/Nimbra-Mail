@@ -221,4 +221,5 @@ compose-templates-saved = Gemt som skabelonen “{ $name }”
 compose-templates-empty = Skriv noget i beskeden for at gemme den som skabelon.
 compose-templates-too-large = For stor til en skabelon. Fjern et billede, og prøv igen.
 compose-templates-full = Du kan højst have { $n } skabeloner. Slet en i Indstillinger › Skrivning.
+compose-templates-no-room = Der er ikke plads til flere skabeloner. Slet en i Indstillinger › Skrivning.
 compose-templates-taken = En anden skabelon har allerede dette navn.

@@ -3,7 +3,7 @@
 settings-backup = Záloha
 settings-backup-title = Zálohovat nastavení
 # Shown under the buttons until one is used.
-settings-backup-detail = Předvolby, účty, podpisy, adresy, poznámky, barvy štítků, zkratky a akce přejetí v jednom souboru. Hesla, přihlášení a pošta se nezálohují. Soubor není šifrovaný.
+settings-backup-detail = Předvolby, účty, podpisy, šablony, adresy, poznámky, barvy štítků, zkratky a akce přejetí v jednom souboru. Hesla, přihlášení a pošta se nezálohují. Soubor není šifrovaný.
 settings-backup-export = Exportovat…
 settings-backup-import = Importovat…
 # The button of the system's Open dialog.
@@ -21,6 +21,12 @@ settings-backup-imported = Importováno z „{ $name }“.
 # Follows the sentence after importing. { $accounts } lists the accounts the file added,
 # signed out ("a, b and c").
 settings-backup-imported-added = Přihlas se k { $accounts } z postranního panelu.
+settings-backup-imported-templates-skipped =
+    { $n ->
+        [one] { $n } šablonu se nepodařilo přidat.
+        [few] { $n } šablony se nepodařilo přidat.
+       *[other] { $n } šablon se nepodařilo přidat.
+    }
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -75,4 +81,10 @@ settings-backup-replace-spaces =
     { $n ->
         [few] Jeho { $n } prostory nahradí ty vaše.
        *[other] Jeho { $n } prostorů nahradí ty vaše.
+    }
+settings-backup-replace-templates =
+    { $n ->
+        [one] K tvým šablonám přidá { $n } šablonu.
+        [few] K tvým šablonám přidá { $n } šablony.
+       *[other] K tvým šablonám přidá { $n } šablon.
     }

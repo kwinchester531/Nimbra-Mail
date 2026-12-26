@@ -221,4 +221,5 @@ compose-templates-saved = Enregistré comme modèle « { $name } »
 compose-templates-empty = Écrivez quelque chose dans le message pour l’enregistrer comme modèle.
 compose-templates-too-large = Trop volumineux pour un modèle. Retirez une image et réessayez.
 compose-templates-full = Vous pouvez avoir jusqu’à { $n } modèles. Supprimez-en un dans Réglages › Rédaction.
+compose-templates-no-room = Il n’y a plus de place pour vos modèles. Supprimez-en un dans Réglages › Rédaction.
 compose-templates-taken = Un autre modèle porte déjà ce nom.

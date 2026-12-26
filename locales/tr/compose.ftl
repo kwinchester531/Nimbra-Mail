@@ -221,4 +221,5 @@ compose-templates-saved = “{ $name }” şablonu olarak kaydedildi
 compose-templates-empty = Şablon olarak kaydetmek için iletiye bir şey yazın.
 compose-templates-too-large = Şablon için çok büyük. Bir resmi çıkarıp yeniden deneyin.
 compose-templates-full = En fazla { $n } şablonunuz olabilir. Ayarlar › Yazma bölümünden birini silin.
+compose-templates-no-room = Şablonlar için yer kalmadı. Ayarlar › Yazma bölümünden birini silin.
 compose-templates-taken = Bu ada sahip başka bir şablon var.

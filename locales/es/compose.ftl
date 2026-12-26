@@ -221,4 +221,5 @@ compose-templates-saved = Guardado como plantilla «{ $name }»
 compose-templates-empty = Escribe algo en el mensaje para guardarlo como plantilla.
 compose-templates-too-large = Demasiado grande para una plantilla. Quita una imagen y vuelve a intentarlo.
 compose-templates-full = Puedes tener hasta { $n } plantillas. Elimina una en Ajustes › Redacción.
+compose-templates-no-room = No queda espacio para más plantillas. Elimina una en Ajustes › Redacción.
 compose-templates-taken = Ya hay otra plantilla con este nombre.

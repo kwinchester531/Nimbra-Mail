@@ -242,4 +242,6 @@ compose-templates-saved = Saved as template “{ $name }”
 compose-templates-empty = Write something in the message to save it as a template.
 compose-templates-too-large = Too large for a template. Take out a picture and try again.
 compose-templates-full = You can have { $n } templates. Delete one in Settings › Composing.
+# All the templates together are as large as they may be.
+compose-templates-no-room = Your templates have no room left. Delete one in Settings › Composing.
 compose-templates-taken = Another template has this name.

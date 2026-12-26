@@ -600,6 +600,13 @@ fn replace_detail(plan: &Plan, name: &str, spaces: usize) -> String {
         detail.push(' ');
         detail.push_str(&t!("settings-backup-replace-spaces", n = spaces));
     }
+    if plan.templates.added > 0 {
+        detail.push(' ');
+        detail.push_str(&t!(
+            "settings-backup-replace-templates",
+            n = plan.templates.added
+        ));
+    }
     detail
 }
 
@@ -626,6 +633,13 @@ fn imported_note(plan: &Plan, name: &str) -> String {
         note.push_str(&t!(
             "settings-backup-imported-added",
             accounts = listed(&plan.added)
+        ));
+    }
+    if plan.templates.skipped > 0 {
+        note.push(' ');
+        note.push_str(&t!(
+            "settings-backup-imported-templates-skipped",
+            n = plan.templates.skipped
         ));
     }
     note
@@ -720,7 +734,23 @@ mod tests {
             accounts: owned(accounts),
             added: owned(added),
             missing: owned(missing),
+            ..Plan::default()
         }
+    }
+
+    #[test]
+    fn templates_added_are_said_before_and_those_left_out_after() {
+        let mut plan = plan(&[], &[], &[]);
+        let before = |plan: &Plan| replace_detail(plan, "b.json", 0);
+        let after = |plan: &Plan| imported_note(plan, "b.json");
+        assert!(!before(&plan).contains("template"));
+        assert!(!after(&plan).contains("template"));
+        plan.templates.added = 1;
+        assert!(before(&plan).ends_with(" It adds 1 template to yours."));
+        plan.templates.added = 3;
+        plan.templates.skipped = 2;
+        assert!(before(&plan).ends_with(" It adds 3 templates to yours."));
+        assert!(after(&plan).ends_with(" 2 templates could not be added."));
     }
 
     #[test]

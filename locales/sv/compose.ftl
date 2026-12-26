@@ -221,4 +221,5 @@ compose-templates-saved = Sparat som mallen ”{ $name }”
 compose-templates-empty = Skriv något i meddelandet för att spara det som mall.
 compose-templates-too-large = För stort för en mall. Ta bort en bild och försök igen.
 compose-templates-full = Du kan ha högst { $n } mallar. Radera en i Inställningar › Skriva.
+compose-templates-no-room = Det finns inte plats för fler mallar. Radera en i Inställningar › Skriva.
 compose-templates-taken = En annan mall har redan det här namnet.

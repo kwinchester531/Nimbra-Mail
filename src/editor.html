@@ -2096,7 +2096,7 @@ a[data-nimbra-dim] { color: var(--link, var(--accent)) !important; }
       selection.removeAllRanges();
       selection.addRange(range);
       const box = document.createElement('div');
-      box.appendChild(clean(String(html)));
+      box.appendChild(clean(String(html), true));
       // After text on the cursor's line, the template starts a line of its own.
       let block = range.startContainer;
       while (block !== editor && !(block.nodeType === 1 && /^(DIV|P|LI|BLOCKQUOTE|H[1-6])$/.test(block.tagName))) {

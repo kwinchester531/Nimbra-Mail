@@ -221,4 +221,5 @@ compose-templates-saved = Mentve sablonként: „{ $name }”
 compose-templates-empty = Írjon valamit az üzenetbe, hogy sablonként menthesse.
 compose-templates-too-large = Túl nagy egy sablonhoz. Vegyen ki egy képet, és próbálja újra.
 compose-templates-full = Legfeljebb { $n } sablonja lehet. Töröljön egyet a Beállítások › Írás részben.
+compose-templates-no-room = Nincs több hely a sablonoknak. Töröljön egyet itt: Beállítások › Írás.
 compose-templates-taken = Már van másik sablon ezzel a névvel.

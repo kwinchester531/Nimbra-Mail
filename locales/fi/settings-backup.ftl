@@ -3,7 +3,7 @@
 settings-backup = Varmuuskopio
 settings-backup-title = Varmuuskopioi asetukset
 # Shown under the buttons until one is used.
-settings-backup-detail = Asetukset, tilit, allekirjoitukset, osoitteet, muistiinpanot, tunnisteiden värit, pikanäppäimet ja pyyhkäisytoiminnot yhdessä tiedostossa. Salasanat, kirjautumiset ja viestit jäävät pois. Tiedostoa ei salata.
+settings-backup-detail = Asetukset, tilit, allekirjoitukset, mallipohjat, osoitteet, muistiinpanot, tunnisteiden värit, pikanäppäimet ja pyyhkäisytoiminnot yhdessä tiedostossa. Salasanat, kirjautumiset ja viestit jäävät pois. Tiedostoa ei salata.
 settings-backup-export = Vie…
 settings-backup-import = Tuo…
 # The button of the system's Open dialog.
@@ -21,6 +21,7 @@ settings-backup-imported = Tuotu tiedostosta ”{ $name }”.
 # Follows the sentence after importing. { $accounts } lists the accounts the file added,
 # signed out ("a, b and c").
 settings-backup-imported-added = Kirjaudu sivupalkista tileille { $accounts }.
+settings-backup-imported-templates-skipped = { $n } mallipohjaa ei voitu lisätä.
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -52,3 +53,8 @@ settings-backup-replace-missing =
 # device, signed out ("a, b and c"): passwords and sign-ins are never in the file.
 settings-backup-replace-added = Se lisää myös tilit { $accounts } kirjautumatta: kirjaudu sisään, kun tuonti on valmis.
 settings-backup-replace-spaces = Sen { $n } tilaa korvaavat omasi.
+settings-backup-replace-templates =
+    { $n ->
+        [one] Se lisää { $n } mallipohjan omiesi rinnalle.
+       *[other] Se lisää { $n } mallipohjaa omiesi rinnalle.
+    }

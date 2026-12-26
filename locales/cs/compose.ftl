@@ -245,4 +245,5 @@ compose-templates-saved = Uloženo jako šablona „{ $name }“
 compose-templates-empty = Napiš něco do zprávy, abys ji mohl uložit jako šablonu.
 compose-templates-too-large = Na šablonu je to moc velké. Odeber obrázek a zkus to znovu.
 compose-templates-full = Šablon může být nejvýš { $n }. Nějakou smaž v Nastavení › Psaní.
+compose-templates-no-room = Pro šablony už není místo. Smaž některou v Nastavení › Psaní.
 compose-templates-taken = Šablona s tímto názvem už existuje.

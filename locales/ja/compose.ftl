@@ -218,4 +218,5 @@ compose-templates-saved = テンプレート「{ $name }」として保存しま
 compose-templates-empty = テンプレートとして保存するには、本文に何か書いてください。
 compose-templates-too-large = テンプレートには大きすぎます。画像を減らしてもう一度お試しください。
 compose-templates-full = テンプレートは最大 { $n } 個までです。「設定 › 作成」で削除してください。
+compose-templates-no-room = テンプレートの保存容量がいっぱいです。「設定 › 作成」で1つ削除してください。
 compose-templates-taken = 同じ名前のテンプレートがすでにあります。

@@ -215,4 +215,5 @@ compose-templates-saved = “{ $name }” 템플릿으로 저장했습니다
 compose-templates-empty = 템플릿으로 저장하려면 본문에 내용을 작성하세요.
 compose-templates-too-large = 템플릿으로 저장하기에 너무 큽니다. 이미지를 빼고 다시 시도하세요.
 compose-templates-full = 템플릿은 최대 { $n }개까지 만들 수 있습니다. 설정 › 작성에서 하나를 삭제하세요.
+compose-templates-no-room = 템플릿을 저장할 공간이 없습니다. 설정 › 작성에서 하나를 삭제하십시오.
 compose-templates-taken = 같은 이름의 템플릿이 이미 있습니다.

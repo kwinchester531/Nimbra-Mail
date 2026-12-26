@@ -3,7 +3,7 @@
 settings-backup = Backup
 settings-backup-title = Back up settings
 # Shown under the buttons until one is used.
-settings-backup-detail = Preferences, accounts, signatures, addresses, notes, label colours, shortcuts and swipe actions, in one file. Passwords, sign-ins and mail stay out. The file is not encrypted.
+settings-backup-detail = Preferences, accounts, signatures, templates, addresses, notes, label colours, shortcuts and swipe actions, in one file. Passwords, sign-ins and mail stay out. The file is not encrypted.
 settings-backup-export = Export…
 settings-backup-import = Import…
 # The button of the system's Open dialog.
@@ -21,6 +21,13 @@ settings-backup-imported = Imported from “{ $name }”.
 # Follows the sentence after importing. { $accounts } lists the accounts the file added,
 # signed out ("a, b and c").
 settings-backup-imported-added = Sign in to { $accounts } from the sidebar.
+# Follows the sentences after importing: { $n } is how many templates were not valid, or too
+# many or too large to keep.
+settings-backup-imported-templates-skipped =
+    { $n ->
+        [one] { $n } template could not be added.
+       *[other] { $n } templates could not be added.
+    }
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -54,3 +61,10 @@ settings-backup-replace-added = It also adds { $accounts }, signed out: sign in 
 # Follows the sentences above, when the file has Spaces (two or more): they replace this
 # device's. { $n } is how many.
 settings-backup-replace-spaces = Its { $n } Spaces replace yours.
+# Follows the sentences above, when the file has templates this device does not: they are
+# added, and this device's stay. { $n } is how many.
+settings-backup-replace-templates =
+    { $n ->
+        [one] It adds { $n } template to yours.
+       *[other] It adds { $n } templates to yours.
+    }

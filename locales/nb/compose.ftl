@@ -221,4 +221,5 @@ compose-templates-saved = Lagret som malen «{ $name }»
 compose-templates-empty = Skriv noe i meldingen for å lagre den som mal.
 compose-templates-too-large = For stor for en mal. Fjern et bilde og prøv igjen.
 compose-templates-full = Du kan ha opptil { $n } maler. Slett en i Innstillinger › Skriving.
+compose-templates-no-room = Det er ikke plass til flere maler. Slett en i Innstillinger › Skriving.
 compose-templates-taken = En annen mal har allerede dette navnet.

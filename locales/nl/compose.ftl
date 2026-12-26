@@ -221,4 +221,5 @@ compose-templates-saved = Bewaard als sjabloon “{ $name }”
 compose-templates-empty = Schrijf iets in het bericht om het als sjabloon te bewaren.
 compose-templates-too-large = Te groot voor een sjabloon. Haal een afbeelding weg en probeer het opnieuw.
 compose-templates-full = Je kunt maximaal { $n } sjablonen hebben. Verwijder er een in Instellingen › Opstellen.
+compose-templates-no-room = Er is geen ruimte meer voor sjablonen. Verwijder er een in Instellingen › Opstellen.
 compose-templates-taken = Een ander sjabloon heeft al deze naam.

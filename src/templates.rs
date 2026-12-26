@@ -48,6 +48,20 @@ impl Composer {
     }
 }
 
+/// Why a template could not be saved, renamed or put back.
+pub(super) fn why_not(error: TemplateError) -> SharedString {
+    match error {
+        TemplateError::Empty => t!("compose-templates-empty"),
+        TemplateError::TooLarge => t!("compose-templates-too-large"),
+        TemplateError::NoRoom => t!("compose-templates-no-room"),
+        TemplateError::Full => t!(
+            "compose-templates-full",
+            n = nimbra_core::settings::MAX_TEMPLATES
+        ),
+        TemplateError::NameTaken => t!("compose-templates-taken"),
+    }
+}
+
 impl Nimbra {
     /// The Templates menu's items, kept in `template_choices`, and the templates as the
     /// picker lists them (searched by name and subject).
@@ -147,6 +161,13 @@ impl Nimbra {
         }
     }
 
+    /// Whether Save as template is asking for a name.
+    pub(super) fn naming_template(&self) -> bool {
+        self.compose
+            .as_ref()
+            .is_some_and(|c| c.template_ask.is_some())
+    }
+
     /// Puts the template `id` into the message (`editor::insert_template`), and its subject
     /// into an empty subject.
     pub(super) fn insert_template(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -165,8 +186,17 @@ impl Nimbra {
         if composer.rich {
             composer.focus_body = true;
             self.pending_focus = Some(self.editor_focus.clone());
+            // Its pictures by their ids, as pasted ones: the page would otherwise send them
+            // whole with every key typed after.
+            let html =
+                crate::paste_media::ingest_data_images(&template.html, &mut composer.inline_images);
             if let Some(editor) = &self.editor {
-                editor.insert_template(&template.html);
+                for (id, img) in &composer.inline_images {
+                    if html.contains(id.as_str()) {
+                        editor.put_image(id, &img.data_uri);
+                    }
+                }
+                editor.insert_template(&html);
             }
         } else {
             // The plain composer (no web editor): after what is written, a line apart.
@@ -183,6 +213,7 @@ impl Nimbra {
                 format!("{}\n\n{text}", written.trim_end())
             };
             self.replace_plain_lines(&whole, cx);
+            self.back_to_message(cx);
         }
         self.composer_changed(cx);
         cx.notify();
@@ -300,15 +331,7 @@ impl Nimbra {
                     self.notice = Some(t!("compose-templates-saved", name = name));
                 }
                 Err(error) => {
-                    let said = match error {
-                        TemplateError::Empty => t!("compose-templates-empty"),
-                        TemplateError::TooLarge => t!("compose-templates-too-large"),
-                        TemplateError::Full => t!(
-                            "compose-templates-full",
-                            n = nimbra_core::settings::MAX_TEMPLATES
-                        ),
-                        TemplateError::NameTaken => t!("compose-templates-taken"),
-                    };
+                    let said = why_not(error);
                     if let Some(ask) = self.compose.as_mut().and_then(|c| c.template_ask.as_mut()) {
                         ask.error = Some(said);
                     }
@@ -319,9 +342,8 @@ impl Nimbra {
         }
         if let Some(composer) = self.compose.as_mut() {
             composer.template_ask = None;
-            composer.focus_body = composer.rich;
         }
-        self.pending_focus = Some(self.editor_focus.clone());
+        self.back_to_message(cx);
         cx.notify();
     }
 
@@ -335,9 +357,15 @@ impl Nimbra {
     ) -> Option<AnyElement> {
         let ask = self.compose.as_ref()?.template_ask.as_ref()?;
         let typed = ask.name.read(cx).text();
+        // Left empty, it is saved as Untitled, which may be there already.
+        let name = if nimbra_core::settings::template_name(&typed).is_empty() {
+            t!("compose-templates-untitled").to_string()
+        } else {
+            typed
+        };
         let replaces = self
             .settings
-            .template_named(&typed)
+            .template_named(&name)
             .map(|template| template.name.clone());
         let save_label = if replaces.is_some() {
             t!("compose-templates-replace")

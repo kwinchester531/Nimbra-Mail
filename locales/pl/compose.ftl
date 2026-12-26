@@ -236,4 +236,5 @@ compose-templates-saved = Zapisano jako szablon „{ $name }”
 compose-templates-empty = Napisz coś w wiadomości, aby zapisać ją jako szablon.
 compose-templates-too-large = Za duże na szablon. Usuń obraz i spróbuj ponownie.
 compose-templates-full = Możesz mieć najwyżej { $n } szablonów. Usuń jeden w Ustawieniach › Pisanie.
+compose-templates-no-room = Brak miejsca na kolejne szablony. Usuń któryś w Ustawieniach › Pisanie.
 compose-templates-taken = Inny szablon ma już tę nazwę.

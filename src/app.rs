@@ -6261,15 +6261,17 @@ impl Nimbra {
         let enabled = self.menu_state();
         div()
             .id("nimbra")
-            .key_context(if self.modal_open() {
-                crate::shortcuts::MODAL
-            } else if self.compose.is_some() && !composing_elsewhere {
-                "Composer"
-            } else if self.pane == Pane::Sidebar {
-                "Mail Sidebar"
-            } else {
-                "Mail"
-            })
+            .key_context(
+                if self.modal_open() || (self.naming_template() && !composing_elsewhere) {
+                    crate::shortcuts::MODAL
+                } else if self.compose.is_some() && !composing_elsewhere {
+                    "Composer"
+                } else if self.pane == Pane::Sidebar {
+                    "Mail Sidebar"
+                } else {
+                    "Mail"
+                },
+            )
             .track_focus(&self.focus)
             // The node that holds keyboard focus in the main window: it needs a role to be
             // in the tree, or GPUI ignores the selected row's `aria_active_descendant`.
