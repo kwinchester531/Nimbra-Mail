@@ -102,6 +102,7 @@ struct EveryList {
     removed_by: HashMap<ThreadKey, mail::Change>,
     removed_duplicates: HashMap<ThreadKey, Vec<super::RemovedDuplicate>>,
     moved: HashMap<ThreadKey, String>,
+    moved_part: HashMap<ThreadKey, Option<Vec<String>>>,
     left_folder: HashMap<ThreadKey, String>,
 }
 
@@ -472,6 +473,7 @@ impl Nimbra {
             removed_by: self.removed_by.clone(),
             removed_duplicates: self.removed_duplicates.clone(),
             moved: self.moved.clone(),
+            moved_part: self.moved_part.clone(),
             left_folder: self.left_folder.clone(),
         })
     }
@@ -492,6 +494,7 @@ impl Nimbra {
         self.removed_by = list.removed_by;
         self.removed_duplicates = list.removed_duplicates;
         self.moved = list.moved;
+        self.moved_part = list.moved_part;
         self.left_folder = list.left_folder;
         self.loaded();
         self.load_selected(cx);
@@ -1288,12 +1291,14 @@ impl Nimbra {
         self.drafted.clear();
         self.removed_duplicates.clear();
         self.moved.clear();
+        self.moved_part.clear();
         self.left_folder.clear();
         crate::integration::end_pauses();
         self.details = None;
         self.open_when_listed = None;
         self.undo_in_place = None;
         self.undo_nested = None;
+        self.undo_away.clear();
         self.wake_failures.clear();
         self.search_opened = None;
         self.search_found_here = None;
@@ -2297,11 +2302,15 @@ impl Nimbra {
             threads.is_empty()
         });
         let quick = self.forget_quick_of(account);
+        let kept = self.undo_away.len();
+        self.undo_away.retain(|away| away.key.1 != account);
+        let away = kept > 0 && self.undo_away.is_empty();
         if message.is_some()
             || discard.is_some()
             || unscheduled.is_some()
             || in_place.is_some()
             || quick
+            || away
         {
             self.close_undo(cx);
         }
@@ -2427,6 +2436,7 @@ impl Nimbra {
         self.cache.clear();
         self.mails.clear();
         self.done.clear();
+        self.undo_away.clear();
         self.forget_undo();
         self.picked.clear();
         self.back.clear();

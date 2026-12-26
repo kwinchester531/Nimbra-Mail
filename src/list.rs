@@ -217,7 +217,8 @@ impl Nimbra {
             };
         let drafts = self.mailbox.base() == View::Drafts;
         let quick = if self.quick_button() { 32. } else { 0. };
-        let narrow = width < super::reading::worded_bulk(extra, drafts, cx) + quick;
+        let narrow =
+            width < super::reading::worded_bulk(extra, drafts, &self.done_word(), cx) + quick;
         let words = |label: String, color: Hsla| {
             div()
                 .flex_none()
@@ -979,6 +980,15 @@ impl Nimbra {
             return None;
         }
         crate::theme::hex_color(self.account_color(id)?)
+    }
+
+    /// The ring around account `id`'s face in Settings › Accounts: the sidebar's
+    /// (`account_ring`), and with account colours off, still the colour chosen for it.
+    pub(super) fn account_settings_ring(&self, id: &str) -> Option<Hsla> {
+        self.account_ring(id).or_else(|| {
+            let account = self.settings.accounts.iter().find(|a| a.id == id)?;
+            crate::theme::hex_color(account.color.as_deref()?)
+        })
     }
 
     /// The colour an account is told apart by (`#rrggbb`): the one chosen for it, or else one
@@ -4558,15 +4568,17 @@ impl Nimbra {
                         if !self.can_mark_done(i) {
                             return None;
                         }
-                        let label = if matches!(
-                            base,
-                            View::Done | View::Spam | View::Trash | View::Snoozed | View::Reminders
-                        ) {
-                            t!("list-move-to-inbox")
-                        } else {
-                            t!("list-mark-done")
+                        let label = match base {
+                            View::Spam => t!("reading-not-spam"),
+                            View::Trash => t!("reading-restore"),
+                            View::Done | View::Snoozed | View::Reminders => {
+                                t!("list-move-to-inbox")
+                            }
+                            _ => t!("list-mark-done"),
                         };
-                        ("done", label, key("mark-done"))
+                        // As the reading toolbar's Done shows it (`done_instead`).
+                        let icon = self.done_instead(&[i]).map_or("done", |(icon, _)| icon);
+                        (icon, label, key("mark-done"))
                     }
                     RowButton::Snooze => ("clock", t!("list-snooze"), key("snooze")),
                     RowButton::Remind => (
