@@ -19,7 +19,7 @@ const SENDERS_FOR: Duration = Duration::from_secs(30);
 /// Whether this build writes the count-only report (`start_report`) beside the app
 /// itself, as `scam-report.txt`, in place of showing warnings: a build to try the checks on
 /// real mail before anyone sees one.
-const REPORT_BUILD: bool = false;
+const REPORT_BUILD: bool = true;
 
 /// Where the count-only report goes (`start_report`), when one is asked for: the
 /// `NIMBRA_SCAM_REPORT` file, or beside the app in a `REPORT_BUILD`. While it is, no warning
