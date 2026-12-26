@@ -310,7 +310,7 @@ impl SettingsWindow {
     }
 
     /// Opens the page for a new filter in `account`, its form filled from `search`
-    /// (Filter mail like this, Create filter from a search).
+    /// (Filter messages like this, Create filter from a search).
     pub(super) fn new_filter(&mut self, account: String, search: &str, cx: &mut Context<Self>) {
         self.open_filter(account, None, search, &Filter::default(), cx);
     }

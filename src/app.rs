@@ -1822,7 +1822,7 @@ pub struct Nimbra {
     label_tag: bool,
     /// The Add account sheet (an address that is not Gmail), when it is open.
     account_sheet: Option<AccountSheet>,
-    /// A filter to make, as Filter mail like this or Create filter asked (account, search):
+    /// A filter to make, as Filter messages like this or Create filter asked (account, search):
     /// Settings › Filters opens its page with it.
     pending_filter: Option<(String, String)>,
     conversion_pending: bool,
