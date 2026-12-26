@@ -1014,7 +1014,7 @@ settings-note-color-detail = Used for notes in the list and in open emails.
 ## Settings › Filters: what to do with new mail that matches a search, as Gmail's filters.
 settings-filters-what = Sort new mail as it arrives.
 settings-filters-none = No filters
-settings-filters-how = To make one, choose Filter mail like this in a message's ⋯ menu, or New filter.
+settings-filters-how = To make one, choose Filter messages like this in a message's ⋯ menu, or New filter.
 # Under the list of filters.
 settings-filters-when = Filters sort new mail automatically. Mail that arrives while Nimbra is closed is sorted the next time you launch Nimbra. Filters are kept on this computer only.
 settings-filter-new = New filter

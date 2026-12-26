@@ -13,6 +13,7 @@ settings-tab-composing = Написання
 settings-tab-notifications = Сповіщення
 settings-tab-privacy = Приватність і безпека
 settings-tab-assistants = Асистенти MCP
+settings-tab-filters = Фільтри
 settings-tab-shortcuts = Скорочення
 settings-tab-about = Про програму
 settings-tab-diagnostics = Діагностика
@@ -1038,6 +1039,73 @@ settings-row-notes = Показувати нотатки в списку
 settings-row-notes-detail = Показує кожну нотатку під її листом у списку.
 settings-note-color = Колір нотаток
 settings-note-color-detail = Для нотаток у списку й у відкритих листах.
+
+## Settings › Filters
+settings-filters-what = Сортувати нову пошту, щойно вона надходить.
+settings-filters-none = Немає фільтрів
+settings-filters-how = Щоб створити фільтр, виберіть «Фільтрувати схожі листи» в меню ⋯ листа або «Новий фільтр».
+settings-filters-when = Фільтри сортують нову пошту автоматично. Пошта, що надходить, поки Nimbra закрита, сортується під час наступного запуску Nimbra. Фільтри зберігаються лише на цьому комп’ютері.
+settings-filter-new = Новий фільтр
+settings-filter-edit = Змінити фільтр
+settings-filter-edit-button = Змінити
+settings-filter-delete = Видалити
+settings-filter-account = Обліковий запис
+settings-filter-matches = Коли новий лист відповідає
+settings-filter-do = Дії
+settings-filter-from = Від
+settings-filter-to = Кому
+settings-filter-subject = Тема
+settings-filter-words = Містить слова
+settings-filter-without = Не містить
+settings-filter-attachment = Має вкладення
+settings-filter-from-placeholder = Ім’я, адреса або домен
+settings-filter-any = Будь-які
+settings-filter-words-placeholder = Слова чи умови пошуку, наприклад доставка OR надіслано
+settings-filter-none = Немає
+settings-filter-count =
+    { $count ->
+        [0] Немає відповідних розмов
+        [one] Відповідає { $count } наявна розмова
+        [few] Відповідають { $count } наявні розмови
+        [many] Відповідають { $count } наявних розмов
+       *[other] Відповідає { $count } наявної розмови
+    }
+settings-filter-count-many = Відповідає понад { $count } наявних розмов
+settings-filter-archive = Пропустити «Вхідні»
+settings-filter-read = Позначити як прочитане
+settings-filter-star = Позначити зірочкою
+settings-filter-label = Додати мітки
+settings-filter-move = Перемістити до папки
+settings-filter-place-none = Немає
+settings-filter-place-more = Ще мітка
+settings-filter-trash = Перемістити в кошик
+settings-filter-also = Застосувати до наявних листів
+settings-filter-also-count =
+    { $count ->
+        [one] Застосувати до { $count } наявної розмови
+        [few] Застосувати до { $count } наявних розмов
+        [many] Застосувати до { $count } наявних розмов
+       *[other] Застосувати до { $count } наявної розмови
+    }
+settings-filter-create = Створити фільтр
+settings-filter-save = Зберегти
+settings-filter-gone = Цієї мітки чи папки більше немає. Змініть фільтр, щоб вибрати іншу.
+settings-filter-needs-match = Додайте те, що має бути в листі.
+settings-filter-needs-action = Виберіть, що має робити фільтр.
+settings-filter-too-many = В обліковому записі може бути не більше 200 фільтрів.
+settings-filter-applied =
+    { $count ->
+        [one] Застосовано до { $count } розмови.
+        [few] Застосовано до { $count } розмов.
+        [many] Застосовано до { $count } розмов.
+       *[other] Застосовано до { $count } розмови.
+    }
+settings-filter-does-archive = пропустити «Вхідні»
+settings-filter-does-read = позначити як прочитане
+settings-filter-does-star = позначити зірочкою
+settings-filter-does-label = мітка { $name }
+settings-filter-does-move = перемістити до { $name }
+settings-filter-does-trash = перемістити в кошик
 settings-attachment-reminder = Нагадування про вкладення
 settings-attachment-reminder-detail = Перед надсиланням питає, якщо лист згадує вкладення, але його немає.
 settings-compose-in-window = Відкривати нові листи й відповіді в новому вікні

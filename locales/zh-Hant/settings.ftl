@@ -13,6 +13,7 @@ settings-tab-composing = 撰寫
 settings-tab-notifications = 通知
 settings-tab-privacy = 隱私權與安全性
 settings-tab-assistants = 助理 MCP
+settings-tab-filters = 篩選器
 settings-tab-shortcuts = 快速鍵
 settings-tab-about = 關於
 settings-tab-diagnostics = 診斷
@@ -958,6 +959,64 @@ settings-row-notes = 在列表中顯示備註
 settings-row-notes-detail = 在列表中每封郵件下方顯示其備註。
 settings-note-color = 備註顏色
 settings-note-color-detail = 用於列表和已開啟郵件中的備註。
+
+## Settings › Filters
+settings-filters-what = 在新郵件送達時加以整理。
+settings-filters-none = 沒有篩選器
+settings-filters-how = 若要建立篩選器，請在郵件的 ⋯ 選單中選擇「篩選類似郵件」，或選擇「新增篩選器」。
+settings-filters-when = 篩選器會自動整理新郵件。Nimbra 關閉期間收到的郵件會在下次啟動 Nimbra 時整理。篩選器僅儲存在這台電腦上。
+settings-filter-new = 新增篩選器
+settings-filter-edit = 編輯篩選器
+settings-filter-edit-button = 編輯
+settings-filter-delete = 刪除
+settings-filter-account = 帳號
+settings-filter-matches = 當新郵件符合以下條件時
+settings-filter-do = 執行動作
+settings-filter-from = 寄件者
+settings-filter-to = 收件者
+settings-filter-subject = 主旨
+settings-filter-words = 包含字詞
+settings-filter-without = 不包含
+settings-filter-attachment = 含附件
+settings-filter-from-placeholder = 名稱、地址或網域
+settings-filter-any = 任何
+settings-filter-words-placeholder = 字詞或搜尋字詞，例如 配送 OR 已出貨
+settings-filter-none = 無
+settings-filter-count =
+    { $count ->
+        [0] 沒有符合的現有對話
+       *[other] { $count } 個現有對話符合
+    }
+settings-filter-count-many = 超過 { $count } 個現有對話符合
+settings-filter-archive = 略過收件匣
+settings-filter-read = 標示為已讀
+settings-filter-star = 加上星號
+settings-filter-label = 套用標籤
+settings-filter-move = 移至資料夾
+settings-filter-place-none = 無
+settings-filter-place-more = 其他標籤
+settings-filter-trash = 移至垃圾桶
+settings-filter-also = 套用至現有郵件
+settings-filter-also-count =
+    { $count ->
+       *[other] 套用至 { $count } 個現有對話
+    }
+settings-filter-create = 建立篩選器
+settings-filter-save = 儲存
+settings-filter-gone = 該標籤或資料夾已不存在。請編輯篩選器另選一個。
+settings-filter-needs-match = 請加入郵件必須符合的條件。
+settings-filter-needs-action = 請選擇篩選器要執行的動作。
+settings-filter-too-many = 每個帳號最多 200 個篩選器。
+settings-filter-applied =
+    { $count ->
+       *[other] 已套用至 { $count } 個對話。
+    }
+settings-filter-does-archive = 略過收件匣
+settings-filter-does-read = 標示為已讀
+settings-filter-does-star = 加上星號
+settings-filter-does-label = 標籤 { $name }
+settings-filter-does-move = 移至 { $name }
+settings-filter-does-trash = 移至垃圾桶
 settings-attachment-reminder = 附件提醒
 settings-attachment-reminder-detail = 傳送前，如果郵件提到附件卻沒有附件，會先詢問。
 settings-compose-in-window = 在新視窗中打開新郵件和回覆

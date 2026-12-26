@@ -13,6 +13,7 @@ settings-tab-composing = Shkrimi
 settings-tab-notifications = Njoftimet
 settings-tab-privacy = Privatësia dhe siguria
 settings-tab-assistants = Asistentët MCP
+settings-tab-filters = Filtrat
 settings-tab-shortcuts = Shkurtoret
 settings-tab-about = Rreth Nimbra-s
 settings-tab-diagnostics = Diagnostikimi
@@ -983,6 +984,67 @@ settings-row-notes = Shfaq shënimet në listë
 settings-row-notes-detail = Shfaq çdo shënim nën email-in e tij në listë.
 settings-note-color = Ngjyra e shënimeve
 settings-note-color-detail = Për shënimet në listë dhe në email-et e hapura.
+
+## Settings › Filters
+settings-filters-what = Rendit postën e re sapo mbërrin.
+settings-filters-none = Asnjë filtër
+settings-filters-how = Për të krijuar një, zgjidh Filtro mesazhe si ky në menynë ⋯ të një mesazhi, ose Filtër i ri.
+settings-filters-when = Filtrat e rendisin postën e re automatikisht. Posta që mbërrin ndërsa Nimbra është e mbyllur renditet herën tjetër që hap Nimbra. Filtrat ruhen vetëm në këtë kompjuter.
+settings-filter-new = Filtër i ri
+settings-filter-edit = Ndrysho filtrin
+settings-filter-edit-button = Ndrysho
+settings-filter-delete = Fshi
+settings-filter-account = Llogaria
+settings-filter-matches = Kur posta e re përputhet me
+settings-filter-do = Bëj këtë
+settings-filter-from = Nga
+settings-filter-to = Për
+settings-filter-subject = Subjekti
+settings-filter-words = Ka fjalët
+settings-filter-without = Nuk ka
+settings-filter-attachment = Ka bashkëngjitje
+settings-filter-from-placeholder = Emër, adresë ose domen
+settings-filter-any = Çdo
+settings-filter-words-placeholder = Fjalë ose terma kërkimi, si dorëzim OR dërguar
+settings-filter-none = Asnjë
+settings-filter-count =
+    { $count ->
+        [0] Asnjë bisedë ekzistuese nuk përputhet
+        [one] Përputhet { $count } bisedë ekzistuese
+       *[other] Përputhen { $count } biseda ekzistuese
+    }
+settings-filter-count-many = Përputhen më shumë se { $count } biseda ekzistuese
+settings-filter-archive = Kapërce kutinë hyrëse
+settings-filter-read = Shëno si të lexuar
+settings-filter-star = Shëno me yll
+settings-filter-label = Vendos etiketa
+settings-filter-move = Zhvendos në dosje
+settings-filter-place-none = Asnjë
+settings-filter-place-more = Etiketë shtesë
+settings-filter-trash = Zhvendos te koshi
+settings-filter-also = Zbato te mesazhet ekzistuese
+settings-filter-also-count =
+    { $count ->
+        [one] Zbato te { $count } bisedë ekzistuese
+       *[other] Zbato te { $count } biseda ekzistuese
+    }
+settings-filter-create = Krijo filtër
+settings-filter-save = Ruaj
+settings-filter-gone = Ajo etiketë ose dosje nuk ekziston më. Ndrysho filtrin për të zgjedhur një tjetër.
+settings-filter-needs-match = Shto diçka që posta duhet të ketë për t’u përputhur.
+settings-filter-needs-action = Zgjidh çfarë të bëjë filtri.
+settings-filter-too-many = Një llogari mund të ketë deri në 200 filtra.
+settings-filter-applied =
+    { $count ->
+        [one] U zbatua te { $count } bisedë.
+       *[other] U zbatua te { $count } biseda.
+    }
+settings-filter-does-archive = kapërce kutinë hyrëse
+settings-filter-does-read = shëno si të lexuar
+settings-filter-does-star = shëno me yll
+settings-filter-does-label = etiketa { $name }
+settings-filter-does-move = zhvendos në { $name }
+settings-filter-does-trash = zhvendos te koshi
 settings-attachment-reminder = Kujtues për bashkëngjitje
 settings-attachment-reminder-detail = Para dërgimit, pyet kur mesazhi përmend një bashkëngjitje, por nuk ka asnjë.
 settings-compose-in-window = Hapi mesazhet e reja dhe përgjigjet në një dritare të re
