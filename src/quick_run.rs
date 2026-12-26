@@ -83,6 +83,8 @@ struct Relabelling {
     leaves: bool,
     /// The folder of a quick action: refused, its other steps are taken back.
     folder: bool,
+    /// Some of the conversation had the folder already, so it keeps it when this is refused.
+    partly: bool,
 }
 
 /// A batch of them on its way (`Nimbra::prepare_relabels`).
@@ -532,7 +534,10 @@ impl Nimbra {
                 .and_then(|folder| self.folder_it_leaves(row, folder));
             let tagged = self.mails[row].labels.clone();
             if let Some(folder) = &plan.folder {
-                let into = self.relabel_row(row, std::slice::from_ref(folder), &[], cx);
+                let into = match before.contains(folder) {
+                    true => self.rest_into(row, folder),
+                    false => self.relabel_row(row, std::slice::from_ref(folder), &[], cx),
+                };
                 moving.extend(into.map(|into| Relabelling {
                     leaves: plan.archive,
                     folder: true,
@@ -560,7 +565,11 @@ impl Nimbra {
                 leaving.push(row);
                 if let (Some(folder), Some(key)) = (&plan.folder, self.undo_key(row)) {
                     // One that had the label already keeps it when undone.
-                    if !before.contains(folder) {
+                    // What an earlier move put there is not this one's.
+                    self.moved_part.remove(&key);
+                    if before.contains(folder) {
+                        self.moved.remove(&key);
+                    } else {
                         self.moved.insert(key.clone(), folder.clone());
                     }
                     if let Some(left) = left {
@@ -730,7 +739,7 @@ impl Nimbra {
     }
 
     /// The snooze `mail` has now.
-    fn snooze_of(&self, mail: &Mail) -> Option<Snooze> {
+    pub(super) fn snooze_of(&self, mail: &Mail) -> Option<Snooze> {
         let account = self.account_of(mail);
         let thread = mail::thread_of_row(mail.id.as_deref()?);
         let away = self
@@ -837,6 +846,24 @@ impl Nimbra {
             remove,
             leaves: false,
             folder: false,
+            partly: false,
+        })
+    }
+
+    /// The conversation in `row` into a folder it shows already. A conversation has the
+    /// labels of all its messages, so those still in the inbox (a reply to one filed before)
+    /// may not be in it: without this they would leave the inbox for nowhere, so for Archive.
+    fn rest_into(&self, row: usize, folder: &str) -> Option<Relabelling> {
+        let mail = self.mails.get(row)?;
+        Some(Relabelling {
+            client: self.client_at(row)?,
+            account: self.account_of(mail).to_string(),
+            id: mail.id.clone()?,
+            add: vec![folder.to_string()],
+            remove: Vec::new(),
+            leaves: false,
+            folder: true,
+            partly: true,
         })
     }
 
@@ -859,6 +886,7 @@ impl Nimbra {
                     && first.remove == change.remove
                     && first.leaves == change.leaves
                     && first.folder == change.folder
+                    && first.partly == change.partly
                     && batch.waits == waits
                     && batch.ids.len() < BATCH
             });
@@ -991,7 +1019,9 @@ impl Nimbra {
     fn relabel_back(&mut self, id: &str, change: &Relabelling, cx: &mut Context<Self>) {
         let key = (id.to_string(), change.account.clone());
         let row = self.row_of(id, &change.account);
-        if let Some(row) = row {
+        if let Some(row) = row
+            && !change.partly
+        {
             self.relabel_row(row, &change.remove, &change.add, cx);
         }
         let moved = |label: &String| change.add.contains(label);
@@ -1211,6 +1241,12 @@ impl Nimbra {
         Some(self.quick_behind.remove(at))
     }
 
+    /// Whether a quick action took the conversation off the list, and can bring it back.
+    pub(super) fn quick_took(&self, key: &ThreadKey) -> bool {
+        let quicks = self.undo_quick.iter().chain(&self.quick_behind);
+        quicks.into_iter().any(|quick| quick.left.contains(key))
+    }
+
     /// Whether Undo has rows of `quick` to bring back to the list: not when it took none, nor
     /// once the server refused them all and they are back already.
     pub(super) fn quick_took_rows(&self, quick: &UndoQuick) -> bool {
@@ -1274,6 +1310,7 @@ impl Nimbra {
                                 remove: was.added,
                                 leaves: false,
                                 folder: false,
+                                partly: false,
                             });
                         }
                     }

@@ -18,6 +18,13 @@ const FILES_PAGE: usize = 200;
 const SENDERS_LISTED: usize = 200;
 /// A file row's height.
 const FILE_ROW_H: f32 = 56.;
+/// How long the name typed rests before the files are read for it.
+const FIND_AFTER: Duration = Duration::from_millis(150);
+
+/// A file across accounts and readings: its account, its message, its name and its size. Not
+/// its attachment id, which Gmail changes each time a message is fetched. (A conversation's
+/// files with one name and size are kept once: no two of a message share this.)
+pub(super) type FileKey = (Option<String>, String, String, u64);
 
 /// A sender the sender menu lists: whose files, and the name it shows.
 pub(super) type Whose = (FileFrom, String);
@@ -39,12 +46,13 @@ pub(super) struct FileRow {
 }
 
 impl FileRow {
-    /// The file across accounts: its account and the provider's key for it.
-    pub(super) fn key(&self) -> (Option<String>, String, String) {
+    pub(super) fn key(&self) -> FileKey {
+        let att = &self.file.attachment;
         (
             self.account.clone(),
-            self.file.attachment.message_id.clone(),
-            self.file.attachment.attachment_id.clone(),
+            att.message_id.clone(),
+            att.name.clone(),
+            att.size,
         )
     }
 }
@@ -70,20 +78,20 @@ pub(super) struct Files {
     /// Bumped with each read: an answer for an older one is dropped.
     serial: u64,
     /// The file the keys are on, and the one whose card the reader outlines.
-    pub(super) cursor: Option<(Option<String>, String, String)>,
+    pub(super) cursor: Option<FileKey>,
     pub(super) target: Option<mail::Attachment>,
     /// Files picked to save together.
-    pub(super) picked: HashSet<(Option<String>, String, String)>,
+    pub(super) picked: HashSet<FileKey>,
     /// Where Shift with Up or Down has picked to, from the file the keys are on.
-    pick_end: Option<(Option<String>, String, String)>,
+    pick_end: Option<FileKey>,
     hovered: Option<usize>,
     pub(super) find: Option<Entity<TextInput>>,
     _find: Option<gpui::Subscription>,
 }
 
-/// What a read of the files brought.
+/// What a read of the files brought: each with its account (`FileRow::account`).
 struct Found {
-    files: Vec<(Option<String>, Option<crate::data::Row>, KeptFile)>,
+    files: Vec<(Option<String>, KeptFile)>,
     kinds: Vec<(FileKind, usize)>,
     senders: Vec<FileSender>,
     more: bool,
@@ -133,31 +141,102 @@ fn same_file(file: &KeptFile) -> Option<(String, String, u64)> {
     })
 }
 
-/// Every account's files together, newest first, each once (`same_file`), at most `most`;
-/// their kinds and senders added up.
+/// Every account's files together, newest first, at most `most`; their kinds and senders
+/// added up.
 fn merge(mut found: Vec<Found>, most: usize) -> Found {
     let mut files: Vec<_> = found.iter_mut().flat_map(|f| f.files.drain(..)).collect();
-    files.sort_by_key(|(_, _, f)| std::cmp::Reverse(f.date_ms));
-    let mut seen = HashSet::new();
-    files.retain(|(_, _, f)| same_file(f).is_none_or(|same| seen.insert(same)));
+    files.sort_by_key(|(_, f)| std::cmp::Reverse(f.date_ms));
     let more = files.len() > most || found.iter().any(|f| f.more);
     files.truncate(most);
     let mut kinds: HashMap<FileKind, usize> = HashMap::new();
     let mut senders: Vec<FileSender> = Vec::new();
-    for f in &found {
-        for (kind, n) in &f.kinds {
-            *kinds.entry(*kind).or_default() += n;
+    for f in found {
+        for (kind, n) in f.kinds {
+            *kinds.entry(kind).or_default() += n;
         }
-        for sender in &f.senders {
+        for sender in f.senders {
             match senders.iter_mut().find(|s| s.from == sender.from) {
                 Some(s) => s.files += sender.files,
-                None => senders.push(sender.clone()),
+                None => senders.push(sender),
             }
         }
     }
+    counted(files, kinds, senders, more)
+}
+
+/// `merge` with Combine duplicate emails on: a file several accounts have is listed, and
+/// counted, once. `files` is every one with the filter's name, of any kind and sender: what
+/// the accounts count apart cannot say which are the same.
+fn merge_once(
+    mut files: Vec<(Option<String>, KeptFile)>,
+    filter: &FileFilter,
+    most: usize,
+) -> Found {
+    files.sort_by_key(|(_, f)| std::cmp::Reverse(f.date_ms));
+    let sender_of = |f: &KeptFile| match f.own {
+        true => FileFrom::Me,
+        false => FileFrom::Address(f.from.address.to_lowercase()),
+    };
+    let from = filter.from.clone().map(|from| match from {
+        FileFrom::Address(address) => FileFrom::Address(address.trim().to_lowercase()),
+        me => me,
+    });
+    let mut kinds: HashMap<FileKind, usize> = HashMap::new();
+    let mut senders: HashMap<String, FileSender> = HashMap::new();
+    let mut listed = Vec::new();
+    // Once for the list and its kinds, once for each sender: a file sent from one account
+    // to another is both yours and, there, from you by address.
+    let (mut seen, mut seen_kinds, mut seen_from) = Default::default();
+    let new = |seen: &mut HashSet<_>, whose: &str, f: &KeptFile| {
+        same_file(f).is_none_or(|same| seen.insert((whose.to_string(), same)))
+    };
+    for (account, f) in files {
+        let sender = sender_of(&f);
+        let kind_asked = filter.kinds.is_empty() || filter.kinds.contains(&f.kind);
+        let address = match &sender {
+            FileFrom::Me => String::new(),
+            FileFrom::Address(address) => address.clone(),
+        };
+        // As a store counts them (`file_senders`): no one without an address.
+        if kind_asked && (f.own || !address.is_empty()) && new(&mut seen_from, &address, &f) {
+            senders
+                .entry(address.clone())
+                .or_insert_with(|| FileSender {
+                    from: sender.clone(),
+                    person: f.from.clone(),
+                    files: 0,
+                })
+                .files += 1;
+        }
+        if from.as_ref().is_none_or(|from| *from == sender) {
+            if new(&mut seen_kinds, "", &f) {
+                *kinds.entry(f.kind).or_default() += 1;
+            }
+            if kind_asked && new(&mut seen, "", &f) {
+                listed.push((account, f));
+            }
+        }
+    }
+    let more = listed.len() > most;
+    listed.truncate(most);
+    counted(listed, kinds, senders.into_values().collect(), more)
+}
+
+/// Kinds in the menu's order; you, then who sent the most files.
+fn counted(
+    files: Vec<(Option<String>, KeptFile)>,
+    kinds: HashMap<FileKind, usize>,
+    mut senders: Vec<FileSender>,
+    more: bool,
+) -> Found {
     let mut kinds: Vec<_> = kinds.into_iter().collect();
     kinds.sort_by_key(|(kind, _)| FileKind::ALL.iter().position(|k| k == kind));
-    senders.sort_by_key(|s| (s.from != FileFrom::Me, std::cmp::Reverse(s.files)));
+    senders.sort_by(|a, b| {
+        let rank = |s: &FileSender| (s.from != FileFrom::Me, std::cmp::Reverse(s.files));
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| a.person.address.cmp(&b.person.address))
+    });
     senders.truncate(SENDERS_LISTED);
     Found {
         files,
@@ -167,40 +246,84 @@ fn merge(mut found: Vec<Found>, most: usize) -> Found {
     }
 }
 
-/// One account's files as `filter` asks, from its store: the first time, once the kept
-/// mail's files are indexed (`settle_files`).
+/// The accounts' files as `filter` asks, from their stores: the first time, once the kept
+/// mail's files are indexed (`settle_files`). `once`: Combine duplicate emails
+/// (`merge_once`). With each listed conversation's row, without its messages' text (read
+/// again when it is opened).
 fn read(
-    account: Option<String>,
-    db: &MailStore,
+    sources: &[(Option<String>, Arc<MailStore>)],
     filter: &FileFilter,
     most: usize,
-) -> anyhow::Result<Found> {
-    while !db.files_settled()? {
-        if db.settle_files(2000)? == 0 {
-            break;
+    once: bool,
+) -> (Found, Vec<Mail>) {
+    let each = |account: &Option<String>, db: &MailStore| -> anyhow::Result<Found> {
+        while !db.files_settled()? {
+            if db.settle_files(2000)? == 0 {
+                break;
+            }
         }
-    }
-    let mut files = db.files(filter, most + 1)?;
-    let more = files.len() > most;
-    files.truncate(most);
-    // Each conversation's row once.
-    let mut rows: HashMap<String, Option<crate::data::Row>> = HashMap::new();
-    let files = files
-        .into_iter()
-        .map(|file| {
-            let row = rows
-                .entry(file.thread_id.clone())
-                .or_insert_with(|| db.thread(&file.thread_id).ok().flatten())
-                .clone();
-            (account.clone(), row, file)
+        let mut found = Found {
+            files: Vec::new(),
+            kinds: Vec::new(),
+            senders: Vec::new(),
+            more: false,
+        };
+        let mut files = if once {
+            let named = FileFilter {
+                name: filter.name.clone(),
+                ..Default::default()
+            };
+            db.files(&named, i64::MAX as usize)?
+        } else {
+            found.kinds = db.file_kinds(filter)?;
+            found.senders = db.file_senders(filter, SENDERS_LISTED)?;
+            db.files(filter, most + 1)?
+        };
+        if !once {
+            found.more = files.len() > most;
+            files.truncate(most);
+        }
+        found.files = files.into_iter().map(|f| (account.clone(), f)).collect();
+        Ok(found)
+    };
+    let found: Vec<Found> = sources
+        .iter()
+        .filter_map(|(account, db)| {
+            each(account, db)
+                .inspect_err(|error| eprintln!("nimbra: could not list the kept files: {error:#}"))
+                .ok()
         })
         .collect();
-    Ok(Found {
-        files,
-        kinds: db.file_kinds(filter)?,
-        senders: db.file_senders(filter, SENDERS_LISTED)?,
-        more,
-    })
+    let mut found = if once {
+        merge_once(
+            found.into_iter().flat_map(|f| f.files).collect(),
+            filter,
+            most,
+        )
+    } else {
+        merge(found, most)
+    };
+    let mut asked = HashSet::new();
+    let mut rows = Vec::new();
+    for (account, file) in &found.files {
+        if !asked.insert((account.clone(), file.thread_id.clone())) {
+            continue;
+        }
+        let db = sources
+            .iter()
+            .find(|(of, _)| of == account)
+            .map(|(_, db)| db);
+        if let Some(mut row) = db.and_then(|db| db.thread(&file.thread_id).ok().flatten()) {
+            super::mailbox::without_text(&mut row);
+            rows.push(kept::kept_mail(row, account.as_deref()));
+        } else {
+            asked.remove(&(account.clone(), file.thread_id.clone()));
+        }
+    }
+    found
+        .files
+        .retain(|(account, file)| asked.contains(&(account.clone(), file.thread_id.clone())));
+    (found, rows)
 }
 
 /// The sample mail's files, as a store would list them for `filter` (no store to read).
@@ -265,6 +388,11 @@ impl Nimbra {
         if !self.is_demo() {
             self.mails.clear();
             self.done.clear();
+            // Its rows were the mailbox left's: what was done there is undone by thread
+            // (`undo_away`).
+            self.forget_undo();
+            self.undo_in_place = None;
+            self.undo_nested = None;
             self.selected = 0;
         }
         self.files.shown.clear();
@@ -292,10 +420,141 @@ impl Nimbra {
                 if name != this.files.filter.name {
                     this.files.filter.name = name;
                     this.files.most = FILES_PAGE;
-                    this.load_files(cx);
+                    this.find_soon(cx);
                 }
             }
         }));
+    }
+
+    /// Reads the files for the name typed once it rests (`FIND_AFTER`), unless they are read
+    /// for another reason first.
+    fn find_soon(&mut self, cx: &mut Context<Self>) {
+        // What is being read is for the name before.
+        self.files.serial += 1;
+        let serial = self.files.serial;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FIND_AFTER).await;
+            this.update(cx, |this, cx| {
+                if this.files.serial == serial && this.in_files() {
+                    this.load_files(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The accounts whose files are listed, with their stores: every one on in the Space
+    /// shown (named), or the account shown (`None`).
+    fn files_sources(&self) -> Vec<(Option<String>, Arc<MailStore>)> {
+        if !self.mailbox.is_every() {
+            let db = self.db_of(&self.account_id);
+            return db.map(|db| (None, db)).into_iter().collect();
+        }
+        self.settings
+            .space_accounts()
+            .filter(|a| !self.settings.is_off(&a.id))
+            .filter_map(|a| Some((Some(a.id.clone()), self.db_of(&a.id)?)))
+            .collect()
+    }
+
+    /// Brings the files up to date from the servers: the account shown's change feed is
+    /// brought into its kept mail, as no mailbox on screen does it here (the others' is, by
+    /// their own checks), and the newest conversations kept without their messages get them,
+    /// which is what says what files they have. Then the files are listed again.
+    pub(super) fn sync_files(&mut self, cx: &mut Context<Self>) {
+        if self.is_demo() {
+            return;
+        }
+        if self.fetching() {
+            self.sync_owed = true;
+            return;
+        }
+        let check = self.checks.start(self.mailbox, &self.query);
+        let asked = Asked::now(self.changes_seen());
+        let stamp = self.tally.stamp();
+        let generation = self.account_gen;
+        let count_ids = nimbra_core::listing::count_ids(self.labels.iter().map(|l| l.id.as_str()));
+        let mut looks = Vec::new();
+        for (account, db) in self.files_sources() {
+            let account = account.unwrap_or_else(|| self.account_id.clone());
+            let Some(client) = self.client_for(Some(&account)) else {
+                continue;
+            };
+            let here = account == self.account_id;
+            // A fill under way reads the messages itself.
+            let filling = self.fills.get(&account).is_some_and(|fill| {
+                let progress = fill.progress();
+                progress.running && !progress.done
+            });
+            let count_ids = count_ids.clone();
+            let (executor, stop) = (
+                cx.background_executor().clone(),
+                self.checks.stop_for(check),
+            );
+            looks.push(async move {
+                let look = within_unless(&executor, stop, move || {
+                    use nimbra_core::mailstore::{Step, backfill_step, sync};
+                    let counts = if here {
+                        sync(&*client, &db, &count_ids)?.counts
+                    } else {
+                        None
+                    };
+                    let left = !filling && matches!(backfill_step(&*client, &db), Ok(Step::More));
+                    Ok((counts.map(|c| kept::drafts_listed(Some(&db), c)), left))
+                });
+                (account, here, look.await)
+            });
+        }
+        cx.spawn(async move |this, cx| {
+            let looked = futures::future::join_all(looks).await;
+            this.update(cx, |this, cx| {
+                if this.account_gen != generation {
+                    return;
+                }
+                let shown = this.shows_checking();
+                if !this.finish_check(check, cx) {
+                    return;
+                }
+                let (mut left, mut passed) = (Vec::new(), true);
+                for (account, here, look) in looked {
+                    match look {
+                        Ok((counts, more)) => {
+                            if here {
+                                this.check_failures = 0;
+                                this.check_passed();
+                                this.answered(&account);
+                                this.take_counts(counts.unwrap_or_default(), stamp, asked);
+                            }
+                            if more {
+                                left.push(account);
+                            }
+                        }
+                        Err(error) if here => {
+                            passed = false;
+                            this.check_failed(shown, error, cx);
+                        }
+                        // Its own checks say so.
+                        Err(_) => {}
+                    }
+                }
+                // Signed out by its answer: nothing to list.
+                if !this.in_files() || this.status != Status::Ready {
+                    return;
+                }
+                this.load_files(cx);
+                // More than a step's worth: the fill goes on (`watch_fills` lists them).
+                this.refill(&left, cx);
+                // A change seen while this was looking may have come after it. What failed
+                // waits for the next look.
+                if passed {
+                    this.keep_up(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Reads the files again as the filter asks, in the background, and shows them.
@@ -308,38 +567,16 @@ impl Nimbra {
             self.install_sample_files(cx);
             return;
         }
-        let sources: Vec<(Option<String>, Arc<MailStore>)> = if self.mailbox.is_every() {
-            self.settings
-                .space_accounts()
-                .filter(|a| !self.settings.is_off(&a.id))
-                .filter_map(|a| Some((Some(a.id.clone()), self.db_of(&a.id)?)))
-                .collect()
-        } else {
-            self.db_of(&self.account_id)
-                .map(|db| (None, db))
-                .into_iter()
-                .collect()
-        };
+        let sources = self.files_sources();
+        let once = self.mailbox.is_every() && self.look.deduplicate_mail;
         self.files.loading = true;
         cx.spawn(async move |this, cx| {
-            let found = cx
-                .background_spawn(async move {
-                    let found = sources
-                        .iter()
-                        .filter_map(|(account, db)| {
-                            read(account.clone(), db, &filter, most)
-                                .inspect_err(|error| {
-                                    eprintln!("nimbra: could not list the kept files: {error:#}")
-                                })
-                                .ok()
-                        })
-                        .collect();
-                    merge(found, most)
-                })
+            let (found, rows) = cx
+                .background_spawn(async move { read(&sources, &filter, most, once) })
                 .await;
             this.update(cx, |this, cx| {
                 if this.files.serial == serial && this.in_files() {
-                    this.install_files(found, cx);
+                    this.install_files(found, rows, cx);
                 }
             })
             .ok();
@@ -348,57 +585,132 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// Puts what was read on screen: each conversation once in `mails`, the open one kept
-    /// open.
-    fn install_files(&mut self, found: Found, cx: &mut Context<Self>) {
+    /// Puts what was read on screen, as `install` does a listing: each conversation once in
+    /// `mails`, with the messages already here; the open one kept open; what was changed
+    /// here and is not kept yet left out; and what was cleared here kept, with its files,
+    /// for Undo.
+    fn install_files(&mut self, found: Found, mut fresh: Vec<Mail>, cx: &mut Context<Self>) {
+        let shown = self.account_id.clone();
+        let key = |account: Option<&str>, thread: &str| -> ThreadKey {
+            (thread.to_string(), account.unwrap_or(&shown).to_string())
+        };
+        let mail_key = |m: &Mail| key(m.account.as_deref(), m.id.as_deref().unwrap_or_default());
+        let cleared: HashSet<ThreadKey> = self
+            .history
+            .iter()
+            .filter_map(|&row| self.mails.get(row))
+            .map(mail_key)
+            .collect();
+        // Not `listed`: a filter leaves conversations out too.
+        self.pending.apply(
+            self.mailbox,
+            &shown,
+            &mut fresh,
+            false,
+            |m| cleared.contains(&mail_key(m)),
+            |m| m.account.clone().unwrap_or_else(|| shown.clone()),
+            |a| spaces::in_shown_space(&self.settings, a),
+        );
+        self.leave_out_gone(&mut fresh);
+        let listed: HashSet<ThreadKey> = fresh.iter().map(mail_key).collect();
+        let relisted = crate::listing::relist(
+            &self.mails,
+            fresh,
+            &self.history,
+            |m| {
+                let elsewhere = m.account.as_deref().filter(|account| *account != shown);
+                (message_window::key(m), elsewhere)
+            },
+            |m| m.timestamp_ms,
+        );
+        let now = |row: usize| relisted.moved.get(row).copied().flatten();
+        let aimed = (!self.aimless()).then_some(self.selected);
         let open = self
             .mails
             .get(self.selected)
-            .map(|m| self.thread_key(m))
-            .filter(|_| !self.reader_idle);
-        let mut mails: Vec<Mail> = Vec::new();
-        let mut rows: HashMap<(Option<String>, String), usize> = HashMap::new();
-        let mut shown = Vec::new();
-        for (account, row, file) in found.files {
-            let Some(row) = row else { continue };
-            let key = (account.clone(), file.thread_id.clone());
-            let at = *rows.entry(key).or_insert_with(|| {
-                mails.push(kept::kept_mail(row, account.as_deref()));
-                mails.len() - 1
-            });
-            let (time, age) = crate::data::format_time(file.date_ms);
-            shown.push(FileRow {
-                account,
-                file,
-                row: at,
-                time,
-                age,
-            });
+            .filter(|m| m.loaded && !self.reader_waits())
+            .cloned();
+        self.mails = crate::data::merge(&self.mails, relisted.list);
+        // Changed since: the reader shows what it had until it is read again.
+        if let Some(open) = open
+            && now(self.selected).is_some_and(|row| !self.mails[row].loaded)
+        {
+            self.held = Some(open);
         }
-        self.mails = mails;
+        for &position in relisted.back.iter().rev() {
+            self.forget_cleared(position, cx);
+        }
+        self.history = self.history.iter().filter_map(|&row| now(row)).collect();
         self.done = vec![false; self.mails.len()];
+        for &row in &self.history {
+            self.done[row] = true;
+        }
         // Rows of the list before: none of them is a row of this one.
         self.back.clear();
         self.forward.clear();
         self.picked.clear();
         self.pick_end = None;
-        self.files.shown = shown;
+
+        let rows: HashMap<ThreadKey, usize> = self
+            .mails
+            .iter()
+            .enumerate()
+            .map(|(row, m)| (mail_key(m), row))
+            .collect();
+        let row_of = |account: &Option<String>, file: &KeptFile| {
+            rows.get(&key(account.as_deref(), &file.thread_id)).copied()
+        };
+        let before = std::mem::take(&mut self.files.shown);
+        self.files.shown = found
+            .files
+            .into_iter()
+            .filter_map(|(account, file)| {
+                let row = row_of(&account, &file)?;
+                let (time, age) = crate::data::format_time(file.date_ms);
+                Some(FileRow {
+                    account,
+                    file,
+                    row,
+                    time,
+                    age,
+                })
+            })
+            .collect();
+        self.files.shown.extend(before.into_iter().filter_map(|f| {
+            let of = key(f.account.as_deref(), &f.file.thread_id);
+            let row = row_of(&f.account, &f.file)
+                .filter(|_| cleared.contains(&of) && !listed.contains(&of))?;
+            Some(FileRow { row, ..f })
+        }));
+        self.files
+            .shown
+            .sort_by_key(|f| std::cmp::Reverse(f.file.date_ms));
         self.files.kinds = found.kinds;
         self.files.senders = found.senders;
         self.files.more = found.more;
         self.files.loading = false;
-        let mut cursor = self.files.cursor.clone();
         self.files.picked.retain(|k| self_has(&self.files.shown, k));
-        if cursor
-            .as_ref()
-            .is_some_and(|k| !self_has(&self.files.shown, k))
-        {
-            cursor = None;
+        let gone = |k: &mut FileKey| !self_has(&self.files.shown, k);
+        self.files.cursor.take_if(gone);
+        match aimed.and_then(now).filter(|&row| !self.done[row]) {
+            Some(row) => self.selected = row,
+            None => {
+                // The conversation the keys were on is not listed any more: none is until
+                // another is chosen, never the one now in its place.
+                if aimed.is_some() {
+                    self.reader_idle = true;
+                    self.list_cursor = false;
+                    self.files.cursor = None;
+                    self.show_list(true, cx);
+                }
+                let listed = self.listed_files();
+                self.selected = self
+                    .file_at_cursor(&listed)
+                    .or(listed.first().copied())
+                    .map_or(0, |k| self.files.shown[k].row);
+            }
         }
-        self.files.cursor = cursor;
-        self.selected = open
-            .and_then(|(key, account)| self.row_of(&key, &account))
-            .unwrap_or(0);
+        self.load_selected(cx);
         cx.notify();
     }
 
@@ -479,13 +791,41 @@ impl Nimbra {
         }
     }
 
-    /// The row of the file the keys are on, among those listed.
+    /// The row of the file the keys are on, among those listed: always one of the
+    /// conversation they act on (`selected`), while they are on one, so what is lit is what
+    /// a key changes. Another file of it when that is not the one chosen last (the next
+    /// conversation, once one is cleared).
     pub(super) fn file_at_cursor(&self, listed: &[usize]) -> Option<usize> {
-        let cursor = self.files.cursor.as_ref()?;
-        listed
-            .iter()
-            .copied()
-            .find(|&k| self.files.shown[k].key() == *cursor)
+        let row = |k: usize| self.files.shown[k].row;
+        let chosen = self.files.cursor.as_ref().and_then(|cursor| {
+            let mut listed = listed.iter().copied();
+            listed.find(|&k| self.files.shown[k].key() == *cursor)
+        });
+        if self.aimless() {
+            return chosen;
+        }
+        chosen
+            .filter(|&k| row(k) == self.selected)
+            .or_else(|| listed.iter().copied().find(|&k| row(k) == self.selected))
+    }
+
+    /// Puts the keys on file `k`, and on its conversation with it, not marked read.
+    fn aim_at_file(&mut self, k: usize, cx: &mut Context<Self>) {
+        self.target_file(k);
+        let row = self.files.shown[k].row;
+        if row != self.selected {
+            self.open(row);
+            self.load_selected(cx);
+        }
+    }
+
+    /// `aim` in Files: the file chosen last, or the first, lights (no split) or opens.
+    pub(super) fn aim_in_files(&mut self, cx: &mut Context<Self>) {
+        let listed = self.listed_files();
+        if let Some(k) = self.file_at_cursor(&listed).or(listed.first().copied()) {
+            self.open_file(k, cx);
+            self.reveal_row.set(true);
+        }
     }
 
     /// Shift with Up or Down in Files: picks the files from the one the keys are on to one
@@ -500,7 +840,7 @@ impl Nimbra {
             .and_then(|k| listed.iter().position(|&x| x == k))
         else {
             // None yet: the first file, as J starts there.
-            self.files.cursor = Some(self.files.shown[listed[0]].key());
+            self.aim_at_file(listed[0], cx);
             self.files.picked = HashSet::from([self.files.shown[listed[0]].key()]);
             self.files.pick_end = None;
             cx.notify();
@@ -523,6 +863,7 @@ impl Nimbra {
             .map(|p| self.files.shown[listed[p]].key())
             .collect();
         self.files.pick_end = Some(self.files.shown[listed[end]].key());
+        self.aim_at_file(listed[open], cx);
         self.list_cursor = true;
         self.reveal_row.set(true);
         cx.notify();
@@ -556,7 +897,7 @@ impl Nimbra {
         let Some(k) = self.file_at_cursor(&listed).or(listed.first().copied()) else {
             return true;
         };
-        self.files.cursor = Some(self.files.shown[k].key());
+        self.aim_at_file(k, cx);
         self.list_cursor = true;
         self.reveal_row.set(true);
         let what = space_fetch(
@@ -568,11 +909,9 @@ impl Nimbra {
         true
     }
 
-    /// A file chosen: its conversation opens at the message it came in (`show_file`).
-    fn open_file(&mut self, k: usize, cx: &mut Context<Self>) {
-        let Some(file) = self.files.shown.get(k).cloned() else {
-            return;
-        };
+    /// The keys are on file `k`, and its card is the one the reader outlines.
+    fn target_file(&mut self, k: usize) {
+        let file = &self.files.shown[k];
         self.files.cursor = Some(file.key());
         // Its Message-ID too, which tells it where the message moved since.
         let mut target = file.file.attachment.clone();
@@ -580,10 +919,18 @@ impl Nimbra {
             target.rfc_message_id = Some(file.file.message_id.clone());
         }
         self.files.target = Some(target);
+    }
+
+    /// A file chosen: its conversation opens at the message it came in (`show_file`).
+    fn open_file(&mut self, k: usize, cx: &mut Context<Self>) {
+        let Some(row) = self.files.shown.get(k).map(|f| f.row) else {
+            return;
+        };
+        self.target_file(k);
         self.picked.clear();
         self.list_cursor = true;
-        let again = file.row == self.selected && !self.reader_idle;
-        self.open(file.row);
+        let again = row == self.selected && !self.reader_idle;
+        self.open(row);
         if self.list_fills() {
             self.load_selected(cx);
         } else {
@@ -591,7 +938,7 @@ impl Nimbra {
         }
         // Already open: `open_found` is not called again for it.
         if again {
-            self.show_file(file.row);
+            self.show_file(row);
         }
         cx.notify();
     }
@@ -653,7 +1000,7 @@ impl Nimbra {
         };
         if modifiers.platform || modifiers.control {
             // The keys go on from it: Shift with Up or Down picks on from here.
-            self.files.cursor = Some(key.clone());
+            self.aim_at_file(k, cx);
             self.files.pick_end = None;
             if !self.files.picked.remove(&key) {
                 self.files.picked.insert(key);
@@ -687,8 +1034,9 @@ impl Nimbra {
     }
 
     /// Saves every picked file together: in the folder Save uses, or one asked for once;
-    /// the folder shown after, and how many were saved said.
-    fn save_picked(&mut self, cx: &mut Context<Self>) {
+    /// the folder shown after, and how many were saved said. One that fails (each has the
+    /// time a single Save has) does not stop the others: it stays picked, and is said.
+    pub(super) fn save_picked(&mut self, cx: &mut Context<Self>) {
         let mut jobs = Vec::new();
         for f in &self.files.shown {
             if !self.files.picked.contains(&f.key()) {
@@ -703,7 +1051,7 @@ impl Nimbra {
                 cx.notify();
                 return;
             };
-            jobs.push((client, f.file.attachment.clone()));
+            jobs.push((f.key(), client, f.file.attachment.clone()));
         }
         if jobs.is_empty() {
             return;
@@ -743,33 +1091,47 @@ impl Nimbra {
                 (crate::saving::Place::Ask(_), None) => return,
             };
             let folder = crate::saving::folder_name(&dir);
-            let result = within(cx.background_executor(), move || {
-                let mut last = None;
-                for (client, att) in &jobs {
-                    let bytes = reading::download_attachment(&**client, att)?;
-                    last = Some(reading::save_new(
-                        &dir,
-                        &mail::safe_file_name(&att.name),
-                        &bytes,
-                    )?);
-                }
-                Ok((jobs.len(), last))
-            })
-            .await;
-            this.update(cx, |this, cx| {
+            let (mut saved, mut last, mut failed) = (0, None, None);
+            for (key, client, att) in jobs {
+                let (name, dir) = (mail::safe_file_name(&att.name), dir.clone());
+                let as_named = name.clone();
+                let result = within(cx.background_executor(), move || {
+                    let bytes = reading::download_attachment(&*client, &att)?;
+                    // Given up on meanwhile: said as failed, so not saved either.
+                    nimbra_core::quota::go_on()?;
+                    reading::save_new(&dir, &as_named, &bytes)
+                })
+                .await;
                 match result {
-                    Ok((n, last)) => {
-                        if cfg!(all(target_os = "macos", not(test)))
-                            && let Some(last) = last
-                        {
-                            cx.reveal_path(&last);
+                    Ok(path) => {
+                        saved += 1;
+                        last = Some(path);
+                        let kept = this.update(cx, |this, cx| {
+                            this.files.picked.remove(&key);
+                            cx.notify();
+                        });
+                        if kept.is_err() {
+                            return;
                         }
-                        this.files.picked.clear();
-                        this.notice = Some(t!("files-saved", n = n, folder = &folder));
                     }
                     Err(error) => {
-                        this.say_failure(t!("reading-download-failed", error = error.to_string()))
+                        failed.get_or_insert_with(|| format!("{name}: {error}"));
                     }
+                }
+            }
+            this.update(cx, |this, cx| {
+                if cfg!(all(target_os = "macos", not(test)))
+                    && let Some(last) = last
+                {
+                    cx.reveal_path(&last);
+                }
+                let done = (saved > 0).then(|| t!("files-saved", n = saved, folder = &folder));
+                match failed.map(|error| t!("reading-download-failed", error = error)) {
+                    None => this.notice = done,
+                    Some(failed) => this.say_failure(match done {
+                        Some(done) => format!("{done} {failed}").into(),
+                        None => failed,
+                    }),
                 }
                 cx.notify();
             })
@@ -1128,6 +1490,7 @@ impl Nimbra {
             slots.extend((2..6).map(Slot::Waiting));
         }
         let cursor = self.file_at_cursor(&listed);
+        let listening = window.is_a11y_active();
         let view_h = from_screen(self.list_scroll.bounds().size.height);
         if view_h > 0.
             && self.reveal_row.replace(false)
@@ -1262,7 +1625,7 @@ impl Nimbra {
                         .aria_level(2)
                         .child(overline(age.heading(), t.faint))
                         .into_any_element(),
-                    Slot::Row(k) => self.file_row(t, k, cursor == Some(k), cx),
+                    Slot::Row(k) => self.file_row(t, k, cursor == Some(k), listening, cx),
                     _ => div()
                         .h(dp(FILE_ROW_H))
                         .mx(dp(4.))
@@ -1404,8 +1767,17 @@ impl Nimbra {
     }
 
     /// One file's row: its card's tile, its name, who sent it and in what, when and how
-    /// big; Quick Look and Save in their place while pointed at.
-    fn file_row(&self, t: &Theme, k: usize, at: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// big; Quick Look and Save in their place while pointed at, and on the row the keys are
+    /// on. `listening`: a screen reader is on, and has them on every row, clear, as the
+    /// list's quick actions are.
+    fn file_row(
+        &self,
+        t: &Theme,
+        k: usize,
+        at: bool,
+        listening: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let f = &self.files.shown[k];
         let (glyph, tint) = reading::file_look(&f.file.attachment.name, &f.file.attachment.mime);
         let open = at && self.file_lit(f.row);
@@ -1549,8 +1921,25 @@ impl Nimbra {
                             ),
                     ),
             )
-            .child(if hovered {
+            .child(if hovered || open {
                 buttons.into_any_element()
+            } else if listening {
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(meta)
+                    .child(
+                        div()
+                            .absolute()
+                            .right_0()
+                            .top_0()
+                            .bottom_0()
+                            .flex()
+                            .items_center()
+                            .opacity(0.)
+                            .child(buttons),
+                    )
+                    .into_any_element()
             } else {
                 meta.into_any_element()
             })
@@ -1559,7 +1948,7 @@ impl Nimbra {
 }
 
 /// Whether a file with this key is among those shown.
-fn self_has(shown: &[FileRow], key: &(Option<String>, String, String)) -> bool {
+fn self_has(shown: &[FileRow], key: &FileKey) -> bool {
     shown.iter().any(|f| f.key() == *key)
 }
 
@@ -1621,7 +2010,7 @@ mod tests {
             }],
             files: files
                 .into_iter()
-                .map(|f| (Some(account.to_string()), None, f))
+                .map(|f| (Some(account.to_string()), f))
                 .collect(),
             more,
         }
@@ -1646,17 +2035,26 @@ mod tests {
             ],
             false,
         );
+        let all: Vec<_> = a.files.iter().chain(&b.files).cloned().collect();
+        let names = |found: &Found| -> Vec<String> {
+            let names = found.files.iter().map(|(_, f)| f.attachment.name.clone());
+            names.collect()
+        };
+        // Counted as they are listed: each once.
+        let once = merge_once(all, &FileFilter::default(), 10);
+        assert_eq!(names(&once), ["plan.pdf", "mid.pdf", "old.pdf"]);
+        assert_eq!(once.kinds, [(FileKind::Pdf, 3)]);
+        assert_eq!(once.senders.len(), 1);
+        assert_eq!(once.senders[0].files, 3);
+        assert!(!once.more);
+        // Combine duplicate emails off: each account's, and counted so.
         let merged = merge(vec![a, b], 10);
-        let names: Vec<_> = merged
-            .files
-            .iter()
-            .map(|(_, _, f)| f.attachment.name.as_str())
-            .collect();
-        assert_eq!(names, ["plan.pdf", "mid.pdf", "old.pdf"]);
+        assert_eq!(
+            names(&merged),
+            ["plan.pdf", "Plan.PDF", "mid.pdf", "old.pdf"]
+        );
         assert_eq!(merged.kinds, [(FileKind::Pdf, 4)]);
-        assert_eq!(merged.senders.len(), 1);
         assert_eq!(merged.senders[0].files, 4);
-        assert!(!merged.more);
     }
 
     #[test]
@@ -1681,9 +2079,57 @@ mod tests {
             ],
             true,
         );
+        let once = merge_once(b.files.clone(), &FileFilter::default(), 10);
+        assert_eq!(once.files.len(), 2);
         let merged = merge(vec![b], 10);
         assert_eq!(merged.files.len(), 2);
         assert!(merged.more);
+    }
+
+    #[test]
+    fn files_counted_once_follow_the_kind_and_the_sender_picked() {
+        // Sent from one account to the other: yours here, from you by address there.
+        let mut sent = file("<1@x>", "plan.pdf", 30, FileKind::Pdf);
+        sent.own = true;
+        let all = vec![
+            (Some("a".to_string()), sent),
+            (
+                Some("b".to_string()),
+                file("<1@x>", "plan.pdf", 30, FileKind::Pdf),
+            ),
+            (
+                Some("b".to_string()),
+                file("<2@x>", "photo.png", 20, FileKind::Image),
+            ),
+        ];
+        let ask = |kinds: &[FileKind], from: Option<FileFrom>| {
+            let filter = FileFilter {
+                kinds: kinds.to_vec(),
+                from,
+                name: String::new(),
+            };
+            let found = merge_once(all.clone(), &filter, 10);
+            let senders: Vec<_> = found.senders.iter().map(|s| s.files).collect();
+            (found.files.len(), found.kinds, senders)
+        };
+        let both = vec![(FileKind::Image, 1), (FileKind::Pdf, 1)];
+        let sorted = |mut kinds: Vec<(FileKind, usize)>| {
+            kinds.sort_by_key(|(k, _)| both.iter().position(|(b, _)| b == k));
+            kinds
+        };
+        let (files, kinds, senders) = ask(&[], None);
+        assert_eq!(
+            (files, sorted(kinds), senders),
+            (2, both.clone(), vec![1, 2])
+        );
+        let (files, kinds, senders) = ask(&[FileKind::Pdf], None);
+        assert_eq!(
+            (files, sorted(kinds), senders),
+            (1, both.clone(), vec![1, 1])
+        );
+        let ana = FileFrom::Address("Ana@example.com".into());
+        assert_eq!(ask(&[], Some(ana)).0, 2);
+        assert_eq!(ask(&[], Some(FileFrom::Me)).0, 1);
     }
 
     #[test]

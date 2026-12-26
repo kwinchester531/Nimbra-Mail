@@ -70,7 +70,7 @@ pub struct FilesIn {
 pub struct FilesOut {
     /// Newest first.
     pub files: Vec<FileOut>,
-    /// Accounts whose mail isn't open in Nimbra yet, and so weren't looked at.
+    /// Accounts that weren't looked at, or not at all their mail yet, and why.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
     pub note: &'static str,
@@ -168,8 +168,23 @@ impl Tools {
                     continue;
                 };
                 let filter = filter.clone();
-                let found = blocking(move || kept.files(&filter, most)).await?;
-                files.extend(found.into_iter().map(|f| (linked.email.clone(), f)));
+                let found = blocking(move || {
+                    let settled = kept.files_settled()?;
+                    Ok((settled, kept.files(&filter, most)?))
+                })
+                .await;
+                match found {
+                    Ok((settled, found)) => {
+                        if !settled {
+                            errors.push(format!(
+                                "{}: the files of its older mail aren't all listed yet, so some may be missing",
+                                linked.email
+                            ));
+                        }
+                        files.extend(found.into_iter().map(|f| (linked.email.clone(), f)));
+                    }
+                    Err(why) => errors.push(format!("{}: {why}", linked.email)),
+                }
             }
             // Every account's together, newest first.
             files.sort_by_key(|f| std::cmp::Reverse(f.1.date_ms));

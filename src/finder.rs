@@ -2766,6 +2766,8 @@ impl Nimbra {
         }
         self.search_words = read_query(&query).map_or_else(Vec::new, |q| found_words(&q));
         self.query = sent_query(&query, self.search_anywhere);
+        // Before the list goes, as on the way to a mailbox (`enter_mailbox`).
+        self.keep_undo_away();
         self.mailbox = view;
         self.back.clear();
         self.forward.clear();

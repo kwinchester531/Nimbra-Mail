@@ -328,7 +328,7 @@ impl Nimbra {
         self.sample_spaces_left.remove(id);
         self.show_space(id);
         self.save_settings(cx);
-        // Undo is of the Space left's rows, as a switch of mailbox forgets it.
+        // Undo is of the Space left's rows.
         self.forget_undo();
         self.picked.clear();
         self.account_id = account;

@@ -1240,6 +1240,14 @@ async fn assistants_find_files_in_kept_mail_by_kind_sender_and_name() {
             .map(|f| f["name"].as_str().unwrap().to_string())
             .collect()
     };
+    // Mail kept from before the index is not all in it yet: said, not left to look whole.
+    let partial = structured(&search(json!({"account": "work@example.com"})).await);
+    assert_eq!(names(&partial).len(), 3);
+    assert_eq!(partial["errors"].as_array().map(Vec::len), Some(1));
+    let settling = kept.clone();
+    tokio::task::spawn_blocking(move || while settling.settle_files(100).unwrap() > 0 {})
+        .await
+        .unwrap();
     // Everything, newest first; the account whose mail isn't open is said, not hidden.
     let all = structured(&search(json!({})).await);
     assert_eq!(

@@ -161,8 +161,9 @@ fn files_lists_the_kept_files_newest_first_filters_them_and_opens_one_at_its_mes
     nimbra.update(cx, |n, cx| n.show_all_files(cx));
     listed(&nimbra, cx, 3);
 
-    // J opens the first file's conversation, then the next; its card is the one outlined.
-    nimbra.update(cx, |n, cx| n.files_step(1, cx));
+    // K opens the first file's conversation, from the plan's (opened by going back above),
+    // then J the next; its card is the one outlined.
+    nimbra.update(cx, |n, cx| n.files_step(-1, cx));
     nimbra.update(cx, |n, cx| n.files_step(1, cx));
     cx.run_until_parked();
     nimbra.read_with(cx, |n, _| {
@@ -276,4 +277,281 @@ fn a_launch_left_on_files_lists_them_rather_than_waiting_on_the_loading_screen()
     }
     nimbra.update(cx, |n, cx| n.refresh(cx));
     listed(&nimbra, cx, 1);
+}
+
+/// `servers` launched with everything they have kept here, Files not opened yet.
+fn all_kept<'a>(
+    app: &'a mut gpui::TestAppContext,
+    servers: &[Arc<Fake>],
+) -> (
+    super::app_tests::OneApp,
+    Vec<String>,
+    Entity<Nimbra>,
+    &'a mut gpui::VisualTestContext,
+) {
+    let (one, ids, nimbra, cx) = launched_after(app, servers, |_| {
+        let mut settings = crate::settings::load();
+        settings.keep_mail = nimbra_core::mailstore::Window::Everything;
+        crate::settings::save(&settings).expect("the tests' settings");
+        crate::settings::flush();
+    });
+    let done = |n: &Nimbra| {
+        let done = |id| n.fills.get(id).is_some_and(|fill| fill.progress().done);
+        ids.iter().all(done)
+    };
+    for _ in 0..600 {
+        if nimbra.read_with(cx, |n, _| done(n)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        wait(cx, Duration::from_secs(1));
+    }
+    assert!(nimbra.read_with(cx, |n, _| done(n)), "all kept");
+    (one, ids, nimbra, cx)
+}
+
+/// A photo, a plan and a budget, newest first, in three conversations of the Inbox, and a
+/// newer one with no file.
+fn three_files() -> Arc<Fake> {
+    let fake = Fake::new("me@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut note = Fake::thread("t-note", &["INBOX"], now - 60_000);
+    note.has_attachments = Some(false);
+    fake.add(note);
+    for (id, minutes, name) in [
+        ("t-photo", 10, "photo.png"),
+        ("t-plan", 30, "Plan.pdf"),
+        ("t-old", 60, "budget.xlsx"),
+    ] {
+        with_file(
+            &fake,
+            id,
+            &["INBOX"],
+            minutes,
+            file(name, "", &format!("{id}-1")),
+        );
+    }
+    fake
+}
+
+/// The threads archived, trashed or put back on the server, in order.
+fn moved(fake: &Fake) -> Vec<(String, String)> {
+    let mut asked = fake.asked();
+    asked.retain(|(_, what)| !what.starts_with("Mark"));
+    asked
+}
+
+fn did(thread: &str, what: &str) -> (String, String) {
+    (thread.into(), what.into())
+}
+
+/// The conversation a key acts on, and the one of the file lit in the list.
+fn on_and_lit(
+    nimbra: &Entity<Nimbra>,
+    cx: &mut gpui::VisualTestContext,
+) -> (Option<String>, Option<String>) {
+    nimbra.read_with(cx, |n, _| {
+        let id = |row: usize| n.mails[row].id.clone();
+        let lit = n.file_at_cursor(&n.listed_files());
+        let lit = lit.map(|k| n.files.shown[k].row).filter(|&r| n.file_lit(r));
+        (
+            (!n.aimless()).then(|| id(n.selected)).flatten(),
+            lit.and_then(id),
+        )
+    })
+}
+
+#[test]
+fn undo_in_files_takes_back_what_was_done_and_nothing_else() {
+    let fake = three_files();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = all_kept(&mut app, std::slice::from_ref(&fake));
+    // Archived in the Inbox, taken back from Files, which does not list it.
+    nimbra.update(cx, |n, cx| {
+        n.select_mailbox_now(View::Inbox, cx);
+        n.selected = n.row_of("t-note", &n.account_id.clone()).expect("listed");
+        n.open_selected(cx);
+        n.mark_done(cx);
+        n.select_mailbox(View::Files, cx);
+    });
+    listed(&nimbra, cx, 3);
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    let first = [did("t-note", "Archive"), did("t-note", "Unarchive")];
+    assert_eq!(moved(&fake), first);
+    listed(&nimbra, cx, 3);
+
+    // Trashed in Files, which is read again before Undo: with other rows, and with none.
+    nimbra.update(cx, |n, cx| {
+        n.click_file(1, gpui::Modifiers::default(), cx);
+        n.remove_selected(mail::Change::Trash, cx);
+        n.files.filter.name = "budget".into();
+        n.load_files(cx);
+    });
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| {
+        assert_eq!(n.listed_files().len(), 1);
+        n.undo(cx);
+        n.show_all_files(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        moved(&fake)[2..],
+        [did("t-plan", "Trash"), did("t-plan", "Untrash")]
+    );
+    nimbra.read_with(cx, |n, _| assert_eq!(n.listed_files().len(), 3));
+}
+
+#[test]
+fn the_file_lit_is_of_the_conversation_a_key_acts_on() {
+    let fake = three_files();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = all_kept(&mut app, std::slice::from_ref(&fake));
+    let same = |id: &str| (Some(id.to_string()), Some(id.to_string()));
+    nimbra.update(cx, |n, cx| {
+        n.look.no_split = true;
+        n.reset_list();
+        n.select_mailbox(View::Files, cx);
+    });
+    listed(&nimbra, cx, 3);
+    assert_eq!(on_and_lit(&nimbra, cx), (None, None));
+    // No split: J lights the second, and it stays the one as the files are read again.
+    nimbra.update(cx, |n, cx| {
+        n.files_step(1, cx);
+        n.files_step(1, cx);
+    });
+    assert_eq!(on_and_lit(&nimbra, cx), same("t-plan"));
+    nimbra.update(cx, |n, cx| n.load_files(cx));
+    cx.run_until_parked();
+    assert_eq!(on_and_lit(&nimbra, cx), same("t-plan"));
+    // Ctrl-click (⌘) moves the keys to the file it picks.
+    let ctrl = gpui::Modifiers {
+        control: true,
+        ..Default::default()
+    };
+    nimbra.update(cx, |n, cx| n.click_file(2, ctrl, cx));
+    assert_eq!(on_and_lit(&nimbra, cx), same("t-old"));
+    // Space too, and Trash takes what is lit; the next is lit after.
+    nimbra.update(cx, |n, cx| n.files_look(cx));
+    assert_eq!(on_and_lit(&nimbra, cx), same("t-old"));
+    nimbra.update(cx, |n, cx| n.remove_selected(mail::Change::Trash, cx));
+    cx.run_until_parked();
+    assert_eq!(moved(&fake), [did("t-old", "Trash")]);
+    assert_eq!(on_and_lit(&nimbra, cx), same("t-plan"));
+}
+
+#[test]
+fn files_read_again_keep_the_open_conversation_and_leave_out_what_went() {
+    let fake = three_files();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = all_kept(&mut app, std::slice::from_ref(&fake));
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Files, cx));
+    listed(&nimbra, cx, 3);
+    // Listed without their messages' text; the one opened reads its own.
+    nimbra.read_with(cx, |n, _| assert!(n.mails.iter().all(|m| !m.loaded)));
+    nimbra.update(cx, |n, cx| n.click_file(1, gpui::Modifiers::default(), cx));
+    cx.run_until_parked();
+    let open = |n: &Nimbra| (n.mails[n.selected].id.clone(), n.mails[n.selected].loaded);
+    let plan = (Some("t-plan".to_string()), true);
+    nimbra.read_with(cx, |n, _| assert_eq!(open(n), plan));
+    // Trashed a moment ago elsewhere here, and not kept so yet: left out.
+    nimbra.update(cx, |n, cx| {
+        let account = n.account_id.clone();
+        n.pending.remove(View::AllMail, &account, "t-photo");
+        n.pending.remove(View::Files, &account, "t-photo");
+        n.load_files(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(names(&nimbra, cx), ["Plan.pdf", "budget.xlsx"]);
+    // Still open, its messages here all along.
+    nimbra.read_with(cx, |n, _| {
+        assert_eq!(open(n), plan);
+        assert!(!n.reader_idle);
+    });
+    // A filter without it: the reader waits, rather than show the conversation in its place.
+    nimbra.update(cx, |n, cx| {
+        n.files.filter.name = "budget".into();
+        n.load_files(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(names(&nimbra, cx), ["budget.xlsx"]);
+    assert_eq!(on_and_lit(&nimbra, cx), (None, None));
+    nimbra.read_with(cx, |n, _| assert!(n.reader_idle));
+}
+
+#[test]
+fn new_mail_brings_its_files_while_files_is_open() {
+    let fake = three_files();
+    let other = Fake::new("home@example.com");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = all_kept(&mut app, &[fake.clone(), other]);
+    for (view, id, name) in [
+        (View::Files, "t-new", "new.pdf"),
+        (View::every(View::Files), "t-newer", "newer.pdf"),
+    ] {
+        let had = match view {
+            View::Files => 3,
+            _ => 4,
+        };
+        nimbra.update(cx, |n, cx| n.select_mailbox(view, cx));
+        listed(&nimbra, cx, had);
+        with_file(&fake, id, &["INBOX"], 0, file(name, "", &format!("{id}-1")));
+        *fake.changes.lock().unwrap() = mail::Changes {
+            latest: id.into(),
+            threads: vec![id.into()],
+            ..Default::default()
+        };
+        // As the shown account's change feed says so.
+        nimbra.update(cx, |n, cx| {
+            n.sync_owed = true;
+            n.keep_up(cx);
+        });
+        cx.run_until_parked();
+        let now = names(&nimbra, cx);
+        assert_eq!((now.len(), now[0].as_str()), (had + 1, name));
+    }
+}
+
+#[test]
+fn save_all_goes_on_past_a_file_that_fails_and_keeps_it_picked() {
+    let fake = three_files();
+    let other = Fake::new("home@example.com");
+    // The newest, so the first asked for.
+    with_file(
+        &other,
+        "t-lost",
+        &["INBOX"],
+        1,
+        file("lost.pdf", "", "t-lost-1"),
+    );
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = all_kept(&mut app, &[fake.clone(), other.clone()]);
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::every(View::Files), cx));
+    listed(&nimbra, cx, 4);
+    let folder = crate::folders::sandbox().join("cache").join("saved-files");
+    std::fs::create_dir_all(&folder).expect("a folder to save in");
+    other
+        .offline
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    nimbra.update(cx, |n, cx| {
+        n.save_to = crate::saving::SaveTo {
+            folder: Some(folder.clone()),
+            ask: false,
+        };
+        n.files.picked = n.files.shown.iter().map(|f| f.key()).collect();
+        n.save_picked(cx);
+    });
+    cx.run_until_parked();
+    let mut saved: Vec<String> = std::fs::read_dir(&folder)
+        .expect("the folder")
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    saved.sort();
+    assert_eq!(saved, ["Plan.pdf", "budget.xlsx", "photo.png"]);
+    nimbra.read_with(cx, |n, _| {
+        let left: Vec<_> = n.files.picked.iter().map(|k| k.2.as_str()).collect();
+        assert_eq!(left, ["lost.pdf"]);
+        let said = n.notice.clone().expect("said");
+        assert!(said.contains('3') && said.contains("lost.pdf"), "{said}");
+    });
 }
