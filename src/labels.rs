@@ -1172,16 +1172,102 @@ impl Nimbra {
     /// message in no folder goes to Archive, which not every server has or lets be made.
     pub(super) fn unlabel_undone(&mut self, account: &str, id: &str, cx: &mut Context<Self>) {
         let key = (id.to_string(), account.to_string());
-        let Some(label) = self.unlabelling.remove(&key) else {
+        let Some((label, part)) = self.unlabelling.remove(&key) else {
             return;
         };
         // Moved there again meanwhile: it stays.
         if self.moved.get(&key) == Some(&label) {
             return;
         }
-        if let Some(client) = self.client_for(Some(account)) {
-            drop(self.unlabel(client, key.1, vec![key.0], label, cx));
+        // Undone before it was known, which it is by now.
+        let part = part.or_else(|| self.moved_part.remove(&key).flatten());
+        let ids = part.unwrap_or_else(|| vec![key.0]);
+        self.unlabel_moved(account, ids, label, cx);
+    }
+
+    /// Takes the label a move put on off `ids` again: the thread, or the messages the move
+    /// put there (`moved_part`), of which there may be none.
+    pub(super) fn unlabel_moved(
+        &mut self,
+        account: &str,
+        ids: Vec<String>,
+        label: String,
+        cx: &mut Context<Self>,
+    ) {
+        if ids.is_empty() {
+            return;
         }
+        if let Some(client) = self.client_for(Some(account)) {
+            drop(self.unlabel(client, account.to_string(), ids, label, cx));
+        }
+    }
+
+    /// Asks which messages of `threads` are not in `label` yet, before a move puts them all
+    /// there (`moved_part`). Over once that is known; `None` when there is nothing to ask.
+    fn filed_before(
+        &mut self,
+        account: &str,
+        threads: Vec<String>,
+        label: &str,
+        after: Option<super::mailbox::Over>,
+        cx: &mut Context<Self>,
+    ) -> Option<super::mailbox::Over> {
+        // A message listed on its own was in it whole: the move puts nothing there.
+        let (messages, threads): (Vec<String>, Vec<String>) = threads
+            .into_iter()
+            .partition(|id| mail::message_row(id).is_some());
+        for message in messages {
+            self.moved_part
+                .insert((message, account.to_string()), Some(Vec::new()));
+        }
+        let client = self
+            .client_for(Some(account))
+            .filter(|_| !threads.is_empty())?;
+        for thread in &threads {
+            self.moved_part
+                .insert((thread.clone(), account.to_string()), None);
+        }
+        let (end, over) = super::mailbox::over();
+        let (account, label) = (account.to_string(), label.to_string());
+        cx.spawn(async move |this, cx| {
+            // A label just ticked is on by then, so it was there before.
+            if let Some(after) = after {
+                after.await.ok();
+            }
+            let asked = threads.clone();
+            let rows = cx
+                .background_executor()
+                .spawn(async move { client.message_rows(&asked, false) })
+                .await
+                .unwrap_or_default();
+            this.update(cx, |this, _| {
+                for (n, thread) in threads.into_iter().enumerate() {
+                    let key = (thread, account.clone());
+                    // Undone or moved again meanwhile: not this answer's.
+                    if this.moved_part.get(&key) != Some(&None) {
+                        continue;
+                    }
+                    match rows.get(n).cloned().flatten().filter(|r| !r.is_empty()) {
+                        Some(rows) => {
+                            let put = rows
+                                .into_iter()
+                                .filter(|row| !row.labels.contains(&label))
+                                .map(|row| row.id)
+                                .collect();
+                            this.moved_part.insert(key, Some(put));
+                        }
+                        // Not known (offline, say): Undo takes the label off them all.
+                        None => {
+                            this.moved_part.remove(&key);
+                        }
+                    }
+                }
+            })
+            .ok();
+            end.send(()).ok();
+        })
+        .detach();
+        Some(over)
     }
 
     /// Opens the label sheet to edit a label: its own name in the field, the label it is
@@ -2133,7 +2219,26 @@ impl Nimbra {
                     });
                 // The label goes first, and the threads leave after it, so none is
                 // archived before it is in the label.
+                // Those with a message in it already: which of their messages are not is
+                // asked first, and the label waits for the answer, so that Undo takes it
+                // off those alone.
+                let partly: Vec<String> = rows
+                    .iter()
+                    .filter(|&&row| self.mails[row].labels.contains(&label_id))
+                    .filter_map(|&row| self.mails[row].id.clone())
+                    .collect();
+                for thread in &threads {
+                    self.moved_part.remove(&(thread.clone(), account.clone()));
+                }
+                let outer = self.tick_after.take();
+                self.tick_after = if leaves || from.is_some() {
+                    self.filed_before(&account, partly, &label_id, outer.clone(), cx)
+                } else {
+                    None
+                }
+                .or(outer.clone());
                 let after = self.labelled(label_id.clone(), false, cx);
+                self.tick_after = outer;
                 if let Some(from) = from.filter(|_| !leaves) {
                     let shown = aside == Some(self.selected);
                     for (&row, thread) in rows.iter().zip(&threads) {
@@ -2219,13 +2324,7 @@ impl Nimbra {
     /// unblocked in the same change (`leave_label_now`), or the inbox would hide it and a
     /// sweep put it back. Undo puts it back in the label (`back_to_label`) and blocks them
     /// again (`block_again`). Refused, it is put back and the error said.
-    pub(super) fn leave_label(
-        &mut self,
-        index: usize,
-        label: String,
-        to: &'static str,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn leave_label(&mut self, index: usize, label: String, cx: &mut Context<Self>) {
         let (Some(client), Some(id)) = (
             self.client_at(index),
             self.mails.get(index).and_then(|m| m.id.clone()),
@@ -2235,18 +2334,13 @@ impl Nimbra {
         let account = self.account_of(&self.mails[index]).to_string();
         self.mails[index].labels.retain(|l| *l != label);
         let mail = self.mails[index].clone();
-        let change = if to == "ARCHIVE" {
-            mail::Change::Archive
-        } else {
-            mail::Change::Unarchive
-        };
-        self.reflect(&account, &mail, change);
+        self.reflect(&account, &mail, mail::Change::Unarchive);
         if let Some(db) = self.db_of(&account) {
-            db.relabel_soon(&id, vec![to.into()], vec![label.clone()]);
+            db.relabel_soon(&id, vec!["INBOX".into()], vec![label.clone()]);
         }
         self.shifted.insert(self.mailbox);
         self.left_label
-            .insert((id.clone(), account.clone()), (label.clone(), None, to));
+            .insert((id.clone(), account.clone()), (label.clone(), None));
         self.leaving.insert((id.clone(), account.clone()));
         let store = self
             .store_of(&account)
@@ -2257,7 +2351,7 @@ impl Nimbra {
         let mut going = None;
         if store.is_none() {
             let moving = outbox::Action::Relabel {
-                add: vec![to.into()],
+                add: vec!["INBOX".into()],
                 remove: vec![label.clone()],
             };
             match self.going_out(&account, std::slice::from_ref(&id), moving, cx) {
@@ -2280,7 +2374,7 @@ impl Nimbra {
                     if let Some(write_down) = write_down {
                         write_down();
                     }
-                    leave_label_now(&*client, store.as_deref(), &thread, &leave, to, &known)
+                    leave_label_now(&*client, store.as_deref(), &thread, &leave, &known)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -2291,7 +2385,7 @@ impl Nimbra {
                 let error = match result {
                     Err(_) if kept => {
                         if !this.left_label.contains_key(&(id.clone(), account.clone())) {
-                            this.send_back(&account, id, label, to, cx);
+                            this.send_back(&account, id, label, cx);
                         }
                         return;
                     }
@@ -2300,7 +2394,7 @@ impl Nimbra {
                             Some(left) => left.1 = unblocked,
                             // Undone while it was on its way: back now, blocked again.
                             None => {
-                                this.send_back(&account, id, label, to, cx);
+                                this.send_back(&account, id, label, cx);
                                 if let Some(address) = unblocked {
                                     this.block_again(&account, address, cx);
                                 }
@@ -2313,7 +2407,7 @@ impl Nimbra {
                 // Refused: the kept mail and the list go back as they were.
                 this.left_label.remove(&(id.clone(), account.clone()));
                 if let Some(db) = this.db_of(&account) {
-                    db.relabel_soon(&id, vec![label.clone()], vec![to.into()]);
+                    db.relabel_soon(&id, vec![label.clone()], vec!["INBOX".into()]);
                 }
                 if let Some(row) = this.row_of(&id, &account) {
                     if !this.mails[row].labels.contains(&label) {
@@ -2339,13 +2433,7 @@ impl Nimbra {
     /// Undo of `leave_label`: back in `label` and out of the inbox, in one change (archived
     /// first and labelled after, an IMAP message would be left in Archive too). A move
     /// still on its way is sent back once it is done, or the two would cross.
-    pub(super) fn back_to_label(
-        &mut self,
-        index: usize,
-        label: String,
-        from: &'static str,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn back_to_label(&mut self, index: usize, label: String, cx: &mut Context<Self>) {
         let Some(id) = self.mails.get(index).and_then(|m| m.id.clone()) else {
             return;
         };
@@ -2356,23 +2444,16 @@ impl Nimbra {
         let mail = self.mails[index].clone();
         self.reflect(&account, &mail, mail::Change::Archive);
         if let Some(db) = self.db_of(&account) {
-            db.relabel_soon(&id, vec![label.clone()], vec![from.into()]);
+            db.relabel_soon(&id, vec![label.clone()], vec!["INBOX".into()]);
         }
         if !self.leaving.contains(&(id.clone(), account.clone())) {
-            self.send_back(&account, id, label, from, cx);
+            self.send_back(&account, id, label, cx);
         }
     }
 
     /// `back_to_label`'s change, on the server.
-    fn send_back(
-        &mut self,
-        account: &str,
-        id: String,
-        label: String,
-        from: &'static str,
-        cx: &mut Context<Self>,
-    ) {
-        self.relabel_on_server(account, id, label, from.into(), (None, None), cx);
+    fn send_back(&mut self, account: &str, id: String, label: String, cx: &mut Context<Self>) {
+        self.relabel_on_server(account, id, label, "INBOX".into(), (None, None), cx);
     }
 
     /// Into `add` and out of `remove` in one change, on the server: written down first,
@@ -2443,7 +2524,7 @@ impl Nimbra {
     }
 
     /// The Blocked label of the account the thread in row `index` is from, if it has one.
-    pub(super) fn blocked_label(&self, index: usize) -> Option<String> {
+    fn blocked_label(&self, index: usize) -> Option<String> {
         let account = self.account_of(self.mails.get(index)?);
         self.labels_of(account)
             .iter()
@@ -2510,7 +2591,7 @@ impl Nimbra {
                 return refuse(self, &t!("labels-unblock-offline"), cx);
             }
             self.take_out_row(index, mail::Change::Unarchive);
-            self.leave_label(index, label, "INBOX", cx);
+            self.leave_label(index, label, cx);
             self.offer_undo(moved_unblocked(), cx);
             self.open_selected(cx);
             self.notice = Some(t!("labels-unblocked", name = name));
@@ -2581,7 +2662,9 @@ impl Nimbra {
         let after = self.label_row(index, label.clone(), None, cx);
         if leaves {
             // Archived once it is in Blocked, as a move is (`move_selected`).
-            self.moved.insert((thread, account), label);
+            let key = (thread, account);
+            self.moved_part.remove(&key);
+            self.moved.insert(key, label);
             self.gather_after(Some(after), cx, |this, cx| {
                 this.remove_selected(mail::Change::Archive, cx)
             });
@@ -3040,7 +3123,6 @@ pub(super) fn leave_label_now(
     store: Option<&crate::store::Store>,
     thread: &str,
     label: &str,
-    to: &str,
     known: &str,
 ) -> anyhow::Result<Option<String>> {
     let address = store.and_then(|_| {
@@ -3053,7 +3135,7 @@ pub(super) fn leave_label_now(
                 mail::is_address(&known).then_some(known)
             })
     });
-    client.relabel(thread, &[to], &[label])?;
+    client.relabel(thread, &["INBOX"], &[label])?;
     let (Some(store), Some(address)) = (store, address) else {
         return Ok(None);
     };
@@ -3748,8 +3830,7 @@ mod blocked_tests {
         assert!(crate::blocking::set(&store, "spam@ads.example", true).unwrap());
         assert_eq!(crate::blocking::sweep(&*client, &store), 0);
 
-        let unblocked =
-            leave_label_now(&*client, Some(&store), "t", &blocked, "INBOX", "").unwrap();
+        let unblocked = leave_label_now(&*client, Some(&store), "t", &blocked, "").unwrap();
         assert_eq!(unblocked.as_deref(), Some("spam@ads.example"));
         let labels = fake.labels_of("t");
         assert!(labels.contains(&"INBOX".to_string()));
@@ -3781,8 +3862,7 @@ mod blocked_tests {
         // Not on the list: blocked by the label.
         assert!(crate::blocking::load(&store).senders.is_empty());
 
-        let unblocked =
-            leave_label_now(&*client, Some(&store), "t", &blocked, "INBOX", "").unwrap();
+        let unblocked = leave_label_now(&*client, Some(&store), "t", &blocked, "").unwrap();
         assert_eq!(unblocked.as_deref(), Some("news@shop.example"));
         assert!(!fake.labels_of("t").contains(&blocked));
         // The first sweep learns the label's senders, but not one unblocked here.
@@ -3798,7 +3878,7 @@ mod blocked_tests {
         let projects = client.create_label("Projects").unwrap().id;
         blocked_thread(&fake, "t", "ana@example.com", &projects, 20);
 
-        let unblocked = leave_label_now(&*client, None, "t", &projects, "INBOX", "").unwrap();
+        let unblocked = leave_label_now(&*client, None, "t", &projects, "").unwrap();
         assert_eq!(unblocked, None);
         let labels = fake.labels_of("t");
         assert!(labels.contains(&"INBOX".to_string()));
@@ -3815,14 +3895,7 @@ mod blocked_tests {
         assert!(crate::blocking::set(&store, "spam@ads.example", true).unwrap());
         fake.offline
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        let result = leave_label_now(
-            &*client,
-            Some(&store),
-            "t",
-            &blocked,
-            "INBOX",
-            "spam@ads.example",
-        );
+        let result = leave_label_now(&*client, Some(&store), "t", &blocked, "spam@ads.example");
         assert!(result.is_err_and(|e| e.is::<mail::Offline>()));
         assert!(fake.labels_of("t").contains(&blocked));
         // Still blocked, as it was.

@@ -1875,12 +1875,7 @@ impl Nimbra {
             return;
         }
         let Some(change) = self.done_change() else {
-            let targets = self.targets();
-            if self.leave_folder(&targets) {
-                self.remove_selected(mail::Change::Archive, cx);
-            } else {
-                self.done_in_place(&targets, cx);
-            }
+            self.done_in_place(&self.targets(), cx);
             return;
         };
         if matches!(self.mailbox.base(), View::Snoozed | View::Reminders) {
@@ -1894,17 +1889,7 @@ impl Nimbra {
         if self.in_scheduled() {
             return false;
         }
-        if self.back_to_inbox(&[index]) {
-            let before = self.targets_for.replace(vec![index]);
-            self.move_to_inbox(cx);
-            self.targets_for = before;
-            return true;
-        }
         let Some(change) = self.done_change() else {
-            if self.leave_folder(&[index]) {
-                self.remove_thread(index, mail::Change::Archive, cx);
-                return true;
-            }
             return self.done_in_place(&[index], cx);
         };
         if matches!(self.mailbox.base(), View::Snoozed | View::Reminders) {
@@ -1985,25 +1970,6 @@ impl Nimbra {
                 continue;
             };
             if !mail.labels.iter().any(|l| l == "INBOX") {
-                // Filed in a folder: into Archive, out of the folder.
-                if let (Some(folder), Some(id)) = (self.filed_folder(index), mail.id.clone()) {
-                    let account = self.account_of(mail).to_string();
-                    let labels = &mut self.mails[index].labels;
-                    labels.retain(|l| *l != folder);
-                    labels.push("ARCHIVE".into());
-                    if let Some(db) = self.db_of(&account) {
-                        db.relabel_soon(&id, vec!["ARCHIVE".into()], vec![folder.clone()]);
-                    }
-                    self.relabel_on_server(
-                        &account,
-                        id,
-                        "ARCHIVE".into(),
-                        folder,
-                        (None, None),
-                        cx,
-                    );
-                    any = true;
-                }
                 continue;
             }
             let raw_primary = mail.raw_primary();
@@ -2030,40 +1996,6 @@ impl Nimbra {
                 .mails
                 .get(index)
                 .is_some_and(|m| m.labels.iter().any(|l| l == "INBOX"))
-            || self.filed_folder(index).is_some()
-    }
-
-    /// The folder row `index`'s thread is filed in, out of the inbox, on an account whose
-    /// labels are folders: Done moves it to Archive (`done_in_place`, `folder_to_leave`).
-    /// Not Blocked, whose mail would be put straight back, nor a shared mailbox's folder.
-    pub(super) fn filed_folder(&self, index: usize) -> Option<String> {
-        let mail = self.mails.get(index)?;
-        let account = self.account_of(mail);
-        if !self.has_folders(account) || mail.labels.iter().any(|l| l == "INBOX") {
-            return None;
-        }
-        let blocked = self.blocked_label(index);
-        self.labels_of(account)
-            .iter()
-            .find(|l| {
-                !l.is_tag()
-                    && l.shared.is_none()
-                    && mail.labels.contains(&l.id)
-                    && blocked.as_ref() != Some(&l.id)
-            })
-            .map(|l| l.id.clone())
-    }
-
-    /// The open folder row `index` leaves when Done moves it to Archive (`filed_folder`).
-    pub(super) fn folder_to_leave(&self, index: usize) -> Option<String> {
-        let folder = self.filed_folder(index)?;
-        let mail = self.mails.get(index)?;
-        (self.open_label(self.account_of(mail)) == Some(folder.as_str())).then_some(folder)
-    }
-
-    /// Whether Done takes these rows out of the open folder into Archive.
-    fn leave_folder(&self, rows: &[usize]) -> bool {
-        !rows.is_empty() && rows.iter().all(|&i| self.folder_to_leave(i).is_some())
     }
 
     /// The toolbar's Done where it would not archive: what it does instead, as its icon
@@ -2091,7 +2023,8 @@ impl Nimbra {
 
     /// Whether Done, for these rows, moves them to the inbox (`move_to_inbox`) instead of
     /// saying they are done already: where the open mailbox gives Done no meaning, all are
-    /// out of the inbox. Not in Sent or Drafts, whose mail need never have been in it.
+    /// out of the inbox. Not in Sent or Drafts, nor for mail that was only sent or written,
+    /// which need never have been in it; nor for what a search finds in Trash or Spam.
     pub(super) fn back_to_inbox(&self, rows: &[usize]) -> bool {
         self.done_change().is_none()
             && !rows.is_empty()
@@ -2099,7 +2032,20 @@ impl Nimbra {
                 self.mailbox.base(),
                 View::Sent | View::Drafts | View::Scheduled
             )
-            && rows.iter().all(|&i| !self.can_mark_done(i))
+            && rows.iter().all(|&i| {
+                let has = |ids: &[&str]| {
+                    let labels = &self.mails[i].labels;
+                    labels.iter().any(|l| ids.contains(&l.as_str()))
+                };
+                let only_ours = || {
+                    let mut labels = self.mails[i].labels.iter();
+                    labels.all(|l| l == "SENT" || l == "DRAFT") && has(&["SENT", "DRAFT"])
+                };
+                i < self.mails.len()
+                    && !self.can_mark_done(i)
+                    && !has(&["TRASH", "SPAM"])
+                    && !only_ours()
+            })
     }
 
     /// The toolbar's Done (`done_instead`).
@@ -2109,6 +2055,17 @@ impl Nimbra {
         } else {
             self.mark_done(cx);
         }
+    }
+
+    /// The same button in a message window, for its thread. Whether it did anything.
+    pub(super) fn press_done_thread(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+        if !self.back_to_inbox(&[index]) {
+            return self.done_thread(index, cx);
+        }
+        let before = self.targets_for.replace(vec![index]);
+        self.move_to_inbox(cx);
+        self.targets_for = before;
+        true
     }
 
     /// What Done does in the open mailbox.
@@ -2596,8 +2553,12 @@ impl Nimbra {
             && let Some(to) = self.moved.remove(key)
         {
             let (thread, account) = key.clone();
+            // Some of it was there before: the thread keeps that label too.
+            let part = self.moved_part.remove(key).flatten();
             let mail = &mut self.mails[index];
-            mail.labels.retain(|l| *l != to);
+            if part.is_none() {
+                mail.labels.retain(|l| *l != to);
+            }
             if !mail.labels.contains(&from) {
                 mail.labels.push(from.clone());
             }
@@ -2607,7 +2568,7 @@ impl Nimbra {
             if account == self.account_id {
                 let now = self.mails[index].clone();
                 let at = |label: &str| self.labels.iter().position(|l| l.id == label);
-                if let Some(position) = at(&to) {
+                if let Some(position) = at(&to).filter(|_| part.is_none()) {
                     self.pending
                         .remove(View::Label(position), &account, &thread);
                 }
@@ -2616,7 +2577,10 @@ impl Nimbra {
                 }
             }
             let order = (after.get(&account).cloned(), Some(done.clone()));
-            self.relabel_on_server(&account, thread, from, to, order, cx);
+            for id in part.unwrap_or_else(|| vec![thread]) {
+                let (from, to, order) = (from.clone(), to.clone(), order.clone());
+                self.relabel_on_server(&account, id, from, to, order, cx);
+            }
             return;
         }
         // The label it was moved to comes off here first: going back to its mailbox (`sync`
@@ -2629,27 +2593,32 @@ impl Nimbra {
         {
             let (thread, account) = key.clone();
             self.undo_block(index, &label, cx);
-            self.mails[index].labels.retain(|id| *id != label);
+            // Some of it was there before: the thread keeps the label, here and there. Not
+            // known yet which, that is read once it is (`unlabel_undone`).
+            let partly = self.moved_part.contains_key(key);
+            let part = match self.moved_part.get(key) {
+                Some(Some(_)) => self.moved_part.remove(key).flatten(),
+                _ => None,
+            };
+            if !partly {
+                self.mails[index].labels.retain(|id| *id != label);
+            }
             // Out of the label's mailbox again too, where the move put it (`label_row`).
-            if account == self.account_id
+            if !partly
+                && account == self.account_id
                 && let Some(position) = self.labels.iter().position(|l| l.id == label)
             {
                 self.pending
                     .remove(View::Label(position), &account, &thread);
             }
             // The thread's own account: in All inboxes it may be another than the one shown.
-            self.unlabelling.insert((thread, account), label);
+            self.unlabelling.insert((thread, account), (label, part));
         }
-        // Moved out of a label to the inbox, or out of a folder to Archive (`leave_label`):
-        // back in the label. Not what was archived or moved since: that goes back as usual.
-        let to = match change {
-            mail::Change::Unarchive => Some("INBOX"),
-            mail::Change::Archive => Some("ARCHIVE"),
-            _ => None,
-        };
+        // Moved out of a label to the inbox (`leave_label`): back in the label. Not what was
+        // archived or moved since: that goes back to the inbox.
         let left = key
             .as_ref()
-            .filter(|key| to.is_some() && self.left_label.get(*key).map(|l| l.2) == to)
+            .filter(|_| change == mail::Change::Unarchive)
             .and_then(|key| self.left_label.remove(key));
         let dups = key
             .as_ref()
@@ -2659,7 +2628,7 @@ impl Nimbra {
         if let Some(inverse) = change.inverse() {
             self.recount_back(index, inverse);
             match &left {
-                Some((label, _, from)) => self.back_to_label(index, label.clone(), from, cx),
+                Some((label, _)) => self.back_to_label(index, label.clone(), cx),
                 None => self.sync(index, inverse, false, cx),
             }
         }
@@ -2672,7 +2641,7 @@ impl Nimbra {
         if self.mailbox == View::ALL_INBOXES {
             self.refresh_duplicate_overlap();
         }
-        if let Some((_, Some(address), _)) = left {
+        if let Some((_, Some(address))) = left {
             let account = self.account_of(&self.mails[index]).to_string();
             self.block_again(&account, address, cx);
         }

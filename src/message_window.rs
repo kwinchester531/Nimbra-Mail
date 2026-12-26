@@ -797,7 +797,7 @@ impl Render for MessageWindow {
                 action(done_icon, done_word, done_tip, 3).on_click(cx.listener(
                     |this, _, window, cx| {
                         this.act(window, cx, mail::Change::Archive, |n, row, cx| {
-                            n.done_thread(row, cx)
+                            n.press_done_thread(row, cx)
                         })
                     },
                 )),
