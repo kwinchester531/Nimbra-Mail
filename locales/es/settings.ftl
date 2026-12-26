@@ -986,7 +986,7 @@ settings-compose-in-window = Abrir los mensajes nuevos y las respuestas en una v
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Crea una al redactar: escribe un mensaje y elige Plantillas › Guardar como plantilla. Para cambiarla, insértala en un mensaje, edítala y guárdala con el mismo nombre.
+settings-templates-how = Para crear una plantilla, escribe un mensaje y elige Guardar como plantilla en el menú Plantillas. Para actualizarla, guarda la nueva versión con el mismo nombre.
 settings-templates-rename = Cambiar nombre
 settings-templates-delete = Eliminar plantilla
 settings-templates-deleted = «{ $name }» eliminada

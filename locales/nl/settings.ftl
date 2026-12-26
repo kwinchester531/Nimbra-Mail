@@ -986,7 +986,7 @@ settings-compose-in-window = Nieuwe berichten en antwoorden in een nieuw venster
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Maak er een tijdens het schrijven: schrijf een bericht en kies Sjablonen › Bewaren als sjabloon. Om het te wijzigen, voeg je het in een bericht in, pas je het aan en bewaar je het onder dezelfde naam.
+settings-templates-how = Schrijf een bericht en kies Bewaren als sjabloon in het menu Sjablonen om een sjabloon te maken. Bewaar de nieuwe versie onder dezelfde naam om het bij te werken.
 settings-templates-rename = Naam wijzigen
 settings-templates-delete = Sjabloon verwijderen
 settings-templates-deleted = “{ $name }” verwijderd

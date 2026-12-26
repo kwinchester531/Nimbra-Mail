@@ -201,17 +201,19 @@ compose-suggestion-address-a11y = { $address }、{ $position } / { $count }
 
 compose-templates = テンプレート
 compose-templates-search = テンプレートを検索
-compose-templates-none = テンプレートはまだありません
+compose-templates-none = 保存済みのテンプレートはありません
 compose-templates-save = テンプレートとして保存…
 compose-templates-manage = テンプレートを管理…
 compose-templates-save-title = テンプレートとして保存
-compose-templates-save-detail = 件名と本文を、書式と画像ごと保存します。宛先、添付ファイル、署名、引用文は含まれません。
+compose-templates-save-detail = 件名と本文を保存します。宛先、添付ファイル、署名、引用文は含まれません。
 compose-templates-name = テンプレート名
 # The name a template gets when none is typed.
 compose-templates-untitled = 無題
 compose-templates-replace = 置き換える
 compose-templates-do-save = 保存
-compose-templates-replaces = 「{ $name }」という名前のテンプレートがすでにあります。保存すると置き換えられます。
+compose-templates-replaces = この名前のテンプレートはすでにあります。置き換えますか？
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = 既存のテンプレートを置き換えるには、その名前を入力します。
 compose-templates-saved = テンプレート「{ $name }」として保存しました
 compose-templates-empty = テンプレートとして保存するには、本文に何か書いてください。
 compose-templates-too-large = テンプレートには大きすぎます。画像を減らしてもう一度お試しください。

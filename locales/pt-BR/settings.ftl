@@ -990,7 +990,7 @@ settings-compose-in-window = Abrir novas mensagens e respostas em uma nova janel
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Crie um ao escrever: escreva uma mensagem e escolha Modelos › Salvar como modelo. Para alterar, insira-o numa mensagem, edite e salve com o mesmo nome.
+settings-templates-how = Para criar um modelo, escreva uma mensagem e escolha Salvar como modelo no menu Modelos. Para atualizar, salve a nova versão com o mesmo nome.
 settings-templates-rename = Renomear
 settings-templates-delete = Excluir modelo
 settings-templates-deleted = “{ $name }” excluído

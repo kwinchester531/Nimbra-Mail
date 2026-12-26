@@ -986,7 +986,7 @@ settings-compose-in-window = Åbn nye beskeder og svar i et nyt vindue
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Lav en i beskedvinduet: skriv en besked, og vælg Skabeloner › Gem som skabelon. Vil du ændre en, så indsæt den i en besked, ret den, og gem den under samme navn.
+settings-templates-how = Opret en skabelon ved at skrive en besked og vælge Gem som skabelon i menuen Skabeloner. Gem den nye version under samme navn for at opdatere en.
 settings-templates-rename = Omdøb
 settings-templates-delete = Slet skabelon
 settings-templates-deleted = “{ $name }” slettet

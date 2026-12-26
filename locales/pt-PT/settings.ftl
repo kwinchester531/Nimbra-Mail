@@ -986,7 +986,7 @@ settings-compose-in-window = Abrir novas mensagens e respostas numa nova janela
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Crie um ao escrever: escreva uma mensagem e escolha Modelos › Guardar como modelo. Para o alterar, insira-o numa mensagem, edite-o e guarde-o com o mesmo nome.
+settings-templates-how = Para criar um modelo, escreva uma mensagem e escolha Guardar como modelo no menu Modelos. Para o atualizar, guarde a nova versão com o mesmo nome.
 settings-templates-rename = Mudar o nome
 settings-templates-delete = Eliminar modelo
 settings-templates-deleted = “{ $name }” eliminado

@@ -210,17 +210,19 @@ compose-suggestion-address-a11y = { $address }, { $position } din { $count }
 
 compose-templates = Șabloane
 compose-templates-search = Căutați șabloane
-compose-templates-none = Niciun șablon încă
+compose-templates-none = Niciun șablon salvat
 compose-templates-save = Salvați ca șablon…
 compose-templates-manage = Gestionați șabloanele…
 compose-templates-save-title = Salvați ca șablon
-compose-templates-save-detail = Păstrează subiectul și mesajul, cu formatarea și imaginile. Nu destinatarii, atașamentele, semnătura sau textul citat.
+compose-templates-save-detail = Salvează subiectul și mesajul. Destinatarii, atașamentele, semnătura și textul citat nu sunt incluse.
 compose-templates-name = Numele șablonului
 # The name a template gets when none is typed.
 compose-templates-untitled = Fără titlu
 compose-templates-replace = Înlocuiți
 compose-templates-do-save = Salvați
-compose-templates-replaces = Aveți deja un șablon numit „{ $name }”. Salvarea îl înlocuiește.
+compose-templates-replaces = Există deja un șablon cu acest nume. Îl înlocuiți?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Pentru a înlocui un șablon existent, introduceți numele lui.
 compose-templates-saved = Salvat ca șablonul „{ $name }”
 compose-templates-empty = Scrieți ceva în mesaj ca să-l salvați ca șablon.
 compose-templates-too-large = Prea mare pentru un șablon. Scoateți o imagine și încercați din nou.

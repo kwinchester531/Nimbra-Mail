@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } από { $count }
 
 compose-templates = Πρότυπα
 compose-templates-search = Αναζήτηση προτύπων
-compose-templates-none = Δεν υπάρχουν ακόμη πρότυπα
+compose-templates-none = Δεν υπάρχουν αποθηκευμένα πρότυπα
 compose-templates-save = Αποθήκευση ως πρότυπο…
 compose-templates-manage = Διαχείριση προτύπων…
 compose-templates-save-title = Αποθήκευση ως πρότυπο
-compose-templates-save-detail = Κρατά το θέμα και το μήνυμα, με τη μορφοποίηση και τις εικόνες του. Όχι τους παραλήπτες, τα συνημμένα, την υπογραφή ή το παρατιθέμενο κείμενο.
+compose-templates-save-detail = Αποθηκεύει το θέμα και το μήνυμα. Οι παραλήπτες, τα συνημμένα, η υπογραφή σας και το παρατιθέμενο κείμενο δεν περιλαμβάνονται.
 compose-templates-name = Όνομα προτύπου
 # The name a template gets when none is typed.
 compose-templates-untitled = Χωρίς τίτλο
 compose-templates-replace = Αντικατάσταση
 compose-templates-do-save = Αποθήκευση
-compose-templates-replaces = Έχετε ήδη πρότυπο με όνομα «{ $name }». Η αποθήκευση θα το αντικαταστήσει.
+compose-templates-replaces = Υπάρχει ήδη πρότυπο με αυτό το όνομα. Αντικατάσταση;
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Για να αντικαταστήσετε ένα υπάρχον πρότυπο, πληκτρολογήστε το όνομά του.
 compose-templates-saved = Αποθηκεύτηκε ως πρότυπο «{ $name }»
 compose-templates-empty = Γράψτε κάτι στο μήνυμα για να το αποθηκεύσετε ως πρότυπο.
 compose-templates-too-large = Πολύ μεγάλο για πρότυπο. Αφαιρέστε μια εικόνα και δοκιμάστε ξανά.

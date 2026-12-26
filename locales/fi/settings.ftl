@@ -1002,7 +1002,7 @@ settings-compose-in-window = Avaa uudet viestit ja vastaukset uudessa ikkunassa
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Luo mallipohja viestiä kirjoittaessa: kirjoita viesti ja valitse Mallipohjat › Tallenna mallipohjaksi. Muuttaaksesi sitä lisää se viestiin, muokkaa ja tallenna samalla nimellä.
+settings-templates-how = Luo mallipohja kirjoittamalla viesti ja valitsemalla Mallipohjat-valikosta Tallenna mallipohjaksi. Päivitä mallipohja tallentamalla uusi versio samalla nimellä.
 settings-templates-rename = Nimeä uudelleen
 settings-templates-delete = Poista mallipohja
 settings-templates-deleted = ”{ $name }” poistettu

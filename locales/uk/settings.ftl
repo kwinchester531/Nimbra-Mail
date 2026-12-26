@@ -1044,7 +1044,7 @@ settings-compose-in-window = Відкривати нові листи й від�
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Створіть шаблон у вікні листа: напишіть лист і виберіть «Шаблони › Зберегти як шаблон». Щоб змінити шаблон, вставте його в лист, відредагуйте й збережіть під тією самою назвою.
+settings-templates-how = Щоб створити шаблон, напишіть лист і виберіть «Зберегти як шаблон» у меню «Шаблони». Щоб оновити шаблон, збережіть нову версію під тією самою назвою.
 settings-templates-rename = Перейменувати
 settings-templates-delete = Видалити шаблон
 settings-templates-deleted = «{ $name }» видалено

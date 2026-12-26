@@ -958,7 +958,7 @@ settings-compose-in-window = 新規メッセージと返信を新しいウイン
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = 作成画面で作れます：メッセージを書いて「テンプレート › テンプレートとして保存」を選びます。変更するには、メッセージに挿入して編集し、同じ名前で保存します。
+settings-templates-how = テンプレートを作るには、メッセージを書いて「テンプレート」メニューから「テンプレートとして保存」を選びます。更新するには、新しい内容を同じ名前で保存します。
 settings-templates-rename = 名前を変更
 settings-templates-delete = テンプレートを削除
 settings-templates-deleted = 「{ $name }」を削除しました

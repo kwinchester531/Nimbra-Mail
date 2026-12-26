@@ -989,7 +989,7 @@ settings-compose-in-window = Hapi mesazhet e reja dhe përgjigjet në një drita
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Krijoni një gjatë shkrimit: shkruani një mesazh, pastaj Shabllonet › Ruaje si shabllon. Për ta ndryshuar, futeni në një mesazh, përpunojeni dhe ruajeni me të njëjtin emër.
+settings-templates-how = Për të krijuar një shabllon, shkruani një mesazh dhe zgjidhni Ruaje si shabllon te menyja Shabllonet. Për ta përditësuar, ruajeni versionin e ri me të njëjtin emër.
 settings-templates-rename = Riemërtoje
 settings-templates-delete = Fshije shabllonin
 settings-templates-deleted = “{ $name }” u fshi

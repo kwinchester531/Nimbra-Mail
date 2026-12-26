@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } av { $count }
 
 compose-templates = Mallar
 compose-templates-search = Sök bland mallar
-compose-templates-none = Inga mallar än
+compose-templates-none = Inga sparade mallar
 compose-templates-save = Spara som mall …
 compose-templates-manage = Hantera mallar …
 compose-templates-save-title = Spara som mall
-compose-templates-save-detail = Sparar ämnet och meddelandet med formatering och bilder. Inte mottagare, bilagor, signatur eller citerad text.
+compose-templates-save-detail = Sparar ämnet och meddelandet. Mottagare, bilagor, din signatur och citerad text tas inte med.
 compose-templates-name = Mallens namn
 # The name a template gets when none is typed.
 compose-templates-untitled = Namnlös
 compose-templates-replace = Ersätt
 compose-templates-do-save = Spara
-compose-templates-replaces = Du har redan en mall som heter ”{ $name }”. Om du sparar ersätts den.
+compose-templates-replaces = Det finns redan en mall med det här namnet. Vill du ersätta den?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Ange namnet på en befintlig mall för att ersätta den.
 compose-templates-saved = Sparat som mallen ”{ $name }”
 compose-templates-empty = Skriv något i meddelandet för att spara det som mall.
 compose-templates-too-large = För stort för en mall. Ta bort en bild och försök igen.

@@ -225,17 +225,19 @@ compose-suggestion-address-a11y = { $address }, { $position } of { $count }
 
 compose-templates = Templates
 compose-templates-search = Search templates
-compose-templates-none = No templates yet
+compose-templates-none = No saved templates
 compose-templates-save = Save as template…
 compose-templates-manage = Manage templates…
 compose-templates-save-title = Save as template
-compose-templates-save-detail = Keeps the subject and the message, with its formatting and pictures. Not the recipients, attachments, signature or quoted text.
+compose-templates-save-detail = Saves your subject and message. Recipients, attachments, your signature and quoted text aren’t included.
 compose-templates-name = Template name
 # The name a template gets when none is typed.
 compose-templates-untitled = Untitled
 compose-templates-replace = Replace
 compose-templates-do-save = Save
 compose-templates-replaces = A template with this name already exists. Replace it?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = To replace an existing template, enter its name.
 compose-templates-saved = Saved as template “{ $name }”
 compose-templates-empty = Write something in the message to save it as a template.
 compose-templates-too-large = Too large for a template. Take out a picture and try again.

@@ -1041,7 +1041,7 @@ settings-compose-in-window = Открывать новые письма и от�
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Создайте шаблон в окне письма: напишите письмо и выберите «Шаблоны › Сохранить как шаблон». Чтобы изменить шаблон, вставьте его в письмо, отредактируйте и сохраните под тем же названием.
+settings-templates-how = Чтобы создать шаблон, напишите письмо и выберите «Сохранить как шаблон» в меню «Шаблоны». Чтобы обновить шаблон, сохраните новую версию под тем же названием.
 settings-templates-rename = Переименовать
 settings-templates-delete = Удалить шаблон
 settings-templates-deleted = «{ $name }» удалён

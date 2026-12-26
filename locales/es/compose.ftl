@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } de { $count }
 
 compose-templates = Plantillas
 compose-templates-search = Buscar plantillas
-compose-templates-none = Aún no hay plantillas
+compose-templates-none = No hay plantillas guardadas
 compose-templates-save = Guardar como plantilla…
 compose-templates-manage = Gestionar plantillas…
 compose-templates-save-title = Guardar como plantilla
-compose-templates-save-detail = Guarda el asunto y el mensaje, con su formato e imágenes. No los destinatarios, los adjuntos, la firma ni el texto citado.
+compose-templates-save-detail = Guarda el asunto y el mensaje. No incluye destinatarios, adjuntos, tu firma ni el texto citado.
 compose-templates-name = Nombre de la plantilla
 # The name a template gets when none is typed.
 compose-templates-untitled = Sin título
 compose-templates-replace = Reemplazar
 compose-templates-do-save = Guardar
-compose-templates-replaces = Ya tienes una plantilla llamada «{ $name }». Al guardar, se reemplazará.
+compose-templates-replaces = Ya existe una plantilla con este nombre. ¿Reemplazarla?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Para reemplazar una plantilla existente, escribe su nombre.
 compose-templates-saved = Guardado como plantilla «{ $name }»
 compose-templates-empty = Escribe algo en el mensaje para guardarlo como plantilla.
 compose-templates-too-large = Demasiado grande para una plantilla. Quita una imagen y vuelve a intentarlo.

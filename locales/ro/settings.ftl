@@ -1005,7 +1005,7 @@ settings-compose-in-window = Deschide mesajele noi și răspunsurile într-o fer
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Creați unul în fereastra de mesaj: scrieți un mesaj, apoi Șabloane › Salvați ca șablon. Ca să-l modificați, puneți-l într-un mesaj, editați-l și salvați-l cu același nume.
+settings-templates-how = Pentru a crea un șablon, scrieți un mesaj și alegeți Salvați ca șablon din meniul Șabloane. Pentru a-l actualiza, salvați noua versiune cu același nume.
 settings-templates-rename = Redenumiți
 settings-templates-delete = Ștergeți șablonul
 settings-templates-deleted = „{ $name }” a fost șters

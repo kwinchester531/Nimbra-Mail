@@ -986,7 +986,7 @@ settings-compose-in-window = Neue Nachrichten und Antworten in einem neuen Fenst
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Erstelle eine beim Schreiben: Nachricht verfassen, dann Vorlagen › Als Vorlage speichern. Zum Ändern füge sie in eine Nachricht ein, bearbeite sie und speichere sie unter demselben Namen.
+settings-templates-how = Schreib eine Nachricht und wähle im Menü Vorlagen „Als Vorlage speichern“, um eine Vorlage zu erstellen. Zum Aktualisieren speicherst du die neue Version unter demselben Namen.
 settings-templates-rename = Umbenennen
 settings-templates-delete = Vorlage löschen
 settings-templates-deleted = „{ $name }“ gelöscht

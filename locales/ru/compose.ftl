@@ -216,17 +216,19 @@ compose-suggestion-address-a11y = { $address }, { $position } из { $count }
 
 compose-templates = Шаблоны
 compose-templates-search = Поиск шаблонов
-compose-templates-none = Шаблонов пока нет
+compose-templates-none = Нет сохранённых шаблонов
 compose-templates-save = Сохранить как шаблон…
 compose-templates-manage = Управление шаблонами…
 compose-templates-save-title = Сохранить как шаблон
-compose-templates-save-detail = Сохраняет тему и текст письма вместе с оформлением и изображениями. Без получателей, вложений, подписи и цитаты.
+compose-templates-save-detail = Сохраняет тему и текст письма. Получатели, вложения, подпись и цитата не сохраняются.
 compose-templates-name = Название шаблона
 # The name a template gets when none is typed.
 compose-templates-untitled = Без названия
 compose-templates-replace = Заменить
 compose-templates-do-save = Сохранить
-compose-templates-replaces = Шаблон «{ $name }» уже есть. При сохранении он будет заменён.
+compose-templates-replaces = Шаблон с таким названием уже есть. Заменить его?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Чтобы заменить существующий шаблон, введите его название.
 compose-templates-saved = Сохранено как шаблон «{ $name }»
 compose-templates-empty = Напишите что-нибудь в письме, чтобы сохранить его как шаблон.
 compose-templates-too-large = Слишком большой для шаблона. Уберите изображение и попробуйте снова.

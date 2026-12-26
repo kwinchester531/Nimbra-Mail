@@ -964,7 +964,7 @@ settings-compose-in-window = 在新視窗中打開新郵件和回覆
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = 在撰寫視窗中建立：寫好郵件後選擇「範本 › 儲存為範本」。要修改範本，請將它插入郵件，編輯後以相同名稱儲存。
+settings-templates-how = 要建立範本，請寫好郵件，然後在「範本」選單中選擇「儲存為範本」。要更新範本，請以相同名稱儲存新版本。
 settings-templates-rename = 重新命名
 settings-templates-delete = 刪除範本
 settings-templates-deleted = 已刪除「{ $name }」
