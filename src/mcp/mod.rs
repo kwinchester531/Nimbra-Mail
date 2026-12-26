@@ -16,6 +16,7 @@
 pub mod access;
 pub mod connect;
 mod drafts;
+mod filters;
 pub mod local;
 mod notes;
 pub(crate) mod peer;

@@ -2638,9 +2638,10 @@ impl Nimbra {
             });
             let ids = listing::count_ids(labels.iter().map(|l| l.id.as_str()));
             let counts = catch_up_other(&*client, db.as_deref(), &ids, changed);
-            // Blocked senders: moved away, and no notification.
+            // Blocked senders: moved away, and no notification. Then the filters.
             if swept && let Some(store) = &store {
                 crate::blocking::sweep(&*client, store);
+                nimbra_core::filters::sweep(&*client, store);
             }
             let news = news_of(
                 &*client,

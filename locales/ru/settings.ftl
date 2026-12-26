@@ -13,6 +13,7 @@ settings-tab-composing = Написание
 settings-tab-notifications = Уведомления
 settings-tab-privacy = Конфиденциальность и безопасность
 settings-tab-assistants = Ассистенты MCP
+settings-tab-filters = Фильтры
 settings-tab-shortcuts = Сочетания клавиш
 settings-tab-about = О программе
 settings-tab-diagnostics = Диагностика
@@ -1045,6 +1046,73 @@ settings-row-notes = Показывать заметки в списке
 settings-row-notes-detail = Показывает каждую заметку под её письмом в списке.
 settings-note-color = Цвет заметок
 settings-note-color-detail = Для заметок в списке и в открытых письмах.
+
+## Settings › Filters
+settings-filters-what = Сортировать новую почту по мере поступления.
+settings-filters-none = Нет фильтров
+settings-filters-how = Чтобы создать фильтр, выберите «Фильтровать похожие письма» в меню ⋯ письма или «Новый фильтр».
+settings-filters-when = Фильтры сортируют новую почту автоматически. Почта, пришедшая, пока Nimbra закрыта, сортируется при следующем запуске Nimbra. Фильтры хранятся только на этом компьютере.
+settings-filter-new = Новый фильтр
+settings-filter-edit = Изменить фильтр
+settings-filter-edit-button = Изменить
+settings-filter-delete = Удалить
+settings-filter-account = Аккаунт
+settings-filter-matches = Если новое письмо соответствует
+settings-filter-do = Действия
+settings-filter-from = От
+settings-filter-to = Кому
+settings-filter-subject = Тема
+settings-filter-words = Содержит слова
+settings-filter-without = Не содержит
+settings-filter-attachment = Есть вложение
+settings-filter-from-placeholder = Имя, адрес или домен
+settings-filter-any = Любые
+settings-filter-words-placeholder = Слова или условия поиска, например доставка OR отправлено
+settings-filter-none = Нет
+settings-filter-count =
+    { $count ->
+        [0] Нет подходящих цепочек
+        [one] Подходит { $count } имеющаяся цепочка
+        [few] Подходят { $count } имеющиеся цепочки
+        [many] Подходят { $count } имеющихся цепочек
+       *[other] Подходит { $count } имеющейся цепочки
+    }
+settings-filter-count-many = Подходит более { $count } имеющихся цепочек
+settings-filter-archive = Пропустить «Входящие»
+settings-filter-read = Отметить как прочитанное
+settings-filter-star = Пометить звёздочкой
+settings-filter-label = Добавить ярлыки
+settings-filter-move = Переместить в папку
+settings-filter-place-none = Нет
+settings-filter-place-more = Ещё ярлык
+settings-filter-trash = Переместить в корзину
+settings-filter-also = Применить к имеющимся письмам
+settings-filter-also-count =
+    { $count ->
+        [one] Применить к { $count } имеющейся цепочке
+        [few] Применить к { $count } имеющимся цепочкам
+        [many] Применить к { $count } имеющимся цепочкам
+       *[other] Применить к { $count } имеющейся цепочки
+    }
+settings-filter-create = Создать фильтр
+settings-filter-save = Сохранить
+settings-filter-gone = Этого ярлыка или папки больше нет. Измените фильтр, чтобы выбрать другой.
+settings-filter-needs-match = Добавьте то, что должно быть в письме.
+settings-filter-needs-action = Выберите, что должен делать фильтр.
+settings-filter-too-many = В аккаунте может быть не более 200 фильтров.
+settings-filter-applied =
+    { $count ->
+        [one] Применено к { $count } цепочке.
+        [few] Применено к { $count } цепочкам.
+        [many] Применено к { $count } цепочкам.
+       *[other] Применено к { $count } цепочки.
+    }
+settings-filter-does-archive = пропустить «Входящие»
+settings-filter-does-read = отметить как прочитанное
+settings-filter-does-star = пометить звёздочкой
+settings-filter-does-label = ярлык { $name }
+settings-filter-does-move = переместить в { $name }
+settings-filter-does-trash = переместить в корзину
 settings-attachment-reminder = Напоминание о вложении
 settings-attachment-reminder-detail = Перед отправкой спрашивает, если письмо упоминает вложение, но его нет.
 settings-compose-in-window = Открывать новые письма и ответы в новом окне

@@ -13,6 +13,7 @@ settings-tab-composing = Skrivning
 settings-tab-notifications = Notifikationer
 settings-tab-privacy = Anonymitet og sikkerhed
 settings-tab-assistants = Assistenter MCP
+settings-tab-filters = Filtre
 settings-tab-shortcuts = Genveje
 settings-tab-about = Om
 settings-tab-diagnostics = Diagnosticering
@@ -990,6 +991,67 @@ settings-row-notes = Vis noter i listevisning
 settings-row-notes-detail = Viser hver note under dens e-mail på listen.
 settings-note-color = Notefarve
 settings-note-color-detail = Bruges til noter på listen og i åbne e-mails.
+
+## Settings › Filters
+settings-filters-what = Sortér ny mail, når den kommer.
+settings-filters-none = Ingen filtre
+settings-filters-how = Vælg Filtrer beskeder som denne i en beskeds ⋯-menu eller Nyt filter for at oprette et.
+settings-filters-when = Filtre sorterer ny mail automatisk. Mail, der kommer, mens Nimbra er lukket, sorteres næste gang du starter Nimbra. Filtre gemmes kun på denne computer.
+settings-filter-new = Nyt filter
+settings-filter-edit = Rediger filter
+settings-filter-edit-button = Rediger
+settings-filter-delete = Slet
+settings-filter-account = Konto
+settings-filter-matches = Når ny mail matcher
+settings-filter-do = Gør dette
+settings-filter-from = Fra
+settings-filter-to = Til
+settings-filter-subject = Emne
+settings-filter-words = Indeholder ordene
+settings-filter-without = Indeholder ikke
+settings-filter-attachment = Har en vedhæftet fil
+settings-filter-from-placeholder = Navn, adresse eller domæne
+settings-filter-any = Alle
+settings-filter-words-placeholder = Ord eller søgeord, f.eks. levering OR afsendt
+settings-filter-none = Ingen
+settings-filter-count =
+    { $count ->
+        [0] Ingen eksisterende samtaler matcher
+        [one] { $count } eksisterende samtale matcher
+       *[other] { $count } eksisterende samtaler matcher
+    }
+settings-filter-count-many = Mere end { $count } eksisterende samtaler matcher
+settings-filter-archive = Spring indbakken over
+settings-filter-read = Markér som læst
+settings-filter-star = Stjernemarkér
+settings-filter-label = Tilføj etiketter
+settings-filter-move = Flyt til mappe
+settings-filter-place-none = Ingen
+settings-filter-place-more = Ekstra etiket
+settings-filter-trash = Flyt til papirkurv
+settings-filter-also = Anvend på eksisterende beskeder
+settings-filter-also-count =
+    { $count ->
+        [one] Anvend på { $count } eksisterende samtale
+       *[other] Anvend på { $count } eksisterende samtaler
+    }
+settings-filter-create = Opret filter
+settings-filter-save = Gem
+settings-filter-gone = Den etiket eller mappe findes ikke længere. Rediger filteret for at vælge en anden.
+settings-filter-needs-match = Tilføj noget, som mail skal have for at matche.
+settings-filter-needs-action = Vælg, hvad filteret skal gøre.
+settings-filter-too-many = En konto kan have højst 200 filtre.
+settings-filter-applied =
+    { $count ->
+        [one] Anvendt på { $count } samtale.
+       *[other] Anvendt på { $count } samtaler.
+    }
+settings-filter-does-archive = spring indbakken over
+settings-filter-does-read = markér som læst
+settings-filter-does-star = stjernemarkér
+settings-filter-does-label = etiket { $name }
+settings-filter-does-move = flyt til { $name }
+settings-filter-does-trash = flyt til papirkurv
 settings-attachment-reminder = Påmindelse om vedhæftning
 settings-attachment-reminder-detail = Spørger før afsendelse, når beskeden nævner en vedhæftning, men ikke har nogen.
 settings-compose-in-window = Åbn nye beskeder og svar i et nyt vindue

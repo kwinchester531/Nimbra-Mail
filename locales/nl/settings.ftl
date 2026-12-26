@@ -13,6 +13,7 @@ settings-tab-composing = Opstellen
 settings-tab-notifications = Meldingen
 settings-tab-privacy = Privacy en beveiliging
 settings-tab-assistants = Assistenten MCP
+settings-tab-filters = Filters
 settings-tab-shortcuts = Sneltoetsen
 settings-tab-about = Over
 settings-tab-diagnostics = Diagnose
@@ -990,6 +991,67 @@ settings-row-notes = Notities in de lijst tonen
 settings-row-notes-detail = Toont elke notitie onder de e-mail in de lijst.
 settings-note-color = Kleur van notities
 settings-note-color-detail = Voor notities in de lijst en in geopende e-mails.
+
+## Settings › Filters
+settings-filters-what = Nieuwe mail sorteren zodra die binnenkomt.
+settings-filters-none = Geen filters
+settings-filters-how = Kies om er een te maken Berichten zoals dit filteren in het ⋯-menu van een bericht, of Nieuw filter.
+settings-filters-when = Filters sorteren nieuwe mail automatisch. Mail die binnenkomt terwijl Nimbra gesloten is, wordt gesorteerd de volgende keer dat je Nimbra start. Filters worden alleen op deze computer bewaard.
+settings-filter-new = Nieuw filter
+settings-filter-edit = Filter bewerken
+settings-filter-edit-button = Bewerken
+settings-filter-delete = Verwijderen
+settings-filter-account = Account
+settings-filter-matches = Als nieuwe mail overeenkomt met
+settings-filter-do = Doe dit
+settings-filter-from = Van
+settings-filter-to = Aan
+settings-filter-subject = Onderwerp
+settings-filter-words = Bevat de woorden
+settings-filter-without = Bevat niet
+settings-filter-attachment = Heeft een bijlage
+settings-filter-from-placeholder = Naam, adres of domein
+settings-filter-any = Alle
+settings-filter-words-placeholder = Woorden of zoektermen, zoals levering OR verzonden
+settings-filter-none = Geen
+settings-filter-count =
+    { $count ->
+        [0] Geen bestaande gesprekken komen overeen
+        [one] { $count } bestaand gesprek komt overeen
+       *[other] { $count } bestaande gesprekken komen overeen
+    }
+settings-filter-count-many = Meer dan { $count } bestaande gesprekken komen overeen
+settings-filter-archive = Inbox overslaan
+settings-filter-read = Markeren als gelezen
+settings-filter-star = Ster toevoegen
+settings-filter-label = Labels toepassen
+settings-filter-move = Verplaatsen naar map
+settings-filter-place-none = Geen
+settings-filter-place-more = Extra label
+settings-filter-trash = Naar prullenbak verplaatsen
+settings-filter-also = Toepassen op bestaande berichten
+settings-filter-also-count =
+    { $count ->
+        [one] Toepassen op { $count } bestaand gesprek
+       *[other] Toepassen op { $count } bestaande gesprekken
+    }
+settings-filter-create = Filter maken
+settings-filter-save = Bewaren
+settings-filter-gone = Dat label of die map bestaat niet meer. Bewerk het filter om een andere te kiezen.
+settings-filter-needs-match = Voeg iets toe dat mail moet hebben om overeen te komen.
+settings-filter-needs-action = Kies wat het filter moet doen.
+settings-filter-too-many = Een account heeft maximaal 200 filters.
+settings-filter-applied =
+    { $count ->
+        [one] Toegepast op { $count } gesprek.
+       *[other] Toegepast op { $count } gesprekken.
+    }
+settings-filter-does-archive = inbox overslaan
+settings-filter-does-read = markeren als gelezen
+settings-filter-does-star = ster toevoegen
+settings-filter-does-label = label { $name }
+settings-filter-does-move = verplaatsen naar { $name }
+settings-filter-does-trash = naar prullenbak verplaatsen
 settings-attachment-reminder = Bijlageherinnering
 settings-attachment-reminder-detail = Vraagt voor het verzenden of je een bijlage noemt maar er geen hebt.
 settings-compose-in-window = Nieuwe berichten en antwoorden in een nieuw venster openen

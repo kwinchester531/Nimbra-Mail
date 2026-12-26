@@ -1831,6 +1831,9 @@ pub struct Nimbra {
     label_tag: bool,
     /// The Add account sheet (an address that is not Gmail), when it is open.
     account_sheet: Option<AccountSheet>,
+    /// A filter to make, as Filter messages like this or Create filter asked (account, search):
+    /// Settings › Filters opens its page with it.
+    pending_filter: Option<(String, String)>,
     conversion_pending: bool,
     /// Text selected in the reader.
     reader_selection: Option<ReaderSelection>,
@@ -2786,6 +2789,7 @@ impl Nimbra {
             labels_asked: None,
             send_as_asked: HashMap::new(),
             account_sheet: None,
+            pending_filter: None,
             conversion_pending: false,
             reader_selection: None,
             reader_drag: Default::default(),
@@ -4420,6 +4424,21 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         self.open_settings_with(tab, account, false, None, cx);
+    }
+
+    /// Settings › Filters, on the page of a new filter in `account` matching `search`.
+    pub(super) fn open_new_filter(
+        &mut self,
+        account: String,
+        search: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_filter = Some((account, search));
+        self.open_settings_with(Some(settings_window::Tab::Filters), None, false, None, cx);
+        // An open window draws again to take it.
+        if let Some(handle) = &self.settings_window {
+            handle.update(cx, |_, _, cx| cx.notify()).ok();
+        }
     }
 
     /// Settings › Accounts, on `account`'s page.
