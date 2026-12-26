@@ -4799,7 +4799,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.130"
-source = "git+https://github.com/kwinchester531/core?branch=feat%2Fmail-filters#152338fc9966da1131df18690c08a85c97af3f40"
+source = "git+https://github.com/kwinchester531/core?branch=feat%2Fmail-filters#c70cc02878f8b34e51dcf339f453c3b7f1126c73"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
