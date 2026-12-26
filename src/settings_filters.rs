@@ -911,13 +911,15 @@ impl SettingsWindow {
                 parent: pick.parent,
             });
         }
-        let option_refs: Vec<&str> = options.iter().map(String::as_str).collect();
-        // One picker per label picked, and one more to add another (a folder: one only).
+        // One picker per label picked, and one more to add another (a folder: one only),
+        // stacked in one row.
         let shown = if folders {
             1
         } else {
             (places.len() + 1).min(PLACE_IDS.len())
         };
+        let mut pickers = Vec::new();
+        let mut any_gone = false;
         for (n, id) in PLACE_IDS.iter().copied().enumerate().take(shown) {
             let place = places.get(n);
             // A label or folder that is gone shows as none, and says so.
@@ -927,37 +929,49 @@ impl SettingsWindow {
             let selected = place
                 .and_then(|p| ids.iter().position(|id| id.as_ref() == Some(p)))
                 .unwrap_or(0);
-            let detail = if gone {
-                t!("settings-filter-gone").to_string()
-            } else {
-                String::new()
-            };
+            any_gone |= gone;
+            // The empty one past those picked invites another.
+            let mut options = options.clone();
+            if n > 0 && place.is_none() {
+                options[0] = t!("settings-filter-place-more").to_string();
+            }
+            let option_refs: Vec<&str> = options.iter().map(String::as_str).collect();
             let ids = ids.clone();
-            let title = if n == 0 { place_label.as_ref() } else { "" };
-            rows.push(row(
+            pickers.push(self.choice_tree(
                 t,
-                title,
-                &detail,
-                self.choice_tree(
-                    t,
-                    id,
-                    &place_label,
-                    &detail,
-                    trash,
-                    &option_refs,
-                    Some(tree.clone()),
-                    selected,
-                    cx,
-                    move |this, i, cx| {
-                        if let Some(edit) = &mut this.filters.edit {
-                            pick_place(&mut edit.places, n, ids.get(i).cloned().flatten());
-                            edit.error = None;
-                        }
-                        cx.notify();
-                    },
-                ),
+                id,
+                &place_label,
+                "",
+                trash,
+                &option_refs,
+                Some(tree.clone()),
+                selected,
+                cx,
+                move |this, i, cx| {
+                    if let Some(edit) = &mut this.filters.edit {
+                        pick_place(&mut edit.places, n, ids.get(i).cloned().flatten());
+                        edit.error = None;
+                    }
+                    cx.notify();
+                },
             ));
         }
+        let detail = if any_gone {
+            t!("settings-filter-gone").to_string()
+        } else {
+            String::new()
+        };
+        rows.push(row(
+            t,
+            &place_label,
+            &detail,
+            div()
+                .flex()
+                .flex_col()
+                .items_end()
+                .gap(dp(6.))
+                .children(pickers),
+        ));
         rows.push(row(
             t,
             &t!("settings-filter-trash"),

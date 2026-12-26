@@ -1051,6 +1051,8 @@ settings-filter-label = Apply labels
 # Where a message is in one folder (most IMAP accounts): it moves there.
 settings-filter-move = Move to folder
 settings-filter-place-none = None
+# The empty picker under the labels already picked, to add one more.
+settings-filter-place-more = Additional label
 settings-filter-trash = Move to Trash
 settings-filter-also = Apply to existing messages
 settings-filter-also-count =
