@@ -1012,7 +1012,7 @@ settings-note-color = Note color
 settings-note-color-detail = Used for notes in the list and in open emails.
 
 ## Settings › Filters: what to do with new mail that matches a search, as Gmail's filters.
-settings-filters-what = Sort new mail as it arrives: skip the inbox, mark it read, star or label it.
+settings-filters-what = Sort new mail as it arrives.
 settings-filters-none = No filters
 settings-filters-how = To make one, choose Filter mail like this in a message's ⋯ menu, or New filter.
 # Under the list of filters.
