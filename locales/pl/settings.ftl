@@ -1029,7 +1029,7 @@ settings-compose-in-window = Otwieraj nowe wiadomości i odpowiedzi w nowym okni
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Utworzysz go w oknie wiadomości: napisz wiadomość i wybierz Szablony › Zapisz jako szablon. Aby go zmienić, wstaw go do wiadomości, edytuj i zapisz pod tą samą nazwą.
+settings-templates-how = Aby utworzyć szablon, napisz wiadomość i wybierz Zapisz jako szablon z menu Szablony. Aby go zaktualizować, zapisz nową wersję pod tą samą nazwą.
 settings-templates-rename = Zmień nazwę
 settings-templates-delete = Usuń szablon
 settings-templates-deleted = Usunięto „{ $name }”

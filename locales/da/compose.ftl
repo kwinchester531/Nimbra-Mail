@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } af { $count }
 
 compose-templates = Skabeloner
 compose-templates-search = Søg i skabeloner
-compose-templates-none = Ingen skabeloner endnu
+compose-templates-none = Ingen gemte skabeloner
 compose-templates-save = Gem som skabelon…
 compose-templates-manage = Administrer skabeloner…
 compose-templates-save-title = Gem som skabelon
-compose-templates-save-detail = Gemmer emnet og beskeden med formatering og billeder. Ikke modtagere, vedhæftede filer, signatur eller citeret tekst.
+compose-templates-save-detail = Gemmer emnet og beskeden. Modtagere, vedhæftede filer, din signatur og citeret tekst kommer ikke med.
 compose-templates-name = Skabelonens navn
 # The name a template gets when none is typed.
 compose-templates-untitled = Uden navn
 compose-templates-replace = Erstat
 compose-templates-do-save = Gem
-compose-templates-replaces = Du har allerede en skabelon med navnet “{ $name }”. Hvis du gemmer, erstattes den.
+compose-templates-replaces = Der findes allerede en skabelon med dette navn. Vil du erstatte den?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Skriv navnet på en eksisterende skabelon for at erstatte den.
 compose-templates-saved = Gemt som skabelonen “{ $name }”
 compose-templates-empty = Skriv noget i beskeden for at gemme den som skabelon.
 compose-templates-too-large = For stor til en skabelon. Fjern et billede, og prøv igen.

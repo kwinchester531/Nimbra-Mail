@@ -986,7 +986,7 @@ settings-compose-in-window = Åpne nye meldinger og svar i et nytt vindu
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Lag en når du skriver: skriv en melding, og velg Maler › Lagre som mal. For å endre en, sett den inn i en melding, rediger den og lagre den med samme navn.
+settings-templates-how = Lag en mal ved å skrive en melding og velge Lagre som mal i Maler-menyen. Oppdater en mal ved å lagre den nye versjonen med samme navn.
 settings-templates-rename = Gi nytt navn
 settings-templates-delete = Slett mal
 settings-templates-deleted = «{ $name }» slettet

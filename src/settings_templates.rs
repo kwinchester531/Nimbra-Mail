@@ -1,5 +1,5 @@
-//! Settings › Composing › Templates: the composer's saved messages (`templates.rs`), each
-//! with its subject and first words, to rename or delete. One is made, or changed, from
+//! Settings › Composing › Templates: the composer's saved messages (`templates.rs`), by
+//! name, to rename or delete. One is made, or changed, from
 //! the composer (Save as template, under the same name to replace it).
 
 use super::*;
@@ -13,7 +13,7 @@ pub(super) struct Renaming {
 }
 
 impl SettingsWindow {
-    /// The templates' rows: each with its subject and first words, Rename and Delete; the
+    /// The templates' rows: each with its name, Rename and Delete; the
     /// one just deleted as a row to bring it back; or, with none, how to make one.
     pub(super) fn template_rows(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let templates = self.owner.read(cx).settings.templates.clone();
@@ -49,17 +49,6 @@ impl SettingsWindow {
         template: &Template,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let first = nimbra_core::signature::to_text(&template.html)
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .unwrap_or_default()
-            .to_string();
-        let detail = [template.subject.as_str(), first.as_str()]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" — ");
         let renaming = self
             .template_renaming
             .as_ref()
@@ -99,7 +88,6 @@ impl SettingsWindow {
                 .id(("template", i))
                 .role(Role::Label)
                 .aria_label(template.name.clone())
-                .described(detail.clone())
                 .font_weight(FontWeight::MEDIUM)
                 .truncate()
                 .child(template.name.clone())
@@ -127,7 +115,7 @@ impl SettingsWindow {
         row_with(
             t,
             label,
-            if renaming.is_some() { "" } else { &detail },
+            "",
             div()
                 .flex()
                 .flex_none()

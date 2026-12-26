@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } sur { $count }
 
 compose-templates = Modèles
 compose-templates-search = Rechercher des modèles
-compose-templates-none = Aucun modèle pour l’instant
+compose-templates-none = Aucun modèle enregistré
 compose-templates-save = Enregistrer comme modèle…
 compose-templates-manage = Gérer les modèles…
 compose-templates-save-title = Enregistrer comme modèle
-compose-templates-save-detail = Conserve l’objet et le message, avec sa mise en forme et ses images. Pas les destinataires, les pièces jointes, la signature ni le texte cité.
+compose-templates-save-detail = Enregistre l’objet et le message. Les destinataires, les pièces jointes, votre signature et le texte cité ne sont pas inclus.
 compose-templates-name = Nom du modèle
 # The name a template gets when none is typed.
 compose-templates-untitled = Sans titre
 compose-templates-replace = Remplacer
 compose-templates-do-save = Enregistrer
-compose-templates-replaces = Vous avez déjà un modèle nommé « { $name } ». L’enregistrer le remplace.
+compose-templates-replaces = Un modèle porte déjà ce nom. Le remplacer ?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Pour remplacer un modèle existant, saisissez son nom.
 compose-templates-saved = Enregistré comme modèle « { $name } »
 compose-templates-empty = Écrivez quelque chose dans le message pour l’enregistrer comme modèle.
 compose-templates-too-large = Trop volumineux pour un modèle. Retirez une image et réessayez.

@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } / { $count }
 
 compose-templates = Şablonlar
 compose-templates-search = Şablonlarda ara
-compose-templates-none = Henüz şablon yok
+compose-templates-none = Kayıtlı şablon yok
 compose-templates-save = Şablon olarak kaydet…
 compose-templates-manage = Şablonları yönet…
 compose-templates-save-title = Şablon olarak kaydet
-compose-templates-save-detail = Konuyu ve iletiyi, biçimlendirmesi ve resimleriyle birlikte kaydeder. Alıcıları, ekleri, imzayı ve alıntılanan metni kaydetmez.
+compose-templates-save-detail = Konuyu ve iletiyi kaydeder. Alıcılar, ekler, imzanız ve alıntılanan metin dahil edilmez.
 compose-templates-name = Şablon adı
 # The name a template gets when none is typed.
 compose-templates-untitled = Adsız
 compose-templates-replace = Değiştir
 compose-templates-do-save = Kaydet
-compose-templates-replaces = “{ $name }” adlı bir şablonunuz zaten var. Kaydetmek onun yerine geçer.
+compose-templates-replaces = Bu adda bir şablon zaten var. Değiştirilsin mi?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Var olan bir şablonu değiştirmek için adını girin.
 compose-templates-saved = “{ $name }” şablonu olarak kaydedildi
 compose-templates-empty = Şablon olarak kaydetmek için iletiye bir şey yazın.
 compose-templates-too-large = Şablon için çok büyük. Bir resmi çıkarıp yeniden deneyin.

@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } van { $count }
 
 compose-templates = Sjablonen
 compose-templates-search = Sjablonen zoeken
-compose-templates-none = Nog geen sjablonen
+compose-templates-none = Geen bewaarde sjablonen
 compose-templates-save = Bewaren als sjabloon…
 compose-templates-manage = Sjablonen beheren…
 compose-templates-save-title = Bewaren als sjabloon
-compose-templates-save-detail = Bewaart het onderwerp en het bericht, met opmaak en afbeeldingen. Niet de ontvangers, bijlagen, handtekening of geciteerde tekst.
+compose-templates-save-detail = Bewaart het onderwerp en het bericht. Ontvangers, bijlagen, je handtekening en geciteerde tekst worden niet meegenomen.
 compose-templates-name = Naam van sjabloon
 # The name a template gets when none is typed.
 compose-templates-untitled = Naamloos
 compose-templates-replace = Vervangen
 compose-templates-do-save = Bewaren
-compose-templates-replaces = Je hebt al een sjabloon met de naam “{ $name }”. Bewaren vervangt het.
+compose-templates-replaces = Er bestaat al een sjabloon met deze naam. Vervangen?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Voer de naam van een bestaand sjabloon in om het te vervangen.
 compose-templates-saved = Bewaard als sjabloon “{ $name }”
 compose-templates-empty = Schrijf iets in het bericht om het als sjabloon te bewaren.
 compose-templates-too-large = Te groot voor een sjabloon. Haal een afbeelding weg en probeer het opnieuw.

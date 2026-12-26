@@ -346,11 +346,9 @@ impl Nimbra {
         };
         let note = match (&ask.error, &replaces) {
             (Some(error), _) => Some((error.clone(), t.rose)),
-            (None, Some(name)) => Some((
-                t!("compose-templates-replaces", name = name.clone()),
-                t.amber,
-            )),
-            _ => None,
+            (None, Some(_)) => Some((t!("compose-templates-replaces"), t.amber)),
+            // How to change one, till the warning says it.
+            _ => Some((t!("compose-templates-replace-how"), t.text3)),
         };
         Some(
             div()

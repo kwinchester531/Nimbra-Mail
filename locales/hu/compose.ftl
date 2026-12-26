@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } / { $count }
 
 compose-templates = Sablonok
 compose-templates-search = Keresés a sablonok között
-compose-templates-none = Még nincsenek sablonok
+compose-templates-none = Nincsenek mentett sablonok
 compose-templates-save = Mentés sablonként…
 compose-templates-manage = Sablonok kezelése…
 compose-templates-save-title = Mentés sablonként
-compose-templates-save-detail = A tárgyat és az üzenetet menti, formázással és képekkel. A címzetteket, mellékleteket, aláírást és idézett szöveget nem.
+compose-templates-save-detail = A tárgyat és az üzenetet menti. A címzettek, mellékletek, az aláírás és az idézett szöveg nem kerül bele.
 compose-templates-name = Sablon neve
 # The name a template gets when none is typed.
 compose-templates-untitled = Névtelen
 compose-templates-replace = Csere
 compose-templates-do-save = Mentés
-compose-templates-replaces = Már van „{ $name }” nevű sablonja. A mentés lecseréli.
+compose-templates-replaces = Már van ilyen nevű sablon. Lecseréli?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Meglévő sablon cseréjéhez írja be annak nevét.
 compose-templates-saved = Mentve sablonként: „{ $name }”
 compose-templates-empty = Írjon valamit az üzenetbe, hogy sablonként menthesse.
 compose-templates-too-large = Túl nagy egy sablonhoz. Vegyen ki egy képet, és próbálja újra.

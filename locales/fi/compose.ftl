@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position }/{ $count }
 
 compose-templates = Mallipohjat
 compose-templates-search = Hae mallipohjia
-compose-templates-none = Ei vielä mallipohjia
+compose-templates-none = Ei tallennettuja mallipohjia
 compose-templates-save = Tallenna mallipohjaksi…
 compose-templates-manage = Hallitse mallipohjia…
 compose-templates-save-title = Tallenna mallipohjaksi
-compose-templates-save-detail = Tallentaa aiheen ja viestin muotoiluineen ja kuvineen. Ei vastaanottajia, liitteitä, allekirjoitusta eikä lainattua tekstiä.
+compose-templates-save-detail = Tallentaa aiheen ja viestin. Vastaanottajat, liitteet, allekirjoitus ja lainattu teksti eivät tallennu.
 compose-templates-name = Mallipohjan nimi
 # The name a template gets when none is typed.
 compose-templates-untitled = Nimetön
 compose-templates-replace = Korvaa
 compose-templates-do-save = Tallenna
-compose-templates-replaces = Sinulla on jo mallipohja nimeltä ”{ $name }”. Tallentaminen korvaa sen.
+compose-templates-replaces = Tämänniminen mallipohja on jo olemassa. Korvataanko se?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Korvaa olemassa oleva mallipohja kirjoittamalla sen nimi.
 compose-templates-saved = Tallennettu mallipohjaksi ”{ $name }”
 compose-templates-empty = Kirjoita viestiin jotain, jotta voit tallentaa sen mallipohjaksi.
 compose-templates-too-large = Liian suuri mallipohjaksi. Poista kuva ja yritä uudelleen.

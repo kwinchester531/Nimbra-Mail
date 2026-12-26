@@ -958,7 +958,7 @@ settings-compose-in-window = 새 메시지와 답장을 새 창에서 열기
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = 작성 창에서 만듭니다: 메시지를 쓴 다음 템플릿 › 템플릿으로 저장을 선택하세요. 바꾸려면 메시지에 넣고 수정한 뒤 같은 이름으로 저장하세요.
+settings-templates-how = 템플릿을 만들려면 메시지를 쓴 다음 템플릿 메뉴에서 템플릿으로 저장을 선택하세요. 업데이트하려면 새 버전을 같은 이름으로 저장하세요.
 settings-templates-rename = 이름 변경
 settings-templates-delete = 템플릿 삭제
 settings-templates-deleted = “{ $name }” 삭제됨

@@ -8216,24 +8216,6 @@ impl Nimbra {
                             )
                             .child(
                                 self.bar_item(
-                                    icon_button(t, "clip").id("attach"),
-                                    Bar::Footer,
-                                    0,
-                                    t,
-                                    cx,
-                                )
-                                .accessibility_id("compose-attach-files")
-                                    .press(t)
-                                    .role(gpui::Role::Button)
-                                    .labelled_tip(
-                                        t.dark,
-                                        t!("compose-attach-files"),
-                                        crate::shortcuts::label("attach-files"),
-                                    )
-                                    .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx))),
-                            )
-                            .child(
-                                self.bar_item(
                                     icon_button(t, "file-text").id("templates"),
                                     Bar::Footer,
                                     4,
@@ -8255,6 +8237,24 @@ impl Nimbra {
                                         );
                                     },
                                 )),
+                            )
+                            .child(
+                                self.bar_item(
+                                    icon_button(t, "clip").id("attach"),
+                                    Bar::Footer,
+                                    0,
+                                    t,
+                                    cx,
+                                )
+                                .accessibility_id("compose-attach-files")
+                                    .press(t)
+                                    .role(gpui::Role::Button)
+                                    .labelled_tip(
+                                        t.dark,
+                                        t!("compose-attach-files"),
+                                        crate::shortcuts::label("attach-files"),
+                                    )
+                                    .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx))),
                             )
                             .children(switches)
                             .child(

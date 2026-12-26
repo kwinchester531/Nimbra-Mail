@@ -974,7 +974,7 @@ settings-compose-in-window = Yeni iletileri ve yanıtları yeni bir pencerede a�
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = İleti yazarken oluşturun: bir ileti yazın, ardından Şablonlar › Şablon olarak kaydet’i seçin. Değiştirmek için bir iletiye ekleyin, düzenleyin ve aynı adla kaydedin.
+settings-templates-how = Şablon oluşturmak için bir ileti yazın ve Şablonlar menüsünden Şablon olarak kaydet’i seçin. Güncellemek için yeni sürümü aynı adla kaydedin.
 settings-templates-rename = Yeniden adlandır
 settings-templates-delete = Şablonu sil
 settings-templates-deleted = “{ $name }” silindi

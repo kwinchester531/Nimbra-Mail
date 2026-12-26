@@ -990,7 +990,7 @@ settings-compose-in-window = Új üzenetek és válaszok megnyitása új ablakba
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Üzenetírás közben hozhat létre egyet: írjon egy üzenetet, majd válassza a Sablonok › Mentés sablonként lehetőséget. Módosításhoz illessze be egy üzenetbe, szerkessze, és mentse ugyanazzal a névvel.
+settings-templates-how = Sablon létrehozásához írjon egy üzenetet, és a Sablonok menüben válassza a Mentés sablonként lehetőséget. Frissítéshez mentse az új változatot ugyanazzal a névvel.
 settings-templates-rename = Átnevezés
 settings-templates-delete = Sablon törlése
 settings-templates-deleted = „{ $name }” törölve

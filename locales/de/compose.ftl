@@ -204,17 +204,19 @@ compose-suggestion-address-a11y = { $address }, { $position } von { $count }
 
 compose-templates = Vorlagen
 compose-templates-search = Vorlagen durchsuchen
-compose-templates-none = Noch keine Vorlagen
+compose-templates-none = Keine gespeicherten Vorlagen
 compose-templates-save = Als Vorlage speichern …
 compose-templates-manage = Vorlagen verwalten …
 compose-templates-save-title = Als Vorlage speichern
-compose-templates-save-detail = Speichert Betreff und Nachricht mit Formatierung und Bildern. Nicht die Empfänger, Anhänge, Signatur oder den zitierten Text.
+compose-templates-save-detail = Speichert Betreff und Nachricht. Empfänger, Anhänge, deine Signatur und zitierter Text werden nicht übernommen.
 compose-templates-name = Name der Vorlage
 # The name a template gets when none is typed.
 compose-templates-untitled = Ohne Titel
 compose-templates-replace = Ersetzen
 compose-templates-do-save = Speichern
-compose-templates-replaces = Du hast schon eine Vorlage namens „{ $name }“. Beim Speichern wird sie ersetzt.
+compose-templates-replaces = Es gibt schon eine Vorlage mit diesem Namen. Ersetzen?
+# Under the name field until a name already used is typed.
+compose-templates-replace-how = Gib den Namen einer vorhandenen Vorlage ein, um sie zu ersetzen.
 compose-templates-saved = Als Vorlage „{ $name }“ gespeichert
 compose-templates-empty = Schreib etwas in die Nachricht, um sie als Vorlage zu speichern.
 compose-templates-too-large = Zu groß für eine Vorlage. Entferne ein Bild und versuche es noch einmal.
