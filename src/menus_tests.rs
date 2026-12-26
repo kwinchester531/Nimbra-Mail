@@ -589,6 +589,57 @@ fn move_to_inbox_out_of_a_label_takes_the_label_off_and_undo_puts_it_back() {
     assert_eq!(fake.labels_of("t1"), ["Label_9"]);
 }
 
+#[test]
+fn the_reading_toolbar_offers_move_to_inbox_instead_of_done_for_archived_mail() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &["Label_9"], 2_000));
+    fake.add(Fake::thread("t2", &["INBOX", "Label_9"], 1_000));
+    fake.labels
+        .lock()
+        .unwrap()
+        .push(mail::Label::new("Label_9", "Work"));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let instead = |nimbra: &Entity<Nimbra>, cx: &mut VisualTestContext| {
+        nimbra.read_with(cx, |n, _| n.done_instead(&n.targets()).map(|(_, w)| w))
+    };
+    let to_inbox = Some(t!("actions-menu-move-to-inbox"));
+    // In the inbox, Done.
+    open_the_top(cx);
+    assert_eq!(instead(&nimbra, cx), None);
+    // In Done, Done would move it back: it says so.
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Done, cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    assert_eq!(instead(&nimbra, cx), to_inbox);
+    // In a label: Done for mail still in the inbox, Move to inbox for archived mail.
+    let work = nimbra
+        .read_with(cx, |n, _| n.labels.iter().position(|l| l.id == "Label_9"))
+        .expect("Work in the sidebar");
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Label(work), cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t1", "t2"]);
+    let open = |nimbra: &Entity<Nimbra>, cx: &mut VisualTestContext, id: &str| {
+        nimbra.update(cx, |n, _| {
+            n.selected = n
+                .mails
+                .iter()
+                .position(|m| m.id.as_deref() == Some(id))
+                .unwrap();
+        })
+    };
+    open(&nimbra, cx, "t2");
+    assert_eq!(instead(&nimbra, cx), None);
+    open(&nimbra, cx, "t1");
+    assert_eq!(instead(&nimbra, cx), to_inbox);
+    nimbra.update(cx, |n, cx| n.press_done(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        asked_of(&fake, "t1"),
+        ["relabel +[\"INBOX\"] -[\"Label_9\"]"]
+    );
+}
+
 /// Two accounts, `w1` at work and `h1` at home, both in All inboxes and both picked.
 fn both_inboxes_picked(
     app: &mut gpui::TestAppContext,

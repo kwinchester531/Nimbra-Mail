@@ -2985,18 +2985,33 @@ impl Nimbra {
         narrow: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        let targets = self.targets();
+        // Where Done would not archive, it says what it does (`done_instead`); E does it
+        // too, unless it moves threads already out of the inbox.
+        let (icon, word, tip, key) = match self.done_instead(&targets) {
+            Some((icon, word)) => {
+                let key = if self.back_to_inbox(&targets) {
+                    SharedString::default()
+                } else {
+                    crate::shortcuts::label("mark-done")
+                };
+                (icon, word.clone(), word, key)
+            }
+            None => (
+                "done",
+                t!("reading-done"),
+                t!("reading-mark-done"),
+                crate::shortcuts::label("mark-done"),
+            ),
+        };
         d.child(
-            action_button(t, "done", &t!("reading-done"), !narrow)
+            action_button(t, icon, &word, !narrow)
                 .id("mark-done")
                 .accessibility_id("reader-mark-done")
                 .press(t)
                 .role(gpui::Role::Button)
-                .labelled_tip(
-                    t.dark,
-                    t!("reading-mark-done"),
-                    crate::shortcuts::label("mark-done"),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.mark_done(cx))),
+                .labelled_tip(t.dark, tip, key)
+                .on_click(cx.listener(|this, _, _, cx| this.press_done(cx))),
         )
         .child({
             // In Drafts it deletes the draft itself (`sync`), and says so.
@@ -3188,8 +3203,11 @@ impl Nimbra {
         // pane also drops the previous and next arrows (the list, J and K do that too). Show
         // original is in More actions (and V).
         let narrow = pane_w
-            < worded_toolbar(self.mailbox.base() == View::Drafts && !self.is_demo(), cx)
-                + if self.quick_button() { 32. } else { 0. };
+            < worded_toolbar(
+                self.mailbox.base() == View::Drafts && !self.is_demo(),
+                &self.done_word(),
+                cx,
+            ) + if self.quick_button() { 32. } else { 0. };
         let visible = self.visible();
         let pos = visible
             .iter()
@@ -8253,14 +8271,14 @@ fn fit_text_in(text: &str, size: f32, weight: FontWeight, room: f32, cx: &App) -
 /// its distance from the edge. The words are measured (in the regular face, a little more
 /// for their medium weight); the rest is the toolbar's fixed parts, as `reading` lays them
 /// out: its padding, the icons, the two lines and the 2pt gaps between them.
-fn worded_toolbar(draft: bool, cx: &App) -> f32 {
+fn worded_toolbar(draft: bool, done: &str, cx: &App) -> f32 {
     let word = |label: &str| worded_action(label, cx);
     // The list button, Done, Delete and Snooze as words, the five icons on the right, the
     // arrows, the two lines and the space that pushes the right icons over (14 in all).
     let mut width = 2. * (LIST_RIGHT - 7.)
         + 30.
         + rule(7., 9.)
-        + word(&t!("reading-done"))
+        + word(done)
         + word(&trash_word(draft))
         + word(&t!("reading-snooze"))
         + 5. * 30.
@@ -8293,11 +8311,11 @@ fn rule(before: f32, after: f32) -> f32 {
 /// How wide the toolbar for several picked threads is with Done, Delete and Snooze as words, and
 /// `extra` (how many are picked, Select all) before the space that pushes the icons over:
 /// a pane narrower than this drops the words.
-pub(super) fn worded_bulk(extra: f32, drafts: bool, cx: &App) -> f32 {
+pub(super) fn worded_bulk(extra: f32, drafts: bool, done: &str, cx: &App) -> f32 {
     2. * (LIST_RIGHT - 7.)
         + 30.
         + rule(7., 9.)
-        + worded_action(&t!("reading-done"), cx)
+        + worded_action(done, cx)
         + worded_action(&trash_word(drafts), cx)
         + worded_action(&t!("reading-snooze"), cx)
         + extra
