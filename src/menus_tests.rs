@@ -589,6 +589,52 @@ fn move_to_inbox_out_of_a_label_takes_the_label_off_and_undo_puts_it_back() {
     assert_eq!(fake.labels_of("t1"), ["Label_9"]);
 }
 
+#[test]
+fn undo_takes_back_a_move_to_inbox_after_going_to_the_inbox() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &[], 1_000));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Done, cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    assert_eq!(rows(&nimbra, cx), ["t1"]);
+    nimbra.update(cx, |n, cx| n.mark_done(cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t1"]);
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    assert!(rows(&nimbra, cx).is_empty());
+    assert_eq!(asked_of(&fake, "t1"), ["Unarchive", "Archive"]);
+}
+
+#[test]
+fn undo_takes_back_a_move_to_inbox_on_an_imap_account_after_going_to_the_inbox() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("i1", &["INBOX"], 2_000));
+    fake.add(Fake::thread("a1", &["ARCHIVE"], 1_000));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Done, cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    nimbra.update(cx, |n, cx| n.mark_done(cx));
+    cx.run_until_parked();
+    // The Inbox not listed this session: read from disk, slowly, so it shows loading first.
+    nimbra.update(cx, |n, cx| {
+        n.cache.remove(&View::Inbox);
+        n.select_mailbox_now(View::Inbox, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["i1", "a1"]);
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["i1"]);
+    assert_eq!(asked_of(&fake, "a1"), ["Unarchive", "Archive"]);
+}
+
 /// Two accounts, `w1` at work and `h1` at home, both in All inboxes and both picked.
 fn both_inboxes_picked(
     app: &mut gpui::TestAppContext,

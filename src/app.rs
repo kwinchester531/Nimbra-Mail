@@ -1746,6 +1746,9 @@ pub struct Nimbra {
     /// Threads snoozed from a mailbox that keeps listing them (All Mail, Starred, a label,
     /// search results): what Undo puts back, as `Z` would for a row taken out.
     undo_in_place: Option<Vec<threads::InPlace>>,
+    /// The last change Undo could take back when the list went to another mailbox: each
+    /// thread as it was and the change made to it (`keep_undo_away`).
+    undo_away: Vec<(Mail, mail::Change)>,
     /// What the last quick action changed, for Undo (`quick_run`).
     undo_quick: Option<quick_run::UndoQuick>,
     /// The same for those before it whose rows Undo can still bring back.
@@ -2699,6 +2702,7 @@ impl Nimbra {
             waking: HashSet::new(),
             wake_failures: HashMap::new(),
             undo_in_place: None,
+            undo_away: Vec::new(),
             undo_quick: None,
             quick_behind: Vec::new(),
             quick_going: Vec::new(),
