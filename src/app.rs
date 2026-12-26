@@ -2320,6 +2320,7 @@ impl Nimbra {
 
 impl Nimbra {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        scam_card::start_report(cx);
         // NIMBRA_SCREEN=palette|zero and NIMBRA_THEME=light open the sample data in a given
         // state, which is handy for screenshots. NIMBRA_DEMO=1 forces the sample data.
         let screen = std::env::var("NIMBRA_SCREEN").unwrap_or_default();

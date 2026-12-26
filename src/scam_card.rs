@@ -16,6 +16,136 @@ use super::*;
 /// only as mail arrives, and asking copies them.
 const SENDERS_FOR: Duration = Duration::from_secs(30);
 
+/// Whether this build writes the count-only report (`start_report`) beside the app
+/// itself, as `scam-report.txt`, in place of showing warnings: a build to try the checks on
+/// real mail before anyone sees one.
+const REPORT_BUILD: bool = false;
+
+/// Where the count-only report goes (`start_report`), when one is asked for: the
+/// `NIMBRA_SCAM_REPORT` file, or beside the app in a `REPORT_BUILD`. While it is, no warning
+/// shows.
+fn report_path() -> Option<std::path::PathBuf> {
+    static PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        std::env::var_os("NIMBRA_SCAM_REPORT")
+            .filter(|p| !p.is_empty())
+            .map(Into::into)
+            .or_else(|| {
+                REPORT_BUILD
+                    .then(|| std::env::current_exe().ok())
+                    .flatten()
+                    .and_then(|exe| Some(exe.parent()?.join("scam-report.txt")))
+            })
+    })
+    .clone()
+}
+
+/// Whether the count-only report is asked for, so no warning shows (`report_path`).
+pub(super) fn reporting() -> bool {
+    report_path().is_some()
+}
+
+/// How long after launch the report runs, so the accounts are open and their recent mail
+/// is in.
+const REPORT_AFTER: Duration = Duration::from_secs(90);
+
+/// With `NIMBRA_SCAM_REPORT` set, writes there what the checks would say of the mail kept
+/// on this computer, account by account (`scam::report`), once, a while after launch:
+/// before any warning shows, to find false alarms. Nothing leaves the computer.
+pub(super) fn start_report(cx: &mut Context<Nimbra>) {
+    let Some(path) = report_path() else {
+        return;
+    };
+    cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(REPORT_AFTER).await;
+        let Ok(jobs) = this.update(cx, |this, _| {
+            this.settings
+                .accounts
+                .iter()
+                .filter_map(|a| {
+                    let db = this.db_of(&a.id)?;
+                    let senders = this.client_for(Some(&a.id))?.senders();
+                    Some((a.id.clone(), db, senders, this.own_addresses(&a.id)))
+                })
+                .collect::<Vec<_>>()
+        }) else {
+            return;
+        };
+        let text = cx.background_spawn(async move { report_text(jobs) }).await;
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(&path, text) {
+            Ok(()) => eprintln!("nimbra: scam report written to {}", path.display()),
+            Err(error) => eprintln!("nimbra: scam report not written: {error}"),
+        }
+    })
+    .detach();
+}
+
+/// The report's text: per account, how much was looked at and each message that would warn,
+/// with its reasons.
+fn report_text(
+    jobs: Vec<(
+        String,
+        std::sync::Arc<nimbra_core::mailstore::MailStore>,
+        scam::Senders,
+        Vec<String>,
+    )>,
+) -> String {
+    use mail::View;
+    let views = [View::Inbox, View::Done, View::AllMail];
+    let mut out = String::from(
+        "Nimbra scam warnings: count-only report. Nothing was changed or sent anywhere.\n\n",
+    );
+    for (account, db, senders, own) in jobs {
+        let mut senders = senders;
+        senders.set_own(&own);
+        match scam::report(&db, &senders, &own, &views, 5000) {
+            Ok(report) => {
+                let red = report
+                    .found
+                    .iter()
+                    .filter(|f| f.verdict.level == Level::Strong);
+                out.push_str(&format!(
+                    "== {account}: {} conversations checked ({} with their text), {} red, {} quiet\n",
+                    report.checked,
+                    report.full,
+                    red.count(),
+                    report.found.len()
+                        - report
+                            .found
+                            .iter()
+                            .filter(|f| f.verdict.level == Level::Strong)
+                            .count(),
+                ));
+                let mut found = report.found;
+                found.sort_by_key(|f| (f.verdict.level != Level::Strong, -f.date_ms));
+                for f in found {
+                    let level = match f.verdict.level {
+                        Level::Strong => "RED  ",
+                        Level::Quiet => "quiet",
+                    };
+                    out.push_str(&format!(
+                        "\n{level} {} | {} <{}> | {}{}\n",
+                        super::reading::long_date(f.date_ms),
+                        f.from.name.trim(),
+                        f.from.address.trim(),
+                        f.subject.trim(),
+                        if f.full { "" } else { " (sender only)" },
+                    ));
+                    for sign in &f.verdict.signs {
+                        out.push_str(&format!("      - {}\n", reason(sign)));
+                    }
+                }
+                out.push('\n');
+            }
+            Err(error) => out.push_str(&format!("== {account}: not read ({error})\n\n")),
+        }
+    }
+    out
+}
+
 /// What the checks found, by message, and each account's senders as last asked for.
 #[derive(Default)]
 pub(super) struct Cache {
@@ -165,7 +295,7 @@ impl Nimbra {
     /// a row whose messages aren't read yet, from what the list knows of its sender. None
     /// for the account's own mail, Drafts and sample data.
     pub(super) fn scam_verdict(&self, m: &Mail) -> Option<Verdict> {
-        if self.is_demo() || self.in_drafts() {
+        if self.is_demo() || self.in_drafts() || report_path().is_some() {
             return None;
         }
         let account = self.account_of(m).to_string();
@@ -211,7 +341,7 @@ impl Nimbra {
         account: &str,
         header: &Header,
     ) -> Option<std::rc::Rc<[String]>> {
-        if self.scam_own(account, header) {
+        if self.scam_own(account, header) || report_path().is_some() {
             return None;
         }
         let senders = self.scam_senders(account);
