@@ -26,8 +26,8 @@ pub(super) struct Edit {
     star: bool,
     trash: bool,
     attachment: bool,
-    /// The label (or folder) picked.
-    place: Option<String>,
+    /// The labels picked, or the one folder.
+    places: Vec<String>,
     /// Also do it to the conversations that match now.
     also: bool,
     error: Option<SharedString>,
@@ -337,7 +337,12 @@ impl SettingsWindow {
             star: filter.star,
             trash: filter.trash,
             attachment,
-            place: filter.label.clone().or_else(|| filter.move_to.clone()),
+            places: filter
+                .labels
+                .iter()
+                .chain(&filter.move_to)
+                .cloned()
+                .collect(),
             also: false,
             error: None,
             count: None,
@@ -423,11 +428,15 @@ impl SettingsWindow {
         let filter = Filter {
             id: edit.id.clone().unwrap_or_default(),
             query: search,
-            archive: edit.archive && !(folders && edit.place.is_some()),
+            archive: edit.archive && !(folders && !edit.places.is_empty()),
             read: edit.read,
             star: edit.star,
-            label: edit.place.clone().filter(|_| !folders),
-            move_to: edit.place.clone().filter(|_| folders),
+            labels: if folders {
+                Vec::new()
+            } else {
+                edit.places.clone()
+            },
+            move_to: edit.places.first().cloned().filter(|_| folders),
             trash: edit.trash,
             made_ms: 0,
         };
@@ -706,7 +715,7 @@ impl SettingsWindow {
             edit.attachment,
             edit.also,
         );
-        let place = edit.place.clone();
+        let places = edit.places.clone();
         let new = edit.id.is_none();
         let count = edit.count;
         let error = edit.error.clone();
@@ -745,7 +754,7 @@ impl SettingsWindow {
                             {
                                 edit.account = id.clone();
                                 // Labels are each account's own.
-                                edit.place = None;
+                                edit.places.clear();
                                 edit.counted.clear();
                                 this.count_filter(cx);
                             }
@@ -856,7 +865,7 @@ impl SettingsWindow {
 
         // Do this.
         let mut rows = Vec::new();
-        if !(folders && place.is_some()) {
+        if !(folders && !places.is_empty()) {
             rows.push(row(
                 t,
                 &t!("settings-filter-archive"),
@@ -902,43 +911,53 @@ impl SettingsWindow {
                 parent: pick.parent,
             });
         }
-        // A label or folder that is gone shows as none, and says so.
-        let gone = place
-            .as_ref()
-            .is_some_and(|p| !labels.is_empty() && !ids.iter().any(|id| id.as_ref() == Some(p)));
-        let selected = place
-            .as_ref()
-            .and_then(|p| ids.iter().position(|id| id.as_ref() == Some(p)))
-            .unwrap_or(0);
-        let detail = if gone {
-            t!("settings-filter-gone").to_string()
-        } else {
-            String::new()
-        };
         let option_refs: Vec<&str> = options.iter().map(String::as_str).collect();
-        rows.push(row(
-            t,
-            &place_label,
-            &detail,
-            self.choice_tree(
+        // One picker per label picked, and one more to add another (a folder: one only).
+        let shown = if folders {
+            1
+        } else {
+            (places.len() + 1).min(PLACE_IDS.len())
+        };
+        for (n, id) in PLACE_IDS.iter().copied().enumerate().take(shown) {
+            let place = places.get(n);
+            // A label or folder that is gone shows as none, and says so.
+            let gone = place.is_some_and(|p| {
+                !labels.is_empty() && !ids.iter().any(|id| id.as_ref() == Some(p))
+            });
+            let selected = place
+                .and_then(|p| ids.iter().position(|id| id.as_ref() == Some(p)))
+                .unwrap_or(0);
+            let detail = if gone {
+                t!("settings-filter-gone").to_string()
+            } else {
+                String::new()
+            };
+            let ids = ids.clone();
+            let title = if n == 0 { place_label.as_ref() } else { "" };
+            rows.push(row(
                 t,
-                "filter-place",
-                &place_label,
+                title,
                 &detail,
-                trash,
-                &option_refs,
-                Some(tree),
-                selected,
-                cx,
-                move |this, i, cx| {
-                    if let Some(edit) = &mut this.filters.edit {
-                        edit.place = ids.get(i).cloned().flatten();
-                        edit.error = None;
-                    }
-                    cx.notify();
-                },
-            ),
-        ));
+                self.choice_tree(
+                    t,
+                    id,
+                    &place_label,
+                    &detail,
+                    trash,
+                    &option_refs,
+                    Some(tree.clone()),
+                    selected,
+                    cx,
+                    move |this, i, cx| {
+                        if let Some(edit) = &mut this.filters.edit {
+                            pick_place(&mut edit.places, n, ids.get(i).cloned().flatten());
+                            edit.error = None;
+                        }
+                        cx.notify();
+                    },
+                ),
+            ));
+        }
         rows.push(row(
             t,
             &t!("settings-filter-trash"),
@@ -1018,6 +1037,32 @@ impl SettingsWindow {
     }
 }
 
+/// The label pickers' ids: a filter adds at most this many labels.
+const PLACE_IDS: [&str; 8] = [
+    "filter-place",
+    "filter-place-2",
+    "filter-place-3",
+    "filter-place-4",
+    "filter-place-5",
+    "filter-place-6",
+    "filter-place-7",
+    "filter-place-8",
+];
+
+/// Puts `picked` in picker `n`'s place (past the end: adds it); none takes that one out.
+/// A label picked twice is kept once.
+fn pick_place(places: &mut Vec<String>, n: usize, picked: Option<String>) {
+    match picked {
+        Some(id) if places.contains(&id) => {}
+        Some(id) if n < places.len() => places[n] = id,
+        Some(id) => places.push(id),
+        None if n < places.len() => {
+            places.remove(n);
+        }
+        None => {}
+    }
+}
+
 /// How many matching conversations are counted at most, and done at most with Also.
 const COUNT_AT_MOST: usize = 500;
 const APPLY_AT_MOST: usize = 5000;
@@ -1071,7 +1116,7 @@ fn does_line(filter: &Filter, labels: &[mail::Label]) -> (String, bool) {
     if filter.star {
         parts.push(t!("settings-filter-does-star").to_string());
     }
-    if let Some(id) = &filter.label {
+    for id in &filter.labels {
         match name(id) {
             Some(n) => parts.push(t!("settings-filter-does-label", name = n).to_string()),
             None => gone |= !labels.is_empty(),
@@ -1096,6 +1141,20 @@ fn does_line(filter: &Filter, labels: &[mail::Label]) -> (String, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_are_added_changed_and_taken_out_one_picker_at_a_time() {
+        let mut places = Vec::new();
+        pick_place(&mut places, 0, Some("A".into()));
+        pick_place(&mut places, 1, Some("B".into()));
+        pick_place(&mut places, 2, Some("A".into()));
+        assert_eq!(places, ["A", "B"]);
+        pick_place(&mut places, 0, Some("C".into()));
+        pick_place(&mut places, 2, None);
+        assert_eq!(places, ["C", "B"]);
+        pick_place(&mut places, 0, None);
+        assert_eq!(places, ["B"]);
+    }
 
     #[test]
     fn the_form_writes_a_search_and_reads_it_back() {

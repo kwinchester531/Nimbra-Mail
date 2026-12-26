@@ -36,9 +36,9 @@ pub struct FilterOut {
     pub mark_read: bool,
     #[serde(default)]
     pub star: bool,
-    /// A label id (list_mailboxes) to add, where a message can have several.
+    /// Label ids (list_mailboxes) to add, where a message can have several.
     #[serde(default)]
-    pub label_id: Option<String>,
+    pub label_ids: Vec<String>,
     /// A folder id (list_mailboxes) to move to, where a message is in one folder.
     #[serde(default)]
     pub move_to_id: Option<String>,
@@ -61,7 +61,7 @@ pub struct CreateFilterIn {
     #[serde(default)]
     pub star: bool,
     #[serde(default)]
-    pub label_id: Option<String>,
+    pub label_ids: Vec<String>,
     #[serde(default)]
     pub move_to_id: Option<String>,
     #[serde(default)]
@@ -88,7 +88,7 @@ fn out(filter: Filter) -> FilterOut {
         archive: filter.archive,
         mark_read: filter.read,
         star: filter.star,
-        label_id: filter.label,
+        label_ids: filter.labels,
         move_to_id: filter.move_to,
         trash: filter.trash,
         made: date(filter.made_ms),
@@ -98,7 +98,7 @@ fn out(filter: Filter) -> FilterOut {
 #[tool_router(router = filters_router, vis = "pub(super)")]
 impl Tools {
     #[tool(
-        description = "Lists an account's filters: each a search that new mail must match and what Nimbra then does to it (archive, mark read, star, add a label, move to a folder, or trash). Kept on this computer.",
+        description = "Lists an account's filters: each a search that new mail must match and what Nimbra then does to it (archive, mark read, star, add labels, move to a folder, or trash). Kept on this computer.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_filters(
@@ -118,7 +118,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Makes a filter, as the user would in Nimbra › Settings › Filters: new mail arriving in the inbox after now that matches the search gets what it says done to it while Nimbra is open (mail already there is left as it is). label_id adds a label (Gmail, JMAP); move_to_id moves to one folder (IMAP); both are ids list_mailboxes gives. Needs the account's triage level.",
+        description = "Makes a filter, as the user would in Nimbra › Settings › Filters: new mail arriving in the inbox after now that matches the search gets what it says done to it while Nimbra is open (mail already there is left as it is). label_ids add labels (Gmail, JMAP); move_to_id moves to one folder (IMAP); both are ids list_mailboxes gives. Needs the account's triage level.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -140,7 +140,7 @@ impl Tools {
                 archive: input.archive,
                 read: input.mark_read,
                 star: input.star,
-                label: input.label_id,
+                labels: input.label_ids,
                 move_to: input.move_to_id,
                 trash: input.trash,
                 ..Filter::default()

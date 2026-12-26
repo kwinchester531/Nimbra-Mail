@@ -738,7 +738,12 @@ impl SettingsWindow {
             settings_filters::FiltersPane::new(&mut subscriptions, cx, |cx, hint| field(cx, hint));
         // NIMBRA_SCREEN=settings-filter-edit opens a new filter's page for the first account.
         if screen == "settings-filter-edit"
-            && let Some(account) = owner.read(cx).settings.accounts.first().map(|a| a.id.clone())
+            && let Some(account) = owner
+                .read(cx)
+                .settings
+                .accounts
+                .first()
+                .map(|a| a.id.clone())
         {
             owner.update(cx, |n, _| {
                 n.pending_filter = Some((account, "from:parcel.example".into()))
