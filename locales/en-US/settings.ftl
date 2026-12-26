@@ -1012,7 +1012,7 @@ settings-note-color-detail = Used for notes in the list and in open emails.
 
 ## Composing › Templates (the composer's saved messages)
 
-settings-templates-how = Make one in the composer: write a message, then Templates › Save as template. To change one, put it in a message, edit it, and save it under the same name.
+settings-templates-how = To create a template, write a message and choose Save as template from the Templates menu. To update one, save your new version under the same name.
 settings-templates-rename = Rename
 settings-templates-delete = Delete template
 settings-templates-deleted = “{ $name }” deleted
