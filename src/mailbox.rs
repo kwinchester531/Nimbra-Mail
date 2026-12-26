@@ -4471,7 +4471,15 @@ impl Nimbra {
             && removed
             && let Some(label) = self.label_to_leave(index)
         {
-            self.leave_label(index, label, cx);
+            self.leave_label(index, label, "INBOX", cx);
+            return;
+        }
+        // Done in a folder: out of it into Archive (`folder_to_leave`).
+        if change == mail::Change::Archive
+            && removed
+            && let Some(folder) = self.folder_to_leave(index)
+        {
+            self.leave_label(index, folder, "ARCHIVE", cx);
             return;
         }
         let account = self.account_of(&self.mails[index]).to_string();

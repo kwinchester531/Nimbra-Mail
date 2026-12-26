@@ -1786,9 +1786,10 @@ pub struct Nimbra {
     /// Threads whose move to a label is being undone, with that label: it comes off on the
     /// server once they are back in the inbox (`Nimbra::unlabel_undone`).
     unlabelling: HashMap<ThreadKey, String>,
-    /// Threads moved out of a label to the inbox, with that label and the sender it
-    /// unblocked (once known), so Undo puts the label back and blocks them again.
-    left_label: HashMap<ThreadKey, (String, Option<String>)>,
+    /// Threads moved out of a label to the inbox (or out of a folder to Archive, `Done`),
+    /// with that label, the sender it unblocked (once known) and where they went, so Undo
+    /// puts the label back and blocks them again.
+    left_label: HashMap<ThreadKey, (String, Option<String>, &'static str)>,
     /// Threads moved out of the open folder into another, on a server that keeps each
     /// message in one (`move_selected`), with that folder, so Undo moves them back there.
     left_folder: HashMap<ThreadKey, String>,

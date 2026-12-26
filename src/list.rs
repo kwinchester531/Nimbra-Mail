@@ -217,7 +217,8 @@ impl Nimbra {
             };
         let drafts = self.mailbox.base() == View::Drafts;
         let quick = if self.quick_button() { 32. } else { 0. };
-        let narrow = width < super::reading::worded_bulk(extra, drafts, cx) + quick;
+        let narrow =
+            width < super::reading::worded_bulk(extra, drafts, &self.done_word(), cx) + quick;
         let words = |label: String, color: Hsla| {
             div()
                 .flex_none()
@@ -4566,7 +4567,9 @@ impl Nimbra {
                         } else {
                             t!("list-mark-done")
                         };
-                        ("done", label, key("mark-done"))
+                        // As the reading toolbar's Done shows it (`done_instead`).
+                        let icon = self.done_instead(&[i]).map_or("done", |(icon, _)| icon);
+                        (icon, label, key("mark-done"))
                     }
                     RowButton::Snooze => ("clock", t!("list-snooze"), key("snooze")),
                     RowButton::Remind => (
