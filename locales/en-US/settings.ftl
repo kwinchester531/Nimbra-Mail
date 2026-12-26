@@ -1038,10 +1038,11 @@ settings-filter-words-placeholder = Words or search terms, like delivery OR ship
 settings-filter-none = None
 settings-filter-count =
     { $count ->
-        [one] Matches { $count } conversation now.
-       *[other] Matches { $count } conversations now.
+        [0] No existing conversations match
+        [one] { $count } existing conversation matches
+       *[other] { $count } existing conversations match
     }
-settings-filter-count-many = Matches more than { $count } conversations now.
+settings-filter-count-many = More than { $count } existing conversations match
 settings-filter-archive = Skip the inbox
 settings-filter-read = Mark as read
 settings-filter-star = Star it
@@ -1051,11 +1052,11 @@ settings-filter-label = Label it
 settings-filter-move = Move to folder
 settings-filter-place-none = None
 settings-filter-trash = Move to Trash
-settings-filter-also = Also do this to mail that matches now
+settings-filter-also = Apply to existing messages
 settings-filter-also-count =
     { $count ->
-        [one] Also do this to the { $count } conversation that matches now
-       *[other] Also do this to the { $count } conversations that match now
+        [one] Apply to { $count } existing conversation
+       *[other] Apply to { $count } existing conversations
     }
 settings-filter-create = Create filter
 settings-filter-save = Save
