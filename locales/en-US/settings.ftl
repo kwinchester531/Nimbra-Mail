@@ -911,7 +911,7 @@ settings-assistants-fact-provider = Mail an assistant reads is handled under tha
 settings-assistants-fact-send-title = You approve every message
 settings-assistants-fact-send = Nothing is sent without your yes in Nimbra, and you can still undo it for a few seconds after.
 settings-assistants-fact-never-title = Some things stay off limits
-settings-assistants-fact-never = Assistants can never delete mail for good, change filters or settings, or see your sign-ins.
+settings-assistants-fact-never = Assistants can never delete mail for good, change settings, or see your sign-ins. They can add or delete a filter only with your yes.
 settings-assistants-fact-injection-title = Mail can carry instructions
 settings-assistants-fact-injection = An email can try to give an assistant instructions. Give each account only the level it needs.
 
@@ -1077,11 +1077,16 @@ settings-filter-gone = That label or folder is gone. Edit the filter to pick ano
 settings-filter-needs-match = Add something mail must have to match.
 settings-filter-needs-action = Choose something for the filter to do.
 settings-filter-too-many = An account keeps at most 200 filters.
+# A search with a word only Gmail knows, or too long.
+settings-filter-cannot-use = A filter can’t use this search. Take out what only Gmail’s search knows, or make it shorter.
+settings-filter-not-saved = The filter could not be saved. Try again.
 settings-filter-applied =
     { $count ->
         [one] Done to { $count } conversation.
        *[other] Done to { $count } conversations.
     }
+# Apply to existing messages failed (offline, say): the filter itself is saved.
+settings-filter-not-applied = It could not be applied to existing messages. Check your connection, then edit the filter to try again.
 # What a filter does, in a list: "Skip the inbox, mark as read, label Deliveries".
 settings-filter-does-archive = skip the inbox
 settings-filter-does-read = mark as read

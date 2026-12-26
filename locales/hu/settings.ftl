@@ -874,7 +874,7 @@ settings-assistants-fact-provider = Az asszisztens által olvasott leveleket az 
 settings-assistants-fact-send-title = Minden üzenetet Ön hagy jóvá
 settings-assistants-fact-send = Az Ön igenje nélkül a Nimbra semmit sem küld el, és utána még néhány másodpercig visszavonhatja.
 settings-assistants-fact-never-title = Néhány dolog mindig tiltott
-settings-assistants-fact-never = Az asszisztensek soha nem törölhetnek véglegesen levelet, nem módosíthatnak szűrőket vagy beállításokat, és nem láthatják a bejelentkezési adatait.
+settings-assistants-fact-never = Az asszisztensek soha nem törölhetnek véglegesen levelet, nem módosíthatnak beállításokat, és nem láthatják a bejelentkezési adatait. Szűrőt csak az Ön igenjével adhatnak hozzá vagy törölhetnek.
 settings-assistants-fact-injection-title = A levelek utasításokat hordozhatnak
 settings-assistants-fact-injection = Egy e-mail megpróbálhat utasításokat adni egy asszisztensnek. Minden fióknak csak akkora szintet adjon, amekkorára szüksége van.
 settings-sidebar = Oldalsáv
@@ -1045,11 +1045,14 @@ settings-filter-gone = Ez a címke vagy mappa már nem létezik. Szerkeszd a sz�
 settings-filter-needs-match = Adj meg valamit, aminek a levélben szerepelnie kell.
 settings-filter-needs-action = Válaszd ki, mit tegyen a szűrő.
 settings-filter-too-many = Egy fióknak legfeljebb 200 szűrője lehet.
+settings-filter-cannot-use = Szűrő nem használhatja ezt a keresést. Vegye ki, amit csak a Gmail keresője ismer, vagy rövidítse le.
+settings-filter-not-saved = A szűrőt nem sikerült menteni. Próbálja újra.
 settings-filter-applied =
     { $count ->
         [one] Alkalmazva { $count } beszélgetésre.
        *[other] Alkalmazva { $count } beszélgetésre.
     }
+settings-filter-not-applied = Nem sikerült alkalmazni a meglévő üzenetekre. Ellenőrizze a kapcsolatot, majd az újrapróbáláshoz szerkessze a szűrőt.
 settings-filter-does-archive = beérkezett mappa kihagyása
 settings-filter-does-read = megjelölés olvasottként
 settings-filter-does-star = csillagozás

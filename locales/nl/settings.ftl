@@ -886,7 +886,7 @@ settings-assistants-fact-provider = E-mail die een assistent leest, valt onder d
 settings-assistants-fact-send-title = Jij keurt elk bericht goed
 settings-assistants-fact-send = Er wordt niets verstuurd zonder jouw ja in Nimbra, en daarna kun je het nog een paar seconden ongedaan maken.
 settings-assistants-fact-never-title = Sommige dingen blijven verboden terrein
-settings-assistants-fact-never = Assistenten kunnen nooit e-mail definitief verwijderen, filters of instellingen wijzigen of je inloggegevens zien.
+settings-assistants-fact-never = Assistenten kunnen nooit e-mail definitief verwijderen, instellingen wijzigen of je inloggegevens zien. Ze kunnen een filter alleen met jouw ja toevoegen of verwijderen.
 settings-assistants-fact-injection-title = E-mail kan instructies bevatten
 settings-assistants-fact-injection = Een e-mail kan proberen een assistent instructies te geven. Geef elk account alleen het niveau dat het nodig heeft.
 settings-sidebar = Navigatiekolom
@@ -1041,11 +1041,14 @@ settings-filter-gone = Dat label of die map bestaat niet meer. Bewerk het filter
 settings-filter-needs-match = Voeg iets toe dat mail moet hebben om overeen te komen.
 settings-filter-needs-action = Kies wat het filter moet doen.
 settings-filter-too-many = Een account heeft maximaal 200 filters.
+settings-filter-cannot-use = Een filter kan deze zoekopdracht niet gebruiken. Haal weg wat alleen de zoekfunctie van Gmail kent, of maak hem korter.
+settings-filter-not-saved = Het filter kon niet worden bewaard. Probeer het opnieuw.
 settings-filter-applied =
     { $count ->
         [one] Toegepast op { $count } gesprek.
        *[other] Toegepast op { $count } gesprekken.
     }
+settings-filter-not-applied = Het kon niet worden toegepast op bestaande berichten. Controleer je verbinding en wijzig het filter om het opnieuw te proberen.
 settings-filter-does-archive = inbox overslaan
 settings-filter-does-read = markeren als gelezen
 settings-filter-does-star = ster toevoegen

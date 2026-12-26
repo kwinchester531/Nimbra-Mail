@@ -904,7 +904,7 @@ settings-assistants-fact-provider = E-mailurile citite de un asistent sunt trata
 settings-assistants-fact-send-title = Aprobați fiecare mesaj
 settings-assistants-fact-send = Nu se trimite nimic fără acordul dvs. în Nimbra, iar după aceea mai puteți anula câteva secunde.
 settings-assistants-fact-never-title = Unele lucruri rămân interzise
-settings-assistants-fact-never = Asistenții nu pot niciodată să șteargă definitiv e-mailuri, să schimbe filtre sau setări ori să vă vadă datele de conectare.
+settings-assistants-fact-never = Asistenții nu pot niciodată să șteargă definitiv e-mailuri, să schimbe setări ori să vă vadă datele de conectare. Pot adăuga sau șterge un filtru doar cu acordul dvs.
 settings-assistants-fact-injection-title = E-mailurile pot conține instrucțiuni
 settings-assistants-fact-injection = Un e-mail poate încerca să dea instrucțiuni unui asistent. Dați fiecărui cont doar nivelul de care are nevoie.
 settings-sidebar = Bara laterală
@@ -1062,12 +1062,15 @@ settings-filter-gone = Eticheta sau dosarul nu mai există. Editează filtrul pe
 settings-filter-needs-match = Adaugă ceva ce trebuie să conțină e-mailul.
 settings-filter-needs-action = Alege ce să facă filtrul.
 settings-filter-too-many = Un cont poate avea cel mult 200 de filtre.
+settings-filter-cannot-use = Un filtru nu poate folosi această căutare. Scoateți ce cunoaște doar căutarea Gmail sau scurtați-o.
+settings-filter-not-saved = Filtrul nu a putut fi salvat. Încercați din nou.
 settings-filter-applied =
     { $count ->
         [one] Aplicat la { $count } conversație.
         [few] Aplicat la { $count } conversații.
        *[other] Aplicat la { $count } de conversații.
     }
+settings-filter-not-applied = Nu a putut fi aplicat mesajelor existente. Verificați conexiunea, apoi editați filtrul pentru a încerca din nou.
 settings-filter-does-archive = omite Inboxul
 settings-filter-does-read = marchează ca citit
 settings-filter-does-star = marchează cu stea

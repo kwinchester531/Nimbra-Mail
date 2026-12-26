@@ -886,7 +886,7 @@ settings-assistants-fact-provider = Mail, som en assistent læser, behandles eft
 settings-assistants-fact-send-title = Du godkender hver besked
 settings-assistants-fact-send = Intet sendes uden dit ja i Nimbra, og du kan stadig fortryde det i nogle sekunder bagefter.
 settings-assistants-fact-never-title = Nogle ting er altid forbudte
-settings-assistants-fact-never = Assistenter kan aldrig slette mail permanent, ændre filtre eller indstillinger eller se dine logins.
+settings-assistants-fact-never = Assistenter kan aldrig slette mail permanent, ændre indstillinger eller se dine logins. De kan kun tilføje eller slette et filter med dit ja.
 settings-assistants-fact-injection-title = Mail kan indeholde instruktioner
 settings-assistants-fact-injection = En e-mail kan forsøge at give en assistent instruktioner. Giv hver konto kun det niveau, den har brug for.
 settings-sidebar = Indholdsoversigt
@@ -1041,11 +1041,14 @@ settings-filter-gone = Den etiket eller mappe findes ikke længere. Rediger filt
 settings-filter-needs-match = Tilføj noget, som mail skal have for at matche.
 settings-filter-needs-action = Vælg, hvad filteret skal gøre.
 settings-filter-too-many = En konto kan have højst 200 filtre.
+settings-filter-cannot-use = Et filter kan ikke bruge denne søgning. Fjern det, som kun Gmails søgning kender, eller gør den kortere.
+settings-filter-not-saved = Filteret kunne ikke gemmes. Prøv igen.
 settings-filter-applied =
     { $count ->
         [one] Anvendt på { $count } samtale.
        *[other] Anvendt på { $count } samtaler.
     }
+settings-filter-not-applied = Det kunne ikke anvendes på eksisterende beskeder. Tjek forbindelsen, og rediger filteret for at prøve igen.
 settings-filter-does-archive = spring indbakken over
 settings-filter-does-read = markér som læst
 settings-filter-does-star = stjernemarkér

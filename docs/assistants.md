@@ -34,8 +34,9 @@ Each level includes the ones before it.
 | Send   | Also ask you to send a draft it wrote (see [Sending](#sending)).              |
 
 A tool that no account's level allows isn't offered to assistants at all. Assistants can
-never delete mail for good, make, rename or delete labels, change filters or settings, or
-see your sign-ins.
+never delete mail for good, make, rename or delete labels, change settings, or see your
+sign-ins. Making or deleting a filter asks you first: Nimbra shows you the filter, and only
+your yes does it.
 
 ## Connecting an assistant
 
@@ -89,8 +90,8 @@ Accounts are named by their email address.
 | `change_messages`  | Triage | Trash, untrash, star, unstar, read or unread single messages of a thread. |
 | `label_threads`    | Triage | Adds one of the account's labels to threads, or removes it ([Labels](#labels)). |
 | `set_note`         | Triage | Writes your private note on a conversation, or removes it.      |
-| `create_filter`    | Triage | Makes a filter for new mail from now on: archive, mark read, star, add a label, move to a folder, or trash. |
-| `delete_filter`    | Triage | Deletes one of the account's filters.                           |
+| `create_filter`    | Triage | Makes a filter for new mail from now on: archive, mark read, star, add a label, move to a folder, or trash. Asks you first. |
+| `delete_filter`    | Triage | Deletes one of the account's filters. Asks you first.           |
 | `set_sender_category` | Triage | Puts a sender's mail in an inbox category from now on, or back to automatic. On a Gmail account, only with **Sort on Gmail too** turned on. |
 | `create_draft`     | Drafts | A new message, reply, reply-all or forward, as the composer makes it, with files ([Files](#files)). |
 | `update_draft`     | Drafts | Changes a draft it wrote, and adds or takes off its files.      |

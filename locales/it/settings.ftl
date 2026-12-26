@@ -893,7 +893,7 @@ settings-assistants-fact-provider = La posta letta da un assistente è trattata 
 settings-assistants-fact-send-title = Approvi ogni messaggio
 settings-assistants-fact-send = Niente viene inviato senza il tuo sì in Nimbra, e dopo puoi ancora annullare per qualche secondo.
 settings-assistants-fact-never-title = Alcune cose restano vietate
-settings-assistants-fact-never = Gli assistenti non possono mai eliminare definitivamente la posta, cambiare filtri o impostazioni, né vedere i tuoi accessi.
+settings-assistants-fact-never = Gli assistenti non possono mai eliminare definitivamente la posta, cambiare impostazioni, né vedere i tuoi accessi. Possono aggiungere o eliminare un filtro solo con il tuo sì.
 settings-assistants-fact-injection-title = La posta può contenere istruzioni
 settings-assistants-fact-injection = Un’email può cercare di dare istruzioni a un assistente. Dai a ogni account solo il livello che gli serve.
 settings-sidebar = Barra laterale
@@ -1064,11 +1064,14 @@ settings-filter-gone = Quell’etichetta o cartella non esiste più. Modifica il
 settings-filter-needs-match = Aggiungi qualcosa che la posta deve avere per corrispondere.
 settings-filter-needs-action = Scegli cosa deve fare il filtro.
 settings-filter-too-many = Un account può avere al massimo 200 filtri.
+settings-filter-cannot-use = Un filtro non può usare questa ricerca. Togli ciò che solo la ricerca di Gmail conosce o accorciala.
+settings-filter-not-saved = Non è stato possibile salvare il filtro. Riprova.
 settings-filter-applied =
     { $count ->
         [one] Applicato a { $count } conversazione.
        *[other] Applicato a { $count } conversazioni.
     }
+settings-filter-not-applied = Non è stato possibile applicarlo ai messaggi esistenti. Controlla la connessione, poi modifica il filtro per riprovare.
 settings-filter-does-archive = salta la posta in arrivo
 settings-filter-does-read = segna come letto
 settings-filter-does-star = aggiungi a Speciali

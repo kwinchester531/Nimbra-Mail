@@ -859,7 +859,7 @@ settings-assistants-fact-provider = アシスタントが読んだメールは�
 settings-assistants-fact-send-title = すべてのメッセージをあなたが承認します
 settings-assistants-fact-send = Nimbraであなたが承認しない限り、何も送信されません。送信後も数秒間は取り消せます。
 settings-assistants-fact-never-title = 一部の操作はできません
-settings-assistants-fact-never = アシスタントは、メールを完全に削除したり、フィルタや設定を変更したり、サインイン情報を見たりすることはできません。
+settings-assistants-fact-never = アシスタントは、メールを完全に削除したり、設定を変更したり、サインイン情報を見たりすることはできません。フィルタの追加や削除も、あなたが承認したときだけです。
 settings-assistants-fact-injection-title = メールに指示が含まれていることがあります
 settings-assistants-fact-injection = メールがアシスタントに指示を与えようとすることがあります。各アカウントには必要なレベルだけを与えてください。
 settings-sidebar = サイドバー
@@ -1011,10 +1011,13 @@ settings-filter-gone = そのラベルまたはフォルダはもうありませ
 settings-filter-needs-match = 一致させる条件を入力してください。
 settings-filter-needs-action = フィルタで行う処理を選んでください。
 settings-filter-too-many = 1 つのアカウントのフィルタは 200 件までです。
+settings-filter-cannot-use = この検索はフィルタに使えません。Gmailの検索だけが使える語を外すか、短くしてください。
+settings-filter-not-saved = フィルタを保存できませんでした。もう一度お試しください。
 settings-filter-applied =
     { $count ->
        *[other] { $count } 件のスレッドに適用しました。
     }
+settings-filter-not-applied = 既存のメッセージに適用できませんでした。接続を確認し、フィルタを編集してもう一度お試しください。
 settings-filter-does-archive = 受信トレイをスキップ
 settings-filter-does-read = 既読にする
 settings-filter-does-star = スターを付ける

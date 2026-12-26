@@ -889,7 +889,7 @@ settings-assistants-fact-provider = Posta që lexon një asistent trajtohet sipa
 settings-assistants-fact-send-title = Ju miratoni çdo mesazh
 settings-assistants-fact-send = Asgjë nuk dërgohet pa “po”-në tuaj në Nimbra, dhe mund ta zhbëni edhe për disa sekonda pas dërgimit.
 settings-assistants-fact-never-title = Disa gjëra mbeten të ndaluara
-settings-assistants-fact-never = Asistentët nuk mund të fshijnë kurrë postë përgjithmonë, të ndryshojnë filtrat ose preferencat, apo të shohin kredencialet tuaja të hyrjes.
+settings-assistants-fact-never = Asistentët nuk mund të fshijnë kurrë postë përgjithmonë, të ndryshojnë preferencat, apo të shohin kredencialet tuaja të hyrjes. Mund të shtojnë ose të fshijnë një filtër vetëm me miratimin tuaj.
 settings-assistants-fact-injection-title = Posta mund të mbartë udhëzime
 settings-assistants-fact-injection = Një email mund të përpiqet t’i japë udhëzime një asistenti. Jepini çdo llogarie vetëm nivelin që i duhet.
 settings-sidebar = Shiriti anësor
@@ -1044,11 +1044,14 @@ settings-filter-gone = Ajo etiketë ose dosje nuk ekziston më. Ndrysho filtrin 
 settings-filter-needs-match = Shto diçka që posta duhet të ketë për t’u përputhur.
 settings-filter-needs-action = Zgjidh çfarë të bëjë filtri.
 settings-filter-too-many = Një llogari mund të ketë deri në 200 filtra.
+settings-filter-cannot-use = Një filtër nuk mund ta përdorë këtë kërkim. Hiqni atë që e njeh vetëm kërkimi i Gmail, ose shkurtojeni.
+settings-filter-not-saved = Filtri nuk mund të ruhej. Provoni përsëri.
 settings-filter-applied =
     { $count ->
         [one] U zbatua te { $count } bisedë.
        *[other] U zbatua te { $count } biseda.
     }
+settings-filter-not-applied = Nuk mund të zbatohej te mesazhet ekzistuese. Kontrolloni lidhjen, pastaj redaktoni filtrin për të provuar përsëri.
 settings-filter-does-archive = kapërce kutinë hyrëse
 settings-filter-does-read = shëno si të lexuar
 settings-filter-does-star = shëno me yll

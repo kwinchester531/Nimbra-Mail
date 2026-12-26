@@ -972,7 +972,7 @@ settings-assistants-fact-provider = S poštou, kterou asistent čte, se zacház�
 settings-assistants-fact-send-title = Každou zprávu schvaluješ ty
 settings-assistants-fact-send = Bez tvého „ano“ v Nimbře se nic neodešle a ještě pár sekund potom to můžeš vrátit zpět.
 settings-assistants-fact-never-title = Něco zůstává mimo dosah
-settings-assistants-fact-never = Asistenti nikdy nemohou smazat poštu natrvalo, měnit filtry či nastavení ani vidět tvé přihlašovací údaje.
+settings-assistants-fact-never = Asistenti nikdy nemohou smazat poštu natrvalo, měnit nastavení ani vidět tvé přihlašovací údaje. Filtr mohou přidat nebo smazat jen s tvým souhlasem.
 settings-assistants-fact-injection-title = Pošta může nést pokyny
 settings-assistants-fact-injection = E-mail se může pokusit dát asistentovi pokyny. Dej každému účtu jen takovou úroveň, jakou potřebuje.
 settings-sidebar = Postranní panel
@@ -1157,6 +1157,8 @@ settings-filter-gone = Tento štítek nebo složka už neexistuje. Upravte filtr
 settings-filter-needs-match = Přidejte něco, co pošta musí obsahovat.
 settings-filter-needs-action = Vyberte, co má filtr dělat.
 settings-filter-too-many = Účet může mít nejvýše 200 filtrů.
+settings-filter-cannot-use = Toto hledání ve filtru použít nejde. Odeberte, co zná jen hledání Gmailu, nebo ho zkraťte.
+settings-filter-not-saved = Filtr se nepodařilo uložit. Zkuste to znovu.
 settings-filter-applied =
     { $count ->
         [one] Použito na { $count } konverzaci.
@@ -1164,6 +1166,7 @@ settings-filter-applied =
         [many] Použito na { $count } konverzace.
        *[other] Použito na { $count } konverzací.
     }
+settings-filter-not-applied = Na existující zprávy se ho nepodařilo použít. Zkontrolujte připojení a zkuste to znovu úpravou filtru.
 settings-filter-does-archive = přeskočit doručenou poštu
 settings-filter-does-read = označit jako přečtené
 settings-filter-does-star = označit hvězdičkou

@@ -35,6 +35,8 @@ pub(super) struct Edit {
     count: Option<usize>,
     /// The search last counted, so a count is asked again only when it changed.
     counted: String,
+    /// Being saved: a second Save meanwhile does nothing.
+    saving: bool,
 }
 
 pub(super) struct FiltersPane {
@@ -97,11 +99,9 @@ impl FiltersPane {
         self.edit.take().is_some()
     }
 
-    /// The window came forward: the lists are read again when next shown.
-    pub(super) fn forget(&mut self) {
-        if !self.reading {
-            self.list = None;
-        }
+    /// Whether the lists were read: what is shown stays until they are read again.
+    pub(super) fn listed(&self) -> bool {
+        self.list.is_some()
     }
 
     /// The page's title while a filter is made or edited.
@@ -133,8 +133,10 @@ fn keyed(key: &str, value: &str) -> String {
         .map(str::trim)
         .filter(|v| !v.is_empty())
         .map(|v| {
-            let v = v.trim_matches('"');
-            if v.contains(char::is_whitespace) {
+            // One phrase: a quote inside would end it early.
+            let v = v.replace('"', " ");
+            let v = v.split_whitespace().collect::<Vec<_>>().join(" ");
+            if v.contains(' ') {
                 format!("{key}:\"{v}\"")
             } else {
                 format!("{key}:{v}")
@@ -253,18 +255,20 @@ pub(super) fn fields_of(search: &str) -> [String; 5] {
 }
 
 /// Whether a search asks for a file attached, as the checkbox does (a lone
-/// `has:attachment`), and the search without it.
+/// `has:attachment`, not one side of an `OR` nor words in a phrase), and the search
+/// without it.
 fn split_attachment(search: &str) -> (String, bool) {
-    let mut found = false;
-    let rest: Vec<&str> = search
-        .split_whitespace()
-        .filter(|w| {
-            let is = *w == "has:attachment";
-            found |= is;
-            !is
-        })
-        .collect();
-    (rest.join(" "), found)
+    let Ok(mut query) = Query::parse(search) else {
+        return (search.to_string(), false);
+    };
+    let before = query.groups.len();
+    query
+        .groups
+        .retain(|g| !matches!(g.0.as_slice(), [t] if !t.not && t.what == What::Attachment));
+    if query.groups.len() == before {
+        return (search.to_string(), false);
+    }
+    (query.to_string(), true)
 }
 
 /// What a filter matches, in a line: its search, as typed.
@@ -275,7 +279,7 @@ fn matches_line(filter: &Filter) -> String {
 impl SettingsWindow {
     /// Reads each account's filters from its store (open stores only), off the main
     /// thread. Blocking (disk), in the background.
-    fn read_filters(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read_filters(&mut self, cx: &mut Context<Self>) {
         if self.filters.reading {
             return;
         }
@@ -328,11 +332,13 @@ impl SettingsWindow {
         for (input, text) in self.filters.inputs().into_iter().zip(fields) {
             input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
         }
+        let labels = !self.owner.read(cx).has_folders(&account);
         self.filters.note = None;
         self.filters.edit = Some(Edit {
             account,
             id,
-            archive: filter.archive,
+            // A move, where mail has labels: the label, and out of the inbox.
+            archive: filter.archive || (labels && filter.move_to.is_some()),
             read: filter.read,
             star: filter.star,
             trash: filter.trash,
@@ -347,6 +353,7 @@ impl SettingsWindow {
             error: None,
             count: None,
             counted: String::new(),
+            saving: false,
         });
         self.count_filter(cx);
         cx.notify();
@@ -397,7 +404,9 @@ impl SettingsWindow {
             let count = cx
                 .background_spawn({
                     let search = search.clone();
-                    async move { matching(&*client, &search, COUNT_AT_MOST).map(|ids| ids.len()) }
+                    async move {
+                        matching(&*client, &search, COUNT_AT_MOST).map(|ids| conversations(&ids))
+                    }
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -416,14 +425,19 @@ impl SettingsWindow {
     /// Saves the filter on its page, and with Also, does it to what matches now.
     pub(super) fn save_filter(&mut self, cx: &mut Context<Self>) {
         let search = self.filter_search(cx);
-        let Some(edit) = &self.filters.edit else {
+        let Some(edit) = self.filters.edit.as_mut().filter(|e| !e.saving) else {
             return;
         };
         let n = self.owner.read(cx);
         let folders = n.has_folders(&edit.account);
         let Some(store) = n.store_of(&edit.account) else {
+            edit.error = Some(t!("settings-filter-not-saved"));
+            cx.notify();
             return;
         };
+        edit.saving = true;
+        let account = edit.account.clone();
+        let long = search.len() > nimbra_core::query::MAX_LEN;
         let client = n.client_for(Some(&edit.account));
         let filter = Filter {
             id: edit.id.clone().unwrap_or_default(),
@@ -442,6 +456,7 @@ impl SettingsWindow {
         };
         let also = edit.also;
         let working = n.writes.begin();
+        let applying = also.then(|| n.writes.begin());
         cx.spawn(async move |this, cx| {
             let saved = cx
                 .background_spawn({
@@ -456,8 +471,9 @@ impl SettingsWindow {
                 Ok(filter) => filter,
                 Err(error) => {
                     this.update(cx, |this, cx| {
-                        if let Some(edit) = &mut this.filters.edit {
-                            edit.error = Some(refusal(&error.to_string()));
+                        if let Some(edit) = this.filters.edit.as_mut().filter(|e| e.saving) {
+                            edit.saving = false;
+                            edit.error = Some(refusal(&error.to_string(), long));
                         }
                         cx.notify();
                     })
@@ -466,24 +482,42 @@ impl SettingsWindow {
                 }
             };
             this.update(cx, |this, cx| {
-                this.filters.edit = None;
+                // Not another's page, opened meanwhile.
+                if this.filters.edit.as_ref().is_some_and(|e| e.saving) {
+                    this.filters.edit = None;
+                }
                 this.filters.list = None;
                 this.filters.note = None;
                 cx.notify();
             })
             .ok();
-            let Some(client) = client.filter(|_| also) else {
+            if !also {
                 return;
-            };
+            }
+            // None: not connected, or the mail it matches could not be listed or changed.
             let done = cx
                 .background_spawn(async move {
-                    let ids = matching(&*client, &filter.query, APPLY_AT_MOST).unwrap_or_default();
-                    nimbra_core::filters::apply_to(&*client, &store, &filter, &ids)
+                    let _applying = applying;
+                    let client = client?;
+                    let ids = matching(&*client, &filter.query, APPLY_AT_MOST)?;
+                    let done = nimbra_core::filters::apply_to(&*client, &store, &filter, &ids);
+                    (done > 0 || ids.is_empty()).then(|| done.min(conversations(&ids)))
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.filters.note = Some(t!("settings-filter-applied", count = done as i64));
+                this.filters.note = Some(match done {
+                    Some(done) => t!("settings-filter-applied", count = done as i64),
+                    None => t!("settings-filter-not-applied"),
+                });
                 cx.notify();
+                // What it moved leaves the list on screen now, not at the next check.
+                if done.is_some_and(|done| done > 0) {
+                    this.owner.update(cx, |n, cx| {
+                        if n.account_id == account && !n.fetching() {
+                            n.refresh(cx);
+                        }
+                    });
+                }
             })
             .ok();
         })
@@ -700,11 +734,15 @@ impl SettingsWindow {
         let n = self.owner.read(cx);
         let account = edit.account.clone();
         let folders = n.has_folders(&account);
-        let labels = n.labels_of(&account).to_vec();
+        let mut labels = n.labels_of(&account).to_vec();
+        // A tag is no folder to move to.
+        labels.retain(|l| !(folders && l.is_tag()));
         let accounts: Vec<(String, String)> = n
             .settings
             .accounts
             .iter()
+            // One signed out keeps none for now.
+            .filter(|a| a.id == account || n.store_of(&a.id).is_some())
             .map(|a| (a.id.clone(), a.email.clone()))
             .collect();
         let (archive, read, star, trash, attachment, also) = (
@@ -1077,20 +1115,28 @@ fn pick_place(places: &mut Vec<String>, n: usize, picked: Option<String>) {
     }
 }
 
-/// How many matching conversations are counted at most, and done at most with Also.
+/// How many matching messages are counted at most, and done at most with Also.
 const COUNT_AT_MOST: usize = 500;
 const APPLY_AT_MOST: usize = 5000;
 
-/// The conversations a search finds now (Trash and Spam left out, as search leaves them),
-/// at most `limit`. Blocking (network: pages of the account's search).
+/// The messages a search finds now, each its own row (`mail::message_row`), at most
+/// `limit`: only those that match, never the rest of their conversations, and none the
+/// user wrote, as with new mail. Trash and Spam are left out, as search leaves them.
+/// Blocking (network: pages of the account's search).
 fn matching(client: &mail::Client, search: &str, limit: usize) -> Option<Vec<String>> {
     let mut ids = Vec::new();
     let mut page: Option<String> = None;
     while ids.len() < limit {
-        let (threads, next) = client
-            .threads_page(mail::View::Search, Some(search), 100, page.as_deref())
+        let (messages, next) = client
+            .messages_page(mail::View::Search, Some(search), 100, page.as_deref())
             .ok()?;
-        ids.extend(threads.into_iter().map(|t| t.id));
+        ids.extend(
+            messages
+                .into_iter()
+                .filter(|m| !m.labels.iter().any(|l| l == "SENT" || l == "DRAFT"))
+                .map(|m| m.id)
+                .filter(|id| mail::is_message_row(id)),
+        );
         match next {
             Some(next) => page = Some(next),
             None => break,
@@ -1100,21 +1146,32 @@ fn matching(client: &mail::Client, search: &str, limit: usize) -> Option<Vec<Str
     Some(ids)
 }
 
+/// How many conversations these message rows are in.
+fn conversations(ids: &[String]) -> usize {
+    let threads: std::collections::HashSet<&str> =
+        ids.iter().map(|id| mail::thread_of_row(id)).collect();
+    threads.len()
+}
+
 /// Why a filter could not be saved, as the core said it (`filters::save`), in the
-/// app's words.
-fn refusal(error: &str) -> SharedString {
+/// app's words. `long`: its search is longer than one may be.
+fn refusal(error: &str, long: bool) -> SharedString {
     if error.contains("to do") {
         t!("settings-filter-needs-action")
     } else if error.contains("at most") {
         t!("settings-filter-too-many")
-    } else {
+    } else if long || error.contains("only Gmail knows") {
+        t!("settings-filter-cannot-use")
+    } else if error.contains("Add something") || error.contains("Type something") {
         t!("settings-filter-needs-match")
+    } else {
+        t!("settings-filter-not-saved")
     }
 }
 
 /// What a filter does, in a line ("Skip the inbox, mark as read, label Deliveries"), and
 /// whether its label or folder is gone.
-fn does_line(filter: &Filter, labels: &[mail::Label]) -> (String, bool) {
+pub(in crate::app) fn does_line(filter: &Filter, labels: &[mail::Label]) -> (String, bool) {
     let name = |id: &str| labels.iter().find(|l| l.id == id).map(|l| l.name.clone());
     let mut parts: Vec<String> = Vec::new();
     let mut gone = false;
@@ -1201,6 +1258,63 @@ mod tests {
         let fields = fields_of("from:ana before:2026/01/01 in:Work");
         assert_eq!(fields[0], "ana");
         assert!(fields[3].contains("before:") && fields[3].contains("Work"));
+    }
+
+    #[test]
+    fn existing_mail_is_only_the_messages_that_match_and_none_of_ones_own() {
+        use nimbra_core::testing::Fake;
+        let fake = Fake::new("me@example.com");
+        fake.add_message("t", "boss", &["INBOX"], 1);
+        fake.add_message("t", "bot", &["INBOX"], 2);
+        fake.add_message("t", "mine", &["SENT"], 3);
+        fake.add_message("u", "bot2", &["INBOX"], 4);
+        let client = fake.clone() as Arc<mail::Client>;
+        let ids = matching(&*client, "Subject", 100).unwrap();
+        assert!(ids.iter().all(|id| mail::is_message_row(id)), "{ids:?}");
+        assert!(!ids.contains(&mail::message_row_id("t", "mine")));
+        assert_eq!((ids.len(), conversations(&ids)), (3, 2));
+        // One message to Trash: the rest of its conversation stays.
+        let filter = Filter {
+            query: "from:bot".into(),
+            trash: true,
+            ..Filter::default()
+        };
+        let store = crate::store::Store::temp();
+        let one = [mail::message_row_id("t", "bot")];
+        assert_eq!(
+            nimbra_core::filters::apply_to(&*client, &store, &filter, &one),
+            1
+        );
+        let kept = |message: &str| {
+            let id = mail::message_row_id("t", message);
+            let messages = fake.messages.lock().unwrap();
+            let row = messages.iter().find(|m| m.id == id).unwrap();
+            !row.labels.iter().any(|l| l == "TRASH")
+        };
+        assert!(kept("boss") && kept("mine") && !kept("bot"));
+        // Offline: not known, which is not none.
+        fake.offline
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(matching(&*client, "Subject", 100).is_none());
+    }
+
+    #[test]
+    fn an_attachment_beside_an_or_or_in_a_phrase_stays_there() {
+        for search in ["from:a OR has:attachment", "\"a has:attachment b\""] {
+            assert_eq!(split_attachment(search), (search.to_string(), false));
+        }
+        assert_eq!(
+            split_attachment("has:attachment from:a"),
+            ("from:a".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn a_quote_inside_a_field_does_not_break_its_phrase() {
+        assert_eq!(
+            search_of("", "", "\"black friday\" sale", "", "", false),
+            "subject:\"black friday sale\""
+        );
     }
 
     #[test]

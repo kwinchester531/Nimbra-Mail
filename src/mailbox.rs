@@ -2607,7 +2607,7 @@ impl Nimbra {
         let current = client.clone();
         let executor = cx.background_executor().clone();
         let checked = within(&executor, move || {
-            let swept = from.is_none();
+            let mut swept = from.is_none();
             let (at, fresh, filed, changed) = match from {
                 None => (client.profile()?.1, Vec::new(), Vec::new(), false),
                 Some(from) => match client.history(&from) {
@@ -2622,6 +2622,8 @@ impl Nimbra {
                         !changes.threads.is_empty(),
                     ),
                     Err(error) if error.is::<mail::HistoryExpired>() => {
+                        // What came meanwhile is not told: looked for, as at launch.
+                        swept = true;
                         (client.profile()?.1, Vec::new(), Vec::new(), true)
                     }
                     Err(error) => return Err(error),

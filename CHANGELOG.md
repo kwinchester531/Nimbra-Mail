@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### New
+
+- **Filters sort new mail as it arrives.** In Settings › Filters, say what mail to match and what to do with it: skip the inbox, mark it read, star it, label it, move it to a folder or to Trash. Filter messages like this, in a message's ⋯ menu, and Create filter, in a search, start one for you. Backing up your settings keeps your filters, and importing adds them to the ones you have. An assistant can ask to add or delete a filter, and Nimbra does it only with your yes. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Changed
 
 - **See which account each color belongs to.** With Account colors on, each account's picture in the sidebar has a ring in the color of its emails' bar. Right-click an account to change its color or edit it. Automatic colors now come in an order that is easier to tell apart, so an account you chose no color for may change once. Thanks, [corentinclichy](https://github.com/corentinclichy).

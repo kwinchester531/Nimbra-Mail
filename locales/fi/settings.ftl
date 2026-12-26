@@ -886,7 +886,7 @@ settings-assistants-fact-provider = Avustajan lukemia viestejä käsitellään s
 settings-assistants-fact-send-title = Hyväksyt jokaisen viestin
 settings-assistants-fact-send = Mitään ei lähetetä ilman hyväksyntääsi Nimbrassa, ja voit vielä kumota lähetyksen muutaman sekunnin ajan sen jälkeen.
 settings-assistants-fact-never-title = Osa asioista on aina kielletty
-settings-assistants-fact-never = Avustajat eivät koskaan voi poistaa viestejä pysyvästi, muuttaa suodattimia tai asetuksia eivätkä nähdä kirjautumistietojasi.
+settings-assistants-fact-never = Avustajat eivät koskaan voi poistaa viestejä pysyvästi, muuttaa asetuksia eivätkä nähdä kirjautumistietojasi. Suodattimen ne voivat lisätä tai poistaa vain hyväksynnälläsi.
 settings-assistants-fact-injection-title = Viestit voivat sisältää ohjeita
 settings-assistants-fact-injection = Sähköposti voi yrittää antaa avustajalle ohjeita. Anna kullekin tilille vain sen tarvitsema taso.
 settings-sidebar = Sivupalkki
@@ -1057,11 +1057,14 @@ settings-filter-gone = Tunnistetta tai kansiota ei enää ole. Valitse toinen mu
 settings-filter-needs-match = Lisää jotain, mitä viestissä on oltava.
 settings-filter-needs-action = Valitse, mitä suodatin tekee.
 settings-filter-too-many = Tilillä voi olla enintään 200 suodatinta.
+settings-filter-cannot-use = Suodatin ei voi käyttää tätä hakua. Poista se, minkä vain Gmailin haku tuntee, tai lyhennä hakua.
+settings-filter-not-saved = Suodatinta ei voitu tallentaa. Yritä uudelleen.
 settings-filter-applied =
     { $count ->
         [one] Tehty { $count } keskustelulle.
        *[other] Tehty { $count } keskustelulle.
     }
+settings-filter-not-applied = Sitä ei voitu käyttää olemassa oleviin viesteihin. Tarkista yhteytesi ja yritä uudelleen muokkaamalla suodatinta.
 settings-filter-does-archive = ohita saapuneet
 settings-filter-does-read = merkitse luetuksi
 settings-filter-does-star = merkitse tähdellä

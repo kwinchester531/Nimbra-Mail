@@ -886,7 +886,7 @@ settings-assistants-fact-provider = E-Mails, die ein Assistent liest, werden nac
 settings-assistants-fact-send-title = Du gibst jede Nachricht frei
 settings-assistants-fact-send = Nichts wird ohne dein Ja in Nimbra gesendet, und danach kannst du es noch einige Sekunden lang rückgängig machen.
 settings-assistants-fact-never-title = Manches bleibt tabu
-settings-assistants-fact-never = Assistenten können nie E-Mails endgültig löschen, Filter oder Einstellungen ändern oder deine Anmeldedaten sehen.
+settings-assistants-fact-never = Assistenten können nie E-Mails endgültig löschen, Einstellungen ändern oder deine Anmeldedaten sehen. Filter können sie nur mit deinem Ja hinzufügen oder löschen.
 settings-assistants-fact-injection-title = E-Mails können Anweisungen enthalten
 settings-assistants-fact-injection = Eine E-Mail kann versuchen, einem Assistenten Anweisungen zu geben. Gib jedem Konto nur die Stufe, die es braucht.
 settings-sidebar = Seitenleiste
@@ -1041,11 +1041,14 @@ settings-filter-gone = Dieses Label oder dieser Ordner existiert nicht mehr. Bea
 settings-filter-needs-match = Gib etwas an, das passende E-Mails enthalten müssen.
 settings-filter-needs-action = Wähle aus, was der Filter tun soll.
 settings-filter-too-many = Ein Konto hat höchstens 200 Filter.
+settings-filter-cannot-use = Ein Filter kann diese Suche nicht verwenden. Entferne, was nur die Gmail-Suche kennt, oder kürze sie.
+settings-filter-not-saved = Der Filter konnte nicht gespeichert werden. Versuche es noch einmal.
 settings-filter-applied =
     { $count ->
         [one] Auf { $count } Konversation angewendet.
        *[other] Auf { $count } Konversationen angewendet.
     }
+settings-filter-not-applied = Er konnte nicht auf vorhandene Nachrichten angewendet werden. Prüfe deine Verbindung und bearbeite den Filter, um es noch einmal zu versuchen.
 settings-filter-does-archive = Posteingang überspringen
 settings-filter-does-read = als gelesen markieren
 settings-filter-does-star = mit Stern markieren

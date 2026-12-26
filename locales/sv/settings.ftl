@@ -886,7 +886,7 @@ settings-assistants-fact-provider = E-post som en assistent läser hanteras enli
 settings-assistants-fact-send-title = Du godkänner varje meddelande
 settings-assistants-fact-send = Inget skickas utan ditt ja i Nimbra, och du kan fortfarande ångra det i några sekunder efteråt.
 settings-assistants-fact-never-title = Vissa saker är alltid spärrade
-settings-assistants-fact-never = Assistenter kan aldrig radera e-post för gott, ändra filter eller inställningar eller se dina inloggningar.
+settings-assistants-fact-never = Assistenter kan aldrig radera e-post för gott, ändra inställningar eller se dina inloggningar. De kan bara lägga till eller radera ett filter med ditt ja.
 settings-assistants-fact-injection-title = E-post kan innehålla instruktioner
 settings-assistants-fact-injection = Ett mejl kan försöka ge en assistent instruktioner. Ge varje konto bara den nivå det behöver.
 settings-sidebar = Sidofält
@@ -1041,11 +1041,14 @@ settings-filter-gone = Den etiketten eller mappen finns inte längre. Redigera f
 settings-filter-needs-match = Lägg till något som e-posten måste ha för att matcha.
 settings-filter-needs-action = Välj vad filtret ska göra.
 settings-filter-too-many = Ett konto kan ha högst 200 filter.
+settings-filter-cannot-use = Ett filter kan inte använda den här sökningen. Ta bort det som bara Gmails sökning förstår, eller gör den kortare.
+settings-filter-not-saved = Filtret kunde inte sparas. Försök igen.
 settings-filter-applied =
     { $count ->
         [one] Tillämpat på { $count } konversation.
        *[other] Tillämpat på { $count } konversationer.
     }
+settings-filter-not-applied = Det kunde inte användas på befintliga meddelanden. Kontrollera anslutningen och redigera filtret för att försöka igen.
 settings-filter-does-archive = hoppa över inkorgen
 settings-filter-does-read = markera som läst
 settings-filter-does-star = stjärnmarkera

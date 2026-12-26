@@ -46,6 +46,7 @@ mod settings_assistants;
 // Settings › Spaces: the Spaces, and the accounts in each (`super::spaces`).
 #[path = "settings_filters.rs"]
 mod settings_filters;
+pub(in crate::app) use settings_filters::does_line;
 #[path = "settings_spaces.rs"]
 mod settings_spaces;
 #[path = "settings_spaces_intro.rs"]
@@ -1139,7 +1140,9 @@ impl SettingsWindow {
         if self.blocked.is_some() {
             self.read_blocked(cx);
         }
-        self.filters.forget();
+        if self.filters.listed() {
+            self.read_filters(cx);
+        }
         if self.usage.is_some() {
             self.read_usage(cx);
         }

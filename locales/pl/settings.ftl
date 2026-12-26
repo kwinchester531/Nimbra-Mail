@@ -927,7 +927,7 @@ settings-assistants-fact-provider = Poczta, którą czyta asystent, jest przetwa
 settings-assistants-fact-send-title = Zatwierdzasz każdą wiadomość
 settings-assistants-fact-send = Nic nie zostanie wysłane bez twojego „tak” w Nimbrze, a przez kilka sekund po wysłaniu nadal możesz to cofnąć.
 settings-assistants-fact-never-title = Niektóre rzeczy pozostają niedostępne
-settings-assistants-fact-never = Asystenci nigdy nie mogą trwale usunąć poczty, zmienić filtrów ani ustawień, ani zobaczyć twoich danych logowania.
+settings-assistants-fact-never = Asystenci nigdy nie mogą trwale usunąć poczty, zmienić ustawień ani zobaczyć twoich danych logowania. Filtr mogą dodać lub usunąć tylko za twoją zgodą.
 settings-assistants-fact-injection-title = Poczta może zawierać polecenia
 settings-assistants-fact-injection = E-mail może próbować wydawać asystentowi polecenia. Daj każdemu kontu tylko taki poziom, jakiego potrzebuje.
 settings-sidebar = Pasek boczny
@@ -1088,6 +1088,8 @@ settings-filter-gone = Ta etykieta lub folder już nie istnieje. Edytuj filtr, a
 settings-filter-needs-match = Dodaj coś, co poczta musi zawierać, aby pasowała.
 settings-filter-needs-action = Wybierz, co ma robić filtr.
 settings-filter-too-many = Konto może mieć najwyżej 200 filtrów.
+settings-filter-cannot-use = Filtr nie może użyć tego wyszukiwania. Usuń to, co zna tylko wyszukiwarka Gmaila, albo je skróć.
+settings-filter-not-saved = Nie udało się zapisać filtra. Spróbuj ponownie.
 settings-filter-applied =
     { $count ->
         [one] Zastosowano do { $count } rozmowy.
@@ -1095,6 +1097,7 @@ settings-filter-applied =
         [many] Zastosowano do { $count } rozmów.
        *[other] Zastosowano do { $count } rozmowy.
     }
+settings-filter-not-applied = Nie udało się zastosować go do istniejących wiadomości. Sprawdź połączenie i edytuj filtr, aby spróbować ponownie.
 settings-filter-does-archive = pomiń skrzynkę odbiorczą
 settings-filter-does-read = oznacz jako przeczytane
 settings-filter-does-star = oznacz gwiazdką

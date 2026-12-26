@@ -865,7 +865,7 @@ settings-assistants-fact-provider = 助理讀取的郵件會依該供應商的�
 settings-assistants-fact-send-title = 每封郵件都由你核准
 settings-assistants-fact-send = 未經你在 Nimbra 中同意，不會寄出任何郵件；寄出後的幾秒內你仍可還原。
 settings-assistants-fact-never-title = 有些事永遠不允許
-settings-assistants-fact-never = 助理永遠無法永久刪除郵件、變更過濾規則或設定，也無法看到你的登入資訊。
+settings-assistants-fact-never = 助理永遠無法永久刪除郵件、變更設定，也無法看到你的登入資訊。只有經你同意，它們才能加入或刪除篩選器。
 settings-assistants-fact-injection-title = 郵件可能夾帶指令
 settings-assistants-fact-injection = 電子郵件可能會試圖對助理下指令。每個帳號只給予所需的權限等級。
 settings-sidebar = 側邊欄
@@ -1017,10 +1017,13 @@ settings-filter-gone = 該標籤或資料夾已不存在。請編輯篩選器另
 settings-filter-needs-match = 請加入郵件必須符合的條件。
 settings-filter-needs-action = 請選擇篩選器要執行的動作。
 settings-filter-too-many = 每個帳號最多 200 個篩選器。
+settings-filter-cannot-use = 篩選器無法使用此搜尋。請移除只有 Gmail 搜尋才支援的內容，或將其縮短。
+settings-filter-not-saved = 無法儲存篩選器。請再試一次。
 settings-filter-applied =
     { $count ->
        *[other] 已套用至 { $count } 個對話。
     }
+settings-filter-not-applied = 無法套用到現有郵件。請檢查網路連線，然後編輯篩選器再試一次。
 settings-filter-does-archive = 略過收件匣
 settings-filter-does-read = 標示為已讀
 settings-filter-does-star = 加上星號

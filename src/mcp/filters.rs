@@ -1,5 +1,6 @@
 //! The accounts' filters for assistants (`nimbra_core::filters`): list them, make one, or
-//! delete one. Kept in each account's store on this computer; they act on new mail as it
+//! delete one, which the user is asked about each time (`FilterAsked`): a filter goes on
+//! changing mail long after, and an email can talk an assistant into one. Kept in each account's store on this computer; they act on new mail as it
 //! arrives while Nimbra is open.
 
 use rmcp::handler::server::wrapper::Parameters;
@@ -7,8 +8,9 @@ use rmcp::{Json, tool, tool_router};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::access::Level;
+use super::access::{Level, Outcome};
 use super::tools::{Tools, blocking, date, within_limit};
+use super::{FilterAsked, ask_filter, text};
 use nimbra_core::filters::{self, Filter};
 use nimbra_core::store::Store;
 
@@ -95,6 +97,20 @@ fn out(filter: Filter) -> FilterOut {
     }
 }
 
+/// Whether an account can do what is asked: move mail to one folder where it is in
+/// `folders`, or put labels on it anywhere else.
+fn suits(folders: bool, labels: &[String], move_to: Option<&str>) -> Result<(), String> {
+    if folders && !labels.is_empty() {
+        return Err("this account keeps mail in folders: give move_to_id, not label_ids".into());
+    }
+    if !folders && move_to.is_some() {
+        return Err(
+            "this account has labels: give label_ids, and archive to skip the inbox".into(),
+        );
+    }
+    Ok(())
+}
+
 #[tool_router(router = filters_router, vis = "pub(super)")]
 impl Tools {
     #[tool(
@@ -118,7 +134,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Makes a filter, as the user would in Nimbra › Settings › Filters: new mail arriving in the inbox after now that matches the search gets what it says done to it while Nimbra is open (mail already there is left as it is). label_ids add labels (Gmail, JMAP); move_to_id moves to one folder (IMAP); both are ids list_mailboxes gives. Needs the account's triage level.",
+        description = "Makes a filter, as the user would in Nimbra › Settings › Filters: new mail arriving in the inbox after now that matches the search gets what it says done to it while Nimbra is open (mail already there is left as it is). label_ids add labels (Gmail, JMAP); move_to_id moves to one folder (Microsoft and other IMAP accounts; not a tag); both are ids list_mailboxes gives. Nimbra shows the user the filter, and only their yes makes it (waits up to 5 minutes). Needs the account's triage level.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -133,10 +149,19 @@ impl Tools {
         let detail = input.query.clone();
         let result = async {
             let linked = self.account(&input.account, Level::Triage).await?;
-            within_limit(&linked.email, "change", 30)?;
+            within_limit(&linked.email, "filter", 10)?;
             let (id, client) = (linked.id.clone(), linked.client.clone());
+            // As the form in Settings: one folder where mail is in folders, else labels.
+            let folders = matches!(linked.kind, "imap" | "microsoft")
+                && !linked
+                    .account
+                    .servers
+                    .as_ref()
+                    .is_some_and(|s| s.is_gmail());
+            suits(folders, &input.label_ids, input.move_to_id.as_deref())?;
             let filter = Filter {
-                query: input.query,
+                // Nothing in it that the user would not see when asked.
+                query: text::clean(&input.query),
                 archive: input.archive,
                 read: input.mark_read,
                 star: input.star,
@@ -145,25 +170,33 @@ impl Tools {
                 trash: input.trash,
                 ..Filter::default()
             };
-            let saved = blocking(move || {
+            let (filter, labels) = blocking(move || {
+                let filter = filters::checked(filter)?;
                 // Only a label the account has now: an old or made-up id is refused.
                 let labels = client.labels()?;
                 for place in filter.places() {
-                    if !labels.iter().any(|l| l.id == place) {
+                    if !labels
+                        .iter()
+                        .any(|l| l.id == place && !(folders && l.is_tag()))
+                    {
                         anyhow::bail!("no label or folder {place} (list_mailboxes names them)");
                     }
                 }
-                filters::save(&Store::open_quietly(&id)?, filter)
+                Ok((filter, labels))
             })
             .await?;
+            self.ask_about(&linked.email, &filter, false, labels)
+                .await?;
+            let saved = blocking(move || filters::save(&Store::open_quietly(&id)?, filter)).await?;
             Ok(Json(out(saved)))
         }
         .await;
-        self.logged("create_filter", &input.account, detail, result)
+        self.log_asked("create_filter", &input.account, detail, &result);
+        result
     }
 
     #[tool(
-        description = "Deletes one of an account's filters (id from list_filters). Mail it already sorted stays where it is. Needs the account's triage level.",
+        description = "Deletes one of an account's filters (id from list_filters). Mail it already sorted stays where it is. Nimbra shows the user the filter, and only their yes deletes it (waits up to 5 minutes). Needs the account's triage level.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -175,20 +208,88 @@ impl Tools {
         &self,
         Parameters(input): Parameters<DeleteFilterIn>,
     ) -> Result<Json<DeletedOut>, String> {
-        let detail = input.id.clone();
+        let mut detail = input.id.clone();
         let result = async {
             let linked = self.account(&input.account, Level::Triage).await?;
+            within_limit(&linked.email, "filter", 10)?;
             let (account, id) = (linked.id.clone(), input.id.clone());
+            let client = linked.client.clone();
+            let found = blocking(move || {
+                let list = filters::list(&Store::open_quietly(&account)?);
+                let found = list.into_iter().find(|f| f.id == id);
+                // Only to name its labels: without them the rest of it still shows.
+                Ok(found.map(|filter| (filter, client.labels().unwrap_or_default())))
+            })
+            .await?;
+            let Some((filter, labels)) = found else {
+                return Ok(Json(DeletedOut { deleted: false }));
+            };
+            detail = filter.query.clone();
+            self.ask_about(&linked.email, &filter, true, labels).await?;
+            let account = linked.id.clone();
             let deleted = blocking(move || {
                 let store = Store::open_quietly(&account)?;
-                let had = filters::list(&store).iter().any(|f| f.id == id);
-                filters::delete(&store, &id)?;
-                Ok(had)
+                // Not one the user changed while it was asked about.
+                let same = filters::list(&store).contains(&filter);
+                if same {
+                    filters::delete(&store, &filter.id)?;
+                }
+                Ok(same)
             })
             .await?;
             Ok(Json(DeletedOut { deleted }))
         }
         .await;
-        self.logged("delete_filter", &input.account, detail, result)
+        self.log_asked("delete_filter", &input.account, detail, &result);
+        result
+    }
+}
+
+impl Tools {
+    /// Shows the user `filter`, to make or `delete`: only their yes is Ok.
+    async fn ask_about(
+        &self,
+        email: &str,
+        filter: &Filter,
+        delete: bool,
+        labels: Vec<nimbra_core::mail::Label>,
+    ) -> Result<(), String> {
+        let (answer, answered) = futures::channel::oneshot::channel();
+        let asked = FilterAsked {
+            client: self.client.to_string(),
+            email: email.to_string(),
+            filter: filter.clone(),
+            delete,
+            labels,
+            answer,
+        };
+        ask_filter(asked, answered).await
+    }
+
+    /// Logs a call the user is asked about: their no is a refusal.
+    fn log_asked<T>(&self, tool: &str, account: &str, detail: String, result: &Result<T, String>) {
+        let outcome = match result {
+            Ok(_) => Outcome::Done,
+            Err(why) if why.contains("the user didn't") || why.contains("doesn't allow") => {
+                Outcome::Refused
+            }
+            Err(_) => Outcome::Failed,
+        };
+        self.log(tool, account, detail, outcome);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::suits;
+
+    #[test]
+    fn folders_take_a_move_and_labels_take_labels() {
+        let label = ["L".to_string()];
+        assert!(suits(true, &[], Some("F")).is_ok());
+        assert!(suits(true, &label, None).is_err());
+        assert!(suits(false, &label, None).is_ok());
+        assert!(suits(false, &[], Some("F")).is_err());
+        assert!(suits(true, &[], None).is_ok() && suits(false, &[], None).is_ok());
     }
 }

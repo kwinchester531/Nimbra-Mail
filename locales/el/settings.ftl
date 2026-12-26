@@ -886,7 +886,7 @@ settings-assistants-fact-provider = Τα μηνύματα που διαβάζε�
 settings-assistants-fact-send-title = Εγκρίνετε κάθε μήνυμα
 settings-assistants-fact-send = Τίποτα δεν στέλνεται χωρίς το «ναι» σας στο Nimbra, και μπορείτε ακόμη να το αναιρέσετε για λίγα δευτερόλεπτα μετά.
 settings-assistants-fact-never-title = Ορισμένα πράγματα μένουν εκτός ορίων
-settings-assistants-fact-never = Οι βοηθοί δεν μπορούν ποτέ να διαγράψουν οριστικά μηνύματα, να αλλάξουν φίλτρα ή ρυθμίσεις, ούτε να δουν τις συνδέσεις σας.
+settings-assistants-fact-never = Οι βοηθοί δεν μπορούν ποτέ να διαγράψουν οριστικά μηνύματα, να αλλάξουν ρυθμίσεις, ούτε να δουν τις συνδέσεις σας. Μπορούν να προσθέσουν ή να διαγράψουν ένα φίλτρο μόνο με το «ναι» σας.
 settings-assistants-fact-injection-title = Τα μηνύματα μπορεί να περιέχουν οδηγίες
 settings-assistants-fact-injection = Ένα μήνυμα μπορεί να προσπαθήσει να δώσει οδηγίες σε έναν βοηθό. Δώστε σε κάθε λογαριασμό μόνο το επίπεδο που χρειάζεται.
 settings-sidebar = Πλαϊνή στήλη
@@ -1057,11 +1057,14 @@ settings-filter-gone = Αυτή η ετικέτα ή ο φάκελος δεν υ
 settings-filter-needs-match = Προσθέστε κάτι που πρέπει να έχει το μήνυμα για να ταιριάζει.
 settings-filter-needs-action = Επιλέξτε τι θα κάνει το φίλτρο.
 settings-filter-too-many = Ένας λογαριασμός έχει έως 200 φίλτρα.
+settings-filter-cannot-use = Ένα φίλτρο δεν μπορεί να χρησιμοποιήσει αυτή την αναζήτηση. Αφαιρέστε ό,τι γνωρίζει μόνο η αναζήτηση του Gmail ή κάντε την πιο σύντομη.
+settings-filter-not-saved = Δεν ήταν δυνατή η αποθήκευση του φίλτρου. Δοκιμάστε ξανά.
 settings-filter-applied =
     { $count ->
         [one] Εφαρμόστηκε σε { $count } συζήτηση.
        *[other] Εφαρμόστηκε σε { $count } συζητήσεις.
     }
+settings-filter-not-applied = Δεν ήταν δυνατό να εφαρμοστεί στα υπάρχοντα μηνύματα. Ελέγξτε τη σύνδεσή σας και επεξεργαστείτε το φίλτρο για να δοκιμάσετε ξανά.
 settings-filter-does-archive = παράλειψη εισερχομένων
 settings-filter-does-read = σήμανση ως αναγνωσμένο
 settings-filter-does-star = προσθήκη αστεριού

@@ -926,7 +926,7 @@ settings-assistants-fact-provider = Пошта, яку читає асистен
 settings-assistants-fact-send-title = Кожен лист схвалюєте ви
 settings-assistants-fact-send = Без вашого «так» у Nimbra нічого не надсилається, і ще кілька секунд після надсилання це можна скасувати.
 settings-assistants-fact-never-title = Дещо залишається під забороною
-settings-assistants-fact-never = Асистенти ніколи не можуть остаточно видаляти пошту, змінювати фільтри чи параметри або бачити ваші дані для входу.
+settings-assistants-fact-never = Асистенти ніколи не можуть остаточно видаляти пошту, змінювати параметри або бачити ваші дані для входу. Додати чи видалити фільтр вони можуть лише з вашої згоди.
 settings-assistants-fact-injection-title = Пошта може містити інструкції
 settings-assistants-fact-injection = Лист може спробувати дати асистенту інструкції. Надавайте кожному обліковому запису лише той рівень, який йому потрібен.
 settings-sidebar = Бічна панель
@@ -1103,6 +1103,8 @@ settings-filter-gone = Цієї мітки чи папки більше нема
 settings-filter-needs-match = Додайте те, що має бути в листі.
 settings-filter-needs-action = Виберіть, що має робити фільтр.
 settings-filter-too-many = В обліковому записі може бути не більше 200 фільтрів.
+settings-filter-cannot-use = Фільтр не може використовувати цей пошук. Приберіть те, що розуміє лише пошук Gmail, або скоротіть його.
+settings-filter-not-saved = Не вдалося зберегти фільтр. Спробуйте ще раз.
 settings-filter-applied =
     { $count ->
         [one] Застосовано до { $count } розмови.
@@ -1110,6 +1112,7 @@ settings-filter-applied =
         [many] Застосовано до { $count } розмов.
        *[other] Застосовано до { $count } розмови.
     }
+settings-filter-not-applied = Не вдалося застосувати його до наявних листів. Перевірте з’єднання та змініть фільтр, щоб спробувати ще раз.
 settings-filter-does-archive = пропустити «Вхідні»
 settings-filter-does-read = позначити як прочитане
 settings-filter-does-star = позначити зірочкою

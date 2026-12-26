@@ -874,7 +874,7 @@ settings-assistants-fact-provider = Bir asistanın okuduğu postalar o sağlayı
 settings-assistants-fact-send-title = Her iletiyi siz onaylarsınız
 settings-assistants-fact-send = Nimbra’da siz “evet” demeden hiçbir şey gönderilmez ve sonrasında birkaç saniye boyunca yine de geri alabilirsiniz.
 settings-assistants-fact-never-title = Bazı şeyler her zaman yasak
-settings-assistants-fact-never = Asistanlar postaları asla kalıcı olarak silemez, filtreleri veya ayarları değiştiremez ve oturum açma bilgilerinizi göremez.
+settings-assistants-fact-never = Asistanlar postaları asla kalıcı olarak silemez, ayarları değiştiremez ve oturum açma bilgilerinizi göremez. Yalnızca siz onaylarsanız filtre ekleyebilir veya silebilir.
 settings-assistants-fact-injection-title = Postalar talimat taşıyabilir
 settings-assistants-fact-injection = Bir e-posta, asistana talimat vermeye çalışabilir. Her hesaba yalnızca ihtiyaç duyduğu düzeyi verin.
 settings-sidebar = Kenar çubuğu
@@ -1029,11 +1029,14 @@ settings-filter-gone = Bu etiket veya klasör artık yok. Başka birini seçmek 
 settings-filter-needs-match = Postanın eşleşmesi için içermesi gereken bir şey ekleyin.
 settings-filter-needs-action = Filtrenin ne yapacağını seçin.
 settings-filter-too-many = Bir hesapta en fazla 200 filtre olabilir.
+settings-filter-cannot-use = Bir filtre bu aramayı kullanamaz. Yalnızca Gmail aramasının bildiği kısmı çıkarın ya da aramayı kısaltın.
+settings-filter-not-saved = Filtre kaydedilemedi. Yeniden deneyin.
 settings-filter-applied =
     { $count ->
         [one] { $count } ileti dizisine uygulandı.
        *[other] { $count } ileti dizisine uygulandı.
     }
+settings-filter-not-applied = Mevcut iletilere uygulanamadı. Bağlantınızı denetleyin, ardından yeniden denemek için filtreyi düzenleyin.
 settings-filter-does-archive = gelen kutusunu atla
 settings-filter-does-read = okundu olarak işaretle
 settings-filter-does-star = yıldızla

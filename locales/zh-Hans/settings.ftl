@@ -863,7 +863,7 @@ settings-assistants-fact-provider = 助手读取的邮件将按照该提供商�
 settings-assistants-fact-send-title = 每封邮件都由你批准
 settings-assistants-fact-send = 未经你在 Nimbra 中同意，不会发送任何内容；发送后几秒内你仍可撤销。
 settings-assistants-fact-never-title = 有些操作始终禁止
-settings-assistants-fact-never = 助手永远无法永久删除邮件、更改过滤规则或设置，也无法看到你的登录信息。
+settings-assistants-fact-never = 助手永远无法永久删除邮件、更改设置，也无法看到你的登录信息。只有经你同意，它们才能添加或删除过滤器。
 settings-assistants-fact-injection-title = 邮件可能包含指令
 settings-assistants-fact-injection = 电子邮件可能会试图向助手下达指令。只为每个账户授予所需的权限级别。
 settings-sidebar = 边栏
@@ -1015,10 +1015,13 @@ settings-filter-gone = 该标签或文件夹已不存在。请编辑过滤器另
 settings-filter-needs-match = 请添加邮件必须符合的条件。
 settings-filter-needs-action = 请选择过滤器要执行的操作。
 settings-filter-too-many = 每个账户最多 200 个过滤器。
+settings-filter-cannot-use = 过滤器无法使用此搜索。请去掉只有 Gmail 搜索才支持的内容，或将其缩短。
+settings-filter-not-saved = 无法保存过滤器。请重试。
 settings-filter-applied =
     { $count ->
        *[other] 已应用到 { $count } 个会话。
     }
+settings-filter-not-applied = 无法应用到现有邮件。请检查网络连接，然后编辑过滤器重试。
 settings-filter-does-archive = 跳过收件箱
 settings-filter-does-read = 标记为已读
 settings-filter-does-star = 加星标

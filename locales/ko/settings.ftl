@@ -859,7 +859,7 @@ settings-assistants-fact-provider = 어시스턴트가 읽은 메일은 해당 �
 settings-assistants-fact-send-title = 모든 메시지를 직접 승인합니다
 settings-assistants-fact-send = Nimbra에서 승인하지 않으면 아무것도 보내지지 않으며, 보낸 후에도 몇 초 동안은 실행 취소할 수 있습니다.
 settings-assistants-fact-never-title = 일부 작업은 허용되지 않습니다
-settings-assistants-fact-never = 어시스턴트는 메일을 영구적으로 삭제하거나, 필터나 설정을 변경하거나, 로그인 정보를 볼 수 없습니다.
+settings-assistants-fact-never = 어시스턴트는 메일을 영구적으로 삭제하거나, 설정을 변경하거나, 로그인 정보를 볼 수 없습니다. 필터는 사용자가 승인해야만 추가하거나 삭제할 수 있습니다.
 settings-assistants-fact-injection-title = 메일에 지시가 담겨 있을 수 있습니다
 settings-assistants-fact-injection = 이메일이 어시스턴트에게 지시를 내리려 할 수 있습니다. 각 계정에는 필요한 수준만 부여하십시오.
 settings-sidebar = 사이드바
@@ -1011,10 +1011,13 @@ settings-filter-gone = 해당 라벨 또는 폴더가 더 이상 없습니다. �
 settings-filter-needs-match = 메일이 일치하려면 포함해야 할 조건을 추가하세요.
 settings-filter-needs-action = 필터가 할 작업을 선택하세요.
 settings-filter-too-many = 계정당 필터는 최대 200개입니다.
+settings-filter-cannot-use = 필터에 이 검색을 사용할 수 없습니다. Gmail 검색에서만 쓰는 검색어를 빼거나 더 짧게 줄이십시오.
+settings-filter-not-saved = 필터를 저장할 수 없습니다. 다시 시도하십시오.
 settings-filter-applied =
     { $count ->
        *[other] 대화 { $count }개에 적용했습니다.
     }
+settings-filter-not-applied = 기존 메시지에 적용할 수 없습니다. 연결을 확인한 다음 필터를 편집하여 다시 시도하십시오.
 settings-filter-does-archive = 받은편지함 건너뛰기
 settings-filter-does-read = 읽음으로 표시
 settings-filter-does-star = 별표 표시

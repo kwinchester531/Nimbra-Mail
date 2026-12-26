@@ -890,7 +890,7 @@ settings-assistants-fact-provider = Os e-mails que um assistente lê seguem os t
 settings-assistants-fact-send-title = Você aprova cada mensagem
 settings-assistants-fact-send = Nada é enviado sem o seu sim no Nimbra, e você ainda pode desfazer por alguns segundos depois.
 settings-assistants-fact-never-title = Algumas coisas ficam fora de alcance
-settings-assistants-fact-never = Assistentes nunca podem excluir e-mails para sempre, alterar filtros ou ajustes, nem ver seus logins.
+settings-assistants-fact-never = Assistentes nunca podem excluir e-mails para sempre, alterar ajustes, nem ver seus logins. Eles só podem adicionar ou excluir um filtro com o seu sim.
 settings-assistants-fact-injection-title = E-mails podem trazer instruções
 settings-assistants-fact-injection = Um e-mail pode tentar dar instruções a um assistente. Dê a cada conta só o nível de que ela precisa.
 settings-sidebar = Barra lateral
@@ -1045,11 +1045,14 @@ settings-filter-gone = Esse marcador ou pasta não existe mais. Edite o filtro p
 settings-filter-needs-match = Adicione algo que o e-mail precisa ter para corresponder.
 settings-filter-needs-action = Escolha o que o filtro deve fazer.
 settings-filter-too-many = Uma conta pode ter no máximo 200 filtros.
+settings-filter-cannot-use = Um filtro não pode usar esta busca. Tire o que só a busca do Gmail conhece ou deixe-a mais curta.
+settings-filter-not-saved = Não foi possível salvar o filtro. Tente de novo.
 settings-filter-applied =
     { $count ->
         [one] Aplicado a { $count } conversa.
        *[other] Aplicado a { $count } conversas.
     }
+settings-filter-not-applied = Não foi possível aplicá-lo às mensagens existentes. Verifique sua conexão e edite o filtro para tentar de novo.
 settings-filter-does-archive = pular a caixa de entrada
 settings-filter-does-read = marcar como lida
 settings-filter-does-star = marcar com estrela

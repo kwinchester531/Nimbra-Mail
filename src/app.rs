@@ -521,6 +521,9 @@ enum Ask {
     AllowAssistant(String, Answer<bool>),
     /// Send a draft an assistant wrote (`mcp`), shown whole: only this yes sends it.
     SendForAssistant(Arc<AssistantSend>),
+    /// Make or delete a filter an assistant asks for (`mcp`), shown whole: only this yes
+    /// does it.
+    FilterForAssistant(Arc<AssistantFilter>),
     /// Delete a Space, by id: its accounts move to the first Space left (`spaces.rs`).
     DeleteSpace(String),
 }
@@ -547,6 +550,16 @@ pub(crate) fn assistant_name(client: &str) -> String {
             .collect::<Vec<_>>()
             .join(" "),
     }
+}
+
+/// A filter an assistant asks to make or delete, as the sheet shows it.
+pub(crate) struct AssistantFilter {
+    pub(crate) client: String,
+    pub(crate) email: String,
+    pub(crate) filter: nimbra_core::filters::Filter,
+    pub(crate) delete: bool,
+    pub(crate) labels: Vec<mail::Label>,
+    pub(crate) answer: Answer<bool>,
 }
 
 /// A draft an assistant asks to send, as the sheet shows it.
@@ -873,6 +886,40 @@ fn assistant_send_text(draft: &mail::Draft) -> String {
         blank = false;
     }
     text
+}
+
+/// The filter an assistant asks about, as the sheet shows it: its search and what it does,
+/// under the headings Settings has for them.
+fn assistant_filter_details(t: &Theme, asked: &AssistantFilter) -> impl IntoElement {
+    let part = |label: SharedString, value: String| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(2.))
+            .child(div().text_color(t.text3).child(label))
+            .child(div().text_color(t.text).whitespace_normal().child(value))
+    };
+    div()
+        .id("assistant-filter")
+        .flex()
+        .flex_col()
+        .gap(dp(10.))
+        .p(dp(12.))
+        .max_h(dp(260.))
+        .overflow_y_scroll()
+        .rounded(dp(10.))
+        .bg(t.surface)
+        .border_1()
+        .border_color(t.border)
+        .text_size(dp(13.))
+        .child(part(
+            t!("settings-filter-matches"),
+            asked.filter.query.clone(),
+        ))
+        .child(part(
+            t!("settings-filter-do"),
+            settings_window::does_line(&asked.filter, &asked.labels).0,
+        ))
 }
 
 /// The message an assistant wants to send, as the sheet shows it: who it goes to (anyone
@@ -3779,6 +3826,27 @@ impl Nimbra {
                 ),
                 t!("app-assistant-send"),
             ),
+            Some(Ask::FilterForAssistant(asked)) => {
+                let name = short(&assistant_name(&asked.client), 30);
+                let account = asked.email.clone();
+                if asked.delete {
+                    (
+                        t!("app-assistant-filter-delete-title", name = &name),
+                        t!(
+                            "app-assistant-filter-delete-body",
+                            name = &name,
+                            account = account
+                        ),
+                        t!("settings-filter-delete"),
+                    )
+                } else {
+                    (
+                        t!("app-assistant-filter-title", name = &name),
+                        t!("app-assistant-filter-body", name = &name, account = account),
+                        t!("settings-filter-create"),
+                    )
+                }
+            }
             None => (
                 SharedString::default(),
                 SharedString::default(),
@@ -3798,6 +3866,9 @@ impl Nimbra {
             Some(Ask::SendForAssistant(send)) => {
                 Some(assistant_send_details(t, send).into_any_element())
             }
+            Some(Ask::FilterForAssistant(asked)) => {
+                Some(assistant_filter_details(t, asked).into_any_element())
+            }
             _ => None,
         };
         let none_picked = matches!(
@@ -3808,6 +3879,9 @@ impl Nimbra {
         // message to the composer (not while one is open: it would open beneath it).
         let sending = matches!(&self.confirm, Some(Ask::SendForAssistant(_)));
         let can_edit = sending && self.compose.is_none();
+        // Nor is making a filter.
+        let primary = sending
+            || matches!(&self.confirm, Some(Ask::FilterForAssistant(asked)) if !asked.delete);
         div()
             .id("confirm-scrim")
             .absolute()
@@ -3889,7 +3963,7 @@ impl Nimbra {
                                 Some(
                                     button(
                                         t,
-                                        if sending {
+                                        if primary {
                                             ButtonKind::Primary
                                         } else {
                                             ButtonKind::Secondary
@@ -3900,45 +3974,14 @@ impl Nimbra {
                                     .id("confirm-yes")
                                     .a11y_button(yes.clone())
                                     .press_soft()
-                                    .when(!sending, |d| d.text_color(t.rose))
+                                    .when(!primary, |d| d.text_color(t.rose))
                                     // Nothing picked: nothing to delete.
                                     .when(none_picked, |d| d.opacity(0.4).cursor_default())
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if none_picked {
                                             return;
                                         }
-                                        match this.confirm.take() {
-                                            Some(Ask::DeleteForever(ids)) => {
-                                                this.delete_forever(ids, cx)
-                                            }
-                                            Some(Ask::GrantFullAccess(granted)) => {
-                                                this.grant_full_access(granted, cx)
-                                            }
-                                            Some(Ask::DeleteSpace(id)) => {
-                                                this.delete_space(&id, cx)
-                                            }
-                                            Some(Ask::EmptyBin(bin, accounts)) => {
-                                                this.empty_bin(bin, accounts, cx)
-                                            }
-                                            Some(Ask::DeleteLabel(id, _)) => {
-                                                this.delete_label(id, cx)
-                                            }
-                                            Some(Ask::DeleteEveryLabel(_, accounts)) => {
-                                                for (account, id, on) in accounts {
-                                                    if on {
-                                                        this.delete_label_in(account, id, cx);
-                                                    }
-                                                }
-                                            }
-                                            Some(Ask::AllowAssistant(_, answer)) => {
-                                                answer.give(true)
-                                            }
-                                            Some(Ask::SendForAssistant(send)) => {
-                                                this.send_for_assistant(send, cx)
-                                            }
-                                            None => {}
-                                        }
-                                        cx.notify();
+                                        this.confirm_yes(cx);
                                     }))
                                     .into_any_element(),
                                 ),
@@ -3949,6 +3992,29 @@ impl Nimbra {
                         .pt(dp(6.)),
                     ),
             )
+    }
+
+    /// Yes, to what the sheet asks.
+    fn confirm_yes(&mut self, cx: &mut Context<Self>) {
+        match self.confirm.take() {
+            Some(Ask::DeleteForever(ids)) => self.delete_forever(ids, cx),
+            Some(Ask::GrantFullAccess(granted)) => self.grant_full_access(granted, cx),
+            Some(Ask::DeleteSpace(id)) => self.delete_space(&id, cx),
+            Some(Ask::EmptyBin(bin, accounts)) => self.empty_bin(bin, accounts, cx),
+            Some(Ask::DeleteLabel(id, _)) => self.delete_label(id, cx),
+            Some(Ask::DeleteEveryLabel(_, accounts)) => {
+                for (account, id, on) in accounts {
+                    if on {
+                        self.delete_label_in(account, id, cx);
+                    }
+                }
+            }
+            Some(Ask::AllowAssistant(_, answer)) => answer.give(true),
+            Some(Ask::SendForAssistant(send)) => self.send_for_assistant(send, cx),
+            Some(Ask::FilterForAssistant(asked)) => asked.answer.give(true),
+            None => {}
+        }
+        cx.notify();
     }
 
     /// Where the reading pane starts right now (following a sidebar or list slide), and
