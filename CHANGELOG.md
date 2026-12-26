@@ -14,6 +14,7 @@
 - **Linux: Nimbra's tray icon shows when the tray starts after Nimbra,** or is started again.
 - **Alt+T shows or hides Cc and Bcc.** While writing a message, press Alt+T (⌥T on a Mac) to show both fields and type in Cc, from the message's text too. Press it again to hide them while they are empty. You can change the key in Settings › Shortcuts.
 - **Label shows the labels a conversation has.** They are ticked, with a dash for a label only some of the picked conversations have. Pick one to put it on, or a ticked one to take it off. The menu stays open, so you can set several at once; Esc closes it. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Conversations in the list show as many labels as fit.** A row showed only one, or two in search. The rest are now counted, as in “+2”: point at the count to see their names. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Tab goes from To straight to Subject.** It stopped on the Cc Bcc button in between. With Cc and Bcc open, it goes through them first.
 - **⌘K finds everything in the sidebar, folded or not.** Type a name in the command palette to open any account, mailbox or label, even in a section you folded away or one you hid from the sidebar. With nothing typed, it lists what the sidebar shows, as before.
 - **Your other Spaces are easier to find with ⌘K.** Typing a Space's name now matches the name itself, so its “Go to Space” row comes up higher.

@@ -132,10 +132,6 @@ list-row-a11y = { $sender }、{ $subject }、{ $time }
 list-row-unread-a11y = 未読
 list-row-starred-a11y = スター付き
 list-row-draft = 下書き
-list-row-labels =
-    { $n ->
-       *[other] { $n }件のラベル
-    }
 list-row-more-people-a11y =
     { $n ->
        *[other] { $sender } ほか{ $n }人

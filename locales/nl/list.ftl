@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ongelezen
 list-row-starred-a11y = Met ster
 list-row-draft = Concept
-list-row-labels =
-    { $n ->
-        [one] { $n } label
-       *[other] { $n } labels
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } en { $n } ander

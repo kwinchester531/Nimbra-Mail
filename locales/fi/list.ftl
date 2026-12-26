@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Lukematon
 list-row-starred-a11y = Tähdellinen
 list-row-draft = Luonnos
-list-row-labels =
-    { $n ->
-        [one] { $n } tunniste
-       *[other] { $n } tunnistetta
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } ja { $n } muu

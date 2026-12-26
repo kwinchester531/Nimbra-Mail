@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ulæst
 list-row-starred-a11y = Stjernemarkeret
 list-row-draft = Kladde
-list-row-labels =
-    { $n ->
-        [one] { $n } etiket
-       *[other] { $n } etiketter
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } og { $n } mere

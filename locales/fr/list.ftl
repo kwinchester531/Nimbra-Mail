@@ -145,11 +145,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Non lue
 list-row-starred-a11y = Suivie
 list-row-draft = Brouillon
-list-row-labels =
-    { $n ->
-        [one] { $n } libellé
-       *[other] { $n } libellés
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } et { $n } autre

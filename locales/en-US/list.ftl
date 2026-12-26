@@ -146,12 +146,6 @@ list-row-unread-a11y = Unread
 list-row-starred-a11y = Starred
 # On a conversation whose latest message was written but never sent.
 list-row-draft = Draft
-# A row's labels when there is no room to show any of them; pointing at it names them.
-list-row-labels =
-    { $n ->
-        [one] { $n } label
-       *[other] { $n } labels
-    }
 # More people than the row names: { $sender } is those it names, { $n } how many more.
 list-row-more-people-a11y =
     { $n ->

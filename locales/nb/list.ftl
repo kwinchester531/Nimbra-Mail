@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ulest
 list-row-starred-a11y = Stjernemerket
 list-row-draft = Utkast
-list-row-labels =
-    { $n ->
-        [one] { $n } etikett
-       *[other] { $n } etiketter
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } og { $n } til

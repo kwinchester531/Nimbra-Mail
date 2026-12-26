@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = No leída
 list-row-starred-a11y = Destacada
 list-row-draft = Borrador
-list-row-labels =
-    { $n ->
-        [one] { $n } etiqueta
-       *[other] { $n } etiquetas
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } y { $n } más

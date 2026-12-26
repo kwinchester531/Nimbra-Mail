@@ -1053,7 +1053,7 @@ impl Nimbra {
                 .chain(self.more_labels(m))
                 .map(|(index, label)| {
                     (
-                        short(self.label_shown(account, &label.name), 18),
+                        SharedString::from(self.label_shown(account, &label.name).to_string()),
                         self.label_tint(t, account, index),
                     )
                 })
@@ -1083,9 +1083,8 @@ impl Nimbra {
             } else {
                 draft.as_ref().map_or(0, |word| word.chars().count() + 6)
             };
-        // The names come first: on stacked lines the labels have what the sender's (or
-        // senders') names leave, up to 24 characters of them, so a narrow list shows "+N"
-        // rather than "Glen,…".
+        // The names come first: on stacked lines the labels past the first have what the
+        // sender's (or senders') names leave, up to 24 characters of them.
         let (sender, more) = self.row_names(m);
         let kept = if text.one_line {
             sender_column(width) + 30. * text.char_w()
@@ -1104,28 +1103,31 @@ impl Nimbra {
         };
         let room =
             ((width - 120. - kept - clip_w - under_actions) / 7.4 - taken as f32).max(0.) as usize;
-        let lengths: Vec<usize> = others.iter().map(|(label, _)| chip(label)).collect();
-        let fits = chips_that_fit(&lengths, room);
+        let cut: Vec<SharedString> = others.iter().map(|(name, _)| short(name, 18)).collect();
+        let lengths: Vec<usize> = cut.iter().map(chip).collect();
+        let whole = chips_that_fit(&lengths, room);
         // The next one, cut short, in what is left before the "+N", rather than a gap.
-        let mut others = others;
-        let fits = match squeezed_chip(&lengths, fits, room) {
-            Some(chars) => {
-                others[fits].0 = short(&others[fits].0, chars);
-                fits + 1
-            }
-            None => fits,
-        };
-        let hidden: Vec<SharedString> = others[fits..].iter().map(|(l, _)| l.clone()).collect();
-        let shown_more: Vec<(SharedString, Hsla)> = others.into_iter().take(fits).collect();
-        // "+N" after labels; with none shown beside it, "N labels", which says what it counts.
-        let past = (!hidden.is_empty()).then(|| {
+        let squeezed = squeezed_chip(&lengths, whole, room);
+        let fits = whole + usize::from(squeezed.is_some());
+        let shown_more: Vec<(SharedString, Hsla)> = cut
+            .iter()
+            .zip(&others)
+            .take(fits)
+            .enumerate()
+            .map(|(n, (label, (_, tint)))| {
+                let label = match squeezed {
+                    Some(chars) if n == whole => short(label, chars),
+                    _ => label.clone(),
+                };
+                (label, *tint)
+            })
+            .collect();
+        // The rest are counted, and named whole in the count's tooltip.
+        let past = (fits < others.len()).then(|| {
+            let names: Vec<&str> = others[fits..].iter().map(|(name, _)| &**name).collect();
             (
-                if shown_more.is_empty() && tag.is_none() {
-                    t!("list-row-labels", n = hidden.len())
-                } else {
-                    SharedString::from(format!("+{}", hidden.len()))
-                },
-                SharedString::from(hidden.join(", ")),
+                SharedString::from(format!("+{}", names.len())),
+                SharedString::from(names.join(", ")),
             )
         });
         // For a screen reader, only while one listens: the row in words (`row_words`).
@@ -1134,7 +1136,8 @@ impl Nimbra {
             let shown = place
                 .iter()
                 .map(|(_, name)| name.clone())
-                .chain(tag.iter().chain(shown_more.iter()).map(|(l, _)| l.clone()))
+                // Every label whole, those the row only counts too.
+                .chain(tag.iter().chain(&others).map(|(l, _)| l.clone()))
                 .collect::<Vec<_>>();
             (set, shown)
         });
@@ -1182,6 +1185,13 @@ impl Nimbra {
         let subject = short(&subject, subject_max);
         // A search's words, lit in its rows; the preview starts where they are found.
         let found: &[String] = if search { &self.search_words } else { &[] };
+        // Nor is "+N" under the quick actions where the first label takes of the names' room.
+        let sender_max = if past.is_some() {
+            let under = (under_actions / text.char_w()) as usize;
+            sender_max.saturating_sub(under).max(6)
+        } else {
+            sender_max
+        };
         let sender_max = sender_max.saturating_sub(more.as_ref().map_or(0, |m| m.len() + 1));
         // On lines of its own the start of the email wraps to two lines; beside the
         // subject, what the subject leaves.
@@ -1473,7 +1483,9 @@ impl Nimbra {
                                     .children(more);
                                 // How many messages, in a pill so it is never read as
                                 // more people ("+2").
-                                let count = m.thread.clone().map(|n| count_pill(t, n));
+                                let count = m.thread.clone().map(|n| {
+                                    count_pill(t, n).debug_selector(|| "row-count".into())
+                                });
                                 // Kept on this computer only, its server not answering: a
                                 // cloud struck through, said in its tooltip.
                                 let draft = draft.map(|word| {
@@ -1539,10 +1551,13 @@ impl Nimbra {
                                     .tooltip(tip(t.dark, names, ""))
                                     .child(meta(past, t.text2))
                             }))
-                            .child(beside.unwrap_or_else(|| div().flex_1()))
+                            // The room left, before the paperclip and the time. It takes back its
+                            // own gap, so with none left they are as far apart as the pills.
+                            .child(beside.unwrap_or_else(|| div().flex_1().ml(dp(-8.))))
                             .when(clip, |d| {
                                 d.child(
                                     attachment_pill(t, attached)
+                                        .debug_selector(|| "row-clip".into())
                                         .when(quick, |d| d.group_hover("row", |s| s.invisible())),
                                 )
                             })
@@ -3468,9 +3483,13 @@ pub(super) fn chips_that_fit(lengths: &[usize], room: usize) -> usize {
     lengths.len()
 }
 
+/// The least a row's first label is cut to: it is always shown, so a row says one of its
+/// labels before it counts them, and the names give way to it.
+const FIRST_LABEL: usize = 8;
+
 /// Past the `fits` labels that fit whole (`chips_that_fit`), how many characters of the
 /// next one's name fit in what is left of `room`, with the "+N" for any after it: at least
-/// 4 and an ellipsis, else `None`.
+/// 4 and an ellipsis, else `None`. The first label has `FIRST_LABEL` whatever the room.
 pub(super) fn squeezed_chip(lengths: &[usize], fits: usize, room: usize) -> Option<usize> {
     if fits >= lengths.len() {
         return None;
@@ -3483,7 +3502,10 @@ pub(super) fn squeezed_chip(lengths: &[usize], fits: usize, room: usize) -> Opti
         0
     };
     // The pill's own room (6) and the ellipsis.
-    let chars = room.checked_sub(used + count + 6 + 1)?;
+    let chars = room.saturating_sub(used + count + 6 + 1);
+    if fits == 0 {
+        return Some(chars.max(FIRST_LABEL));
+    }
     (chars >= 4).then_some(chars)
 }
 
@@ -5053,7 +5075,7 @@ mod tests {
         assert_eq!(chips_that_fit(&[10, 10, 10], 29), 2);
         // The second would fit, but not with the "+1" pill after it.
         assert_eq!(chips_that_fit(&[10, 10, 10], 25), 1);
-        // No room: every one counted.
+        // No room: none whole (the first is then cut short, `squeezed_chip`).
         assert_eq!(chips_that_fit(&[10, 10], 5), 0);
         assert_eq!(chips_that_fit(&[], 0), 0);
     }
@@ -5062,7 +5084,11 @@ mod tests {
     fn the_next_label_is_cut_short_into_the_room_left_before_the_count() {
         // A 24-character pill in 14: 7 letters and "…", then "+4".
         assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 21), Some(8));
-        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 14), None);
+        // The first is always shown, whatever the room; a later one is not.
+        assert_eq!(squeezed_chip(&[24, 10, 10, 10, 10], 0, 14), Some(8));
+        assert_eq!(squeezed_chip(&[24], 0, 0), Some(8));
+        assert_eq!(squeezed_chip(&[10, 24, 10], 1, 20), None);
+        assert_eq!(squeezed_chip(&[], 0, 25), None);
         // The last one needs no count after it.
         assert_eq!(squeezed_chip(&[10, 24], 1, 25), Some(8));
         // All fit whole: nothing to cut.

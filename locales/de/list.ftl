@@ -137,11 +137,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Ungelesen
 list-row-starred-a11y = Markiert
 list-row-draft = Entwurf
-list-row-labels =
-    { $n ->
-        [one] { $n } Label
-       *[other] { $n } Labels
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } und { $n } weitere

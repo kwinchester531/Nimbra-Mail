@@ -132,10 +132,6 @@ list-row-a11y = { $sender }，{ $subject }，{ $time }
 list-row-unread-a11y = 未讀
 list-row-starred-a11y = 已加星號
 list-row-draft = 草稿
-list-row-labels =
-    { $n ->
-       *[other] { $n }個標籤
-    }
 list-row-more-people-a11y =
     { $n ->
        *[other] { $sender }及另外 { $n } 人

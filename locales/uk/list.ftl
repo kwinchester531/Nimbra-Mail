@@ -147,13 +147,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = Непрочитане
 list-row-starred-a11y = Із зірочкою
 list-row-draft = Чернетка
-list-row-labels =
-    { $n ->
-        [one] { $n } мітка
-        [few] { $n } мітки
-        [many] { $n } міток
-       *[other] { $n } мітки
-    }
 list-row-more-people-a11y =
     { $n ->
         [one] { $sender } і ще { $n }

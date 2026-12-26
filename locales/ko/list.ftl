@@ -132,10 +132,6 @@ list-row-a11y = { $sender }, { $subject }, { $time }
 list-row-unread-a11y = 읽지 않음
 list-row-starred-a11y = 별표 표시됨
 list-row-draft = 임시 저장
-list-row-labels =
-    { $n ->
-       *[other] { $n } 개의 라벨
-    }
 list-row-more-people-a11y =
     { $n ->
        *[other] { $sender } 외 { $n }명
