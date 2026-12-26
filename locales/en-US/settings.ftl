@@ -1020,3 +1020,11 @@ settings-row-notes = Show notes in list view
 settings-row-notes-detail = Shows each note under its email in the list.
 settings-note-color = Note color
 settings-note-color-detail = Used for notes in the list and in open emails.
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = To create a template, write a message and choose Save as template from the Templates menu. To update one, save your new version under the same name.
+settings-templates-rename = Rename
+settings-templates-delete = Delete template
+settings-templates-deleted = “{ $name }” deleted
+settings-templates-undo = Undo

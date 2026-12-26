@@ -965,3 +965,11 @@ settings-note-color-detail = リストと開いたメールのメモに使いま
 settings-attachment-reminder = 添付ファイルのリマインダー
 settings-attachment-reminder-detail = 送信前に、本文で添付に触れているのに添付がない場合に確認します。
 settings-compose-in-window = 新規メッセージと返信を新しいウインドウで開く
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = テンプレートを作るには、メッセージを書いて「テンプレート」メニューから「テンプレートとして保存」を選びます。更新するには、新しい内容を同じ名前で保存します。
+settings-templates-rename = 名前を変更
+settings-templates-delete = テンプレートを削除
+settings-templates-deleted = 「{ $name }」を削除しました
+settings-templates-undo = 取り消す

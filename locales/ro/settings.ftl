@@ -1012,3 +1012,11 @@ settings-note-color-detail = Pentru notele din listă și din e-mailurile deschi
 settings-attachment-reminder = Memento pentru atașamente
 settings-attachment-reminder-detail = Înainte de trimitere, întreabă când mesajul pomenește un atașament, dar nu are.
 settings-compose-in-window = Deschide mesajele noi și răspunsurile într-o fereastră nouă
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Pentru a crea un șablon, scrieți un mesaj și alegeți Salvați ca șablon din meniul Șabloane. Pentru a-l actualiza, salvați noua versiune cu același nume.
+settings-templates-rename = Redenumiți
+settings-templates-delete = Ștergeți șablonul
+settings-templates-deleted = „{ $name }” a fost șters
+settings-templates-undo = Anulați

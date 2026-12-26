@@ -278,6 +278,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "printer",
     "download",
     "file-text",
+    "file-plus",
     "sheet",
     "presentation",
     "music",

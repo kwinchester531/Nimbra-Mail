@@ -1016,3 +1016,11 @@ settings-note-color-detail = Per le note nell’elenco e nelle email aperte.
 settings-attachment-reminder = Promemoria allegati
 settings-attachment-reminder-detail = Prima dell’invio, chiede conferma se il messaggio cita un allegato ma non ne ha.
 settings-compose-in-window = Apri i nuovi messaggi e le risposte in una nuova finestra
+
+## Composing › Templates (the composer's saved messages)
+
+settings-templates-how = Per creare un modello, scrivi un messaggio e scegli Salva come modello dal menu Modelli. Per aggiornarlo, salva la nuova versione con lo stesso nome.
+settings-templates-rename = Rinomina
+settings-templates-delete = Elimina modello
+settings-templates-deleted = «{ $name }» eliminato
+settings-templates-undo = Annulla
