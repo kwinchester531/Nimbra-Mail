@@ -2715,6 +2715,7 @@ impl Nimbra {
                         + nimbra_core::filters::sweep(&*client, &store)
                 })
                 .await;
+            this.update(cx, |this, cx| this.read_screeners(cx)).ok();
             if moved > 0 {
                 this.update(cx, |this, cx| {
                     if this.account_gen == generation

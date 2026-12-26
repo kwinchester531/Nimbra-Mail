@@ -12,6 +12,8 @@ Nimbra speaks English, German, French, Spanish, Italian, Portuguese (Brazil and 
 - [Organising](#organising)
 - [Snooze and reminders](#snooze-and-reminders)
 - [Blocking senders](#blocking-senders)
+- [Gatekeeper](#gatekeeper)
+- [Filters](#filters)
 - [Writing and sending](#writing-and-sending)
 
 ## Features
@@ -126,6 +128,22 @@ Snoozed threads leave the inbox and come back unread with a notification; a repl
 ## Blocking senders
 
 **Block** (in a message's ⋯ menu, as Block and the sender's name) moves the open thread to a Blocked label, made if the account has none, which is where Spark files blocked mail, and blocks the sender's address for that account. Their new mail goes straight to Blocked, marked read, and never notifies; what they left in the inbox goes too. The first time each account is opened, the senders already in its Blocked label are blocked as well. Undo takes the sender off the list again, and **Unblock sender** (on a thread in Blocked) moves it back to the inbox. The list is kept on this Mac, so mail that arrives while Nimbra is closed is moved when it opens.
+
+## Gatekeeper
+
+**Settings › Privacy & Security › Gatekeeper**, off until you turn it on, for each account, holds back mail from people you don't know. They wait under **New senders**, a section at the top of your inbox that shows the latest four and folds away with a click on its heading: **Accept** brings their mail to the inbox, now and from now on; **Block** (the thumb down) blocks them, as **Block** in a message's menu does. Undo takes either back. Click a person to read the mail first, or **Show all** to see everyone: both open **Gatekeeper** in the sidebar, under Inbox. Both show only while someone waits. Mail that waits never notifies and is not in the inbox's count.
+
+You know someone when you have written to them, when they are in Apple Contacts, when their mail came before you turned this on, or when you accepted them. A conversation you wrote in, or that someone you know wrote in, never waits.
+
+Mail that waits is not moved: it stays in the inbox on the server, so your other mail apps still show it. Turn this off and it all shows in the inbox again.
+
+## Filters
+
+**Settings › Filters › New filter** sorts an account's new mail as it arrives. Say what a message must match (From, To, Subject, words it has or doesn't have, an attachment), and what to do with it: skip the inbox, mark it as read, star it, add labels, or move it to Trash. An account that keeps mail in folders moves it to one folder instead of adding labels. **Filter messages like this**, in a message's ⋯ menu, and **Create filter**, over a search's results, fill the form in for you.
+
+A filter looks at each new message alone, never at the rest of its conversation, and runs after blocked senders. **Apply to existing messages** also does it once to the mail that matches now, leaving out what you wrote yourself.
+
+Filters are kept on this computer and run while Nimbra is open; mail that came while it was closed is sorted when it opens. They are not the filters Gmail keeps on its own site. A backup from **Settings › General** keeps them, and importing one adds them to those you have. An assistant you connected can ask to add or delete one, and Nimbra does it only when you say yes.
 
 ## Writing and sending
 
