@@ -1016,7 +1016,7 @@ settings-filters-what = Sort new mail as it arrives.
 settings-filters-none = No filters
 settings-filters-how = To make one, choose Filter mail like this in a message's ⋯ menu, or New filter.
 # Under the list of filters.
-settings-filters-when = Filters sort new mail as it arrives while Nimbra is open, and catch up on mail that came while it was closed. They are kept on this computer.
+settings-filters-when = Filters sort new mail automatically. Mail that arrives while Nimbra is closed is sorted the next time you launch Nimbra. Filters are kept on this computer only.
 settings-filter-new = New filter
 settings-filter-edit = Edit filter
 settings-filter-edit-button = Edit
