@@ -3802,11 +3802,11 @@ impl RowText {
         7.4 * self.size / 13.
     }
 }
-const HEADER_H: f32 = 14. + 12. + 6.;
+pub(super) const HEADER_H: f32 = 14. + 12. + 6.;
 const WAITING_H: f32 = 14. + 3. + 9. + 8. + 9. + 14.;
 pub(super) const SLOT_GAP: f32 = 2.;
 /// How far below a pinned heading the rows fade out.
-const PINNED_FADE: f32 = 24.;
+pub(super) const PINNED_FADE: f32 = 24.;
 /// How far past the visible rows they are built, so a fast scroll never shows a gap.
 const OVERDRAW: f32 = 400.;
 
@@ -3934,7 +3934,7 @@ impl Section {
 /// The heading to pin at the top of the list scrolled `scroll` down, where it goes (above 0
 /// once the next heading pushes it up), and how far the list has scrolled past its own
 /// heading. None while its own heading is in place.
-fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f32)> {
+pub(super) fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f32)> {
     let mut top = 0.;
     let mut pinned = None;
     for slot in slots {
@@ -4070,7 +4070,7 @@ fn reveal_clear(slots: &[Slot], k: usize) -> f32 {
 /// counting the gap above that entry as its own, or how far it is from that entry's end
 /// when that is nearer: 0 on the line between two entries. The pinned heading fades the
 /// rows under it by this much.
-fn cut_under(slots: &[Slot], line: f32, row_h: f32) -> f32 {
+pub(super) fn cut_under(slots: &[Slot], line: f32, row_h: f32) -> f32 {
     let mut top = 0.;
     for slot in slots {
         let bottom = top + slot.height(row_h);

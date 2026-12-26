@@ -219,6 +219,28 @@ fn files_lists_the_kept_files_newest_first_filters_them_and_opens_one_at_its_mes
         assert_eq!(n.mails[n.selected].id.as_deref(), Some("t-photo"));
         assert!(n.file_target(&n.files.shown[0].file.attachment));
     });
+
+    // Space: with the conversation in the list's place it pages that, as anywhere else.
+    nimbra.update(cx, |n, cx| assert!(!n.files_look(cx)));
+    // With the list in view, it looks at the file the keys are on: Quick Look on the
+    // Mac; elsewhere a PDF or picture opens in the system's viewer, anything else is shown
+    // in its folder, never opened in its own app.
+    nimbra.update(cx, |n, cx| {
+        n.look.no_split = false;
+        n.reset_list();
+        n.files.cursor = None;
+        assert!(n.files_look(cx));
+        // None lit yet: the first.
+        assert_eq!(n.file_at_cursor(&n.listed_files()), Some(0));
+        let file = |k: usize| n.files.shown[k].file.attachment.clone();
+        let (photo, plan, sheet) = (file(0), file(1), file(2));
+        for att in [&photo, &plan, &sheet] {
+            assert_eq!(super::files_view::space_fetch(att, true), Fetch::Preview);
+        }
+        assert_eq!(super::files_view::space_fetch(&photo, false), Fetch::Open);
+        assert_eq!(super::files_view::space_fetch(&plan, false), Fetch::Open);
+        assert_eq!(super::files_view::space_fetch(&sheet, false), Fetch::Show);
+    });
 }
 
 #[test]

@@ -195,22 +195,10 @@ files-you = Já
 files-find = Najít soubor
 files-kinds-a11y = Typ souboru
 files-senders-a11y = Odesílatel
-files-since = Soubory z pošty uložené na { $os ->
-        [macos] tomto Macu
-        [windows] tomto PC
-       *[linux] tomto počítači
-    } od { $date }.
-files-everything = Soubory z veškeré pošty uložené na { $os ->
-        [macos] tomto Macu
-        [windows] tomto PC
-       *[linux] tomto počítači
-    }.
-files-kept = Soubory z pošty uložené na { $os ->
-        [macos] tomto Macu
-        [windows] tomto PC
-       *[linux] tomto počítači
-    }.
-files-keep-more = Uchovat víc…
+files-since = Soubory od { $date }
+files-everything = Všechny soubory
+files-kept = Soubory z uchované pošty každého účtu
+files-keep-more = Uchovat starší poštu
 files-downloading = Starší pošta se ještě stahuje.
 files-empty = Zatím žádné soubory
 files-empty-line = Soubory, které jste odeslali a přijali.

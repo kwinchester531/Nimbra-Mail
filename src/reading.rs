@@ -96,7 +96,7 @@ pub(super) enum Fetch {
 /// the sender claims alone: `invoice.pdf.exe` sent as a PDF is named `invoice.pdf.exe.pdf`.
 /// SVG is left out: it opens in a browser, which runs the scripts in it. Decided on the name
 /// the file is saved under, so the card and the copy it opens always agree.
-fn viewable(name: &str, mime: &str) -> Option<String> {
+pub(super) fn viewable(name: &str, mime: &str) -> Option<String> {
     const SHOWN: [&str; 11] = [
         "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif",
     ];
@@ -2319,6 +2319,10 @@ impl Nimbra {
     /// (`space_start`).
     pub(super) fn page_message(&mut self, down: bool, cx: &mut Context<Self>) {
         if self.palette || self.pane == Pane::Sidebar || self.visible().is_empty() {
+            return;
+        }
+        // Files, its list in view: Space looks at the file the keys are on.
+        if down && self.files_look(cx) {
             return;
         }
         // Nothing open to page through.

@@ -40,7 +40,7 @@ pub(super) struct FileRow {
 
 impl FileRow {
     /// The file across accounts: its account and the provider's key for it.
-    fn key(&self) -> (Option<String>, String, String) {
+    pub(super) fn key(&self) -> (Option<String>, String, String) {
         (
             self.account.clone(),
             self.file.attachment.message_id.clone(),
@@ -540,6 +540,32 @@ impl Nimbra {
         }
         self.files.pick_end = None;
         cx.notify();
+    }
+
+    /// Space in Files while the list is in view: Quick Look of the file the keys are on
+    /// (or, with none yet, the first), as Finder. Where there is no Quick Look, a PDF or a
+    /// picture opens in the system's viewer, as its card's click does there; anything else
+    /// is shown in its folder, as the row's button does: never opened in its own app by a
+    /// key this easy to press (a document can run macros). Whether it was Files' to answer: with No split's
+    /// conversation shown in the list's place, Space pages it as anywhere else.
+    pub(super) fn files_look(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.in_files() || (self.no_split() && !self.list_open) {
+            return false;
+        }
+        let listed = self.listed_files();
+        let Some(k) = self.file_at_cursor(&listed).or(listed.first().copied()) else {
+            return true;
+        };
+        self.files.cursor = Some(self.files.shown[k].key());
+        self.list_cursor = true;
+        self.reveal_row.set(true);
+        let what = space_fetch(
+            &self.files.shown[k].file.attachment,
+            cfg!(target_os = "macos"),
+        );
+        self.fetch_file(k, what, cx);
+        cx.notify();
+        true
     }
 
     /// A file chosen: its conversation opens at the message it came in (`show_file`).
@@ -1119,6 +1145,37 @@ impl Nimbra {
         let tallest = from_screen(crate::csd::content_size(window).height);
         let (range, above, below) =
             window_of(&slots, scroll - 400., scroll + tallest + 400., FILE_ROW_H);
+        // The date scrolled past stays pinned at the top, as in the list of conversations,
+        // until the next date pushes it up.
+        let pinned = pinned_header(&slots, scroll, FILE_ROW_H).map(|(age, top, past)| {
+            let cut = cut_under(&slots, scroll + top + HEADER_H, FILE_ROW_H);
+            let fade = gpui::Hsla {
+                a: t.surface.a * (past.min(cut) / (PINNED_FADE / 2.)).clamp(0., 1.),
+                ..t.surface
+            };
+            div()
+                .debug_selector(|| "files-pinned-heading".into())
+                .absolute()
+                .top(dp(top))
+                .left(dp(LIST_LEFT))
+                .right(dp(LIST_RIGHT))
+                .child(
+                    div()
+                        .bg(t.surface)
+                        .flex()
+                        .items_center()
+                        .h(dp(HEADER_H))
+                        .pl(dp(14.))
+                        .pt(dp(14.))
+                        .pb(dp(6.))
+                        .child(overline(age.heading(), t.faint)),
+                )
+                .child(div().h(dp(PINNED_FADE)).bg(crate::theme::gradient(
+                    180.,
+                    fade,
+                    gpui::Hsla { a: 0., ..t.surface },
+                )))
+        });
         let (period, more_kept) = self.files_period();
         let downloading = self.downloading().is_some();
         let empty = listed.is_empty() && !self.files.loading;
@@ -1128,7 +1185,9 @@ impl Nimbra {
             .flex_wrap()
             .gap_x(dp(4.))
             .flex_none()
-            .px(dp(4.))
+            // In line with the file tiles and the date headings.
+            .pl(dp(14.))
+            .pr(dp(4.))
             .pt(dp(16.))
             .pb(dp(8.))
             .text_size(dp(12.5))
@@ -1252,6 +1311,7 @@ impl Nimbra {
                         d.child(footer)
                     }),
             )
+            .children(pinned)
             .child(crate::scrollbars::bar(t, &self.list_scroll))
             .into_any_element()
     }
@@ -1510,6 +1570,18 @@ fn is_file(a: &mail::Attachment, b: &mail::Attachment) -> bool {
     let message = a.message_id == b.message_id
         || a.rfc_message_id.is_some() && a.rfc_message_id == b.rfc_message_id;
     message && a.name == b.name && a.size == b.size
+}
+
+/// What Space does to a file (`files_look`): Quick Look on the Mac; elsewhere a PDF or a
+/// picture opens in the system's viewer, anything else is shown in its folder.
+pub(super) fn space_fetch(att: &mail::Attachment, mac: bool) -> Fetch {
+    if mac {
+        Fetch::Preview
+    } else if reading::viewable(&att.name, &att.mime).is_some() {
+        Fetch::Open
+    } else {
+        Fetch::Show
+    }
 }
 
 #[cfg(test)]

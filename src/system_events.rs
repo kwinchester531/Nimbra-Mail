@@ -639,6 +639,7 @@ impl Nimbra {
                     |id| self.client_for(Some(id)),
                     |id| self.new_protection(id),
                     |id| self.leaving_later(id),
+                    |id| self.db_of(id),
                 );
                 let _ = answer.send(linked);
             }
