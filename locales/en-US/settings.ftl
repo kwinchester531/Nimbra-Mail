@@ -1047,7 +1047,7 @@ settings-filter-archive = Skip the inbox
 settings-filter-read = Mark as read
 settings-filter-star = Star it
 # Where a message can have several labels (Gmail).
-settings-filter-label = Label it
+settings-filter-label = Apply label
 # Where a message is in one folder (most IMAP accounts): it moves there.
 settings-filter-move = Move to folder
 settings-filter-place-none = None
