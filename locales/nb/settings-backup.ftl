@@ -3,7 +3,7 @@
 settings-backup = Sikkerhetskopi
 settings-backup-title = Sikkerhetskopier innstillinger
 # Shown under the buttons until one is used.
-settings-backup-detail = Valg, kontoer, signaturer, maler, adresser, notater, etikettfarger, snarveier og sveipehandlinger, i én fil. Passord, pålogginger og e-post er ikke med. Filen er ikke kryptert.
+settings-backup-detail = Valg, kontoer, signaturer, maler, filtre, adresser, notater, etikettfarger, snarveier og sveipehandlinger, i én fil. Passord, pålogginger og e-post er ikke med. Filen er ikke kryptert.
 settings-backup-export = Eksporter…
 settings-backup-import = Importer…
 # The button of the system's Open dialog.
@@ -12,6 +12,7 @@ settings-backup-import-prompt = Importer
 settings-backup-not-made = Sikkerhetskopien kunne ikke lages: { $error }
 # { $name } is the file's name.
 settings-backup-saved = Lagret som «{ $name }». Oppbevar den et trygt sted.
+settings-backup-saved-without-filters = Filtrene for { $accounts } kunne ikke leses, så de er ikke med.
 settings-backup-not-saved = «{ $name }» kunne ikke lagres: { $error }
 # Why a file picked to import could not be used. { $error } is the system's reason.
 settings-backup-not-opened = Den kunne ikke åpnes: { $error }
@@ -26,6 +27,12 @@ settings-backup-imported-templates-skipped =
         [one] { $n } mal kunne ikke legges til.
        *[other] { $n } maler kunne ikke legges til.
     }
+settings-backup-imported-filters-skipped =
+    { $n ->
+        [one] { $n } filter kunne ikke legges til.
+       *[other] { $n } filtre kunne ikke legges til.
+    }
+settings-backup-imported-filters-failed = Filtrene for { $accounts } kunne ikke legges til.
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -61,3 +68,9 @@ settings-backup-replace-templates =
         [one] Den legger til { $n } mal i tillegg til dine.
        *[other] Den legger til { $n } maler i tillegg til dine.
     }
+settings-backup-replace-filters =
+    { $n ->
+        [one] Den legger til { $n } filter i tillegg til dine.
+       *[other] Den legger til { $n } filtre i tillegg til dine.
+    }
+settings-backup-replace-filters-trash = { $n } av dem flytter e-post til papirkurven.

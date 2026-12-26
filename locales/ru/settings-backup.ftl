@@ -3,7 +3,7 @@
 settings-backup = Резервная копия
 settings-backup-title = Резервная копия настроек
 # Shown under the buttons until one is used.
-settings-backup-detail = Параметры, аккаунты, подписи, шаблоны, адреса, заметки, цвета ярлыков, сочетания клавиш и действия смахивания в одном файле. Пароли, данные входа и почта в него не попадают. Файл не зашифрован.
+settings-backup-detail = Параметры, аккаунты, подписи, шаблоны, фильтры, адреса, заметки, цвета ярлыков, сочетания клавиш и действия смахивания в одном файле. Пароли, данные входа и почта в него не попадают. Файл не зашифрован.
 settings-backup-export = Экспорт…
 settings-backup-import = Импорт…
 # The button of the system's Open dialog.
@@ -12,6 +12,7 @@ settings-backup-import-prompt = Импортировать
 settings-backup-not-made = Не удалось создать резервную копию: { $error }
 # { $name } is the file's name.
 settings-backup-saved = Сохранено как «{ $name }». Храните файл в надёжном месте.
+settings-backup-saved-without-filters = Не удалось прочитать фильтры аккаунтов { $accounts }, поэтому в файле их нет.
 settings-backup-not-saved = Не удалось сохранить «{ $name }»: { $error }
 # Why a file picked to import could not be used. { $error } is the system's reason.
 settings-backup-not-opened = Не удалось открыть файл: { $error }
@@ -27,6 +28,13 @@ settings-backup-imported-templates-skipped =
         [few] Не удалось добавить { $n } шаблона.
        *[other] Не удалось добавить { $n } шаблонов.
     }
+settings-backup-imported-filters-skipped =
+    { $n ->
+        [one] Не удалось добавить { $n } фильтр.
+        [few] Не удалось добавить { $n } фильтра.
+       *[other] Не удалось добавить { $n } фильтров.
+    }
+settings-backup-imported-filters-failed = Не удалось добавить фильтры аккаунтов { $accounts }.
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -66,4 +74,16 @@ settings-backup-replace-templates =
         [one] К вашим добавится { $n } шаблон.
         [few] К вашим добавятся { $n } шаблона.
        *[other] К вашим добавятся { $n } шаблонов.
+    }
+settings-backup-replace-filters =
+    { $n ->
+        [one] К вашим добавится { $n } фильтр.
+        [few] К вашим добавятся { $n } фильтра.
+       *[other] К вашим добавятся { $n } фильтров.
+    }
+settings-backup-replace-filters-trash =
+    { $n ->
+        [one] { $n } из них перемещает почту в корзину.
+        [few] { $n } из них перемещают почту в корзину.
+       *[other] { $n } из них перемещают почту в корзину.
     }

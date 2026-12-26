@@ -3,7 +3,7 @@
 settings-backup = Backup
 settings-backup-title = Fă backup setărilor
 # Shown under the buttons until one is used.
-settings-backup-detail = Preferințe, conturi, semnături, șabloane, adrese, note, culorile etichetelor, scurtături și acțiuni de glisare, într-un singur fișier. Parolele, conectările și e-mailurile nu sunt incluse. Fișierul nu este criptat.
+settings-backup-detail = Preferințe, conturi, semnături, șabloane, filtre, adrese, note, culorile etichetelor, scurtături și acțiuni de glisare, într-un singur fișier. Parolele, conectările și e-mailurile nu sunt incluse. Fișierul nu este criptat.
 settings-backup-export = Exportă…
 settings-backup-import = Importă…
 # The button of the system's Open dialog.
@@ -12,6 +12,7 @@ settings-backup-import-prompt = Importă
 settings-backup-not-made = Backupul nu a putut fi creat: { $error }
 # { $name } is the file's name.
 settings-backup-saved = Salvat ca „{ $name }”. Păstrați-l într-un loc sigur.
+settings-backup-saved-without-filters = Filtrele pentru { $accounts } nu au putut fi citite, așa că nu sunt incluse.
 settings-backup-not-saved = „{ $name }” nu a putut fi salvat: { $error }
 # Why a file picked to import could not be used. { $error } is the system's reason.
 settings-backup-not-opened = Nu a putut fi deschis: { $error }
@@ -27,6 +28,13 @@ settings-backup-imported-templates-skipped =
         [few] { $n } șabloane nu au putut fi adăugate.
        *[other] { $n } de șabloane nu au putut fi adăugate.
     }
+settings-backup-imported-filters-skipped =
+    { $n ->
+        [one] { $n } filtru nu a putut fi adăugat.
+        [few] { $n } filtre nu au putut fi adăugate.
+       *[other] { $n } de filtre nu au putut fi adăugate.
+    }
+settings-backup-imported-filters-failed = Filtrele pentru { $accounts } nu au putut fi adăugate.
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -70,3 +78,10 @@ settings-backup-replace-templates =
         [few] Adaugă { $n } șabloane la ale dvs.
        *[other] Adaugă { $n } de șabloane la ale dvs.
     }
+settings-backup-replace-filters =
+    { $n ->
+        [one] Adaugă { $n } filtru la ale dvs.
+        [few] Adaugă { $n } filtre la ale dvs.
+       *[other] Adaugă { $n } de filtre la ale dvs.
+    }
+settings-backup-replace-filters-trash = { $n } dintre ele mută e-mailuri în coșul de gunoi.

@@ -3,7 +3,7 @@
 settings-backup = Sauvegarde
 settings-backup-title = Sauvegarder les réglages
 # Shown under the buttons until one is used.
-settings-backup-detail = Préférences, comptes, signatures, modèles, adresses, notes, couleurs des libellés, raccourcis et actions de balayage, dans un seul fichier. Les mots de passe, les connexions et les messages n’y sont pas. Le fichier n’est pas chiffré.
+settings-backup-detail = Préférences, comptes, signatures, modèles, filtres, adresses, notes, couleurs des libellés, raccourcis et actions de balayage, dans un seul fichier. Les mots de passe, les connexions et les messages n’y sont pas. Le fichier n’est pas chiffré.
 settings-backup-export = Exporter…
 settings-backup-import = Importer…
 # The button of the system's Open dialog.
@@ -12,6 +12,7 @@ settings-backup-import-prompt = Importer
 settings-backup-not-made = La sauvegarde n’a pas pu être créée : { $error }
 # { $name } is the file's name.
 settings-backup-saved = Enregistrée sous « { $name } ». Conservez-la en lieu sûr.
+settings-backup-saved-without-filters = Les filtres de { $accounts } n’ont pas pu être lus et n’y figurent donc pas.
 settings-backup-not-saved = « { $name } » n’a pas pu être enregistré : { $error }
 # Why a file picked to import could not be used. { $error } is the system's reason.
 settings-backup-not-opened = Impossible de l’ouvrir : { $error }
@@ -26,6 +27,12 @@ settings-backup-imported-templates-skipped =
         [one] { $n } modèle n’a pas pu être ajouté.
        *[other] { $n } modèles n’ont pas pu être ajoutés.
     }
+settings-backup-imported-filters-skipped =
+    { $n ->
+        [one] { $n } filtre n’a pas pu être ajouté.
+       *[other] { $n } filtres n’ont pas pu être ajoutés.
+    }
+settings-backup-imported-filters-failed = Les filtres de { $accounts } n’ont pas pu être ajoutés.
 # { $accounts } lists the addresses not on this computer ("a, b and c"); { $n } is how many.
 settings-backup-imported-missing =
     { $n ->
@@ -60,4 +67,14 @@ settings-backup-replace-templates =
     { $n ->
         [one] Il ajoute { $n } modèle aux vôtres.
        *[other] Il ajoute { $n } modèles aux vôtres.
+    }
+settings-backup-replace-filters =
+    { $n ->
+        [one] Il ajoute { $n } filtre aux vôtres.
+       *[other] Il ajoute { $n } filtres aux vôtres.
+    }
+settings-backup-replace-filters-trash =
+    { $n ->
+        [one] { $n } d’entre eux place des e-mails dans la corbeille.
+       *[other] { $n } d’entre eux placent des e-mails dans la corbeille.
     }
