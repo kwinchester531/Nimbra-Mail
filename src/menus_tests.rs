@@ -675,6 +675,80 @@ fn done_in_a_folder_moves_the_mail_to_archive_and_undo_brings_it_back() {
     );
 }
 
+#[test]
+fn undo_takes_back_a_move_to_inbox_after_going_to_the_inbox() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("t1", &[], 1_000));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Done, cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    assert_eq!(rows(&nimbra, cx), ["t1"]);
+    nimbra.update(cx, |n, cx| n.press_done(cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["t1"]);
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    assert!(rows(&nimbra, cx).is_empty());
+    assert_eq!(asked_of(&fake, "t1"), ["Unarchive", "Archive"]);
+}
+
+#[test]
+fn undo_takes_back_a_move_to_inbox_on_an_imap_account_after_going_to_the_inbox() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("i1", &["INBOX"], 2_000));
+    fake.add(Fake::thread("a1", &["ARCHIVE"], 1_000));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Done, cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    nimbra.update(cx, |n, cx| n.press_done(cx));
+    cx.run_until_parked();
+    // The Inbox not listed this session: read from disk, slowly, so it shows loading first.
+    nimbra.update(cx, |n, cx| {
+        n.cache.remove(&View::Inbox);
+        n.select_mailbox_now(View::Inbox, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["i1", "a1"]);
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&nimbra, cx), ["i1"]);
+    assert_eq!(asked_of(&fake, "a1"), ["Unarchive", "Archive"]);
+}
+
+#[test]
+fn undo_takes_back_done_in_a_folder_after_going_to_another_mailbox() {
+    let fake = Fake::new("me@example.com");
+    fake.add(Fake::thread("f1", &["Projects"], 1_000));
+    fake.labels
+        .lock()
+        .unwrap()
+        .push(mail::Label::new("Projects", "Projects"));
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    let projects = nimbra
+        .read_with(cx, |n, _| n.labels.iter().position(|l| l.id == "Projects"))
+        .expect("Projects in the sidebar");
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Label(projects), cx));
+    cx.run_until_parked();
+    open_the_top(cx);
+    nimbra.update(cx, |n, cx| n.press_done(cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Inbox, cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.undo(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        asked_of(&fake, "f1")[1..],
+        ["relabel +[\"Projects\"] -[\"ARCHIVE\"]"]
+    );
+}
+
 /// Two accounts, `w1` at work and `h1` at home, both in All inboxes and both picked.
 fn both_inboxes_picked(
     app: &mut gpui::TestAppContext,

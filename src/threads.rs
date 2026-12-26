@@ -2514,6 +2514,12 @@ impl Nimbra {
             self.undo_snooze_in_place(list, cx);
             return;
         }
+        // Done in another mailbox than the one listed now.
+        if self.history.is_empty() && self.undo_quick.is_none() && !self.undo_away.is_empty() {
+            self.history_groups.pop();
+            self.undo_away(cx);
+            return;
+        }
         // A quick action that took nothing off the list: its steps alone.
         let quick = self.undo_quick.take();
         let quick = match quick {
@@ -2561,6 +2567,61 @@ impl Nimbra {
             return;
         }
         self.load_selected(cx);
+        cx.notify();
+    }
+
+    /// Keeps the last change Undo can take back as the list goes to another mailbox
+    /// (`enter_mailbox`), by thread, for `undo_away`. Not a quick action's, nor a move to a
+    /// label, which its own lists take back.
+    pub(super) fn keep_undo_away(&mut self) {
+        let group = self.history_groups.last().copied().unwrap_or(1);
+        let rows = &self.history[self.history.len().saturating_sub(group)..];
+        if rows.is_empty() || self.undo_quick.is_some() {
+            return;
+        }
+        let away: Vec<(Mail, mail::Change)> = rows
+            .iter()
+            .filter_map(|&row| {
+                let key = self.undo_key(row)?;
+                if self.moved.contains_key(&key) {
+                    return None;
+                }
+                let change = self.removed_by.get(&key).copied()?;
+                Some((self.mails[row].clone(), change))
+            })
+            .collect();
+        if !away.is_empty() {
+            self.undo_away = away;
+        }
+    }
+
+    /// Undo of `keep_undo_away`'s change from the mailbox listed now: a thread listed here
+    /// leaves it as the change is taken back (no Undo pill, ⌘Z takes that back); one that
+    /// is not is changed by its id. Out of a label or folder (`leave_label`), it goes back.
+    fn undo_away(&mut self, cx: &mut Context<Self>) {
+        for (mail, change) in std::mem::take(&mut self.undo_away) {
+            let key = self.thread_key(&mail);
+            let account = key.1.clone();
+            self.removed_by.remove(&key);
+            let listed = (0..self.mails.len())
+                .find(|&i| !self.done[i] && self.thread_key(&self.mails[i]) == key);
+            let Some(inverse) = change.inverse() else {
+                continue;
+            };
+            if let Some((label, _, to)) = self.left_label.remove(&key) {
+                if let Some(row) = listed {
+                    self.take_out_row(row, inverse);
+                }
+                self.relabel_on_server(&account, key.0, label, to.into(), (None, None), cx);
+                continue;
+            }
+            match listed {
+                Some(row) => self.remove_quietly(row, inverse, cx),
+                None => {
+                    self.change_unlisted(&mail, &account, inverse, cx);
+                }
+            }
+        }
         cx.notify();
     }
 

@@ -455,6 +455,8 @@ impl Nimbra {
     /// Goes to a mailbox, leaving the list of the one before for a later return.
     fn enter_mailbox(&mut self, view: View) {
         self.remember_mailbox();
+        // Before its list goes: Undo still takes back what was done here.
+        self.keep_undo_away();
         self.page_failures = 0;
         self.picked.clear();
         self.mailbox = view;
