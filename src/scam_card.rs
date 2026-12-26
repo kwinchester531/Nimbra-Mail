@@ -1,0 +1,362 @@
+//! Scam and look-alike warnings in the reader (`nimbra_core::scam`): for a strong sign a
+//! banner under the subject that says why, with Report phishing and Trust this sender, and
+//! a shield in place of the sender's picture; for a quiet one a line under the subject. The
+//! checks read the latest message against what the account's mail says of its senders.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use nimbra_core::listing::Header;
+use nimbra_core::scam::{self, Level, Sign, Verdict};
+
+use super::reader_keys::AsStop as _;
+use super::*;
+
+/// How long an account's senders are used before they are asked for again: they change
+/// only as mail arrives, and asking copies them.
+const SENDERS_FOR: Duration = Duration::from_secs(30);
+
+/// What the checks found, by message, and each account's senders as last asked for.
+#[derive(Default)]
+pub(super) struct Cache {
+    senders: HashMap<String, (Instant, std::rc::Rc<scam::Senders>)>,
+    verdicts: HashMap<String, Option<Verdict>>,
+}
+
+/// The reason a sign gives, in the reader's words.
+fn reason(sign: &Sign) -> SharedString {
+    match sign {
+        Sign::LookAlike { domain, like } => t!("scam-look-alike", domain = domain, like = like),
+        Sign::NameInDomain { domain, like } => {
+            t!("scam-name-in-domain", domain = domain, like = like)
+        }
+        Sign::OtherEnding { domain, like } => {
+            t!("scam-other-ending", domain = domain, like = like)
+        }
+        Sign::ClaimsCompany { name, domain, .. } => {
+            t!("scam-claims-company", name = name, domain = domain)
+        }
+        Sign::PersonalMailbox { name, address, .. } => {
+            t!("scam-personal-mailbox", name = name, address = address)
+        }
+        Sign::UnreadableSender { name, .. } => t!("scam-unreadable-sender", name = name),
+        Sign::HostedPage { opens, .. } => t!("scam-hosted-page", opens = opens),
+        Sign::LinkMismatch { shown, opens } => {
+            t!("scam-link-mismatch", shown = shown, opens = opens)
+        }
+        Sign::NumberLink { opens } => t!("scam-number-link", opens = opens),
+        Sign::FailedChecks { domain, .. } => t!("scam-failed-checks", domain = domain),
+        Sign::KnownName {
+            name,
+            address,
+            usual,
+        } => {
+            t!(
+                "scam-known-name",
+                name = name,
+                address = address,
+                usual = usual
+            )
+        }
+        Sign::AddressInName { name } => t!("scam-address-in-name", name = name),
+        Sign::RiskyFile { name } => t!("scam-risky-file", name = name),
+        Sign::RepliesElsewhere { address } => t!("scam-replies-elsewhere", address = address),
+        Sign::FirstFromDomain { domain } => t!("scam-first-from-domain", domain = domain),
+    }
+    .into()
+}
+
+/// The company a warning is about, when a sign names one: "This might not be from …".
+fn company(verdict: &Verdict) -> Option<String> {
+    verdict.signs.iter().find_map(|sign| match sign {
+        Sign::ClaimsCompany { site, .. }
+        | Sign::PersonalMailbox { site, .. }
+        | Sign::UnreadableSender { site, .. }
+        | Sign::HostedPage { site, .. } => Some(site.clone()),
+        Sign::LookAlike { like, .. }
+        | Sign::NameInDomain { like, .. }
+        | Sign::OtherEnding { like, .. } => Some(like.clone()),
+        _ => None,
+    })
+}
+
+/// The message of `mail` with a link to `href` in its text, and that link's text: what a
+/// click in its web view is checked by. Addresses are compared as the web view writes them.
+pub(super) fn link_text<'a>(mail: &'a Mail, href: &str) -> Option<(&'a Header, String)> {
+    let normal = |link: &str| {
+        url::Url::parse(link.trim())
+            .map(|u| u.to_string())
+            .unwrap_or_else(|_| link.trim().to_string())
+    };
+    let wanted = normal(href);
+    std::iter::once((&mail.header, &mail.body[..]))
+        .chain(mail.earlier.iter().map(|e| (&e.header, &e.blocks[..])))
+        .find_map(|(header, blocks)| {
+            blocks.iter().find_map(|block| {
+                block.spans.iter().find_map(|span| {
+                    let link = span.link.as_deref()?;
+                    (normal(link) == wanted).then(|| {
+                        let text = block.text.get(span.range.clone()).unwrap_or_default();
+                        (header, text.trim().to_string())
+                    })
+                })
+            })
+        })
+}
+
+/// A shield on a light red circle, in place of a warned sender's picture.
+pub(super) fn shield_face(t: &Theme, size: f32) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(dp(size))
+        .rounded_full()
+        .bg(t.rose.opacity(0.16))
+        .child(icon("shield-alert", size * 0.58, t.rose))
+        .into_any_element()
+}
+
+impl Nimbra {
+    /// An account's senders (`scam::Senders`), asked for again once `SENDERS_FOR` has passed;
+    /// what the checks found is worked out anew then.
+    pub(super) fn scam_senders(&self, account: &str) -> std::rc::Rc<scam::Senders> {
+        let mut cache = self.scam.borrow_mut();
+        if let Some((at, senders)) = cache.senders.get(account)
+            && at.elapsed() < SENDERS_FOR
+        {
+            return senders.clone();
+        }
+        let senders = std::rc::Rc::new(
+            self.client_for(Some(account))
+                .map(|client| client.senders())
+                .unwrap_or_default(),
+        );
+        let prefix = format!("{account}/");
+        cache.verdicts.retain(|key, _| !key.starts_with(&prefix));
+        cache
+            .senders
+            .insert(account.to_string(), (Instant::now(), senders.clone()));
+        senders
+    }
+
+    /// Whether the account wrote a message from `header`: its own copy, or from one of its
+    /// addresses.
+    fn scam_own(&self, account: &str, header: &Header) -> bool {
+        let from = header.from.address.trim();
+        header.own_copy
+            || header.draft
+            || self.account_ref(account).is_some_and(|a| a.owns(from))
+            || self
+                .email_of(account)
+                .is_some_and(|me| from.eq_ignore_ascii_case(&me))
+    }
+
+    /// The message of a conversation the checks read: its latest one the user didn't write
+    /// (a reply of theirs must not hide a warning about what it answers), with its text.
+    fn scam_message<'a>(&self, account: &str, m: &'a Mail) -> Option<(&'a Header, &'a [Block])> {
+        std::iter::once((&m.header, &m.body[..]))
+            .chain(m.earlier.iter().map(|e| (&e.header, &e.blocks[..])))
+            .find(|(header, _)| !self.scam_own(account, header))
+    }
+
+    /// What the checks find in a conversation (`scam_message`), worked out once for it. For
+    /// a row whose messages aren't read yet, from what the list knows of its sender. None
+    /// for the account's own mail, Drafts and sample data.
+    pub(super) fn scam_verdict(&self, m: &Mail) -> Option<Verdict> {
+        if self.is_demo() || self.in_drafts() {
+            return None;
+        }
+        let account = self.account_of(m).to_string();
+        let senders = self.scam_senders(&account);
+        let row_only = !m.loaded || m.header.message_id.is_empty();
+        let key = if row_only {
+            format!("{account}/row/{}", m.id.as_deref().unwrap_or_default())
+        } else {
+            let latest = m.header.message_id.as_str();
+            format!("{account}/{latest}/{}/{}", m.body.len(), m.earlier.len())
+        };
+        if let Some(found) = self.scam.borrow().verdicts.get(&key) {
+            return found.clone();
+        }
+        let found = if row_only {
+            let from = mail::Person {
+                name: m.sender.clone(),
+                address: m.sender_address.clone(),
+            };
+            let header = Header {
+                from,
+                authenticity: m.authenticity,
+                ..Header::default()
+            };
+            if m.sender_address.is_empty() || self.scam_own(&account, &header) {
+                None
+            } else {
+                scam::check(&scam::Input::of_header(&header, &[]), &senders)
+            }
+        } else {
+            self.scam_message(&account, m).and_then(|(header, blocks)| {
+                scam::check(&scam::Input::of_header(header, blocks), &senders)
+            })
+        };
+        self.scam.borrow_mut().verdicts.insert(key, found.clone());
+        found
+    }
+
+    /// For a click on a link in a message from `header`: the sites it may open without
+    /// asking (`scam::link_allowances`). None: no click in it asks (own mail, trusted senders).
+    pub(super) fn link_allowances(
+        &self,
+        account: &str,
+        header: &Header,
+    ) -> Option<std::rc::Rc<[String]>> {
+        if self.scam_own(account, header) {
+            return None;
+        }
+        let senders = self.scam_senders(account);
+        scam::link_allowances(&scam::Input::of_header(header, &[]), &senders).map(Into::into)
+    }
+
+    /// Trusts the warned message's sender from now on, and draws again without the warning
+    /// once that is kept.
+    fn trust_sender(&mut self, address: String, account: &str, cx: &mut Context<Self>) {
+        let Some(client) = self.client_for(Some(account)) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            cx.background_spawn(async move { client.trust_sender(&address) })
+                .await;
+            this.update(cx, |this, cx| {
+                *this.scam.borrow_mut() = Cache::default();
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Reports the warned message as phishing: to Spam, and its sender's domain never counts
+    /// as one the user knows.
+    fn report_phishing(
+        &mut self,
+        address: String,
+        key: &str,
+        account: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(client) = self.client_for(Some(account)) {
+            cx.background_spawn(async move { client.report_sender(&address) })
+                .detach();
+        }
+        *self.scam.borrow_mut() = Cache::default();
+        if let Some(row) = self.row_to_act_on(key, account, cx) {
+            self.remove_thread(row, mail::Change::Spam, cx)
+        }
+    }
+
+    /// The warning under the subject (`scam_verdict`): a banner for a strong sign, a line
+    /// for a quiet one, nothing otherwise.
+    pub(super) fn scam_card(&self, t: &Theme, m: &Mail, cx: &mut Context<Self>) -> Option<Div> {
+        let verdict = self.scam_verdict(m)?;
+        let reasons: Vec<SharedString> = verdict.signs.iter().map(reason).collect();
+        if verdict.level == Level::Quiet {
+            let line: SharedString = reasons.join(" ").into();
+            return Some(
+                div().child(
+                    div()
+                        .id("scam-line")
+                        .role(gpui::Role::Label)
+                        .aria_value(line.clone())
+                        .flex()
+                        .items_start()
+                        .gap(dp(6.))
+                        .text_color(t.amber)
+                        .child(icon("shield-alert", 14., t.amber).mt(dp(2.)))
+                        .child(div().flex_1().min_w(dp(0.)).child(line)),
+                ),
+            );
+        }
+        let title = match company(&verdict) {
+            Some(site) => t!("scam-title-company", company = site),
+            None => t!("scam-title"),
+        };
+        let key = message_window::key_of(m);
+        let account = self.account_of(m).to_string();
+        let sender = self
+            .scam_message(&account, m)
+            .map(|(header, _)| header.from.address.clone())
+            .unwrap_or_else(|| m.sender_address.clone());
+        let trusted = (sender.clone(), account.clone());
+        let report = (sender, key, account);
+        Some(
+            div()
+                .flex()
+                .items_start()
+                .gap(dp(12.))
+                .px(dp(16.))
+                .py(dp(14.))
+                .rounded(dp(12.))
+                .bg(t.rose.opacity(0.10))
+                .border_1()
+                .border_color(t.rose.opacity(0.4))
+                .child(icon("shield-alert", 18., t.rose).mt(dp(1.)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(dp(6.))
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .child(
+                            div()
+                                .id("scam-title")
+                                .role(gpui::Role::Label)
+                                .aria_value(title.clone())
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .children(reasons.into_iter().enumerate().map(|(i, line)| {
+                            div()
+                                .id(("scam-reason", i))
+                                .role(gpui::Role::Label)
+                                .aria_value(line.clone())
+                                .flex()
+                                .gap(dp(8.))
+                                .text_color(t.text2)
+                                .child(div().flex_none().child("•"))
+                                .child(div().flex_1().min_w(dp(0.)).child(line))
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap(dp(8.))
+                                .pt(dp(6.))
+                                .child(
+                                    button(t, ButtonKind::Primary, &t!("scam-report"), None)
+                                        .id("scam-report")
+                                        .reader_stop(self.key_stop("scam-report", cx), 9., t.violet)
+                                        .a11y_button(t!("scam-report"))
+                                        .press_soft()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let (sender, key, account) = &report;
+                                            this.report_phishing(sender.clone(), key, account, cx)
+                                        })),
+                                )
+                                .child(
+                                    button(t, ButtonKind::Secondary, &t!("scam-trust"), None)
+                                        .id("scam-trust")
+                                        .reader_stop(self.key_stop("scam-trust", cx), 9., t.violet)
+                                        .a11y_button(t!("scam-trust"))
+                                        .press_soft()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let (address, account) = &trusted;
+                                            this.trust_sender(address.clone(), account, cx)
+                                        })),
+                                ),
+                        ),
+                ),
+        )
+    }
+}

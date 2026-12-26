@@ -787,6 +787,8 @@ fn sample_threads() -> Vec<Mail> {
                 message_id: String::new(),
                 references: Vec::new(),
                 authenticity: mail::Authenticity::Unknown,
+                signers: Vec::new(),
+                enforced: false,
                 key: String::new(),
                 own_copy: false,
                 delivered_to: Vec::new(),

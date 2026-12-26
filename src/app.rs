@@ -185,6 +185,9 @@ use list::*;
 #[path = "note_card.rs"]
 mod note_card;
 
+#[path = "scam_card.rs"]
+mod scam_card;
+
 // Spaces: groups of accounts, and switching between them (`spaces.rs`).
 #[path = "space_menu.rs"]
 mod space_menu;
@@ -2045,6 +2048,8 @@ pub struct Nimbra {
     /// Where the Label, Move to and ⋯ buttons are in each window (left, bottom, right), as
     /// last drawn, so their menus open under them wherever the toolbar puts them.
     menu_anchors: menus::Anchors,
+    /// What the scam checks found in the conversations read (`scam_card`).
+    scam: std::cell::RefCell<scam_card::Cache>,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
     /// The conversation `original` was turned on for, to show a search's words only its
@@ -2943,6 +2948,7 @@ impl Nimbra {
             email_menu: None,
             from_anchor: Default::default(),
             menu_anchors: Default::default(),
+            scam: Default::default(),
             original: false,
             original_for_found: None,
             original_images: true,

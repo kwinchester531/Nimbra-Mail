@@ -492,7 +492,7 @@ fn linked(t: &Theme, text: String, account: &str, stops: Option<&Scope>, cx: &Ap
             let (url, account) = (url.clone(), account.to_string());
             let label = words.get(range.clone()).unwrap_or(&url).to_string();
             let open = move |window: &mut Window, cx: &mut App| {
-                super::reading::open_mail_link(&url, &account, window, cx)
+                super::reading::open_mail_link(&url, "", None, &account, window, cx)
             };
             Some(
                 link_stop(
@@ -517,7 +517,7 @@ fn linked(t: &Theme, text: String, account: &str, stops: Option<&Scope>, cx: &Ap
             ranges,
             move |index, window, cx| {
                 cx.stop_propagation();
-                super::reading::open_mail_link(&urls[index], &account, window, cx);
+                super::reading::open_mail_link(&urls[index], "", None, &account, window, cx);
             },
         ))
         .children(link_stops)

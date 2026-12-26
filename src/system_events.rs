@@ -588,6 +588,11 @@ impl Nimbra {
                     }
                 }
             }
+            Event::WebLink {
+                link,
+                account,
+                window,
+            } => self.open_web_link(link, account, window, cx),
             Event::Mailto {
                 link,
                 account,
@@ -719,6 +724,56 @@ impl Nimbra {
             .find(|handle| gpui::AnyWindowHandle::from(**handle) == window)?;
         let account = handle.read(cx).ok()?.account().to_string();
         Some((window, account))
+    }
+
+    /// A web link clicked in an email's web view in `window`: opened as the reader opens a
+    /// link in its text (`reading::open_mail_link`), asking first when its text shows one site
+    /// and it opens another. Its text is the one the message's own text gives that link.
+    fn open_web_link(
+        &mut self,
+        link: String,
+        account: Option<String>,
+        window: gpui::AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        let hosted = self
+            .message_windows
+            .iter()
+            .find(|handle| gpui::AnyWindowHandle::from(**handle) == window)
+            .and_then(|handle| handle.read(cx).ok())
+            .map(|w| (w.shown_mail().clone(), w.account().to_string()));
+        let open = hosted.or_else(|| {
+            let mail = self.mails.get(self.selected)?.clone();
+            let account = account
+                .clone()
+                .unwrap_or_else(|| self.account_of(&mail).to_string());
+            Some((mail, account))
+        });
+        let (text, allowed, account) = match open {
+            Some((mail, account)) => {
+                let found = super::scam_card::link_text(&mail, &link);
+                let allowed = found
+                    .as_ref()
+                    .and_then(|(header, _)| self.link_allowances(&account, header));
+                let text = found.map(|(_, text)| text).unwrap_or_default();
+                (text, allowed, account)
+            }
+            None => (String::new(), None, account.unwrap_or_default()),
+        };
+        cx.defer(move |cx| {
+            window
+                .update(cx, |_, window, cx| {
+                    super::reading::open_mail_link(
+                        &link,
+                        &text,
+                        allowed.as_deref(),
+                        &account,
+                        window,
+                        cx,
+                    )
+                })
+                .ok();
+        });
     }
 
     /// A `mailto:` link: a new message, filled in as it asks, never sent by itself. From

@@ -245,3 +245,5 @@ compose-templates-full = You can have { $n } templates. Delete one in Settings â
 # All the templates together are as large as they may be.
 compose-templates-no-room = Your templates have no room left. Delete one in Settings â€º Composing.
 compose-templates-taken = Another template has this name.
+scam-reply-note = This message was sent from { $name } <{ $address }>, but replies go to { $reply }, an address you've never written to.
+scam-reply-instead = Reply to { $address } instead

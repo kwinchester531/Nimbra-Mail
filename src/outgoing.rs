@@ -2140,6 +2140,8 @@ pub(super) fn as_message(e: Earlier) -> mail::Message {
         blocks: e.blocks,
         html: e.html.as_deref().map(str::to_string),
         authenticity: h.authenticity,
+        signers: h.signers.clone(),
+        enforced: h.enforced,
         own_copy: h.own_copy,
         unread: e.expanded,
         bin: h.bin,

@@ -239,6 +239,11 @@ impl MessageWindow {
         &self.account
     }
 
+    /// The mail it shows.
+    pub(super) fn shown_mail(&self) -> &Mail {
+        &self.last
+    }
+
     /// The account the mail shown came from: none for a file on this computer.
     pub(super) fn mail_account(&self) -> Option<&str> {
         if self.from_file {
