@@ -1048,6 +1048,10 @@ impl SettingsWindow {
         crate::ui::set_keyboard_focus(true);
         self.reveal_in_diagnostics(id);
         self.pending_focus = Some(self.stops.handle(id, cx));
+        // The templates end Composing: down to them, so the list shows under its heading.
+        if id == "templates" {
+            self.stops.scroll.scroll_to_bottom();
+        }
         self.stops.reveal();
         cx.notify();
     }
