@@ -128,47 +128,69 @@ fn report_text(
         senders.set_own(&own);
         match scam::report(&db, &senders, &own, &views, 5000) {
             Ok(report) => {
-                let red = report
-                    .found
-                    .iter()
-                    .filter(|f| f.verdict.level == Level::Strong);
                 out.push_str(&format!(
-                    "== {account}: {} conversations checked ({} with their text), {} red, {} quiet\n",
-                    report.checked,
-                    report.full,
-                    red.count(),
-                    report.found.len()
-                        - report
-                            .found
-                            .iter()
-                            .filter(|f| f.verdict.level == Level::Strong)
-                            .count(),
+                    "== {account}: {} conversations checked ({} with their text)\n\n",
+                    report.checked, report.full,
                 ));
-                let mut found = report.found;
-                found.sort_by_key(|f| (f.verdict.level != Level::Strong, -f.date_ms));
-                for f in found {
-                    let level = match f.verdict.level {
-                        Level::Strong => "RED  ",
-                        Level::Quiet => "quiet",
-                    };
-                    out.push_str(&format!(
-                        "\n{level} {} | {} <{}> | {}{}\n",
-                        super::reading::long_date(f.date_ms),
-                        f.from.name.trim(),
-                        f.from.address.trim(),
-                        f.subject.trim(),
-                        if f.full { "" } else { " (sender only)" },
-                    ));
-                    for sign in &f.verdict.signs {
-                        out.push_str(&format!("      - {}\n", reason(sign)));
-                    }
-                }
-                out.push('\n');
+                report_found(&mut out, "What you would see", report.found);
+                report_found(
+                    &mut out,
+                    "Harder test: every sender taken as new to you",
+                    report.strangers,
+                );
             }
             Err(error) => out.push_str(&format!("== {account}: not read ({error})\n\n")),
         }
     }
     out
+}
+
+/// One run's part of the report: how many it would warn about, then each sender once, with
+/// their latest message, how many more were alike, and what was known of them.
+fn report_found(out: &mut String, title: &str, mut found: Vec<scam::Found>) {
+    let red = |f: &scam::Found| f.verdict.level == Level::Strong;
+    let reds = found.iter().filter(|f| red(f)).count();
+    out.push_str(&format!(
+        "{title}: {reds} red, {} quiet\n",
+        found.len() - reds
+    ));
+    found.sort_by_key(|f| (!red(f), -f.date_ms));
+    let mut told: Vec<(scam::Found, usize)> = Vec::new();
+    for f in found {
+        let alike = told.iter_mut().find(|(t, _)| {
+            t.from.address.eq_ignore_ascii_case(&f.from.address)
+                && t.verdict.level == f.verdict.level
+                && t.verdict.signs.first() == f.verdict.signs.first()
+        });
+        match alike {
+            Some((_, more)) => *more += 1,
+            None => told.push((f, 0)),
+        }
+    }
+    for (f, more) in told {
+        out.push_str(&format!(
+            "\n{} {} | {} <{}> | {}{}{}\n",
+            if red(&f) { "RED  " } else { "quiet" },
+            super::reading::long_date(f.date_ms),
+            f.from.name.trim(),
+            f.from.address.trim(),
+            f.subject.trim(),
+            if f.full { "" } else { " (sender only)" },
+            if more > 0 {
+                format!(" (and {more} more like it)")
+            } else {
+                String::new()
+            },
+        ));
+        for sign in &f.verdict.signs {
+            out.push_str(&format!("      - {}\n", reason(sign)));
+        }
+        out.push_str(&format!(
+            "      (checks: {:?}; you wrote to them: {}; you answered here: {})\n",
+            f.authenticity, f.wrote, f.answered,
+        ));
+    }
+    out.push('\n');
 }
 
 /// What the checks found, by message, and each account's senders as last asked for.
@@ -196,14 +218,17 @@ fn reason(sign: &Sign) -> SharedString {
         }
         Sign::UnreadableSender { name, .. } => t!("scam-unreadable-sender", name = name),
         Sign::HostedPage { opens, .. } => t!("scam-hosted-page", opens = opens),
-        Sign::LinkMismatch { shown, opens, .. } => {
+        Sign::LinkMismatch { shown, opens } => {
             t!("scam-link-mismatch", shown = shown, opens = opens)
+        }
+        Sign::OpensLookAlike { like, opens } => {
+            t!("scam-opens-look-alike", like = like, opens = opens)
         }
         Sign::LinkLookAlike { shown, opens } => {
             t!("scam-link-look-alike", shown = shown, opens = opens)
         }
         Sign::NumberLink { opens } => t!("scam-number-link", opens = opens),
-        Sign::FailedChecks { domain, .. } => t!("scam-failed-checks", domain = domain),
+        Sign::FailedChecks { domain } => t!("scam-failed-checks", domain = domain),
         Sign::KnownName {
             name,
             address,
@@ -221,7 +246,6 @@ fn reason(sign: &Sign) -> SharedString {
         Sign::RepliesElsewhere { address } => t!("scam-replies-elsewhere", address = address),
         Sign::FirstFromDomain { domain } => t!("scam-first-from-domain", domain = domain),
     }
-    .into()
 }
 
 /// The company a warning is about, when a sign names one: "This might not be from …".
@@ -233,7 +257,8 @@ fn company(verdict: &Verdict) -> Option<String> {
         | Sign::HostedPage { site, .. } => Some(site.clone()),
         Sign::LookAlike { like, .. }
         | Sign::NameInDomain { like, .. }
-        | Sign::OtherEnding { like, .. } => Some(like.clone()),
+        | Sign::OtherEnding { like, .. }
+        | Sign::OpensLookAlike { like, .. } => Some(like.clone()),
         _ => None,
     })
 }

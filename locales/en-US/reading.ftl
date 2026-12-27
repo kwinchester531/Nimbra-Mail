@@ -341,6 +341,7 @@ scam-unreadable-sender = The sender's name says "{ $name }", but its address can
 scam-hosted-page = A link opens a page on { $opens }, where anyone can make one.
 scam-link-mismatch = A link shows { $shown } but opens { $opens }.
 scam-link-look-alike = A link shows { $shown } but opens { $opens }, a look-alike of it.
+scam-opens-look-alike = A link opens { $opens }, made to look like { $like }.
 scam-number-link = A link opens a bare number address, { $opens }.
 scam-known-name = { $name } usually writes from { $usual }, not { $address }.
 scam-failed-checks = It didn't pass the checks that show mail really came from { $domain }.
