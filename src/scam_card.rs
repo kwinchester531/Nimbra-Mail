@@ -566,7 +566,8 @@ impl Nimbra {
                                 .gap(dp(8.))
                                 .pt(dp(6.))
                                 .child(
-                                    button(t, ButtonKind::Primary, &t!("scam-report"), None)
+                                    button(t, ButtonKind::Secondary, &t!("scam-report"), None)
+                                        .text_color(t.rose)
                                         .id("scam-report")
                                         .reader_stop(self.key_stop("scam-report", cx), 9., t.violet)
                                         .a11y_button(t!("scam-report"))
