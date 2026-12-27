@@ -1683,7 +1683,7 @@ impl Nimbra {
         // The editor is a native view, drawn over everything GPUI draws and taking the
         // keyboard from it: under a question, a sheet or a dialog it steps aside, so that
         // shows whole and nothing typed there reaches the message.
-        if self.editor_covered() {
+        if self.editor_covered() || window.has_active_prompt() {
             if let Some(editor) = &self.editor {
                 editor.set_visible(false);
                 editor.blur();

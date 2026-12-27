@@ -260,6 +260,9 @@ mod place_tests;
 #[path = "pull_tests.rs"]
 mod pull_tests;
 #[cfg(test)]
+#[path = "question_tests.rs"]
+mod question_tests;
+#[cfg(test)]
 #[path = "quick_tests.rs"]
 mod quick_tests;
 #[cfg(test)]
@@ -5264,7 +5267,7 @@ fn empty_line(line: impl IntoElement, color: Hsla) -> Div {
 }
 
 /// A big title: a page's, a sheet's or an empty pane's, in Geist semibold at `size`.
-fn title_text(text: &str, size: f32, color: Hsla) -> Div {
+pub(crate) fn title_text(text: &str, size: f32, color: Hsla) -> Div {
     div()
         .font_family(crate::theme::SANS)
         .font_weight(FontWeight::SEMIBOLD)

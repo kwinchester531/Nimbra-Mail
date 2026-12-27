@@ -662,7 +662,11 @@ impl Render for MessageWindow {
         let raw_source = self
             .owner
             .update(cx, |n, cx| n.hosted_raw_source(&t, window, cx));
-        let covered = full_reply || raw_source.is_some();
+        let asked = window.has_active_prompt();
+        if asked {
+            self.mail_views.release_keyboard();
+        }
+        let covered = full_reply || raw_source.is_some() || asked;
         let original = self.original && m.has_html() && m.loaded;
         let thread = self.thread();
         // The open messages' emails, shown, and the folded ones' loaded hidden, as in the

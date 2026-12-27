@@ -75,6 +75,7 @@ mod print;
 mod print_linux;
 #[cfg(not(target_os = "macos"))]
 mod program;
+mod question;
 mod quick_actions;
 mod quitting;
 mod quoted;
@@ -948,6 +949,7 @@ fn main() {
         shortcuts::set_current(shortcuts::load());
         quick_actions::set_current(quick_actions::load());
         apply_shortcuts(cx);
+        question::init(cx);
 
         // The interface zoom and colours, before anything is sized or drawn: the size
         // picked, times the system's text size unless that is not followed.
