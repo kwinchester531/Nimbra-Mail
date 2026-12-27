@@ -49,6 +49,9 @@ mod settings_assistants;
 #[path = "settings_filters.rs"]
 mod settings_filters;
 pub(in crate::app) use settings_filters::does_line;
+// Notify about › Except: the muted labels and folders.
+#[path = "settings_muted.rs"]
+mod settings_muted;
 #[path = "settings_spaces.rs"]
 mod settings_spaces;
 #[path = "settings_spaces_intro.rs"]
@@ -11026,71 +11029,16 @@ impl SettingsWindow {
                 )),
             )
         };
-        // The labels and folders whose new mail never notifies (their right-click menus),
-        // right under what does, each with the switch that unmutes it.
-        let muted: Vec<(String, String, String, bool)> = {
-            let n = self.owner.read(cx);
-            n.settings
-                .muted_labels
-                .iter()
-                .flat_map(|(account, ids)| ids.iter().map(move |id| (account, id)))
-                .filter_map(|(account, id)| {
-                    let label = n.labels_of(account).iter().find(|l| &l.id == id)?;
-                    // A label can be on mail in the inbox too; a folder holds it alone.
-                    let label_like = !n.has_folders(account) || crate::keyboard::is_tag(label);
-                    let shown = n.label_shown(account, &label.name).to_string();
-                    Some((account.clone(), id.clone(), shown, label_like))
-                })
-                .collect()
+        // Except: the labels and folders muted, right under it.
+        let about_row = match self.notify_except(t, on, about, cx) {
+            Some(except) => div()
+                .flex()
+                .flex_col()
+                .child(about_row)
+                .child(except)
+                .into_any_element(),
+            None => about_row,
         };
-        let mut except_rows = Vec::new();
-        if !muted.is_empty() {
-            let except = setting!(
-                Notifications,
-                "notify-except",
-                "settings-notify-except",
-                keywords = ["mute", "silence", "labels", "folders"],
-                target_id = |_| ("mute-label", 0usize).into(),
-                available = |n| !n.settings.muted_labels.is_empty()
-            );
-            let detail = if muted.iter().any(|(.., label_like)| *label_like) {
-                t!("settings-notify-except-detail-inbox")
-            } else {
-                t!("settings-notify-except-detail")
-            };
-            except_rows.push(row(t, &except.label(), &detail, div()));
-            let n = self.owner.read(cx);
-            let several = n.settings.accounts.len() > 1;
-            let email_of = |account: &str| {
-                n.settings
-                    .accounts
-                    .iter()
-                    .find(|a| a.id == account)
-                    .filter(|_| several)
-                    .map_or_else(String::new, |a| a.email.clone())
-            };
-            let named: Vec<_> = muted
-                .into_iter()
-                .map(|(account, id, shown, _)| (email_of(&account), account, id, shown))
-                .collect();
-            for (i, (email, account, id, shown)) in named.into_iter().enumerate() {
-                let key = ("mute-label", i);
-                except_rows.push(row(
-                    t,
-                    &shown,
-                    &email,
-                    switch(t, key, true)
-                        .spoken(shown.clone(), email.clone())
-                        .debug_selector(move || format!("mute-label-{i}"))
-                        .stop(self.stops.get(key, cx).round(10.5), t)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.set_badge(cx, |n| {
-                                n.settings.mute_label(&account, &id, false);
-                            })
-                        })),
-                ));
-            }
-        }
         // "Play a sound", and a button beside it that plays the sound now.
         let hover = t.hover;
         let preview = div()
@@ -11301,9 +11249,7 @@ impl SettingsWindow {
                 })
             })
             .collect();
-        rows.push(about_row);
-        rows.extend(except_rows);
-        rows.extend([sound_row, pictures_row, badge_row]);
+        rows.extend([about_row, sound_row, pictures_row, badge_row]);
         #[cfg(target_os = "macos")]
         rows.push(menu_bar_row);
         rows.push(counts_row);

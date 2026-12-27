@@ -6165,6 +6165,7 @@ fn news_to_combine(
 /// filed mail is screened even when it does not notify (the badge may count it). `only`:
 /// the inbox's important mail alone is told (`notifying::new_important_mail`); `muted`:
 /// mail with one of these labels is not. Blocking (network).
+#[allow(clippy::too_many_arguments)]
 fn news_of(
     client: &mail::Client,
     store: Option<&nimbra_core::store::Store>,

@@ -2535,6 +2535,20 @@ fn notifications_lists_muted_labels_under_notify_about_and_unmutes_one() {
 }
 
 #[test]
+fn the_add_chips_picker_offers_each_label_once_and_not_one_muted_already() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = rich_settings(&mut app);
+    let settings = open_settings(&nimbra, cx);
+    let (options, tree, ids) = settings
+        .update(cx, |s, _, cx| s.mute_choices(cx))
+        .expect("the Settings window is open");
+    assert_eq!((options.len(), tree.len()), (ids.len(), ids.len()));
+    let news = options.iter().position(|o| o == "News").expect("News offered");
+    assert!(ids[news].is_none(), "muted already: picks nothing");
+    assert!(tree[news].own.ends_with(&*t!("settings-spaces-muted")));
+}
+
+#[test]
 fn notifications_lists_no_spaces_without_them() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _nimbra, settings, mut scx) = no_spaces_page(&mut app);
