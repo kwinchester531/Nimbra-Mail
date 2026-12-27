@@ -129,7 +129,7 @@ pub(super) struct Composer {
     /// address is in To, with a button to reply to the sender instead.
     pub(super) reply_note: Option<(mail::Person, String)>,
     /// That message is warned about in red (`scam`): its sender is no better to reply to,
-    /// so there is no such button.
+    /// so there is no such button, and the note is red too and says so.
     pub(super) reply_warned: bool,
     /// Put the keyboard in the message body once the editor shows it.
     pub(super) focus_body: bool,
@@ -8166,12 +8166,20 @@ impl Nimbra {
                     } else {
                         sender.name.trim().to_string()
                     };
-                    let said: SharedString = t!(
-                        "scam-reply-note",
-                        name = name.as_str(),
-                        address = sender.address.as_str(),
-                        reply = address.as_str()
-                    );
+                    let said: SharedString = if composer.reply_warned {
+                        t!(
+                            "scam-reply-warned",
+                            address = sender.address.as_str(),
+                            reply = address.as_str()
+                        )
+                    } else {
+                        t!(
+                            "scam-reply-note",
+                            name = name.as_str(),
+                            address = sender.address.as_str(),
+                            reply = address.as_str()
+                        )
+                    };
                     let instead = t!("scam-reply-instead", address = sender.address.as_str());
                     let to = sender.address.clone();
                     let buttons = (!composer.reply_warned).then(|| {
@@ -8202,11 +8210,11 @@ impl Nimbra {
                                     .aria_label(said.clone())
                                     .px(dp(icons))
                                     .py(dp(12.))
-                                    .child(crate::ui::warning_callout(
-                                        t,
-                                        &said,
-                                        buttons,
-                                    )),
+                                    .child(if composer.reply_warned {
+                                        crate::ui::error_callout(t, &said, buttons)
+                                    } else {
+                                        crate::ui::warning_callout(t, &said, buttons)
+                                    }),
                             ),
                     )
                 },
