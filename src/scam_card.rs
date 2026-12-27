@@ -80,7 +80,7 @@ pub(super) fn start_report(cx: &mut Context<Nimbra>) {
                     if let Ok(heard) = scam::kept_senders(&db, &views, 50_000) {
                         client.hear_senders(&heard);
                     }
-                    if let Ok(wrote) = scam::kept_recipients(&db, 50_000) {
+                    if let Ok(wrote) = scam::kept_recipients(&db, &own, &views, 50_000) {
                         client.wrote_to(&wrote);
                     }
                     learnt.push((account, db, client.senders(), own));
@@ -363,7 +363,14 @@ impl Nimbra {
             }
         } else {
             self.scam_message(&account, m).and_then(|(header, blocks)| {
-                scam::check(&scam::Input::of_header(header, blocks), &senders)
+                let mine = std::iter::once(&m.header)
+                    .chain(m.earlier.iter().map(|e| &e.header))
+                    .filter(|h| self.scam_own(&account, h));
+                let input = scam::Input {
+                    answered: scam::answered(&header.from.address, mine),
+                    ..scam::Input::of_header(header, blocks)
+                };
+                scam::check(&input, &senders)
             })
         };
         self.scam.borrow_mut().verdicts.insert(key, found.clone());
