@@ -862,11 +862,16 @@ impl Nimbra {
         cx: &Context<Self>,
     ) -> Div {
         let (text_size, line_height) = self.settings.reader_text.metrics();
+        // A summary is short lines to skim, so they sit closer than an email's.
+        let (line_height, gap) = match card.kind {
+            CardKind::Summary => ((text_size * 1.45).round(), 6.),
+            CardKind::Translation(_) => (line_height, 8.),
+        };
         let selection = self.selection_in(&selectable.place);
         div()
             .flex()
             .flex_col()
-            .gap(dp(8.))
+            .gap(dp(gap))
             .text_size(dp(text_size))
             .line_height(dp(line_height))
             .text_color(t.text2)
