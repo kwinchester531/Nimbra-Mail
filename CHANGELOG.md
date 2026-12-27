@@ -5,6 +5,7 @@
 ### New
 
 - **Section titles stay in view in the sidebar.** One you scroll past waits at the top, one still to come at the bottom, and a click on it takes you to its section. Turn it off in Settings › Appearance › Sidebar. Thanks, [kurrat](https://github.com/kurrat).
+- **Warnings about scam and look-alike emails.** A red banner says why an email may not be from who it claims, with Move to spam and Trust this sender, and its sender shows as a shield. Weaker signs get a line under the subject. A link that shows one site and opens another asks you first, and a reply that would go to an address you've never written to says so. It is all worked out on your computer, and no warning doesn't mean an email is safe. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 
