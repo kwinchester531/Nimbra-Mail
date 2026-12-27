@@ -49,13 +49,12 @@ pub(super) fn reporting() -> bool {
 /// is in.
 const REPORT_AFTER: Duration = Duration::from_secs(90);
 
-/// With `NIMBRA_SCAM_REPORT` set, writes there what the checks would say of the mail kept
-/// on this computer, account by account (`scam::report`), once, a while after launch:
-/// before any warning shows, to find false alarms. Nothing leaves the computer.
+/// A while after launch, once: teaches each account's history of senders from the mail
+/// already kept on this computer (genuine senders, and who the user wrote to in Sent), as it
+/// otherwise learns only from mail as it arrives or opens. Then, with the report asked for
+/// (`report_path`), writes what the checks would say of that mail (`scam::report`): before
+/// any warning shows, to find false alarms. Nothing leaves the computer.
 pub(super) fn start_report(cx: &mut Context<Nimbra>) {
-    let Some(path) = report_path() else {
-        return;
-    };
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(REPORT_AFTER).await;
         let Ok(jobs) = this.update(cx, |this, _| {
@@ -64,14 +63,40 @@ pub(super) fn start_report(cx: &mut Context<Nimbra>) {
                 .iter()
                 .filter_map(|a| {
                     let db = this.db_of(&a.id)?;
-                    let senders = this.client_for(Some(&a.id))?.senders();
-                    Some((a.id.clone(), db, senders, this.own_addresses(&a.id)))
+                    let client = this.client_for(Some(&a.id))?;
+                    Some((a.id.clone(), db, client, this.own_addresses(&a.id)))
                 })
                 .collect::<Vec<_>>()
         }) else {
             return;
         };
-        let text = cx.background_spawn(async move { report_text(jobs) }).await;
+        let path = report_path();
+        let text = cx
+            .background_spawn(async move {
+                use mail::View;
+                let mut learnt = Vec::new();
+                for (account, db, client, own) in jobs {
+                    let views = [View::Inbox, View::Done, View::AllMail];
+                    if let Ok(heard) = scam::kept_senders(&db, &views, 50_000) {
+                        client.hear_senders(&heard);
+                    }
+                    if let Ok(wrote) = scam::kept_recipients(&db, 50_000) {
+                        client.wrote_to(&wrote);
+                    }
+                    learnt.push((account, db, client.senders(), own));
+                }
+                path.is_some().then(|| report_text(learnt))
+            })
+            .await;
+        this.update(cx, |this, cx| {
+            this.scam.borrow_mut().senders.clear();
+            this.scam.borrow_mut().verdicts.clear();
+            cx.notify();
+        })
+        .ok();
+        let (Some(path), Some(text)) = (report_path(), text) else {
+            return;
+        };
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -171,8 +196,11 @@ fn reason(sign: &Sign) -> SharedString {
         }
         Sign::UnreadableSender { name, .. } => t!("scam-unreadable-sender", name = name),
         Sign::HostedPage { opens, .. } => t!("scam-hosted-page", opens = opens),
-        Sign::LinkMismatch { shown, opens } => {
+        Sign::LinkMismatch { shown, opens, .. } => {
             t!("scam-link-mismatch", shown = shown, opens = opens)
+        }
+        Sign::LinkLookAlike { shown, opens } => {
+            t!("scam-link-look-alike", shown = shown, opens = opens)
         }
         Sign::NumberLink { opens } => t!("scam-number-link", opens = opens),
         Sign::FailedChecks { domain, .. } => t!("scam-failed-checks", domain = domain),
@@ -232,6 +260,14 @@ pub(super) fn link_text<'a>(mail: &'a Mail, href: &str) -> Option<(&'a Header, S
                 })
             })
         })
+}
+
+/// What a click on a link in a message is checked against: the sites it may open without
+/// asking (`scam::link_allowances`), and whether the message is warned about, when any link
+/// whose text shows another site asks; otherwise only one opening a look-alike of it does.
+pub(super) struct LinkCheck {
+    pub(super) allowed: Vec<String>,
+    pub(super) warned: bool,
 }
 
 /// A shield on a light red circle, in place of a warned sender's picture.
@@ -334,18 +370,20 @@ impl Nimbra {
         found
     }
 
-    /// For a click on a link in a message from `header`: the sites it may open without
-    /// asking (`scam::link_allowances`). None: no click in it asks (own mail, trusted senders).
+    /// For a click on a link in a message from `header`: what it is checked against
+    /// (`LinkCheck`). None: no click in it asks (own mail, trusted senders).
     pub(super) fn link_allowances(
         &self,
         account: &str,
         header: &Header,
-    ) -> Option<std::rc::Rc<[String]>> {
+        warned: bool,
+    ) -> Option<std::rc::Rc<LinkCheck>> {
         if self.scam_own(account, header) || report_path().is_some() {
             return None;
         }
         let senders = self.scam_senders(account);
-        scam::link_allowances(&scam::Input::of_header(header, &[]), &senders).map(Into::into)
+        let allowed = scam::link_allowances(&scam::Input::of_header(header, &[]), &senders)?;
+        Some(std::rc::Rc::new(LinkCheck { allowed, warned }))
     }
 
     /// Trusts the warned message's sender from now on, and draws again without the warning
