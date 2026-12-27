@@ -217,3 +217,6 @@ compose-templates-too-large = 内容太大，无法存为模板。请删掉一�
 compose-templates-full = 最多可有 { $n } 个模板。请在“设置 › 撰写”中删除一个。
 compose-templates-no-room = 模板已没有可用空间。请在“设置 › 撰写”中删除一个。
 compose-templates-taken = 已有同名的模板。
+scam-reply-note = 此邮件由 { $name } <{ $address }> 发送，但回复会发送到 { $reply }，你从未给这个地址写过邮件。
+scam-reply-warned = 你正在回复的邮件可能是诈骗。你的回复不会发送到 { $address }，而会发送到 { $reply }，你从未给这个地址写过邮件。
+scam-reply-instead = 改为回复 { $address }

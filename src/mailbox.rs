@@ -4472,6 +4472,11 @@ impl Nimbra {
         if self.sync_local(index, change, cx) {
             return;
         }
+        if change == mail::Change::NotSpam
+            && let Some(mail) = self.mails.get(index).cloned()
+        {
+            self.scam_not_spam(&mail, cx);
+        }
         // Trashing a row made up for a new draft deletes that draft (`trash_made_up`).
         if change == mail::Change::Trash
             && let Some(id) = self.mails.get(index).and_then(|m| m.id.clone())

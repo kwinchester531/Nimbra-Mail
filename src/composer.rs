@@ -4646,7 +4646,7 @@ impl Nimbra {
         let senders = self.scam_senders(&account);
         let input = nimbra_core::scam::Input::of_header(&source.header, &[]);
         composer.reply_note = nimbra_core::scam::replies_elsewhere(&input, &senders)
-            .filter(|_| !self.in_drafts() && !super::scam_card::reporting())
+            .filter(|_| !self.in_drafts())
             .map(|address| (source.header.from.clone(), address));
         composer.reply_warned = composer.reply_note.is_some() && {
             let input = nimbra_core::scam::Input {

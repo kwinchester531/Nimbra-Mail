@@ -223,3 +223,6 @@ compose-templates-too-large = För stort för en mall. Ta bort en bild och förs
 compose-templates-full = Du kan ha högst { $n } mallar. Radera en i Inställningar › Skriva.
 compose-templates-no-room = Det finns inte plats för fler mallar. Radera en i Inställningar › Skriva.
 compose-templates-taken = En annan mall har redan det här namnet.
+scam-reply-note = Det här meddelandet skickades från { $name } <{ $address }>, men svar går till { $reply }, en adress du aldrig har skrivit till.
+scam-reply-warned = Mejlet du svarar på kan vara ett bedrägeri. Ditt svar skulle gå till { $reply }, en adress du aldrig har skrivit till, inte till { $address }.
+scam-reply-instead = Svara till { $address } i stället
