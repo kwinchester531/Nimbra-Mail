@@ -122,20 +122,55 @@ impl Nimbra {
                 }
                 return;
             }
-            Some(_) => {
-                for mail in self
-                    .mails
-                    .iter_mut()
-                    .chain(self.cache.values_mut().flatten())
-                {
-                    mail.refresh_time();
-                }
-            }
+            Some(_) => self.relabel_times(),
             None => {}
         }
         let end = std::time::SystemTime::from(next_day_start(&chrono::Local::now()));
         self.day_ends = Some(end);
         self.wake_at_day_end(end.duration_since(now).unwrap_or_default(), cx);
+    }
+
+    /// The rows' times again, for another day or another language. Snoozed and Reminders say
+    /// when a conversation comes back, and Scheduled when a message goes out.
+    pub(super) fn relabel_times(&mut self) {
+        let shown = self.account_id.as_str();
+        let snoozed = self.snoozed.iter().chain(&self.snoozed_elsewhere);
+        let back: std::collections::HashMap<_, _> = snoozed
+            .map(|s| {
+                let whose = super::threads::owner_of(s, shown);
+                ((s.no_reply, whose, s.thread_id.as_str()), s.until_ms)
+            })
+            .collect();
+        let relabel = |view: View, mail: &mut Mail| {
+            let id = mail.id.as_deref().unwrap_or_default();
+            if super::scheduled_view::scheduled_row(id) {
+                mail.time = crate::scheduled_box::sends(mail.timestamp_ms).into();
+                return;
+            }
+            let until = match view.base() {
+                view @ (View::Snoozed | View::Reminders) => {
+                    let whose = mail.account.as_deref().unwrap_or(shown);
+                    back.get(&(view == View::Reminders, whose, id)).copied()
+                }
+                _ => None,
+            };
+            mail.refresh_time();
+            if let Some(until) = until {
+                mail.time = super::threads::snooze_time(until);
+            }
+        };
+        for mail in &mut self.mails {
+            relabel(self.mailbox, mail);
+        }
+        for (view, mails) in &mut self.cache {
+            for mail in mails {
+                relabel(*view, mail);
+            }
+        }
+        for hit in &mut self.finder_hits {
+            hit.mail.refresh_time();
+            hit.time = hit.mail.time.clone();
+        }
     }
 
     fn wake_at_day_end(&mut self, wait: Duration, cx: &mut Context<Self>) {
@@ -2933,7 +2968,7 @@ impl Nimbra {
             return;
         }
         // The one that set turns into the one taking over, where it is.
-        let (body, _) = crate::daylight::place(chrono::Local::now().time());
+        let (body, _) = crate::daylight::place(composer::now_local().time());
         if self.body_shown.is_some_and(|shown| shown != body) && !crate::system::reduces_motion() {
             self.turn = Some(crate::daylight::Turn::into(body));
         }
@@ -2945,7 +2980,7 @@ impl Nimbra {
             window.request_animation_frame();
         }
         if self.turn_timer.is_none() {
-            let wait = crate::daylight::to_next_turn(chrono::Local::now().time());
+            let wait = crate::daylight::to_next_turn(composer::now_local().time());
             self.turn_timer = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
                 this.update(cx, |this, cx| {
@@ -3069,7 +3104,7 @@ impl Nimbra {
         // Classic (Settings › Appearance): the "Inbox zero." headline in the serif under a
         // night sky, where the sun or the moon would be.
         let classic = self.look.zero == ZeroLook::Classic;
-        let (body, height) = crate::daylight::place(chrono::Local::now().time());
+        let (body, height) = crate::daylight::place(composer::now_local().time());
         let night = starlight(self.look.zero, body, height);
         let settle = |d: Div, shown: f32| d.relative().top(dp(drop_for(shown))).opacity(shown);
         // Deterministic star field.
@@ -3117,7 +3152,7 @@ impl Nimbra {
                 .unwrap_or_default()
         } else {
             crate::i18n::upper(&crate::when::local(
-                chrono::Local::now(),
+                composer::now_local(),
                 crate::when::FULL_DAY,
             ))
         };
@@ -3202,7 +3237,7 @@ impl Nimbra {
                                         // Above the date, clear of it, and laid out apart from
                                         // it so the date never moves.
                                         let time = crate::i18n::upper(&crate::when::local(
-                                            chrono::Local::now(),
+                                            composer::now_local(),
                                             crate::when::TIME_SECONDS,
                                         ));
                                         div()
@@ -3309,7 +3344,7 @@ impl Nimbra {
 /// below it. Classic sets the line in the serif's italic, the sun and the moon in the
 /// date's small capitals.
 fn day_line(classic: bool) -> Div {
-    let today = crate::inspiration::line_for(chrono::Local::now().date_naive());
+    let today = crate::inspiration::line_for(composer::now_local().date_naive());
     let (line, author) = crate::inspiration::split(&today);
     let (line, author_alpha) = if classic {
         let line = div()

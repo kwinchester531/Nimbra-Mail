@@ -361,7 +361,7 @@ impl Nimbra {
         self.screeners_changed(cx);
         let account = account.to_string();
         let working = self.writes.begin();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::when::now_ms();
         cx.spawn(async move |this, cx| {
             let saved = cx
                 .background_executor()
@@ -701,7 +701,7 @@ impl Nimbra {
             .bg(t.hover)
             .text_size(dp(13.))
             .line_height(dp(18.))
-            .child(icon("eye", 16., t.text3))
+            .child(icon("hat-glasses", 16., t.text3))
             .child(
                 div()
                     .flex_1()

@@ -106,7 +106,7 @@ impl Focusable for Question {
 impl Render for Question {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::ui::apply_zoom(window);
-        let t = Theme::of(crate::theme::is_dark());
+        let t = Theme::of(crate::theme::shown_dark());
         let buttons = self.answers.iter().enumerate().map(|(ix, label)| {
             let safe = ix == 0;
             let kind = if safe {

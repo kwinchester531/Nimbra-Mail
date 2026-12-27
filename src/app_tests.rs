@@ -64,6 +64,29 @@ pub(super) fn sign_in_of(account: &str) -> Option<Arc<mail::Client>> {
     Some(client.clone())
 }
 
+/// The addresses a test's mail servers know, each with its password: what the sign-in form
+/// is answered (`add_account::find_and_check`), without a network.
+static PASSWORDS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// `email`'s servers take `password` alone from now on, and `client` is what it signs in to.
+pub(super) fn takes_password(email: &str, password: &str, client: Arc<mail::Client>) {
+    let mut passwords = PASSWORDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    passwords.retain(|(known, _)| known != email);
+    passwords.push((email.into(), password.into()));
+    sign_in_anew(email, client);
+}
+
+/// Whether `password` is `email`'s, for an address a test gave one (`takes_password`).
+pub(super) fn password_taken(email: &str, password: &str) -> Option<bool> {
+    let passwords = PASSWORDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (_, right) = passwords.iter().find(|(known, _)| known == email)?;
+    Some(right == password)
+}
+
 /// An account of the settings, with `servers` for one with its own (IMAP), or none for
 /// Gmail.
 pub(super) fn account(
@@ -212,6 +235,10 @@ pub(super) fn one_app() -> OneApp {
     // The AI keys' store was in the folder just emptied: opened again when next used.
     crate::ai::settings::forget_store();
     sign_ins().clear();
+    PASSWORDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
     // Keys a test changed in Settings › Shortcuts are the process's own: back to the defaults.
     crate::shortcuts::set_current(Default::default());
     crate::quick_actions::set_current(Default::default());
@@ -2066,6 +2093,34 @@ fn an_account_that_goes_leaves_another_accounts_snoozed() {
             assert_eq!(sorted_rows(&nimbra, cx), ["c9", "h9"], "on again");
         }
     }
+}
+
+/// Another language or another day says a row's time again: in Snoozed when it comes back,
+/// not when it came in.
+#[test]
+fn snoozed_rows_keep_saying_when_they_come_back() {
+    use nimbra_core::snooze::{LIST, Snooze};
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = three_in_all_inboxes(&mut app);
+    let until = chrono::Utc::now().timestamp_millis() + 2 * 86_400_000;
+    let store = nimbra.read_with(cx, |n, _| n.store_of(&ids[1]));
+    let row = nimbra_core::listing::Row::from_summary(Fake::thread("h9", &[], 1_000));
+    let snoozed = vec![Snooze::new(&row, until, false)];
+    store.expect("its store").save(LIST, &snoozed).unwrap();
+    nimbra.update(cx, |n, cx| n.reread_snoozed_of(ids[1].clone(), cx));
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| n.select_mailbox(View::Snoozed, cx));
+    cx.run_until_parked();
+    assert_eq!(sorted_rows(&nimbra, cx), ["h9"]);
+    nimbra.update(cx, |n, _| {
+        let back = threads::snooze_time(until);
+        assert_eq!(n.mails[0].time, back);
+        n.relabel_times();
+        assert_eq!(n.mails[0].time, back);
+        for mail in n.cache.get(&View::Snoozed).into_iter().flatten() {
+            assert_eq!(mail.time, back);
+        }
+    });
 }
 
 #[test]

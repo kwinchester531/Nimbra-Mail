@@ -13,6 +13,7 @@
 - Loading more mail or sending a message in one account no longer holds up the download of older mail in the others.
 - Making your first Space with every account in it no longer adds an empty Personal beside it. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - **AI summaries keep the details that matter.** They start with where things stand and what you need to do, by when, with names, amounts and dates kept, and warn you when an email looks like a scam. Points show as bullets and to-dos in bold, and the summary is in the language you use Nimbra in. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- Gatekeeper has an icon of its own, a hat and glasses, in the sidebar, the command palette and over a waiting conversation. The eye now only means Quick look and show or hide. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Fixed
 
@@ -23,6 +24,8 @@
 - Deleting one of two Spaces no longer deletes the other. The one left keeps every account, and deleting it too brings you back to Home. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - The tinted background behind New senders no longer touches the line under the header, and it goes away when you fold the section. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - Bright buttons keep their color in the dark theme. In emails with a dark design of their own, a white-on-blue button could lose its background and looked like plain text.
+- After you change the language or the theme, the times in the list, the command palette, the composer's hints and the colors of open fields follow at once. Thanks, [corentinclichy](https://github.com/corentinclichy).
+- Snoozed, Reminders and Scheduled keep showing when an email comes back or goes out after midnight. They could switch to when it came in.
 
 ## [0.1.88] - 2026-12-27
 
