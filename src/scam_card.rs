@@ -331,11 +331,13 @@ impl Nimbra {
         {
             return senders.clone();
         }
-        let senders = std::rc::Rc::new(
+        let senders = std::rc::Rc::new(if self.is_demo() {
+            crate::data::sample_senders()
+        } else {
             self.client_for(Some(account))
                 .map(|client| client.senders())
-                .unwrap_or_default(),
-        );
+                .unwrap_or_default()
+        });
         let prefix = format!("{account}/");
         cache.verdicts.retain(|key, _| !key.starts_with(&prefix));
         cache
@@ -377,7 +379,9 @@ impl Nimbra {
     /// a row whose messages aren't read yet, from what the list knows of its sender. None
     /// for the account's own mail, Drafts and sample data.
     pub(super) fn scam_verdict(&self, m: &Mail) -> Option<Verdict> {
-        if self.is_demo() || self.in_drafts() || report_path().is_some() {
+        // Of the sample data, only the made-up scams (`data::sample_scams`) have an id.
+        let sample = self.is_demo() && m.header.message_id.is_empty();
+        if sample || self.in_drafts() || report_path().is_some() {
             return None;
         }
         let account = self.account_of(m).to_string();

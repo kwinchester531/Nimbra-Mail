@@ -716,7 +716,83 @@ pub fn inbox() -> Vec<Mail> {
         m.has_invite = Some(invite);
         m.cast = sample_cast(m);
     }
+    mails.splice(0..0, sample_scams());
     mails
+}
+
+/// Who the sample account knows, for the scam checks.
+pub fn sample_senders() -> nimbra_core::scam::Senders {
+    const DAY: i64 = 86_400_000;
+    let mut senders = nimbra_core::scam::Senders::default();
+    for address in ["mira@northwind.studio", "jonah@northwind.studio"] {
+        for day in [0, 10, 20] {
+            senders.heard(address, day * DAY);
+        }
+    }
+    senders.set_own(&["luan@example.com".into()]);
+    senders
+}
+
+/// Made-up scams, one for each way of warning: a banner, a quiet line, and a reply that
+/// would go somewhere else. Their links open example.org or iana.org.
+fn sample_scams() -> Vec<Mail> {
+    use mail::{Authenticity, Proof};
+    let scam = |id: &str,
+                from: (&'static str, &'static str, Tone),
+                address: &str,
+                subject: &'static str,
+                snippet: &'static str,
+                html: &str| {
+        let mut m = mail(from.0, from.1, from.2, subject, snippet, "9:58");
+        m.unread = true;
+        m.sender_address = address.into();
+        m.has_attachments = Some(false);
+        m.has_invite = Some(false);
+        m.header = Header {
+            from: person(from.0, address),
+            to: vec![person("Luan Gjokaj", "luan@example.com")],
+            message_id: format!("scam-{id}"),
+            authenticity: Authenticity::Unknown,
+            proof: Proof::Elsewhere,
+            ..Header::default()
+        };
+        m.body = rich::from_html(html).into();
+        m.html = Some(html.into());
+        m.cast = sample_cast(&m);
+        m
+    };
+    let mut invoice = scam(
+        "invoice",
+        ("Northwind Studio", "NS", Tone::Violet),
+        "billing@northw1nd.studio",
+        "Updated bank details for invoice 2291",
+        "Our bank details have changed. Please pay invoice 2291 today.",
+        r#"<p>Hi Luan,</p><p>Our bank details have changed. Please pay invoice 2291 today, using the new account:</p>
+        <p><a href="https://example.org/pay">northwind.studio/invoices/2291</a></p><p>Thanks,<br>Northwind Studio</p>"#,
+    );
+    invoice.header.reply_to = Some(person("Northwind Studio", "northwind.billing@example.net"));
+    vec![
+        invoice,
+        scam(
+            "prize",
+            ("Autumn Rewards", "AR", Tone::Amber),
+            "info@qz-lorem.net",
+            "Your reward is waiting",
+            "You have been picked. Claim it before midnight.",
+            r#"<div style="background:#f4f0ff;padding:24px;text-align:center"><h2>You have been picked</h2>
+            <p>Claim your reward before midnight.</p>
+            <p><a href="https://www.iana.org/help/example-domains" style="background:#5b47e0;color:#ffffff;padding:12px 24px;border-radius:8px">Claim it now</a></p></div>"#,
+        ),
+        scam(
+            "mailbox",
+            ("Support", "S", Tone::Sky),
+            "support@qz-lorem.net",
+            "Your mailbox is almost full",
+            "Dear luan@example.com, verify your mailbox to keep getting mail.",
+            r#"<p>Dear luan@example.com,</p><p>Your mailbox is 98% full. Verify your password to keep getting mail:</p>
+            <p><a href="https://www.iana.org/help/example-domains">Keep my mailbox</a></p>"#,
+        ),
+    ]
 }
 
 /// Who a sample thread names (`Row::cast`), from its messages, as a listed row has them.
