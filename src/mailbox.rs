@@ -5307,7 +5307,7 @@ impl Nimbra {
             return;
         }
         self.loading_more = true;
-        self.pause_fills();
+        self.pause_fills(asked.iter().map(|(id, ..)| id.clone()).collect());
         cx.notify();
         let generation = self.account_gen;
         let count = if from_top { self.mails.len() + 30 } else { 30 };
@@ -5395,6 +5395,7 @@ impl Nimbra {
     /// Waits a moment with the next page: changes are still on their way.
     fn ask_again_soon(&mut self, cx: &mut Context<Self>) {
         self.loading_more = true;
+        self.pause_fills(Vec::new());
         let generation = self.account_gen;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
@@ -5467,7 +5468,7 @@ impl Nimbra {
             return;
         }
         self.loading_more = true;
-        self.pause_fills();
+        self.pause_fills(vec![self.account_id.clone()]);
         cx.notify();
         let view = self.mailbox;
         let label_id = match view {

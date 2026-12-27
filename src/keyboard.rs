@@ -75,7 +75,7 @@ pub struct Sidebar<'a> {
     /// those are listed under Shared (`shared_groups`), never among the labels. Empty
     /// under All inboxes, whose labels are every account's own.
     pub label_shared: Vec<Option<Shared>>,
-    /// Two Spaces or more: their switcher is a stop of its own, before Settings.
+    /// One Space or more: their switcher is a stop of its own, before Settings.
     pub spaces: bool,
     /// The account shown keeps tags (IMAP keywords): its Tags section shows with none yet,
     /// to make the first. Never under All inboxes.
@@ -325,6 +325,14 @@ impl Sidebar<'_> {
             "shared" => !self.demo && !self.shared_groups().is_empty(),
             _ => false,
         }
+    }
+
+    /// The sections with a title, in the order they are drawn.
+    pub fn titles(&self) -> Vec<&'static str> {
+        ["accounts", "split", "mailbox", "labels", "tags", "shared"]
+            .into_iter()
+            .filter(|section| self.titled(section))
+            .collect()
     }
 
     /// The section's mailboxes in their default order. Under All inboxes, every account's,
