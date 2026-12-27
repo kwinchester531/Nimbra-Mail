@@ -2142,6 +2142,8 @@ pub(super) fn as_message(e: Earlier) -> mail::Message {
         authenticity: h.authenticity,
         signers: h.signers.clone(),
         enforced: h.enforced,
+        proof: h.proof,
+        on_list: h.on_list,
         own_copy: h.own_copy,
         unread: e.expanded,
         bin: h.bin,

@@ -231,6 +231,68 @@ fn a_conversation_moved_where_it_was_already_keeps_that_label_when_undone() {
     assert_eq!(there(&servers[0], "both"), ["INBOX", "github"]);
 }
 
+/// A reply to a conversation filed before: the folder is on it already, but the reply is in
+/// the inbox alone. Without the folder asked for again it would go to Archive.
+#[test]
+fn one_filed_in_part_goes_into_the_folder_before_it_leaves_the_inbox() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let now = chrono::Utc::now().timestamp_millis();
+    servers[0].add(Fake::thread("both", &["INBOX", "github"], now));
+    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    show(&nimbra, View::Inbox, cx);
+    run(&nimbra, &["both", "w1"], &to_github(), cx);
+    for id in ["both", "w1"] {
+        let asked: Vec<String> = (servers[0].asked().into_iter())
+            .filter(|(of, _)| of == id)
+            .map(|(_, what)| what)
+            .collect();
+        assert_eq!(asked, ["relabel +[\"github\"] -[]", "Archive"], "{id}");
+    }
+    assert_eq!(there(&servers[0], "both"), ["github"]);
+}
+
+/// Refused, it is as it was: still in the folder with what was filed before.
+#[test]
+fn one_filed_in_part_keeps_the_folder_when_it_is_refused() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let now = chrono::Utc::now().timestamp_millis();
+    servers[0].add(Fake::thread("both", &["INBOX", "github"], now));
+    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    show(&nimbra, View::Inbox, cx);
+    // The server does not know it any more, so it refuses the folder.
+    servers[0]
+        .threads
+        .lock()
+        .unwrap()
+        .retain(|t| t.id != "both");
+    run(&nimbra, &["both"], &to_github(), cx);
+    let asked = servers[0].asked();
+    assert!(asked.iter().all(|(_, what)| what != "Archive"), "{asked:?}");
+    let (labels, listed) = here(&nimbra, "both", cx);
+    assert!(listed, "back in the list");
+    assert_eq!(labels, ["INBOX", "github"]);
+}
+
+/// Picked with one that is new to the folder: refused, only the new one loses it again.
+#[test]
+fn one_new_to_the_folder_leaves_it_when_refused_beside_one_filed_in_part() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let now = chrono::Utc::now().timestamp_millis();
+    servers[0].add(Fake::thread("both", &["INBOX", "github"], now));
+    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    show(&nimbra, View::Inbox, cx);
+    // The server does not know it any more, so it refuses the folder.
+    servers[0].threads.lock().unwrap().retain(|t| t.id != "w0");
+    run(&nimbra, &["both", "w0"], &to_github(), cx);
+    assert_eq!(there(&servers[0], "both"), ["github"]);
+    let (labels, listed) = here(&nimbra, "w0", cx);
+    assert!(listed, "back in the list");
+    assert_eq!(labels, ["INBOX", "UNREAD"]);
+}
+
 #[test]
 fn each_account_goes_by_its_own_folders_and_what_is_left_is_said() {
     let mut app = gpui::TestAppContext::single();
@@ -706,6 +768,26 @@ fn each_undo_takes_back_the_whole_action_before() {
     nimbra.read_with(cx, |n, _| {
         assert!(!n.can_undo() && n.quick_behind.is_empty());
     });
+}
+
+/// What an earlier move put in the folder (`moved_part`) is not what this action did.
+#[test]
+fn undo_takes_off_the_folder_whatever_an_earlier_move_put_there() {
+    let servers = servers();
+    let work = &servers[0];
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    show(&nimbra, View::Inbox, cx);
+    nimbra.update(cx, |n, _| {
+        let key = n.undo_key(row(n, "w0")).expect("its key");
+        n.moved_part.insert(key, Some(Vec::new()));
+    });
+    run(&nimbra, &["w0"], &to_github(), cx);
+    assert!(work.labels_of("w0").contains(&"github".to_string()));
+    undo(&nimbra, cx);
+    let labels = work.labels_of("w0");
+    assert!(!labels.contains(&"github".to_string()), "{labels:?}");
+    assert!(labels.contains(&"INBOX".to_string()), "{labels:?}");
 }
 
 #[test]

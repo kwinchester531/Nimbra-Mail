@@ -161,3 +161,42 @@ list-loading-a11y = Posta yükleniyor
 list-loading-more-a11y = Daha fazla konuşma yükleniyor
 
 list-duplicate-also-in = Şurada da var: { $accounts }
+
+## Files: every file attached to the mail kept on this device.
+
+files-all = Tüm dosyalar
+files-kind-image = Görseller
+files-kind-pdf = PDF’ler
+files-kind-document = Belgeler
+files-kind-sheet = Tablolar
+files-kind-slides = Sunumlar
+files-kind-video = Videolar
+files-kind-audio = Ses
+files-kind-archive = ZIP dosyaları
+files-kind-invite = Davetler
+files-kind-code = Kod
+files-kind-other = Diğer dosyalar
+files-anyone = Herkes
+files-you = Ben
+files-find = Dosya bul
+files-kinds-a11y = Dosya türü
+files-senders-a11y = Gönderen
+files-since = { $date } tarihinden beri dosyalar
+files-everything = Tüm dosyalar
+files-kept = Her hesabın sakladığı postalardaki dosyalar
+files-keep-more = Daha eski postaları sakla
+files-downloading = Eski e-postalar hâlâ indiriliyor.
+files-empty = Henüz dosya yok
+files-empty-line = Gönderdiğiniz ve aldığınız dosyalar.
+files-empty-match = Eşleşen dosya yok
+files-show-all = Tüm dosyaları göster
+files-save-all = Tümünü kaydet
+files-clear = Temizle
+files-picked = { $n ->
+    [one] 1 dosya seçildi
+   *[other] { $n } dosya seçildi
+}
+files-saved = { $n ->
+    [one] 1 dosya { $folder } klasörüne kaydedildi.
+   *[other] { $n } dosya { $folder } klasörüne kaydedildi.
+}

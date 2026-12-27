@@ -37,6 +37,7 @@ app-view-snoozed = 已延後
 app-view-reminders = 提醒
 app-view-screener = Gatekeeper
 app-view-scheduled = 已排程
+app-view-files = 檔案
 app-view-drafts = 草稿
 app-view-sent = 寄件備份
 app-view-done = 完成
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = 要刪除「{ $name }」嗎？
 app-delete-folder-body = 這是此帳號伺服器上的資料夾：它會連同其中的郵件一起刪除。
 app-delete-label-body = 此標籤會從 Gmail 移除。原本套用此標籤的郵件會保留在原處。
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = 此標籤會從你的郵件伺服器移除。只在此標籤下的郵件會移到「完成」，其餘郵件會保留在原處。
 app-delete-proton-label-body = 此標籤會從 Proton Mail 移除。原本套用此標籤的郵件會保留在原處。
 app-delete-proton-folder-body = 此資料夾會從 Proton Mail 移除。其中的郵件會保留在「所有郵件」中。
 # A tag of an IMAP account (a keyword on its messages).

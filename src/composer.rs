@@ -8158,8 +8158,7 @@ impl Nimbra {
                         name = name.as_str(),
                         address = sender.address.as_str(),
                         reply = address.as_str()
-                    )
-                    .into();
+                    );
                     let instead = t!("scam-reply-instead", address = sender.address.as_str());
                     let to = sender.address.clone();
                     let buttons = div().flex().pt(dp(10.)).child(

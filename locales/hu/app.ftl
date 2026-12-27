@@ -37,6 +37,7 @@ app-view-snoozed = Elhalasztott
 app-view-reminders = Emlékeztetők
 app-view-screener = Gatekeeper
 app-view-scheduled = Ütemezett
+app-view-files = Fájlok
 app-view-drafts = Piszkozatok
 app-view-sent = Elküldött
 app-view-done = Kész
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Törli ezt: „{ $name }”?
 app-delete-folder-body = Ez egy mappa a fiók szerverén: a benne lévő levelekkel együtt törlődik.
 app-delete-label-body = A címke törlődik a Gmailből. A levelek, amelyeken rajta volt, a helyükön maradnak.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = A címke törlődik a levelezőszerverről. A csak alatta lévő levelek a Kész mappába kerülnek; a többi a helyén marad.
 app-delete-proton-label-body = A címke törlődik a Proton Mailből. A levelek, amelyeken rajta volt, a helyükön maradnak.
 app-delete-proton-folder-body = A mappa törlődik a Proton Mailből. A benne lévő levelek az „Összes levél” mappában maradnak.
 # A tag of an IMAP account (a keyword on its messages).

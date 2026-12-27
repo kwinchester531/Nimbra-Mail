@@ -37,6 +37,7 @@ app-view-snoozed = Amânate
 app-view-reminders = Mementouri
 app-view-screener = Gatekeeper
 app-view-scheduled = Programate
+app-view-files = Fișiere
 app-view-drafts = Ciorne
 app-view-sent = Trimise
 app-view-done = Finalizate
@@ -129,6 +130,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Ștergeți „{ $name }”?
 app-delete-folder-body = Este un dosar de pe serverul acestui cont: se șterge împreună cu mesajele din el.
 app-delete-label-body = Eticheta este eliminată din Gmail. Mesajele care o aveau rămân unde sunt.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Eticheta este eliminată de pe serverul de e-mail. Mesajele care sunt doar în ea trec în Finalizate; celelalte rămân unde sunt.
 app-delete-proton-label-body = Eticheta este eliminată din Proton Mail. Mesajele care o aveau rămân unde sunt.
 app-delete-proton-folder-body = Dosarul este eliminat din Proton Mail. Mesajele din el rămân în „Toate mesajele”.
 # A tag of an IMAP account (a keyword on its messages).
