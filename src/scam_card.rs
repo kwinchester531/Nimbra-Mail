@@ -54,8 +54,8 @@ const REPORT_AFTER: Duration = Duration::from_secs(90);
 
 /// A while after launch: teaches each account's history of senders from the mail already kept
 /// on this computer (genuine senders, and who the user wrote to in Sent), once for each
-/// account, as it otherwise learns only from mail as it arrives or opens. Then, with the report asked for
-/// (`report_path`), writes what the checks would say of that mail (`scam::report`): before
+/// account, as it otherwise learns only from mail as it arrives or opens. Then, with the
+/// report asked for (`report_path`), writes what the checks would say of that mail (`scam::report`): before
 /// any warning shows, to find false alarms. Nothing leaves the computer.
 pub(super) fn start_report(cx: &mut Context<Nimbra>) {
     cx.spawn(async move |this, cx| {
@@ -74,29 +74,38 @@ pub(super) fn start_report(cx: &mut Context<Nimbra>) {
             return;
         };
         let path = report_path();
-        let text = cx
+        let (learnt, text) = cx
             .background_spawn(async move {
                 use mail::View;
-                let mut learnt = Vec::new();
+                let mut learnt = false;
+                let mut accounts = Vec::new();
                 for (account, db, client, own) in jobs {
-                    let views = [View::Inbox, View::Done, View::AllMail];
+                    // Not Done, whose mail All Mail has too: a page of it read here would have
+                    // the store keep Done up to date from then on, though never opened.
+                    let views = [View::Inbox, View::AllMail];
                     if !client.senders().learnt_kept()
-                        && let Ok(heard) = scam::kept_senders(&db, &views, 50_000)
-                        && let Ok(wrote) = scam::kept_recipients(&db, &own, &views, 50_000)
+                        && let Ok(kept) = scam::kept(&db, &own, &views, 50_000)
                     {
-                        client.learn_kept(&heard, &wrote);
+                        client.learn_kept(&kept);
+                        learnt = true;
                     }
-                    learnt.push((account, db, client.senders(), own));
+                    if path.is_some() {
+                        accounts.push((account, db, client.senders(), own));
+                    }
                 }
-                path.is_some().then(|| report_text(learnt))
+                (learnt, path.is_some().then(|| report_text(accounts)))
             })
             .await;
-        this.update(cx, |this, cx| {
-            this.scam.borrow_mut().senders.clear();
-            this.scam.borrow_mut().verdicts.clear();
-            cx.notify();
-        })
-        .ok();
+        if learnt {
+            // Rows of thousands of conversations were read.
+            crate::memory::settle();
+            this.update(cx, |this, cx| {
+                this.scam.borrow_mut().senders.clear();
+                this.scam.borrow_mut().verdicts.clear();
+                cx.notify();
+            })
+            .ok();
+        }
         let (Some(path), Some(text)) = (report_path(), text) else {
             return;
         };
