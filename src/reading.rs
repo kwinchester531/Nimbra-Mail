@@ -354,12 +354,13 @@ const RING_ROOM: f32 = 6.;
 /// Follows a link in a message's text, clicked or pressed with Return on its stop: a
 /// `mailto:` writes from `account`, anything else opens in the browser. Only http, https
 /// and mailto links reach the reader's text. A link whose text (`shown`) is one web address
-/// and which opens another site, not one of `allowed` (the message's own, `link_allowances`),
+/// and which opens another site, not one of `allowed` (the message's own, `link_allowances`;
+/// in mail not warned about, only a look-alike of the shown site),
 /// asks first (`scam::link_warning`): Don't open or Open anyway. None: never asks.
 pub(super) fn open_mail_link(
     link: &str,
     shown: &str,
-    allowed: Option<&[String]>,
+    allowed: Option<&super::scam_card::LinkCheck>,
     account: &str,
     window: &mut Window,
     cx: &mut App,
@@ -369,7 +370,13 @@ pub(super) fn open_mail_link(
     if crate::integration::mailto_from_mail(link, from, here) {
         return;
     }
-    let warning = allowed.and_then(|allowed| nimbra_core::scam::link_warning(shown, link, allowed));
+    let warning = allowed.and_then(|check| {
+        if check.warned {
+            nimbra_core::scam::link_warning(shown, link, &check.allowed)
+        } else {
+            nimbra_core::scam::link_imitation(shown, link, &check.allowed)
+        }
+    });
     let Some((shown, opens)) = warning else {
         cx.open_url(link);
         return;
@@ -2402,7 +2409,7 @@ impl Nimbra {
     ) -> Stateful<Div> {
         let sources = rich::image_sources(blocks);
         // Where its links may go without asking (`open_mail_link`).
-        let allowed = self.link_allowances(account, header);
+        let allowed = self.link_allowances(account, header, self.scam_verdict(mail).is_some());
         let shown = self.reader_images_shown(thread);
         let asked = shown && !self.settings.reader_images;
         let mut pending = shown && sources.iter().any(|src| self.image_waits(src));
@@ -2556,7 +2563,7 @@ impl Nimbra {
         id: usize,
         selectable: &super::selection::Selectable,
         account: &str,
-        allowed: &Option<std::rc::Rc<[String]>>,
+        allowed: &Option<std::rc::Rc<super::scam_card::LinkCheck>>,
         images: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {

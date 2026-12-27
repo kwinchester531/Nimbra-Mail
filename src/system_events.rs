@@ -752,9 +752,10 @@ impl Nimbra {
         let (text, allowed, account) = match open {
             Some((mail, account)) => {
                 let found = super::scam_card::link_text(&mail, &link);
+                let warned = self.scam_verdict(&mail).is_some();
                 let allowed = found
                     .as_ref()
-                    .and_then(|(header, _)| self.link_allowances(&account, header));
+                    .and_then(|(header, _)| self.link_allowances(&account, header, warned));
                 let text = found.map(|(_, text)| text).unwrap_or_default();
                 (text, allowed, account)
             }
