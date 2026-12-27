@@ -1039,6 +1039,11 @@ impl Nimbra {
         if client.contacts().is_none() || !self.contacts_scans.insert(account.clone()) {
             return;
         }
+        crate::cleanup_report::start(
+            &account,
+            &self.email_of(&account).unwrap_or_default(),
+            client.clone(),
+        );
         cx.spawn(async move |this, cx| {
             loop {
                 // Also before the first page: the mailbox loading at launch goes first.

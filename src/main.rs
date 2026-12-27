@@ -18,6 +18,7 @@ mod autohide;
 mod background_copy;
 mod blur;
 mod checking;
+mod cleanup_report;
 mod codes;
 mod composer_place;
 mod csd;

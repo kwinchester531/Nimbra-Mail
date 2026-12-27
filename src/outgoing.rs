@@ -2145,6 +2145,7 @@ pub(super) fn as_message(e: Earlier) -> mail::Message {
         bin: h.bin,
         security: h.security,
         protected_subject: h.protected_subject,
+        shape: None,
         draft: h.draft,
     }
 }
