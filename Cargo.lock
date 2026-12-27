@@ -4812,7 +4812,7 @@ dependencies = [
 [[package]]
 name = "nimbra-core"
 version = "0.1.132"
-source = "git+https://github.com/kwinchester531/core?rev=fa668859f54ef8e8c40e634d6bdd75f7e3737349#fa668859f54ef8e8c40e634d6bdd75f7e3737349"
+source = "git+https://github.com/kwinchester531/core?rev=60dc0f12db801b7e75539df8ca435bc75ba5a476#60dc0f12db801b7e75539df8ca435bc75ba5a476"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
