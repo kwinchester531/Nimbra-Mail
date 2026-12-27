@@ -765,6 +765,11 @@ pub fn set_dark(dark: bool) {
     SHOWN_DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the windows are dark, for what has no window's theme at hand.
+pub fn is_dark() -> bool {
+    SHOWN_DARK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 static SHOWN_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The brand's gradient, as `0xRRGGBB` (glows, the progress bar): a preset's in both
@@ -773,7 +778,7 @@ static SHOWN_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub fn primary() -> (u32, u32) {
     match colors() {
         Colors::Custom => {
-            let dark = SHOWN_DARK.load(std::sync::atomic::Ordering::Relaxed);
+            let dark = is_dark();
             let hexes = custom_hexes(&custom_side(dark), dark);
             (hexes[4], hexes[5])
         }

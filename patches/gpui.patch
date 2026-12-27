@@ -40,9 +40,6 @@ gpui_platform_windows:
   line, so on an English Windows DirectWrite drew Simplified Chinese in Japanese or
   Traditional glyph forms.
 
-gpui (window/prompts.rs): the detail of a question GPUI draws itself (Linux) wraps to the
-question's width; a long line ran out of it, and its end was cut off.
-
 gpui (app_menu.rs) and gpui_platform_macos: Menu::windows_menu marks the menu AppKit makes
 its Window menu (setWindowsMenu), which GPUI found by the English name "Window": Nimbra's
 menus are translated.
@@ -2885,19 +2882,6 @@ index e184c3f5536c2351f83327e6f119cd9432afe781..aef03660a44635b2b24d1604055a7bda
      }
      if let Some(v) = node.size_of_set() {
          aria.insert("size_of_set".into(), json!(v));
-diff --git a/third_party/gpui/gpui/src/window/prompts.rs b/third_party/gpui/gpui/src/window/prompts.rs
-index 980c6f6812405a8fbf4f8c6e24388ab4f967a94c..42969feeba28851d64e77bff4ab21852d35ad0de 100644
---- a/third_party/gpui/gpui/src/window/prompts.rs
-+++ b/third_party/gpui/gpui/src/window/prompts.rs
-@@ -125,7 +125,7 @@ impl Render for FallbackPromptRenderer {
-                     .justify_around()
-                     .text_sm()
-                     .mb_2()
--                    .child(div().child(detail))
-+                    .child(div().min_w_0().child(detail))
-             }))
-             .children(self.actions.iter().enumerate().map(|(ix, action)| {
-                 div()
 diff --git a/third_party/gpui/gpui_platform_apple/src/metal_renderer.rs b/third_party/gpui/gpui_platform_apple/src/metal_renderer.rs
 index 72f4643735e328de3c14b7de7143b794fe757399..a98cab1fb065053a10fe3069b6c22b919ea47f56 100644
 --- a/third_party/gpui/gpui_platform_apple/src/metal_renderer.rs

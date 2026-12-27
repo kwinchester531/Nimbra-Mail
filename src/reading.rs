@@ -393,11 +393,17 @@ pub(super) fn open_mail_link(
         &[answers[0].as_str(), answers[1].as_str()],
         cx,
     );
+    window.refresh();
     let link = link.to_string();
     cx.spawn(async move |cx| {
-        if answer.await == Ok(1) {
-            cx.update(|cx| cx.open_url(&link));
-        }
+        let open = answer.await == Ok(1);
+        cx.update(|cx| {
+            // The emails and the editor, aside while it asked (`question`), come back.
+            cx.refresh_windows();
+            if open {
+                cx.open_url(&link);
+            }
+        });
     })
     .detach();
 }
@@ -1486,7 +1492,12 @@ impl Nimbra {
                 .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w())),
         };
         let account = self.account_of(mail).to_string();
-        let shown = self.original_shown();
+        // A question asked in the window (`question`) shows over them.
+        let asked = window.has_active_prompt() && crate::webview::OVER_THE_APP;
+        let shown = self.original_shown() && !asked;
+        if asked {
+            self.mail_views.release_keyboard();
+        }
         // The notices drawn in the window are cut out of the emails under them.
         let viewport = window.viewport_size();
         let viewport = (
