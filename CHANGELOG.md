@@ -1,5 +1,26 @@
 # Nimbra changelog
 
+## [Unreleased]
+
+### New
+
+- **Section titles stay in view in the sidebar.** One you scroll past waits at the top, one still to come at the bottom, and a click on it takes you to its section. Turn it off in Settings › Appearance › Sidebar. Thanks, [kurrat](https://github.com/kurrat).
+
+### Changed
+
+- **The first download of your mail is much faster on IMAP accounts.** Nimbra no longer pauses between batches, unless the server asks it to slow down.
+- Loading more mail or sending a message in one account no longer holds up the download of older mail in the others.
+- Making your first Space with every account in it no longer adds an empty Personal beside it. Thanks, [corentinclichy](https://github.com/corentinclichy).
+
+### Fixed
+
+- Older mail downloads for your other accounts even when the first account you see can't be reached.
+- Downloaded conversations on IMAP accounts stay readable offline when their preview is improved later.
+- Short or empty previews in the inbox are filled in while older mail is still downloading, not only once it is done.
+- Memory used while downloading your mail is given back soon after the download ends.
+- Deleting one of two Spaces no longer deletes the other. The one left keeps every account, and deleting it too brings you back to Home. Thanks, [corentinclichy](https://github.com/corentinclichy).
+- The tinted background behind New senders no longer touches the line under the header, and it goes away when you fold the section. Thanks, [corentinclichy](https://github.com/corentinclichy).
+
 ## [0.1.88] - 2026-12-27
 
 ### New

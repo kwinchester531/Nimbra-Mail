@@ -178,6 +178,8 @@ mod queue;
 
 #[path = "sidebar.rs"]
 mod sidebar;
+#[path = "sidebar_docks.rs"]
+mod sidebar_docks;
 use sidebar::*;
 
 #[path = "list.rs"]
@@ -1173,7 +1175,7 @@ pub struct Nimbra {
     fills: HashMap<String, nimbra_core::mailstore::Backfill>,
     /// The accounts whose fill is being started in the background (`tend_fills`).
     fills_starting: HashSet<String>,
-    /// A mailbox was checked from the kept mail this session: the fills may start.
+    /// A mailbox was checked this session, or could not be: the fills may start.
     fill_ready: bool,
     /// The sidebar and Settings are redrawn now and then while a fill is under way
     /// (`watch_fills`).
@@ -1188,6 +1190,8 @@ pub struct Nimbra {
     /// What each fill showed at the last redraw (`watch_fills`): it is redrawn only when
     /// that moved.
     fills_drawn: Vec<(String, nimbra_core::mailstore::Progress)>,
+    /// Hands back what a fill that finished, or waits, took (`Nimbra::settle_fills`).
+    fills_settling: Option<gpui::Task<()>>,
     /// What the redraw tick watches of each fill, to say in the log what holds it up.
     fill_watch: HashMap<String, kept::FillWatch>,
     /// A pretend fill's progress, shown as a real one's (`NIMBRA_SCREEN=downloading`).
@@ -1793,6 +1797,8 @@ pub struct Nimbra {
     /// for the reader to draw (`with_held`). Its row has no content until that is read.
     held: Option<Mail>,
     loading_more: bool,
+    /// The accounts whose mail that page is of: their fills wait (`pause_fills`).
+    loading_from: Vec<String>,
     /// Threads moved out of the inbox to a label, so Undo can take the label off again.
     /// By thread and account: two accounts can know one message by the same thread id.
     moved: HashMap<ThreadKey, String>,
@@ -2256,6 +2262,10 @@ pub struct Nimbra {
     /// top, and whether the current trackpad gesture started at the top.
     list_scroll: gpui::ScrollHandle,
     sidebar_scroll: gpui::ScrollHandle,
+    /// Where the sidebar's section titles are, for those docked (`sidebar_docks`).
+    sidebar_tops: sidebar_docks::Tops,
+    /// The sidebar on its way to a section whose docked title was clicked.
+    sidebar_glide: Option<sidebar_docks::Glide>,
     /// Something dragged near the sidebar's top or bottom edge scrolls it
     /// (`sidebar::EdgeScroll`).
     sidebar_edge: Option<sidebar::EdgeScroll>,
@@ -2336,7 +2346,7 @@ impl Nimbra {
 
 impl Nimbra {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        scam_card::start_report(cx);
+        scam_card::start_learning(cx);
         // NIMBRA_SCREEN=palette|zero and NIMBRA_THEME=light open the sample data in a given
         // state, which is handy for screenshots. NIMBRA_DEMO=1 forces the sample data.
         let screen = std::env::var("NIMBRA_SCREEN").unwrap_or_default();
@@ -2526,6 +2536,7 @@ impl Nimbra {
             bars: HashMap::new(),
             downloaded: None,
             fills_drawn: Vec::new(),
+            fills_settling: None,
             fill_watch: HashMap::new(),
             sample_fill: None,
             page_failures: 0,
@@ -2738,6 +2749,7 @@ impl Nimbra {
             body_failed: HashSet::new(),
             held: None,
             loading_more: false,
+            loading_from: Vec::new(),
             moved: HashMap::new(),
             moved_part: HashMap::new(),
             unlabelling: HashMap::new(),
@@ -3055,6 +3067,8 @@ impl Nimbra {
             list_gen: 0,
             list_scroll: gpui::ScrollHandle::new(),
             sidebar_scroll: gpui::ScrollHandle::new(),
+            sidebar_tops: Default::default(),
+            sidebar_glide: None,
             sidebar_edge: None,
             checked: HashMap::new(),
             counted: None,
@@ -3860,14 +3874,7 @@ impl Nimbra {
                         .map(|s| s.name.clone())
                         .unwrap_or_default()
                 };
-                // Where its accounts go: the first Space left.
-                let first = self
-                    .settings
-                    .spaces
-                    .iter()
-                    .find(|s| s.id != *id)
-                    .map(|s| s.name.clone())
-                    .unwrap_or_default();
+                let first = self.space_heir(id);
                 (
                     t!("spaces-delete-title", name = name_of(id)),
                     t!("spaces-delete-detail", first = first),

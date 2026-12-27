@@ -229,3 +229,6 @@ compose-templates-too-large = Prea mare pentru un șablon. Scoateți o imagine �
 compose-templates-full = Puteți avea cel mult { $n } șabloane. Ștergeți unul din Setări › Compunere.
 compose-templates-no-room = Nu mai este loc pentru șabloane. Ștergeți unul din Setări › Compunere.
 compose-templates-taken = Alt șablon are deja acest nume.
+scam-reply-note = Acest mesaj a fost trimis de { $name } <{ $address }>, dar răspunsurile ajung la { $reply }, o adresă la care nu ați scris niciodată.
+scam-reply-warned = E-mailul la care răspundeți poate fi o înșelătorie. Răspunsul ar ajunge la { $reply }, o adresă la care nu ați scris niciodată, nu la { $address }.
+scam-reply-instead = Răspunde în schimb la { $address }

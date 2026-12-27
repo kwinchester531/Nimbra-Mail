@@ -19,47 +19,16 @@ const SENDERS_FOR: Duration = Duration::from_secs(30);
 /// The most conversations whose result is kept (`Cache::verdicts`).
 const MOST_VERDICTS: usize = 2_000;
 
-/// Whether this build writes the count-only report (`start_report`) beside the app
-/// itself, as `scam-report.txt`, in place of showing warnings: a build to try the checks on
-/// real mail before anyone sees one.
-const REPORT_BUILD: bool = false;
-
-/// Where the count-only report goes (`start_report`), when one is asked for: the
-/// `NIMBRA_SCAM_REPORT` file, or beside the app in a `REPORT_BUILD`. While it is, no warning
-/// shows.
-fn report_path() -> Option<std::path::PathBuf> {
-    static PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-    PATH.get_or_init(|| {
-        std::env::var_os("NIMBRA_SCAM_REPORT")
-            .filter(|p| !p.is_empty())
-            .map(Into::into)
-            .or_else(|| {
-                REPORT_BUILD
-                    .then(|| std::env::current_exe().ok())
-                    .flatten()
-                    .and_then(|exe| Some(exe.parent()?.join("scam-report.txt")))
-            })
-    })
-    .clone()
-}
-
-/// Whether the count-only report is asked for, so no warning shows (`report_path`).
-pub(super) fn reporting() -> bool {
-    report_path().is_some()
-}
-
-/// How long after launch the report runs, so the accounts are open and their recent mail
-/// is in.
-const REPORT_AFTER: Duration = Duration::from_secs(90);
+/// How long after launch the history of senders is learnt (`start_learning`), so the
+/// accounts are open and launching is left alone.
+const LEARN_AFTER: Duration = Duration::from_secs(90);
 
 /// A while after launch: teaches each account's history of senders from the mail already kept
-/// on this computer (genuine senders, and who the user wrote to in Sent), once for each
-/// account, as it otherwise learns only from mail as it arrives or opens. Then, with the report asked for
-/// (`report_path`), writes what the checks would say of that mail (`scam::report`): before
-/// any warning shows, to find false alarms. Nothing leaves the computer.
-pub(super) fn start_report(cx: &mut Context<Nimbra>) {
+/// on this computer (genuine senders, and who the user wrote to), once for each account, as
+/// it otherwise learns only from mail as it arrives or opens.
+pub(super) fn start_learning(cx: &mut Context<Nimbra>) {
     cx.spawn(async move |this, cx| {
-        cx.background_executor().timer(REPORT_AFTER).await;
+        cx.background_executor().timer(LEARN_AFTER).await;
         let Ok(jobs) = this.update(cx, |this, _| {
             this.settings
                 .accounts
@@ -67,133 +36,40 @@ pub(super) fn start_report(cx: &mut Context<Nimbra>) {
                 .filter_map(|a| {
                     let db = this.db_of(&a.id)?;
                     let client = this.client_for(Some(&a.id))?;
-                    Some((a.id.clone(), db, client, this.own_addresses(&a.id)))
+                    Some((db, client, this.own_addresses(&a.id)))
                 })
                 .collect::<Vec<_>>()
         }) else {
             return;
         };
-        let path = report_path();
-        let text = cx
+        let learnt = cx
             .background_spawn(async move {
-                use mail::View;
-                let mut learnt = Vec::new();
-                for (account, db, client, own) in jobs {
-                    let views = [View::Inbox, View::Done, View::AllMail];
+                // Not Done, whose mail All Mail has too: a page of it read here would have
+                // the store keep Done up to date from then on, though never opened.
+                let views = [View::Inbox, View::AllMail];
+                let mut learnt = false;
+                for (db, client, own) in jobs {
                     if !client.senders().learnt_kept()
-                        && let Ok(heard) = scam::kept_senders(&db, &views, 50_000)
-                        && let Ok(wrote) = scam::kept_recipients(&db, &own, &views, 50_000)
+                        && let Ok(kept) = scam::kept(&db, &own, &views, 50_000)
                     {
-                        client.learn_kept(&heard, &wrote);
+                        client.learn_kept(&kept);
+                        learnt = true;
                     }
-                    learnt.push((account, db, client.senders(), own));
                 }
-                path.is_some().then(|| report_text(learnt))
+                learnt
             })
             .await;
-        this.update(cx, |this, cx| {
-            this.scam.borrow_mut().senders.clear();
-            this.scam.borrow_mut().verdicts.clear();
-            cx.notify();
-        })
-        .ok();
-        let (Some(path), Some(text)) = (report_path(), text) else {
-            return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match std::fs::write(&path, text) {
-            Ok(()) => eprintln!("nimbra: scam report written to {}", path.display()),
-            Err(error) => eprintln!("nimbra: scam report not written: {error}"),
+        if learnt {
+            // Rows of thousands of conversations were read.
+            crate::memory::settle();
+            this.update(cx, |this, cx| {
+                *this.scam.borrow_mut() = Cache::default();
+                cx.notify();
+            })
+            .ok();
         }
     })
     .detach();
-}
-
-/// The report's text: per account, how much was looked at and each message that would warn,
-/// with its reasons.
-fn report_text(
-    jobs: Vec<(
-        String,
-        std::sync::Arc<nimbra_core::mailstore::MailStore>,
-        scam::Senders,
-        Vec<String>,
-    )>,
-) -> String {
-    use mail::View;
-    let views = [View::Inbox, View::Done, View::AllMail];
-    let mut out = String::from(
-        "Nimbra scam warnings: count-only report. Nothing was changed or sent anywhere.\n\n",
-    );
-    for (account, db, senders, own) in jobs {
-        let mut senders = senders;
-        senders.set_own(&own);
-        match scam::report(&db, &senders, &own, &views, 5000) {
-            Ok(report) => {
-                out.push_str(&format!(
-                    "== {account}: {} conversations checked ({} with their text)\n\n",
-                    report.checked, report.full,
-                ));
-                report_found(&mut out, "What you would see", report.found);
-                report_found(
-                    &mut out,
-                    "Harder test: every sender taken as new to you",
-                    report.strangers,
-                );
-            }
-            Err(error) => out.push_str(&format!("== {account}: not read ({error})\n\n")),
-        }
-    }
-    out
-}
-
-/// One run's part of the report: how many it would warn about, then each sender once, with
-/// their latest message, how many more were alike, and what was known of them.
-fn report_found(out: &mut String, title: &str, mut found: Vec<scam::Found>) {
-    let red = |f: &scam::Found| f.verdict.level == Level::Strong;
-    let reds = found.iter().filter(|f| red(f)).count();
-    out.push_str(&format!(
-        "{title}: {reds} red, {} quiet\n",
-        found.len() - reds
-    ));
-    found.sort_by_key(|f| (!red(f), -f.date_ms));
-    let mut told: Vec<(scam::Found, usize)> = Vec::new();
-    for f in found {
-        let alike = told.iter_mut().find(|(t, _)| {
-            t.from.address.eq_ignore_ascii_case(&f.from.address)
-                && t.verdict.level == f.verdict.level
-                && t.verdict.signs.first() == f.verdict.signs.first()
-        });
-        match alike {
-            Some((_, more)) => *more += 1,
-            None => told.push((f, 0)),
-        }
-    }
-    for (f, more) in told {
-        out.push_str(&format!(
-            "\n{} {} | {} <{}> | {}{}{}\n",
-            if red(&f) { "RED  " } else { "quiet" },
-            super::reading::long_date(f.date_ms),
-            f.from.name.trim(),
-            f.from.address.trim(),
-            f.subject.trim(),
-            if f.full { "" } else { " (sender only)" },
-            if more > 0 {
-                format!(" (and {more} more like it)")
-            } else {
-                String::new()
-            },
-        ));
-        for sign in &f.verdict.signs {
-            out.push_str(&format!("      - {}\n", reason(sign)));
-        }
-        out.push_str(&format!(
-            "      (checks: {:?}; you wrote to them: {}; you answered here: {})\n",
-            f.authenticity, f.wrote, f.answered,
-        ));
-    }
-    out.push('\n');
 }
 
 /// What the checks found, by message, and each account's senders as last asked for.
@@ -391,7 +267,7 @@ impl Nimbra {
     pub(super) fn scam_verdict(&self, m: &Mail) -> Option<Verdict> {
         // Of the sample data, only the made-up scams (`data::sample_scams`) have an id.
         let sample = self.is_demo() && m.header.message_id.is_empty();
-        if sample || self.in_drafts() || report_path().is_some() {
+        if sample || self.in_drafts() {
             return None;
         }
         let account = self.account_of(m).to_string();
@@ -457,7 +333,7 @@ impl Nimbra {
         header: &Header,
         warned: bool,
     ) -> Option<std::rc::Rc<LinkCheck>> {
-        if self.scam_own(account, header) || report_path().is_some() {
+        if self.scam_own(account, header) {
             return None;
         }
         let senders = self.scam_senders(account);
@@ -494,6 +370,21 @@ impl Nimbra {
         if let Some(row) = self.row_to_act_on(key, account, cx) {
             self.remove_thread(row, mail::Change::Spam, cx)
         }
+    }
+
+    /// A conversation is moved out of Spam, by Undo or Not spam: what `scam_to_spam` noted
+    /// of its sender no longer holds.
+    pub(super) fn scam_not_spam(&mut self, m: &Mail, cx: &mut Context<Self>) {
+        let account = self.account_of(m).to_string();
+        let address = match self.scam_message(&account, m) {
+            Some((header, ..)) if !header.from.address.is_empty() => header.from.address.clone(),
+            _ => m.sender_address.clone(),
+        };
+        if let Some(client) = self.client_for(Some(&account)) {
+            cx.background_spawn(async move { client.unreport_sender(&address) })
+                .detach();
+        }
+        *self.scam.borrow_mut() = Cache::default();
     }
 
     /// The warning under the subject (`scam_verdict`): a banner for a strong sign, a line

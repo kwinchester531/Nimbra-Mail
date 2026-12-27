@@ -5678,6 +5678,7 @@ fn a_fill_is_started_off_the_window_and_tended_once_it_runs() {
         // Started while a page loads: still held once taken in.
         n.loading_more = true;
         n.fills.remove(&account);
+        n.pause_fills(vec![account]);
         n.tend_fills(cx);
     });
     cx.run_until_parked();
@@ -5687,6 +5688,119 @@ fn a_fill_is_started_off_the_window_and_tended_once_it_runs() {
         n.loading_more = false;
         n.tend_fills(cx);
         assert!(!n.fills[&account].progress().paused, "no longer busy");
+    });
+}
+
+/// Though another account's server does not answer, and its fill goes on trying.
+#[test]
+fn what_a_fill_took_is_handed_back_once_it_is_done() {
+    use std::sync::atomic::Ordering;
+    for offline in [false, true] {
+        let (work, home) = (
+            server_with("me@work.example", "w1"),
+            server_with("me@home.example", "h1"),
+        );
+        home.offline.store(offline, Ordering::SeqCst);
+        // One the list does not show, so that only the fill waits for its messages.
+        work.add(Fake::thread(
+            "w2",
+            &["SENT"],
+            chrono::Utc::now().timestamp_millis(),
+        ));
+        let gate = work.gate_thread("w2");
+        let mut app = gpui::TestAppContext::single();
+        let (_one, ids, nimbra, cx) = launched_with(&mut app, &[work, home]);
+        cx.run_until_parked();
+        gate.wait_for(1);
+        let tick = |seconds: u64| {
+            cx.executor().advance_clock(Duration::from_secs(seconds));
+            cx.run_until_parked();
+        };
+        tick(2);
+        assert!(nimbra.read_with(cx, |n, _| n.downloading().is_some()));
+        gate.open();
+        // The fills run on threads of their own, by the real clock.
+        let started = std::time::Instant::now();
+        while !nimbra.read_with(cx, |n, _| {
+            let at = |id: &String| n.fills[id].progress();
+            at(&ids[0]).done && (at(&ids[1]).done || offline && at(&ids[1]).stalled.is_some())
+        }) {
+            assert!(started.elapsed() < Duration::from_secs(30), "they end");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Seen at the next tick, then left until the stores are quiet.
+        tick(2);
+        let asked = crate::memory::ASKED_HERE.get();
+        tick(10);
+        assert_eq!(crate::memory::ASKED_HERE.get(), asked, "offline: {offline}");
+        tick(6);
+        assert_eq!(
+            crate::memory::ASKED_HERE.get(),
+            asked + 1,
+            "offline: {offline}"
+        );
+        // Once: not again at each try of the one that waits.
+        tick(60);
+        assert_eq!(
+            crate::memory::ASKED_HERE.get(),
+            asked + 1,
+            "offline: {offline}"
+        );
+    }
+}
+
+#[test]
+fn only_the_fill_of_the_account_that_is_busy_waits() {
+    let (work, home) = (
+        server_with("me@work.example", "w1"),
+        server_with("me@home.example", "h1"),
+    );
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[work, home]);
+    cx.run_until_parked();
+    let paused = |n: &Nimbra| [0, 1].map(|at: usize| n.fills[&ids[at]].progress().paused);
+    let client = Fake::new("me@home.example") as Arc<mail::Client>;
+    let mail = QueuedMail {
+        draft_id: None,
+        outgoing: mail::Outgoing::default(),
+    };
+    let job = Job::new(ids[1].clone(), 1, client, None, mail).unwrap();
+    nimbra.update(cx, |n, cx| {
+        assert_eq!(paused(n), [false, false]);
+        // A page of the first account's mail is loading.
+        n.loading_more = true;
+        n.pause_fills(vec![ids[0].clone()]);
+        assert_eq!(paused(n), [true, false]);
+        n.tend_fills(cx);
+        assert_eq!(paused(n), [true, false]);
+        n.loading_more = false;
+        // A message of the second's is on its way.
+        n.sends.push(job);
+        n.tend_fills(cx);
+        assert_eq!(paused(n), [false, true]);
+        n.sends.clear();
+        n.tend_fills(cx);
+        assert_eq!(paused(n), [false, false]);
+    });
+}
+
+#[test]
+fn the_fills_start_though_the_first_check_fails() {
+    use std::sync::atomic::Ordering;
+    let (work, home) = (
+        server_with("me@work.example", "w1"),
+        server_with("me@home.example", "h1"),
+    );
+    work.offline.store(true, Ordering::SeqCst);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[work, home]);
+    cx.run_until_parked();
+    nimbra.read_with(cx, |n, _| {
+        assert_eq!(
+            n.account_id, ids[0],
+            "the one that does not answer is shown"
+        );
+        assert!(n.fills.contains_key(&ids[1]), "the other's mail comes");
     });
 }
 

@@ -223,3 +223,6 @@ compose-templates-too-large = Zu groß für eine Vorlage. Entferne ein Bild und 
 compose-templates-full = Du kannst höchstens { $n } Vorlagen haben. Lösche eine in Einstellungen › Verfassen.
 compose-templates-no-room = Für weitere Vorlagen ist kein Platz mehr. Lösche eine in Einstellungen › Verfassen.
 compose-templates-taken = Eine andere Vorlage hat schon diesen Namen.
+scam-reply-note = Diese Nachricht wurde von { $name } <{ $address }> gesendet, aber Antworten gehen an { $reply }, eine Adresse, an die du noch nie geschrieben hast.
+scam-reply-warned = Die E-Mail, auf die du antwortest, könnte Betrug sein. Deine Antwort ginge an { $reply }, eine Adresse, an die du noch nie geschrieben hast, nicht an { $address }.
+scam-reply-instead = Stattdessen an { $address } antworten

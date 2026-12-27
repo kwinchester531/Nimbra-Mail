@@ -246,6 +246,12 @@ impl Nimbra {
                         .px(dp(TITLE_PAD.0))
                         .py(dp(TITLE_PAD.1))
                         .rounded(dp(TITLE_RADIUS))
+                        .relative()
+                        .child(super::sidebar_docks::note_top(
+                            key,
+                            self.sidebar_tops.clone(),
+                            self.sidebar_scroll.clone(),
+                        ))
                         .child(
                             overline(label, t.text3)
                                 .group_hover("section", move |s| s.text_color(bright)),
@@ -271,7 +277,7 @@ impl Nimbra {
     }
 
     /// The title of the labels' `section`, taking one of them dropped there back to the top.
-    fn unnest_on(
+    pub(super) fn unnest_on(
         &self,
         title: Stateful<Div>,
         section: &'static str,
@@ -546,8 +552,9 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         let pointer = event.event.position;
+        let (scroll, zoom) = (&self.sidebar_scroll, crate::ui::zoom());
         let scrolls = event.bounds.contains(&pointer)
-            && crate::edge_scroll::scrolls(&self.sidebar_scroll, pointer.y, crate::ui::zoom());
+            && crate::edge_scroll::scrolls(scroll, self.undocked_view(), pointer.y, zoom);
         if !scrolls {
             self.sidebar_edge = None;
         } else if self.sidebar_edge.is_none() {
@@ -564,11 +571,17 @@ impl Nimbra {
     /// (`SIDEBAR_FADE` screen points, which don't zoom; at the bottom only over the Space
     /// switcher), and never nearer than its first item (the search field) and last row rest
     /// with the sidebar at its ends. Within a fade of an end it goes all the way there
-    /// (`side_scroll::revealed_clear`), where that fade is gone.
-    pub(super) fn sidebar_margins(&self) -> (f32, f32) {
+    /// (`side_scroll::revealed_clear`), where that fade is gone. Clear of the section titles
+    /// that may dock there with `row` in view, too (`docked_around`).
+    pub(super) fn sidebar_margins(&self, row: &SidebarRow) -> (f32, f32) {
         let fade = SIDEBAR_FADE / crate::ui::zoom();
-        let bottom = if self.band_shown() { fade } else { 0. };
-        (fade.max(search_clear()), bottom.max(SIDEBAR_END))
+        let (above, below) = self.docked_around(row);
+        let bottom = if self.band_shown() || below > 0. {
+            below + fade
+        } else {
+            0.
+        };
+        ((above + fade).max(search_clear()), bottom.max(SIDEBAR_END))
     }
 
     /// As the sidebar is drawn: a step of its scroll, while something is held near its edge
@@ -579,12 +592,13 @@ impl Nimbra {
         };
         let (now, pointer) = (std::time::Instant::now(), window.mouse_position());
         let zoom = crate::ui::zoom();
-        let moved = crate::edge_scroll::step(&self.sidebar_scroll, pointer.y, zoom, now - edge.at);
+        let (scroll, view) = (&self.sidebar_scroll, self.undocked_view());
+        let moved = crate::edge_scroll::step(scroll, view, pointer.y, zoom, now - edge.at);
         if edge.own {
             crate::glide::scrolled(moved, pointer);
         }
         // At the list's end it is over, until the pointer moves again.
-        if crate::edge_scroll::scrolls(&self.sidebar_scroll, pointer.y, zoom) {
+        if crate::edge_scroll::scrolls(scroll, self.undocked_view(), pointer.y, zoom) {
             self.sidebar_edge = Some(EdgeScroll { at: now, ..edge });
             self.sidebar_frame(window);
         }
@@ -1639,7 +1653,7 @@ impl Nimbra {
                     reveal(
                         self.sidebar_scroll.clone(),
                         self.reveal_cursor.clone(),
-                        self.sidebar_margins(),
+                        self.sidebar_margins(&SidebarRow::Search),
                     )
                     .top(px(-1.))
                     .bottom(px(-1.)),
@@ -2499,6 +2513,22 @@ impl Nimbra {
             .child(tree)
             .child(div().flex_1());
 
+        let titles = bar
+            .titles()
+            .into_iter()
+            .map(|key| {
+                let title = match key {
+                    "accounts" => t!("sidebar-section-accounts"),
+                    "split" => t!("sidebar-section-split"),
+                    "labels" if say_folder => t!("sidebar-section-folders"),
+                    "tags" if !proton => t!("sidebar-section-tags"),
+                    "labels" | "tags" => t!("sidebar-section-labels"),
+                    "shared" => t!("sidebar-section-shared"),
+                    _ => t!("sidebar-section-mailbox"),
+                };
+                (key, title)
+            })
+            .collect();
         let page = div()
             .relative()
             .flex()
@@ -2510,38 +2540,9 @@ impl Nimbra {
                 if self.in_empty_space() {
                     d.child(self.empty_space_view(t))
                 } else {
-                    d.child(scrolled)
+                    d.child(self.docked(t, scrolled, titles, cx))
                 }
             })
-            .child(crate::erase::fade(
-                SIDEBAR_FADE,
-                SIDEBAR_CLEAR,
-                t.sidebar,
-                self.sidebar_scroll.clone(),
-            ))
-            // Over the Space switcher, which has no line above it as the footer has: the rows
-            // still below fade out at its top edge, as they do at the top.
-            .when(self.band_shown(), |d| {
-                d.child(crate::erase::fade_at(
-                    crate::erase::Edge::Bottom,
-                    SIDEBAR_FADE,
-                    SIDEBAR_CLEAR,
-                    t.sidebar,
-                    self.sidebar_scroll.clone(),
-                ))
-            });
-        // The desktop picture on both fades too (`wallpaper_windows`).
-        #[cfg(target_os = "windows")]
-        let page = {
-            use crate::erase::Edge;
-            let glass = |edge| {
-                let scroll = self.sidebar_scroll.clone();
-                crate::wallpaper_windows::fade(edge, SIDEBAR_FADE, SIDEBAR_CLEAR, scroll)
-            };
-            page.children(glass(Edge::Top))
-                .when(self.band_shown(), |d| d.children(glass(Edge::Bottom)))
-        };
-        let page = page
             .child(crate::scrollbars::bar(t, &self.sidebar_scroll))
             .into_any_element();
         (page, cursor)
@@ -3072,7 +3073,7 @@ impl Nimbra {
                     .on_mouse_down(MouseButton::Left, drag_or_zoom),
             )
             .child(page)
-            // The switcher, between the rows and the footer: with two Spaces or more, and
+            // The switcher, between the rows and the footer: with Spaces, and
             // before there are any unless hidden (Home and +).
             .children(self.space_switcher(t, cx))
             .child(footer)
@@ -3397,6 +3398,25 @@ pub(super) fn folding_row(
             d.h(dp(height * shown)).opacity(shown.powi(3))
         })
         .into_any_element()
+}
+
+/// The ground behind a folding section's heading, fading as its rows do (`folding_row`)
+/// while they fold (`moving`, the fold's id).
+pub(super) fn folding_ground(
+    ground: Div,
+    moving: Option<(&'static str, usize)>,
+    open: bool,
+) -> AnyElement {
+    match moving {
+        Some(id) => ground
+            .with_animation(id, Animation::new(FOLD), move |d, delta| {
+                let eased = super::reading::ease_in_out(delta);
+                let shown = if open { eased } else { 1. - eased };
+                d.opacity(shown.powi(3))
+            })
+            .into_any_element(),
+        None => ground.into_any_element(),
+    }
 }
 
 /// The arrow after a section's title or a label with labels inside: down when open,

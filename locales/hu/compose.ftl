@@ -223,3 +223,6 @@ compose-templates-too-large = Túl nagy egy sablonhoz. Vegyen ki egy képet, és
 compose-templates-full = Legfeljebb { $n } sablonja lehet. Töröljön egyet a Beállítások › Írás részben.
 compose-templates-no-room = Nincs több hely a sablonoknak. Töröljön egyet itt: Beállítások › Írás.
 compose-templates-taken = Már van másik sablon ezzel a névvel.
+scam-reply-note = Ezt az üzenetet { $name } <{ $address }> küldte, de a válaszok ide mennek: { $reply }. Erre a címre még soha nem írt.
+scam-reply-warned = Az e-mail, amelyre válaszol, csalás lehet. A válasza nem ide menne: { $address }, hanem ide: { $reply }. Erre a címre még soha nem írt.
+scam-reply-instead = Válasz inkább ide: { $address }
