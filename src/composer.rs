@@ -128,6 +128,9 @@ pub(super) struct Composer {
     /// its sender, and where it asks replies to go. Said above the buttons while that
     /// address is in To, with a button to reply to the sender instead.
     pub(super) reply_note: Option<(mail::Person, String)>,
+    /// That message is warned about in red (`scam`): its sender is no better to reply to,
+    /// so there is no such button.
+    pub(super) reply_warned: bool,
     /// Put the keyboard in the message body once the editor shows it.
     pub(super) focus_body: bool,
     pub(super) subject: Entity<TextInput>,
@@ -1464,6 +1467,7 @@ impl Nimbra {
             forgot: None,
             attach_checked: false,
             reply_note: None,
+            reply_warned: false,
             focus_body: false,
             subject,
             lines: vec![line],
@@ -4644,6 +4648,15 @@ impl Nimbra {
         composer.reply_note = nimbra_core::scam::replies_elsewhere(&input, &senders)
             .filter(|_| !self.in_drafts() && !super::scam_card::reporting())
             .map(|address| (source.header.from.clone(), address));
+        composer.reply_warned = composer.reply_note.is_some() && {
+            let input = nimbra_core::scam::Input {
+                subject: &source.subject,
+                html: source.html.as_deref(),
+                ..nimbra_core::scam::Input::of_header(&source.header, &source.body)
+            };
+            nimbra_core::scam::check(&input, &senders)
+                .is_some_and(|v| v.level == nimbra_core::scam::Level::Strong)
+        };
     }
 
     /// The reply goes to its message's sender (`to`) in place of where the message asked
@@ -8161,15 +8174,21 @@ impl Nimbra {
                     );
                     let instead = t!("scam-reply-instead", address = sender.address.as_str());
                     let to = sender.address.clone();
-                    let buttons = div().flex().pt(dp(10.)).child(
-                        button(t, ButtonKind::Secondary, &instead, None)
-                            .id("reply-note-sender")
-                            .a11y_button(instead.clone())
-                            .press_soft()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.reply_to_sender_instead(&to, cx)
-                            })),
-                    );
+                    let buttons = (!composer.reply_warned).then(|| {
+                        div()
+                            .flex()
+                            .pt(dp(10.))
+                            .child(
+                                button(t, ButtonKind::Secondary, &instead, None)
+                                    .id("reply-note-sender")
+                                    .a11y_button(instead.clone())
+                                    .press_soft()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.reply_to_sender_instead(&to, cx)
+                                    })),
+                            )
+                            .into_any_element()
+                    });
                     d.child(
                         div()
                             .flex()
@@ -8186,7 +8205,7 @@ impl Nimbra {
                                     .child(crate::ui::warning_callout(
                                         t,
                                         &said,
-                                        Some(buttons.into_any_element()),
+                                        buttons,
                                     )),
                             ),
                     )
