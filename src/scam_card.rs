@@ -16,6 +16,9 @@ use super::*;
 /// only as mail arrives, and asking copies them.
 const SENDERS_FOR: Duration = Duration::from_secs(30);
 
+/// The most conversations whose result is kept (`Cache::verdicts`).
+const MOST_VERDICTS: usize = 2_000;
+
 /// Whether this build writes the count-only report (`start_report`) beside the app
 /// itself, as `scam-report.txt`, in place of showing warnings: a build to try the checks on
 /// real mail before anyone sees one.
@@ -49,9 +52,9 @@ pub(super) fn reporting() -> bool {
 /// is in.
 const REPORT_AFTER: Duration = Duration::from_secs(90);
 
-/// A while after launch, once: teaches each account's history of senders from the mail
-/// already kept on this computer (genuine senders, and who the user wrote to in Sent), as it
-/// otherwise learns only from mail as it arrives or opens. Then, with the report asked for
+/// A while after launch: teaches each account's history of senders from the mail already kept
+/// on this computer (genuine senders, and who the user wrote to in Sent), once for each
+/// account, as it otherwise learns only from mail as it arrives or opens. Then, with the report asked for
 /// (`report_path`), writes what the checks would say of that mail (`scam::report`): before
 /// any warning shows, to find false alarms. Nothing leaves the computer.
 pub(super) fn start_report(cx: &mut Context<Nimbra>) {
@@ -77,11 +80,11 @@ pub(super) fn start_report(cx: &mut Context<Nimbra>) {
                 let mut learnt = Vec::new();
                 for (account, db, client, own) in jobs {
                     let views = [View::Inbox, View::Done, View::AllMail];
-                    if let Ok(heard) = scam::kept_senders(&db, &views, 50_000) {
-                        client.hear_senders(&heard);
-                    }
-                    if let Ok(wrote) = scam::kept_recipients(&db, &own, &views, 50_000) {
-                        client.wrote_to(&wrote);
+                    if !client.senders().learnt_kept()
+                        && let Ok(heard) = scam::kept_senders(&db, &views, 50_000)
+                        && let Ok(wrote) = scam::kept_recipients(&db, &own, &views, 50_000)
+                    {
+                        client.learn_kept(&heard, &wrote);
                     }
                     learnt.push((account, db, client.senders(), own));
                 }
@@ -336,6 +339,13 @@ impl Nimbra {
                 .map(|client| client.senders())
                 .unwrap_or_default(),
         );
+        // The same as before, most often: what was found with them still holds.
+        if let Some((at, before)) = cache.senders.get_mut(account)
+            && *before == senders
+        {
+            *at = Instant::now();
+            return before.clone();
+        }
         let prefix = format!("{account}/");
         cache.verdicts.retain(|key, _| !key.starts_with(&prefix));
         cache
@@ -426,7 +436,12 @@ impl Nimbra {
                     scam::check(&input, &senders)
                 })
         };
-        self.scam.borrow_mut().verdicts.insert(key, found.clone());
+        let verdicts = &mut self.scam.borrow_mut().verdicts;
+        // More than are drawn again soon: a long scroll never piles them up.
+        if verdicts.len() >= MOST_VERDICTS {
+            verdicts.clear();
+        }
+        verdicts.insert(key, found.clone());
         found
     }
 
