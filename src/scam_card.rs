@@ -487,7 +487,7 @@ impl Nimbra {
         let verdict = self.scam_verdict(m)?;
         let reasons: Vec<SharedString> = verdict.signs.iter().map(reason).collect();
         if verdict.level == Level::Quiet {
-            let line: SharedString = reasons.join(" ").into();
+            let line: SharedString = format!("{} {}", t!("scam-careful"), reasons.join(" ")).into();
             return Some(
                 div().child(
                     div()
