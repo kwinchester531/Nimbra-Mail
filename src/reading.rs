@@ -370,13 +370,7 @@ pub(super) fn open_mail_link(
     if crate::integration::mailto_from_mail(link, from, here) {
         return;
     }
-    let warning = allowed.and_then(|check| {
-        if check.warned {
-            nimbra_core::scam::link_warning(shown, link, &check.allowed)
-        } else {
-            nimbra_core::scam::link_imitation(shown, link, &check.allowed)
-        }
-    });
+    let warning = allowed.and_then(|check| check.warning(shown, link));
     let Some((shown, opens)) = warning else {
         cx.open_url(link);
         return;
@@ -2653,6 +2647,11 @@ impl Nimbra {
                 .iter()
                 .filter_map(|span| Some((span.range.clone(), span.link.clone()?)))
                 .collect();
+            // Each link's text, for the warning when it shows one site and opens another.
+            let texts: Vec<String> = links
+                .iter()
+                .map(|(range, _)| super::scam_card::whole_link(block, range))
+                .collect();
             let spoken_links = if !links.is_empty() && listening() {
                 spoken(std::slice::from_ref(block))
             } else {
@@ -2676,11 +2675,6 @@ impl Nimbra {
             }
             // Links open in the system browser; only http, https and mailto get this far.
             let (ranges, urls): (Vec<_>, Vec<_>) = links.iter().cloned().unzip();
-            // Each link's text, for the warning when it shows one site and opens another.
-            let texts: Vec<String> = ranges
-                .iter()
-                .map(|r| words.get(r.clone()).unwrap_or_default().trim().to_string())
-                .collect();
             let account = account.to_string();
             let allowed = allowed.clone();
             // Each link is a stop for the keyboard of its own (`reader_keys`), which Return
@@ -2700,7 +2694,7 @@ impl Nimbra {
                                 .unwrap_or(link.as_str());
                             let label: String = label.chars().take(300).collect();
                             let (link, account) = (link.clone(), account.clone());
-                            let shown = label.clone();
+                            let shown = texts.get(k).cloned().unwrap_or_default();
                             super::reader_keys::link_stop(
                                 stops,
                                 gpui::ElementId::NamedChild(

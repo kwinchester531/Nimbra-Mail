@@ -53,6 +53,7 @@ pub(crate) use add_account::link_bindings as account_link_bindings;
 
 #[path = "settings_keys.rs"]
 mod settings_keys;
+pub(crate) use keyboard_menus::focus_ring;
 pub(crate) use settings_keys::bindings as settings_key_bindings;
 pub(crate) use settings_keys::paint_ring;
 

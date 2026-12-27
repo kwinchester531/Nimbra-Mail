@@ -1,7 +1,8 @@
 //! A question asked with `Window::prompt`, drawn as the app's own dialogs on Windows and
 //! Linux: Linux has none of its own, and GPUI's stand-in there looks like nothing else in
 //! Nimbra. A Mac keeps its own alert. The first answer is the safe one: what
-//! Return, Escape and a click beside the dialog give. The buttons are a confirmation's
+//! Return, Escape and a click beside the dialog give. Tab and the arrows move to the others,
+//! which Return and Space then give. The buttons are a confirmation's
 //! (`Nimbra::confirm_view`).
 
 use gpui::{
@@ -19,7 +20,8 @@ struct Question {
     title: SharedString,
     detail: Option<SharedString>,
     answers: Vec<SharedString>,
-    focus: FocusHandle,
+    /// The buttons', in the answers' order: the first has the keyboard as it opens.
+    focus: Vec<FocusHandle>,
     _keys: gpui::Subscription,
 }
 
@@ -44,7 +46,7 @@ pub fn ask(
         title: title.to_string().into(),
         detail: detail.map(|detail| detail.to_string().into()),
         answers: answers.iter().map(|a| a.label().clone()).collect(),
-        focus: cx.focus_handle(),
+        focus: answers.iter().map(|_| cx.focus_handle()).collect(),
         // Every key is the question's, heard before the window's shortcuts: GPUI draws it
         // inside the window's own key contexts, so `E` would archive the mail behind it.
         _keys: {
@@ -55,20 +57,49 @@ pub fn ask(
                 }
                 cx.stop_propagation();
                 let keys = &event.keystroke;
-                if !keys.modifiers.modified() && matches!(keys.key.as_str(), "enter" | "escape") {
-                    this.update(cx, |_, cx| cx.emit(PromptResponse(0))).ok();
+                let (shift, held) = (keys.modifiers.shift, keys.modifiers);
+                if held.control || held.alt || held.platform || held.function {
+                    return;
                 }
+                this.update(cx, |this, cx| match (keys.key.as_str(), shift) {
+                    ("escape", false) => cx.emit(PromptResponse(0)),
+                    ("enter" | "space", false) => cx.emit(PromptResponse(this.on(window))),
+                    ("tab", false) | ("right" | "down", false) => this.step(1, window, cx),
+                    ("tab", true) | ("left" | "up", false) => {
+                        this.step(this.focus.len().saturating_sub(1), window, cx)
+                    }
+                    _ => {}
+                })
+                .ok();
             })
         },
     });
     handle.with_view(view, window, cx)
 }
 
+impl Question {
+    /// The answer the keyboard is on: the safe one until it moves.
+    fn on(&self, window: &Window) -> usize {
+        let on = self.focus.iter().position(|f| f.is_focused(window));
+        on.unwrap_or(0)
+    }
+
+    /// Moves the keyboard `by` answers on, round to the first after the last.
+    fn step(&mut self, by: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let next = (self.on(window) + by) % self.focus.len().max(1);
+        if let Some(focus) = self.focus.get(next) {
+            crate::ui::set_keyboard_focus(true);
+            window.focus(focus, cx);
+            cx.notify();
+        }
+    }
+}
+
 impl EventEmitter<PromptResponse> for Question {}
 
 impl Focusable for Question {
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+        self.focus[0].clone()
     }
 }
 
@@ -84,7 +115,10 @@ impl Render for Question {
                 ButtonKind::Secondary
             };
             button(&t, kind, label, safe.then_some("esc"))
+                .relative()
                 .id(("question", ix))
+                .track_focus(&self.focus[ix])
+                .child(crate::app::focus_ring(self.focus[ix].clone(), 9., t.violet))
                 .a11y_button(label.clone())
                 .press_soft()
                 .when(!safe, |d| d.text_color(t.rose))
@@ -93,7 +127,6 @@ impl Render for Question {
         });
         div()
             .id("question-scrim")
-            .track_focus(&self.focus)
             .size_full()
             .flex()
             .items_center()

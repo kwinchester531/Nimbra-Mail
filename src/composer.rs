@@ -4649,7 +4649,27 @@ impl Nimbra {
             .filter(|_| !self.in_drafts())
             .map(|address| (source.header.from.clone(), address));
         composer.reply_warned = composer.reply_note.is_some() && {
+            // As the reader checks it: one the user answered before is less of a stranger.
+            let id = &source.header.message_id;
+            let headers = |m: &Mail| {
+                let earlier = m.earlier.iter().map(|e| e.header.clone());
+                std::iter::once(m.header.clone())
+                    .chain(earlier)
+                    .collect::<Vec<_>>()
+            };
+            let thread = self
+                .mails
+                .iter()
+                .find(|m| {
+                    let mut ids =
+                        std::iter::once(&m.header).chain(m.earlier.iter().map(|e| &e.header));
+                    !id.is_empty() && ids.any(|h| h.message_id == *id)
+                })
+                .map(headers)
+                .unwrap_or_default();
+            let mine = thread.iter().filter(|h| self.scam_own(&account, h));
             let input = nimbra_core::scam::Input {
+                answered: nimbra_core::scam::answered(&source.header.from.address, mine),
                 subject: &source.subject,
                 html: source.html.as_deref(),
                 ..nimbra_core::scam::Input::of_header(&source.header, &source.body)

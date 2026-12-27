@@ -106,7 +106,7 @@ fn design(at: gpui::Point<Pixels>) -> (f32, f32) {
 /// Laid over a control whose focus is `focus`: the focus ring Settings' controls and the
 /// reader's stops have (`paint_ring`, corners `radius`), while it has the focus a key moved
 /// to it. The composer's rows of buttons and the label sheet use it.
-pub(super) fn focus_ring(
+pub(crate) fn focus_ring(
     focus: gpui::FocusHandle,
     radius: f32,
     color: gpui::Hsla,

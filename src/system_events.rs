@@ -752,12 +752,17 @@ impl Nimbra {
         });
         let (text, allowed, account) = match open {
             Some((mail, account)) => {
-                let found = super::scam_card::link_text(&mail, &link);
+                // The page says only where the link goes: of several links there, the one
+                // whose text would ask.
                 let warned = self.scam_verdict(&mail).is_some();
-                let allowed = found
-                    .as_ref()
-                    .and_then(|(header, _)| self.link_allowances(&account, header, warned));
-                let text = found.map(|(_, text)| text).unwrap_or_default();
+                let mut texts = super::scam_card::link_texts(&mail, &link)
+                    .into_iter()
+                    .map(|(header, text)| (text, self.link_allowances(&account, header, warned)));
+                let asks = texts.find(|(text, allowed)| {
+                    let check = allowed.as_deref();
+                    check.is_some_and(|check| check.warning(text, &link).is_some())
+                });
+                let (text, allowed) = asks.unwrap_or_default();
                 (text, allowed, account)
             }
             None => (String::new(), None, account.unwrap_or_default()),

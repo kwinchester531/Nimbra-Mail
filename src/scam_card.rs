@@ -76,7 +76,16 @@ pub(super) fn start_learning(cx: &mut Context<Nimbra>) {
 #[derive(Default)]
 pub(super) struct Cache {
     senders: HashMap<String, (Instant, std::rc::Rc<scam::Senders>)>,
-    verdicts: HashMap<String, Option<Verdict>>,
+    verdicts: HashMap<String, Option<Found>>,
+}
+
+/// What the checks found in a conversation.
+#[derive(Clone)]
+struct Found {
+    verdict: Verdict,
+    /// Trusting its sender takes the red warning away: not with a disguised file, nor for
+    /// a message that isn't from the sender it names.
+    trust_helps: bool,
 }
 
 /// The reason a sign gives, in the reader's words.
@@ -154,9 +163,36 @@ fn company(verdict: &Verdict) -> Option<String> {
     })
 }
 
-/// The message of `mail` with a link to `href` in its text, and that link's text: what a
-/// click in its web view is checked by. Addresses are compared as the web view writes them.
-pub(super) fn link_text<'a>(mail: &'a Mail, href: &str) -> Option<(&'a Header, String)> {
+/// The whole text of the link that the piece `range` of `block` is in: a link with bold
+/// letters in it is several spans, and none of them alone may read as the address shown.
+pub(super) fn whole_link(block: &Block, range: &std::ops::Range<usize>) -> String {
+    let Some(at) = block.spans.iter().position(|span| span.range == *range) else {
+        return String::new();
+    };
+    let link = &block.spans[at].link;
+    let joined = |a: &rich::Span, b: &rich::Span| a.range.end == b.range.start && b.link == *link;
+    let mut first = at;
+    while first > 0
+        && block.spans[first - 1].link == *link
+        && joined(&block.spans[first - 1], &block.spans[first])
+    {
+        first -= 1;
+    }
+    let mut last = at;
+    while let Some(next) = block.spans.get(last + 1)
+        && joined(&block.spans[last], next)
+    {
+        last += 1;
+    }
+    let whole = block.spans[first].range.start..block.spans[last].range.end;
+    let text = block.text.get(whole).unwrap_or_default();
+    text.trim().to_string()
+}
+
+/// The links to `href` in the text of `mail`, each with its message and its text: what a
+/// click in its web view is checked by, which says only where the link goes. Addresses are
+/// compared as the web view writes them.
+pub(super) fn link_texts<'a>(mail: &'a Mail, href: &str) -> Vec<(&'a Header, String)> {
     let normal = |link: &str| {
         url::Url::parse(link.trim())
             .map(|u| u.to_string())
@@ -165,17 +201,11 @@ pub(super) fn link_text<'a>(mail: &'a Mail, href: &str) -> Option<(&'a Header, S
     let wanted = normal(href);
     std::iter::once((&mail.header, &mail.body[..]))
         .chain(mail.earlier.iter().map(|e| (&e.header, &e.blocks[..])))
-        .find_map(|(header, blocks)| {
-            blocks.iter().find_map(|block| {
-                block.spans.iter().find_map(|span| {
-                    let link = span.link.as_deref()?;
-                    (normal(link) == wanted).then(|| {
-                        let text = block.text.get(span.range.clone()).unwrap_or_default();
-                        (header, text.trim().to_string())
-                    })
-                })
-            })
-        })
+        .flat_map(|(header, blocks)| blocks.iter().map(move |block| (header, block)))
+        .flat_map(|(header, block)| block.spans.iter().map(move |span| (header, block, span)))
+        .filter(|(_, _, span)| span.link.as_deref().is_some_and(|l| normal(l) == wanted))
+        .map(|(header, block, span)| (header, whole_link(block, &span.range)))
+        .collect()
 }
 
 /// What a click on a link in a message is checked against: the sites it may open without
@@ -184,6 +214,17 @@ pub(super) fn link_text<'a>(mail: &'a Mail, href: &str) -> Option<(&'a Header, S
 pub(super) struct LinkCheck {
     pub(super) allowed: Vec<String>,
     pub(super) warned: bool,
+}
+
+impl LinkCheck {
+    /// The site a link's text (`shown`) names and the one it opens, when to ask first.
+    pub(super) fn warning(&self, shown: &str, link: &str) -> Option<(String, String)> {
+        if self.warned {
+            scam::link_warning(shown, link, &self.allowed)
+        } else {
+            scam::link_imitation(shown, link, &self.allowed)
+        }
+    }
 }
 
 /// A shield on a light red circle, in place of a warned sender's picture.
@@ -200,6 +241,20 @@ pub(super) fn shield_face(t: &Theme, size: f32) -> AnyElement {
         .into_any_element()
 }
 
+/// What the checks find in `input`, and whether trusting its sender would help.
+fn found(input: &scam::Input, senders: &scam::Senders) -> Option<Found> {
+    let verdict = scam::check(input, senders)?;
+    let trust_helps = verdict.level == Level::Strong && {
+        let mut trusting = senders.clone();
+        trusting.trust(&input.from.address);
+        scam::check(input, &trusting).is_none_or(|v| v.level != Level::Strong)
+    };
+    Some(Found {
+        verdict,
+        trust_helps,
+    })
+}
+
 impl Nimbra {
     /// An account's senders (`scam::Senders`), asked for again once `SENDERS_FOR` has passed;
     /// what the checks found is worked out anew then.
@@ -210,11 +265,11 @@ impl Nimbra {
         {
             return senders.clone();
         }
-        let senders = std::rc::Rc::new(
-            self.client_for(Some(account))
-                .map(|client| client.senders())
-                .unwrap_or_default(),
-        );
+        // Not connected yet: asked for again at the next draw.
+        let Some(client) = self.client_for(Some(account)) else {
+            return Default::default();
+        };
+        let senders = std::rc::Rc::new(client.senders());
         // The same as before, most often: what was found with them still holds.
         if let Some((at, before)) = cache.senders.get_mut(account)
             && *before == senders
@@ -231,15 +286,16 @@ impl Nimbra {
     }
 
     /// Whether the account wrote a message from `header`: its own copy, or from one of its
-    /// addresses.
-    fn scam_own(&self, account: &str, header: &Header) -> bool {
+    /// addresses, unless it failed the checks: anyone can put the user's address in From.
+    pub(super) fn scam_own(&self, account: &str, header: &Header) -> bool {
         let from = header.from.address.trim();
         header.own_copy
             || header.draft
-            || self.account_ref(account).is_some_and(|a| a.owns(from))
-            || self
-                .email_of(account)
-                .is_some_and(|me| from.eq_ignore_ascii_case(&me))
+            || (header.authenticity != mail::Authenticity::Fail
+                && (self.account_ref(account).is_some_and(|a| a.owns(from))
+                    || self
+                        .email_of(account)
+                        .is_some_and(|me| from.eq_ignore_ascii_case(&me))))
     }
 
     /// The message of a conversation the checks read: its latest one the user didn't write
@@ -263,17 +319,33 @@ impl Nimbra {
     /// a row whose messages aren't read yet, from what the list knows of its sender. None
     /// for the account's own mail, Drafts and sample data.
     pub(super) fn scam_verdict(&self, m: &Mail) -> Option<Verdict> {
-        if self.is_demo() || self.in_drafts() {
+        self.scam_found(m).map(|found| found.verdict)
+    }
+
+    fn scam_found(&self, m: &Mail) -> Option<Found> {
+        // A row of Drafts names who the draft is for. Another window's mail is still checked.
+        if self.is_demo() || (self.in_drafts() && self.mails.iter().any(|row| row.id == m.id)) {
             return None;
         }
         let account = self.account_of(m).to_string();
         let senders = self.scam_senders(&account);
-        let row_only = !m.loaded || m.header.message_id.is_empty();
+        let row_only = !m.loaded;
+        let id = m.id.as_deref().unwrap_or_default();
+        // With what a new message in the conversation changes. A Message-ID may be missing,
+        // or another message's: it is the sender's to write.
         let key = if row_only {
-            format!("{account}/row/{}", m.id.as_deref().unwrap_or_default())
+            let from = &m.sender_address;
+            format!("{account}/row/{id}/{from}/{:?}", m.authenticity)
         } else {
-            let latest = m.header.message_id.as_str();
-            format!("{account}/{latest}/{}/{}", m.body.len(), m.earlier.len())
+            let (header, html) = (&m.header, m.html.as_ref().map_or(0, |html| html.len()));
+            format!(
+                "{account}/{id}/{}/{}/{}/{}/{html}/{}",
+                header.message_id,
+                header.key,
+                header.from.address,
+                m.body.len(),
+                m.earlier.len()
+            )
         };
         if let Some(found) = self.scam.borrow().verdicts.get(&key) {
             return found.clone();
@@ -295,7 +367,7 @@ impl Nimbra {
                     subject: &m.subject,
                     ..scam::Input::of_header(&header, &[])
                 };
-                scam::check(&input, &senders)
+                found(&input, &senders)
             }
         } else {
             self.scam_message(&account, m)
@@ -309,7 +381,7 @@ impl Nimbra {
                         html,
                         ..scam::Input::of_header(header, blocks)
                     };
-                    scam::check(&input, &senders)
+                    found(&input, &senders)
                 })
         };
         let verdicts = &mut self.scam.borrow_mut().verdicts;
@@ -340,11 +412,21 @@ impl Nimbra {
     /// Trusts the warned message's sender from now on, and draws again without the warning
     /// once that is kept.
     fn trust_sender(&mut self, address: String, account: &str, cx: &mut Context<Self>) {
+        self.tell_scam(account, cx, move |client| client.trust_sender(&address));
+    }
+
+    /// Has the account note something of a sender (`tell`), and checks anew once it is kept.
+    fn tell_scam(
+        &self,
+        account: &str,
+        cx: &mut Context<Self>,
+        tell: impl FnOnce(&mail::Client) + Send + 'static,
+    ) {
         let Some(client) = self.client_for(Some(account)) else {
             return;
         };
         cx.spawn(async move |this, cx| {
-            cx.background_spawn(async move { client.trust_sender(&address) })
+            cx.background_spawn(async move { tell(client.as_ref()) })
                 .await;
             this.update(cx, |this, cx| {
                 *this.scam.borrow_mut() = Cache::default();
@@ -355,17 +437,37 @@ impl Nimbra {
         .detach();
     }
 
-    /// Moves the warned message to Spam, after which its sender's domain never counts
-    /// as one the user knows.
-    fn scam_to_spam(&mut self, address: String, key: &str, account: &str, cx: &mut Context<Self>) {
-        if let Some(client) = self.client_for(Some(account)) {
-            cx.background_spawn(async move { client.report_sender(&address) })
-                .detach();
+    /// Whether the warned conversation can go to Spam: not from Spam itself, Trash or a file.
+    pub(super) fn scam_can_spam(&self, m: &Mail) -> bool {
+        let spam = Some(mail::Change::Spam);
+        let account = self.account_of(m);
+        let listed = self.row_of(&message_window::key_of(m), account).is_some();
+        !crate::eml_files::is_file_mail(m)
+            && self.spam_change_of(m) == spam
+            && (!listed || self.spam_change() == spam)
+    }
+
+    /// Moves the warned conversation `m` to Spam, by its id where the list doesn't have it
+    /// (a message window's), after which its sender's domain never counts as one the user
+    /// knows. Whether it moved: a sender is reported only with their message.
+    fn scam_to_spam(
+        &mut self,
+        (address, authenticity): (String, mail::Authenticity),
+        m: &Mail,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let account = self.account_of(m).to_string();
+        let change = mail::Change::Spam;
+        let row = self.row_of(&message_window::key_of(m), &account);
+        match row.filter(|row| !self.done[*row]) {
+            Some(row) => self.remove_thread(row, change, cx),
+            None if !self.change_unlisted(m, &account, change, cx) => return false,
+            None => {}
         }
-        *self.scam.borrow_mut() = Cache::default();
-        if let Some(row) = self.row_to_act_on(key, account, cx) {
-            self.remove_thread(row, mail::Change::Spam, cx)
-        }
+        self.tell_scam(&account, cx, move |client| {
+            client.report_sender(&address, authenticity)
+        });
+        true
     }
 
     /// A conversation is moved out of Spam, by Undo or Not spam: what `scam_to_spam` noted
@@ -376,17 +478,16 @@ impl Nimbra {
             Some((header, ..)) if !header.from.address.is_empty() => header.from.address.clone(),
             _ => m.sender_address.clone(),
         };
-        if let Some(client) = self.client_for(Some(&account)) {
-            cx.background_spawn(async move { client.unreport_sender(&address) })
-                .detach();
-        }
-        *self.scam.borrow_mut() = Cache::default();
+        self.tell_scam(&account, cx, move |client| client.unreport_sender(&address));
     }
 
     /// The warning under the subject (`scam_verdict`): a banner for a strong sign, a line
     /// for a quiet one, nothing otherwise.
     pub(super) fn scam_card(&self, t: &Theme, m: &Mail, cx: &mut Context<Self>) -> Option<Div> {
-        let verdict = self.scam_verdict(m)?;
+        let Found {
+            verdict,
+            trust_helps,
+        } = self.scam_found(m)?;
         let reasons: Vec<SharedString> = verdict.signs.iter().map(reason).collect();
         if verdict.level == Level::Quiet {
             let line: SharedString = format!("{} {}", t!("scam-careful"), reasons.join(" ")).into();
@@ -409,14 +510,17 @@ impl Nimbra {
             Some(site) => t!("scam-title-company", company = site),
             None => t!("scam-title"),
         };
-        let key = message_window::key_of(m);
         let account = self.account_of(m).to_string();
         let sender = self
             .scam_message(&account, m)
             .map(|(header, ..)| header.from.address.clone())
             .unwrap_or_else(|| m.sender_address.clone());
         let trusted = (sender.clone(), account.clone());
-        let spam = (sender, key, account);
+        let authenticity = self
+            .scam_message(&account, m)
+            .map_or(m.authenticity, |(header, ..)| header.authenticity);
+        let spam = ((sender, authenticity), m.clone());
+        let can_spam = self.scam_can_spam(m);
         Some(
             div()
                 .flex()
@@ -461,33 +565,49 @@ impl Nimbra {
                                 .flex_wrap()
                                 .gap(dp(8.))
                                 .pt(dp(6.))
-                                .child(
-                                    button(t, ButtonKind::Secondary, &t!("scam-to-spam"), None)
-                                        .text_color(t.rose)
-                                        .id("scam-to-spam")
-                                        .reader_stop(
-                                            self.key_stop("scam-to-spam", cx),
-                                            9.,
-                                            t.violet,
-                                        )
-                                        .a11y_button(t!("scam-to-spam"))
-                                        .press_soft()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            let (sender, key, account) = &spam;
-                                            this.scam_to_spam(sender.clone(), key, account, cx)
-                                        })),
-                                )
-                                .child(
-                                    button(t, ButtonKind::Secondary, &t!("scam-trust"), None)
-                                        .id("scam-trust")
-                                        .reader_stop(self.key_stop("scam-trust", cx), 9., t.violet)
-                                        .a11y_button(t!("scam-trust"))
-                                        .press_soft()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            let (address, account) = &trusted;
-                                            this.trust_sender(address.clone(), account, cx)
-                                        })),
-                                ),
+                                .when(can_spam, |d| {
+                                    d.child(
+                                        button(t, ButtonKind::Secondary, &t!("scam-to-spam"), None)
+                                            .text_color(t.rose)
+                                            .id("scam-to-spam")
+                                            .reader_stop(
+                                                self.key_stop("scam-to-spam", cx),
+                                                9.,
+                                                t.violet,
+                                            )
+                                            .a11y_button(t!("scam-to-spam"))
+                                            .press_soft()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                let (sender, m) = &spam;
+                                                let here = window.window_handle();
+                                                // Its own window closes, as with Report spam.
+                                                let own = this
+                                                    .message_windows
+                                                    .iter()
+                                                    .any(|w| **w == here);
+                                                if this.scam_to_spam(sender.clone(), m, cx) && own {
+                                                    window.remove_window();
+                                                }
+                                            })),
+                                    )
+                                })
+                                .when(trust_helps, |d| {
+                                    d.child(
+                                        button(t, ButtonKind::Secondary, &t!("scam-trust"), None)
+                                            .id("scam-trust")
+                                            .reader_stop(
+                                                self.key_stop("scam-trust", cx),
+                                                9.,
+                                                t.violet,
+                                            )
+                                            .a11y_button(t!("scam-trust"))
+                                            .press_soft()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let (address, account) = &trusted;
+                                                this.trust_sender(address.clone(), account, cx)
+                                            })),
+                                    )
+                                }),
                         ),
                 ),
         )
