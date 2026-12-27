@@ -1,7 +1,8 @@
 //! A question asked with `Window::prompt`, drawn as the app's own dialogs on Windows and
 //! Linux: Linux has none of its own, and GPUI's stand-in there looks like nothing else in
-//! Nimbra. A Mac keeps its own alert. The first answer is the safe one: the filled button,
-//! and what Return, Escape and a click beside the dialog give.
+//! Nimbra. A Mac keeps its own alert. The first answer is the safe one: what
+//! Return, Escape and a click beside the dialog give. The buttons are a confirmation's
+//! (`Nimbra::confirm_view`).
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, PromptButton,
@@ -75,14 +76,14 @@ impl Render for Question {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::ui::apply_zoom(window);
         let t = Theme::of(crate::theme::is_dark());
-        let buttons = self.answers.iter().enumerate().rev().map(|(ix, label)| {
+        let buttons = self.answers.iter().enumerate().map(|(ix, label)| {
             let safe = ix == 0;
             let kind = if safe {
-                ButtonKind::Primary
+                ButtonKind::Ghost
             } else {
                 ButtonKind::Secondary
             };
-            button(&t, kind, label, safe.then_some("↵"))
+            button(&t, kind, label, safe.then_some("esc"))
                 .id(("question", ix))
                 .a11y_button(label.clone())
                 .press_soft()
