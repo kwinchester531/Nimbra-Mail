@@ -223,3 +223,6 @@ compose-templates-too-large = Trop volumineux pour un modèle. Retirez une image
 compose-templates-full = Vous pouvez avoir jusqu’à { $n } modèles. Supprimez-en un dans Réglages › Rédaction.
 compose-templates-no-room = Il n’y a plus de place pour vos modèles. Supprimez-en un dans Réglages › Rédaction.
 compose-templates-taken = Un autre modèle porte déjà ce nom.
+scam-reply-note = Ce message a été envoyé par { $name } <{ $address }>, mais les réponses vont à { $reply }, une adresse à laquelle vous n’avez jamais écrit.
+scam-reply-warned = L’e-mail auquel vous répondez est peut-être une arnaque. Votre réponse irait à { $reply }, une adresse à laquelle vous n’avez jamais écrit, et non à { $address }.
+scam-reply-instead = Répondre plutôt à { $address }

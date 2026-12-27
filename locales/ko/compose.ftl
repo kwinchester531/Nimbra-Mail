@@ -217,3 +217,6 @@ compose-templates-too-large = 템플릿으로 저장하기에 너무 큽니다. 
 compose-templates-full = 템플릿은 최대 { $n }개까지 만들 수 있습니다. 설정 › 작성에서 하나를 삭제하세요.
 compose-templates-no-room = 템플릿을 저장할 공간이 없습니다. 설정 › 작성에서 하나를 삭제하십시오.
 compose-templates-taken = 같은 이름의 템플릿이 이미 있습니다.
+scam-reply-note = 이 메시지는 { $name } <{ $address }>이(가) 보냈지만 답장은 한 번도 메일을 보낸 적 없는 주소인 { $reply }(으)로 갑니다.
+scam-reply-warned = 답장하려는 이메일은 사기일 수 있습니다. 답장은 { $address }이(가) 아니라 한 번도 메일을 보낸 적 없는 주소인 { $reply }(으)로 갑니다.
+scam-reply-instead = 대신 { $address }(으)로 답장

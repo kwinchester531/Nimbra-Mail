@@ -223,3 +223,6 @@ compose-templates-too-large = Demasiado grande para una plantilla. Quita una ima
 compose-templates-full = Puedes tener hasta { $n } plantillas. Elimina una en Ajustes › Redacción.
 compose-templates-no-room = No queda espacio para más plantillas. Elimina una en Ajustes › Redacción.
 compose-templates-taken = Ya hay otra plantilla con este nombre.
+scam-reply-note = Este mensaje lo envió { $name } <{ $address }>, pero las respuestas van a { $reply }, una dirección a la que nunca has escrito.
+scam-reply-warned = El correo al que respondes puede ser una estafa. Tu respuesta iría a { $reply }, una dirección a la que nunca has escrito, no a { $address }.
+scam-reply-instead = Responder a { $address } en su lugar

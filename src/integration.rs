@@ -26,6 +26,13 @@ pub enum Event {
         account: Option<String>,
         window: Option<gpui::AnyWindowHandle>,
     },
+    /// A web link clicked in an email's web view, for the same check as a click in the
+    /// reader's text before the browser opens it (`Nimbra::open_web_link`).
+    WebLink {
+        link: String,
+        account: Option<String>,
+        window: gpui::AnyWindowHandle,
+    },
     /// An answer to a notification. No account: the one shown (older notifications).
     Notification {
         account: Option<String>,
@@ -148,6 +155,25 @@ pub fn mailto_from_mail(
         return false;
     }
     post(Event::Mailto {
+        link: link.to_string(),
+        account,
+        window,
+    });
+    true
+}
+
+/// Hands a web link clicked in an email's web view to the app (`Event::WebLink`). False when
+/// it is not a web link.
+pub fn web_link_from_mail(
+    link: &str,
+    account: Option<String>,
+    window: gpui::AnyWindowHandle,
+) -> bool {
+    let lower = link.trim_start().to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return false;
+    }
+    post(Event::WebLink {
         link: link.to_string(),
         account,
         window,

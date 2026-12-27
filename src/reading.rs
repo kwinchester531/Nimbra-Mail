@@ -353,13 +353,59 @@ const RING_ROOM: f32 = 6.;
 
 /// Follows a link in a message's text, clicked or pressed with Return on its stop: a
 /// `mailto:` writes from `account`, anything else opens in the browser. Only http, https
-/// and mailto links reach the reader's text.
-pub(super) fn open_mail_link(link: &str, account: &str, window: &mut Window, cx: &mut App) {
+/// and mailto links reach the reader's text. A link whose text (`shown`) is one web address
+/// and which opens another site, not one of `allowed` (the message's own, `link_allowances`;
+/// in mail not warned about, only a look-alike of the shown site),
+/// asks first (`scam::link_warning`): Don't open or Open anyway. None: never asks.
+pub(super) fn open_mail_link(
+    link: &str,
+    shown: &str,
+    allowed: Option<&super::scam_card::LinkCheck>,
+    account: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let from = Some(account.to_string());
     let here = Some(window.window_handle());
-    if !crate::integration::mailto_from_mail(link, from, here) {
-        cx.open_url(link);
+    if crate::integration::mailto_from_mail(link, from, here) {
+        return;
     }
+    let warning = allowed.and_then(|check| {
+        if check.warned {
+            nimbra_core::scam::link_warning(shown, link, &check.allowed)
+        } else {
+            nimbra_core::scam::link_imitation(shown, link, &check.allowed)
+        }
+    });
+    let Some((shown, opens)) = warning else {
+        cx.open_url(link);
+        return;
+    };
+    let detail = t!("scam-link-detail", shown = shown, opens = opens).to_string();
+    let answers = [
+        t!("scam-link-stay").to_string(),
+        t!("scam-link-open").to_string(),
+    ];
+    let answer = window.prompt(
+        gpui::PromptLevel::Warning,
+        &t!("scam-link-title"),
+        Some(&detail),
+        &[answers[0].as_str(), answers[1].as_str()],
+        cx,
+    );
+    window.refresh();
+    let link = link.to_string();
+    cx.spawn(async move |cx| {
+        let open = answer.await == Ok(1);
+        cx.update(|cx| {
+            // The emails and the editor, aside while it asked (`question`), come back.
+            cx.refresh_windows();
+            if open {
+                cx.open_url(&link);
+            }
+        });
+    })
+    .detach();
 }
 
 /// Under the start of a long message: that the rest is left out, with a button to show it.
@@ -1446,7 +1492,12 @@ impl Nimbra {
                 .map(|place| crate::mail_views::Cover::Left(place.x + self.side_w())),
         };
         let account = self.account_of(mail).to_string();
-        let shown = self.original_shown();
+        // A question asked in the window (`question`) shows over them.
+        let asked = window.has_active_prompt() && crate::webview::OVER_THE_APP;
+        let shown = self.original_shown() && !asked;
+        if asked {
+            self.mail_views.release_keyboard();
+        }
         // The notices drawn in the window are cut out of the emails under them.
         let viewport = window.viewport_size();
         let viewport = (
@@ -2383,6 +2434,8 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let sources = rich::image_sources(blocks);
+        // Where its links may go without asking (`open_mail_link`).
+        let allowed = self.link_allowances(account, header, self.scam_verdict(mail).is_some());
         let shown = self.reader_images_shown(thread);
         let asked = shown && !self.settings.reader_images;
         let mut pending = shown && sources.iter().any(|src| self.image_waits(src));
@@ -2442,11 +2495,9 @@ impl Nimbra {
                     cx,
                 ))
             })
-            .children(
-                blocks.iter().enumerate().map(|(i, block)| {
-                    self.block(t, block, base + i, selectable, account, shown, cx)
-                }),
-            )
+            .children(blocks.iter().enumerate().map(|(i, block)| {
+                self.block(t, block, base + i, selectable, account, &allowed, shown, cx)
+            }))
     }
 
     /// Where text laid out as `layout` is drawn, as block `id` of `selectable`: pressing
@@ -2538,6 +2589,7 @@ impl Nimbra {
         id: usize,
         selectable: &super::selection::Selectable,
         account: &str,
+        allowed: &Option<std::rc::Rc<super::scam_card::LinkCheck>>,
         images: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -2624,7 +2676,13 @@ impl Nimbra {
             }
             // Links open in the system browser; only http, https and mailto get this far.
             let (ranges, urls): (Vec<_>, Vec<_>) = links.iter().cloned().unzip();
+            // Each link's text, for the warning when it shows one site and opens another.
+            let texts: Vec<String> = ranges
+                .iter()
+                .map(|r| words.get(r.clone()).unwrap_or_default().trim().to_string())
+                .collect();
             let account = account.to_string();
+            let allowed = allowed.clone();
             // Each link is a stop for the keyboard of its own (`reader_keys`), which Return
             // follows as a click does; a screen reader then has the stops as its links.
             let stops = self.stops_now.borrow().clone();
@@ -2642,6 +2700,7 @@ impl Nimbra {
                                 .unwrap_or(link.as_str());
                             let label: String = label.chars().take(300).collect();
                             let (link, account) = (link.clone(), account.clone());
+                            let shown = label.clone();
                             super::reader_keys::link_stop(
                                 stops,
                                 gpui::ElementId::NamedChild(
@@ -2651,9 +2710,13 @@ impl Nimbra {
                                 label.into(),
                                 range.clone(),
                                 layout.clone(),
-                                std::rc::Rc::new(move |window, cx| {
-                                    open_mail_link(&link, &account, window, cx)
-                                }),
+                                {
+                                    let allowed = allowed.clone();
+                                    std::rc::Rc::new(move |window, cx| {
+                                        let allowed = allowed.as_deref();
+                                        open_mail_link(&link, &shown, allowed, &account, window, cx)
+                                    })
+                                },
                                 t.violet,
                                 cx,
                             )
@@ -2662,10 +2725,13 @@ impl Nimbra {
                         .collect()
                 })
                 .unwrap_or_default();
-            let inner = gpui::InteractiveText::new(("link-text", id), styled)
-                .on_click(ranges, move |index, window, cx| {
-                    open_mail_link(&urls[index], &account, window, cx)
-                });
+            let inner = gpui::InteractiveText::new(("link-text", id), styled).on_click(
+                ranges,
+                move |index, window, cx| {
+                    let allowed = allowed.as_deref();
+                    open_mail_link(&urls[index], &texts[index], allowed, &account, window, cx)
+                },
+            );
             // Where the link under the pointer goes, shown at the foot of the pane.
             let place = selectable.place.clone();
             // Its text is the `InteractiveText`'s node; its links follow it, saying where
@@ -3719,6 +3785,7 @@ impl Nimbra {
                 self.subject_row(t, m, 24., column - 2. * READER_SIDE, conv.selectable, cx)
             })
             .children(self.thread_banners(t, m, cx))
+            .children(self.scam_card(t, m, cx))
             .children(self.note_card(
                 t,
                 m,
@@ -4367,12 +4434,24 @@ impl Nimbra {
                     // check, also once the draft is discarded, and in Drafts the row names
                     // the draft's recipient. A message not read yet has no sender of its own.
                     .child({
-                        let face = if index == 0 && header.from.address.is_empty() {
+                        // A warned message's sender wears no logo or site icon: a shield for
+                        // a strong sign, initials for a quiet one (`scam_card`).
+                        let warned = (index == 0).then(|| self.scam_verdict(mail)).flatten();
+                        let strong = warned
+                            .as_ref()
+                            .is_some_and(|v| v.level == nimbra_core::scam::Level::Strong);
+                        let face = if strong {
+                            super::scam_card::shield_face(t, 28.)
+                        } else if index == 0 && header.from.address.is_empty() {
                             self.sender_avatar(mail, self.in_drafts(), 28.)
                         } else {
                             self.face_held(
                                 &header.from.address,
-                                super::pictures::held(header.own_copy, header.authenticity),
+                                if warned.is_some() {
+                                    super::pictures::held(false, mail::Authenticity::Fail)
+                                } else {
+                                    super::pictures::held(header.own_copy, header.authenticity)
+                                },
                                 tone,
                                 &initials,
                                 28.,
@@ -6331,7 +6410,12 @@ impl Nimbra {
         const OUT: f32 = (30. - 14.) / 2.;
         // As much space before it as after it in the original view (its side less `OUT`).
         const ICON_GAP: f32 = ORIGINAL_SIDE - OUT;
-        let link = mail.header.unsubscribe.clone();
+        // Never on mail warned about: unsubscribing would tell a scammer the address reads
+        // its mail.
+        let warned = self
+            .scam_verdict(mail)
+            .is_some_and(|v| v.level == nimbra_core::scam::Level::Strong);
+        let link = mail.header.unsubscribe.clone().filter(|_| !warned);
         // Its word whole beside the subject where the row has room for it (Spanish's is
         // twice English's), else on a line of its own under it; never narrower than
         // English's button.

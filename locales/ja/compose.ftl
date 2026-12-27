@@ -220,3 +220,6 @@ compose-templates-too-large = テンプレートには大きすぎます。画�
 compose-templates-full = テンプレートは最大 { $n } 個までです。「設定 › 作成」で削除してください。
 compose-templates-no-room = テンプレートの保存容量がいっぱいです。「設定 › 作成」で1つ削除してください。
 compose-templates-taken = 同じ名前のテンプレートがすでにあります。
+scam-reply-note = このメッセージは { $name } <{ $address }> から送られましたが、返信は { $reply } に送られます。これまでに書いたことのないアドレスです。
+scam-reply-warned = 返信しようとしているメールは詐欺の可能性があります。返信は { $address } ではなく { $reply } に送られます。これまでに書いたことのないアドレスです。
+scam-reply-instead = 代わりに { $address } に返信

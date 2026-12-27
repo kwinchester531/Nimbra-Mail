@@ -223,3 +223,6 @@ compose-templates-too-large = Te groot voor een sjabloon. Haal een afbeelding we
 compose-templates-full = Je kunt maximaal { $n } sjablonen hebben. Verwijder er een in Instellingen › Opstellen.
 compose-templates-no-room = Er is geen ruimte meer voor sjablonen. Verwijder er een in Instellingen › Opstellen.
 compose-templates-taken = Een ander sjabloon heeft al deze naam.
+scam-reply-note = Dit bericht is gestuurd door { $name } <{ $address }>, maar antwoorden gaan naar { $reply }, een adres waaraan je nog nooit hebt geschreven.
+scam-reply-warned = De e-mail die je beantwoordt, is mogelijk oplichting. Je antwoord zou naar { $reply } gaan, een adres waaraan je nog nooit hebt geschreven, niet naar { $address }.
+scam-reply-instead = In plaats daarvan { $address } antwoorden

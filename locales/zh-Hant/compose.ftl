@@ -217,3 +217,6 @@ compose-templates-too-large = 內容太大，無法儲存為範本。請刪除�
 compose-templates-full = 最多可有 { $n } 個範本。請在「設定 › 撰寫」中刪除一個。
 compose-templates-no-room = 範本已沒有可用空間。請在「設定 › 撰寫」中刪除一個。
 compose-templates-taken = 已有同名的範本。
+scam-reply-note = 此郵件由 { $name } <{ $address }> 寄出，但回覆會傳送到 { $reply }，你從未寫信到這個地址。
+scam-reply-warned = 你正在回覆的郵件可能是詐騙。你的回覆不會傳送到 { $address }，而會傳送到 { $reply }，你從未寫信到這個地址。
+scam-reply-instead = 改為回覆 { $address }

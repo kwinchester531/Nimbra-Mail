@@ -189,6 +189,9 @@ use list::*;
 #[path = "note_card.rs"]
 mod note_card;
 
+#[path = "scam_card.rs"]
+mod scam_card;
+
 // Spaces: groups of accounts, and switching between them (`spaces.rs`).
 #[path = "space_menu.rs"]
 mod space_menu;
@@ -256,6 +259,9 @@ mod place_tests;
 #[cfg(test)]
 #[path = "pull_tests.rs"]
 mod pull_tests;
+#[cfg(test)]
+#[path = "question_tests.rs"]
+mod question_tests;
 #[cfg(test)]
 #[path = "quick_tests.rs"]
 mod quick_tests;
@@ -2067,6 +2073,8 @@ pub struct Nimbra {
     /// Where the Label, Move to and ⋯ buttons are in each window (left, bottom, right), as
     /// last drawn, so their menus open under them wherever the toolbar puts them.
     menu_anchors: menus::Anchors,
+    /// What the scam checks found in the conversations read (`scam_card`).
+    scam: std::cell::RefCell<scam_card::Cache>,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
     /// The conversation `original` was turned on for, to show a search's words only its
@@ -2341,6 +2349,7 @@ impl Nimbra {
 
 impl Nimbra {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        scam_card::start_learning(cx);
         // NIMBRA_SCREEN=palette|zero and NIMBRA_THEME=light open the sample data in a given
         // state, which is handy for screenshots. NIMBRA_DEMO=1 forces the sample data.
         let screen = std::env::var("NIMBRA_SCREEN").unwrap_or_default();
@@ -2974,6 +2983,7 @@ impl Nimbra {
             email_menu: None,
             from_anchor: Default::default(),
             menu_anchors: Default::default(),
+            scam: Default::default(),
             original: false,
             original_for_found: None,
             original_images: true,
@@ -5257,7 +5267,7 @@ fn empty_line(line: impl IntoElement, color: Hsla) -> Div {
 }
 
 /// A big title: a page's, a sheet's or an empty pane's, in Geist semibold at `size`.
-fn title_text(text: &str, size: f32, color: Hsla) -> Div {
+pub(crate) fn title_text(text: &str, size: f32, color: Hsla) -> Div {
     div()
         .font_family(crate::theme::SANS)
         .font_weight(FontWeight::SEMIBOLD)

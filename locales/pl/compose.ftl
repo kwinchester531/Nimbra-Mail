@@ -238,3 +238,6 @@ compose-templates-too-large = Za duże na szablon. Usuń obraz i spróbuj ponown
 compose-templates-full = Możesz mieć najwyżej { $n } szablonów. Usuń jeden w Ustawieniach › Pisanie.
 compose-templates-no-room = Brak miejsca na kolejne szablony. Usuń któryś w Ustawieniach › Pisanie.
 compose-templates-taken = Inny szablon ma już tę nazwę.
+scam-reply-note = Tę wiadomość wysłano od { $name } <{ $address }>, ale odpowiedzi trafiają na { $reply }, adres, na który nigdy nie pisano z tego konta.
+scam-reply-warned = Wiadomość, na którą odpowiadasz, może być oszustwem. Odpowiedź trafiłaby na { $reply }, adres, na który nigdy nie pisano z tego konta, a nie na { $address }.
+scam-reply-instead = Odpowiedz zamiast tego na { $address }

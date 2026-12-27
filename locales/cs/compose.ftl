@@ -247,3 +247,6 @@ compose-templates-too-large = Na šablonu je to moc velké. Odeber obrázek a zk
 compose-templates-full = Šablon může být nejvýš { $n }. Nějakou smaž v Nastavení › Psaní.
 compose-templates-no-room = Pro šablony už není místo. Smaž některou v Nastavení › Psaní.
 compose-templates-taken = Šablona s tímto názvem už existuje.
+scam-reply-note = Tato zpráva byla odeslána od { $name } <{ $address }>, ale odpovědi jdou na { $reply }, adresu, na kterou jsi nikdy nepsal(a).
+scam-reply-warned = E-mail, na který odpovídáš, může být podvod. Tvoje odpověď by šla na { $reply }, adresu, na kterou jsi nikdy nepsal(a), ne na { $address }.
+scam-reply-instead = Odpovědět raději na { $address }

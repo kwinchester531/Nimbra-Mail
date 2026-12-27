@@ -124,6 +124,13 @@ pub(super) struct Composer {
     pub(super) forgot: Option<(String, Option<i64>)>,
     /// Send anyway was chosen in that reminder: the next send doesn't ask again.
     pub(super) attach_checked: bool,
+    /// A reply whose message asks for replies somewhere new (`scam::replies_elsewhere`):
+    /// its sender, and where it asks replies to go. Said above the buttons while that
+    /// address is in To, with a button to reply to the sender instead.
+    pub(super) reply_note: Option<(mail::Person, String)>,
+    /// That message is warned about in red (`scam`): its sender is no better to reply to,
+    /// so there is no such button, and the note is red too and says so.
+    pub(super) reply_warned: bool,
     /// Put the keyboard in the message body once the editor shows it.
     pub(super) focus_body: bool,
     pub(super) subject: Entity<TextInput>,
@@ -1459,6 +1466,8 @@ impl Nimbra {
             format: [false; 8],
             forgot: None,
             attach_checked: false,
+            reply_note: None,
+            reply_warned: false,
             focus_body: false,
             subject,
             lines: vec![line],
@@ -1674,7 +1683,7 @@ impl Nimbra {
         // The editor is a native view, drawn over everything GPUI draws and taking the
         // keyboard from it: under a question, a sheet or a dialog it steps aside, so that
         // shows whole and nothing typed there reaches the message.
-        if self.editor_covered() {
+        if self.editor_covered() || window.has_active_prompt() {
             if let Some(editor) = &self.editor {
                 editor.set_visible(false);
                 editor.blur();
@@ -4555,6 +4564,7 @@ impl Nimbra {
         use nimbra_core::composing;
         let reply = matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll);
         composer.answering = reply.then(|| source.key());
+        composer.reply_note = None;
         // Who "me" is: every address of the account the message is in (in All inboxes,
         // not necessarily the one shown), its own and its aliases.
         let account = source
@@ -4633,6 +4643,47 @@ impl Nimbra {
             composer.chipify(field, true, cx);
         }
         composer.reply = answered.reply;
+        let senders = self.scam_senders(&account);
+        let input = nimbra_core::scam::Input::of_header(&source.header, &[]);
+        composer.reply_note = nimbra_core::scam::replies_elsewhere(&input, &senders)
+            .filter(|_| !self.in_drafts())
+            .map(|address| (source.header.from.clone(), address));
+        composer.reply_warned = composer.reply_note.is_some() && {
+            let input = nimbra_core::scam::Input {
+                subject: &source.subject,
+                html: source.html.as_deref(),
+                ..nimbra_core::scam::Input::of_header(&source.header, &source.body)
+            };
+            nimbra_core::scam::check(&input, &senders)
+                .is_some_and(|v| v.level == nimbra_core::scam::Level::Strong)
+        };
+    }
+
+    /// The reply goes to its message's sender (`to`) in place of where the message asked
+    /// replies to go (`Composer::reply_note`).
+    pub(super) fn reply_to_sender_instead(&mut self, to: &str, cx: &mut Context<Self>) {
+        let Some(composer) = &mut self.compose else {
+            return;
+        };
+        let Some((_, elsewhere)) = composer.reply_note.take() else {
+            return;
+        };
+        let kept: Vec<String> = composer
+            .recipients(Field::To, cx)
+            .split(',')
+            .map(str::trim)
+            .filter(|a| !a.is_empty() && !a.to_lowercase().contains(&elsewhere))
+            .map(str::to_string)
+            .chain(std::iter::once(to.to_string()))
+            .collect();
+        if let Some(slot) = Composer::slot(Field::To) {
+            composer.chips[slot].clear();
+        }
+        if let Some(input) = composer.input(Field::To) {
+            input.update(cx, |input, cx| input.set(kept.join(", "), usize::MAX, cx));
+        }
+        composer.chipify(Field::To, true, cx);
+        cx.notify();
     }
 
     /// Makes the reply or forward being written the `kind` of answer its switch picked, or
@@ -8101,6 +8152,73 @@ impl Nimbra {
                         ),
                 )
             })
+            // Replies go somewhere new: said, with the way to reply to the sender instead.
+            .when_some(
+                composer.reply_note.clone().filter(|(_, address)| {
+                    composer
+                        .recipients(Field::To, cx)
+                        .to_lowercase()
+                        .contains(address.as_str())
+                }),
+                |d, (sender, address)| {
+                    let name = if sender.name.trim().is_empty() {
+                        sender.address.clone()
+                    } else {
+                        sender.name.trim().to_string()
+                    };
+                    let said: SharedString = if composer.reply_warned {
+                        t!(
+                            "scam-reply-warned",
+                            address = sender.address.as_str(),
+                            reply = address.as_str()
+                        )
+                    } else {
+                        t!(
+                            "scam-reply-note",
+                            name = name.as_str(),
+                            address = sender.address.as_str(),
+                            reply = address.as_str()
+                        )
+                    };
+                    let instead = t!("scam-reply-instead", address = sender.address.as_str());
+                    let to = sender.address.clone();
+                    let buttons = (!composer.reply_warned).then(|| {
+                        div()
+                            .flex()
+                            .pt(dp(10.))
+                            .child(
+                                button(t, ButtonKind::Secondary, &instead, None)
+                                    .id("reply-note-sender")
+                                    .a11y_button(instead.clone())
+                                    .press_soft()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.reply_to_sender_instead(&to, cx)
+                                    })),
+                            )
+                            .into_any_element()
+                    });
+                    d.child(
+                        div()
+                            .flex()
+                            .justify_center()
+                            .border_t_1()
+                            .border_color(t.border)
+                            .child(
+                                column(div())
+                                    .id("compose-reply-note")
+                                    .role(gpui::Role::Alert)
+                                    .aria_label(said.clone())
+                                    .px(dp(icons))
+                                    .py(dp(12.))
+                                    .child(if composer.reply_warned {
+                                        crate::ui::error_callout(t, &said, buttons)
+                                    } else {
+                                        crate::ui::warning_callout(t, &said, buttons)
+                                    }),
+                            ),
+                    )
+                },
+            )
             // Send found an attachment mentioned and none attached: attach, or send anyway.
             .when_some(
                 composer

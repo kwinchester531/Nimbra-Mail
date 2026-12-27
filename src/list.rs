@@ -909,7 +909,7 @@ impl Nimbra {
                 div()
                     .absolute()
                     .inset_0()
-                    .child(self.row_faces(m, size, ring))
+                    .child(self.row_faces(t, m, size, ring))
                     .map(|d| {
                         if picking {
                             d.invisible()

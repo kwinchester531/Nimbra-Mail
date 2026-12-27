@@ -239,6 +239,11 @@ impl MessageWindow {
         &self.account
     }
 
+    /// The mail it shows.
+    pub(super) fn shown_mail(&self) -> &Mail {
+        &self.last
+    }
+
     /// The account the mail shown came from: none for a file on this computer.
     pub(super) fn mail_account(&self) -> Option<&str> {
         if self.from_file {
@@ -657,7 +662,11 @@ impl Render for MessageWindow {
         let raw_source = self
             .owner
             .update(cx, |n, cx| n.hosted_raw_source(&t, window, cx));
-        let covered = full_reply || raw_source.is_some();
+        let asked = window.has_active_prompt();
+        if asked {
+            self.mail_views.release_keyboard();
+        }
+        let covered = full_reply || raw_source.is_some() || asked;
         let original = self.original && m.has_html() && m.loaded;
         let thread = self.thread();
         // The open messages' emails, shown, and the folded ones' loaded hidden, as in the
