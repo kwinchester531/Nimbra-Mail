@@ -8201,7 +8201,7 @@ impl Nimbra {
                                     .role(gpui::Role::Alert)
                                     .aria_label(said.clone())
                                     .px(dp(icons))
-                                    .pt(dp(12.))
+                                    .py(dp(12.))
                                     .child(crate::ui::warning_callout(
                                         t,
                                         &said,
