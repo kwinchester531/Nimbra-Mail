@@ -34,6 +34,7 @@ impl Nimbra {
             ("fold-row", moving? * 1000 + id),
             open,
             NAV_ROW,
+            FOLD,
         ))
     }
 
@@ -89,7 +90,7 @@ impl Nimbra {
     pub(super) fn fold_moving(&self, key: &str) -> Option<usize> {
         self.folding
             .get(key)
-            .filter(|(at, _)| at.elapsed() < FOLD)
+            .filter(|(at, _)| at.elapsed() < fold_time(key))
             .map(|(_, n)| *n)
     }
 
@@ -112,10 +113,11 @@ impl Nimbra {
         // Once folded, the rows leave the layout.
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(FOLD + Duration::from_millis(20))
+                .timer(fold_time(key) + Duration::from_millis(20))
                 .await;
             this.update(cx, |this, cx| {
-                this.folding.retain(|_, (at, _)| at.elapsed() < FOLD);
+                this.folding
+                    .retain(|k, (at, _)| at.elapsed() < fold_time(k));
                 cx.notify();
             })
             .ok();
@@ -261,6 +263,7 @@ impl Nimbra {
                                 .group_hover("section", move |s| s.text_color(bright)),
                             open,
                             self.fold_moving(key).map(|n| ("section-arrow", n)),
+                            FOLD,
                         )),
                     t,
                     cursor,
@@ -1149,6 +1152,7 @@ impl Nimbra {
                     .get(key)
                     .filter(|(at, _)| at.elapsed() < FOLD)
                     .map(|(_, n)| ("label-arrow", *n)),
+                FOLD,
             ))
             .labelled_tip(
                 t.dark,
@@ -1410,7 +1414,12 @@ impl Nimbra {
                         .flex()
                         .items_center()
                         .h(dp(NAV_ROW))
-                        .child(fold_chevron(icon("down", FOLD_ARROW, t.text3), open, None))
+                        .child(fold_chevron(
+                            icon("down", FOLD_ARROW, t.text3),
+                            open,
+                            None,
+                            FOLD,
+                        ))
                         .into_any_element()
                 });
                 nav_in(
@@ -1507,10 +1516,11 @@ impl Nimbra {
                 ("label-fold-row", n * 1000 + view_key(view)),
                 open,
                 NAV_ROW,
+                FOLD,
             ),
             // Came in after the list was drawn: it grows into its place, the rows below
             // gliding down, as a folded label's do.
-            (None, Some(n)) => folding_row(row, ("label-arrive-row", n), true, NAV_ROW),
+            (None, Some(n)) => folding_row(row, ("label-arrive-row", n), true, NAV_ROW, FOLD),
             (None, None) => row,
         };
         // A folded section keeps the open label, and those it is under.
@@ -2815,7 +2825,7 @@ impl Nimbra {
             let shown = div().pb(dp(6.)).child(note).into_any_element();
             match self.downloaded {
                 Some(true) if done => {
-                    folding_row(shown, ("downloaded", 0), false, DOWNLOADING_H + 6.)
+                    folding_row(shown, ("downloaded", 0), false, DOWNLOADING_H + 6., FOLD)
                 }
                 _ => shown,
             }
@@ -3200,6 +3210,16 @@ pub(super) const NAV_ROW: f32 = 30.;
 /// message in a thread (`reading::FOLD_TIME`), so every fold moves alike.
 pub(super) const FOLD: Duration = Duration::from_millis((super::reading::FOLD_TIME * 1000.) as u64);
 
+/// How long the section `key` takes to fold or unfold. The new senders fold as one block,
+/// far taller than a row, on a ground of their own: in the time a row takes, they jump.
+pub(super) fn fold_time(key: &str) -> Duration {
+    if key == "list:senders" {
+        FOLD * 3 / 2
+    } else {
+        FOLD
+    }
+}
+
 /// The sidebar scrolling under something held near its top or bottom edge.
 #[derive(Clone, Copy)]
 pub(super) struct EdgeScroll {
@@ -3385,12 +3405,13 @@ pub(super) fn folding_row(
     id: (&'static str, usize),
     open: bool,
     height: f32,
+    time: Duration,
 ) -> AnyElement {
     div()
         .flex_none()
         .overflow_hidden()
         .child(row)
-        .with_animation(id, Animation::new(FOLD), move |d, delta| {
+        .with_animation(id, Animation::new(time), move |d, delta| {
             // Eased as a message folds in a thread: the same both ways.
             let eased = super::reading::ease_in_out(delta);
             let shown = if open { eased } else { 1. - eased };
@@ -3406,10 +3427,11 @@ pub(super) fn folding_ground(
     ground: Div,
     moving: Option<(&'static str, usize)>,
     open: bool,
+    time: Duration,
 ) -> AnyElement {
     match moving {
         Some(id) => ground
-            .with_animation(id, Animation::new(FOLD), move |d, delta| {
+            .with_animation(id, Animation::new(time), move |d, delta| {
                 let eased = super::reading::ease_in_out(delta);
                 let shown = if open { eased } else { 1. - eased };
                 d.opacity(shown.powi(3))
@@ -3426,6 +3448,7 @@ pub(super) fn fold_chevron(
     arrow: gpui::Svg,
     open: bool,
     moving: Option<(&'static str, usize)>,
+    time: Duration,
 ) -> AnyElement {
     // A quarter turn back from down is right.
     let turned = |shown: f32| {
@@ -3433,7 +3456,7 @@ pub(super) fn fold_chevron(
     };
     match moving {
         Some(id) => arrow
-            .with_animation(id, Animation::new(FOLD), move |arrow, delta| {
+            .with_animation(id, Animation::new(time), move |arrow, delta| {
                 let eased = super::reading::ease_in_out(delta);
                 arrow.with_transformation(turned(if open { eased } else { 1. - eased }))
             })

@@ -2665,6 +2665,7 @@ impl MenuPopup {
                     icon("down", 14., t.text3),
                     false,
                     None,
+                    sidebar::FOLD,
                 ))
             })
             .when(!enabled, |d| d.text_color(t.text3).aria_disabled(true))
@@ -2743,6 +2744,7 @@ impl MenuPopup {
                                 .hover(move |s| s.text_color(bright)),
                             picker.open.contains(&item),
                             moving(&item).map(|n| ("pick-arrow", n)),
+                            sidebar::FOLD,
                         ))
                         // Not a click on the row, which picks it.
                         .own_press()
@@ -2831,6 +2833,7 @@ impl MenuPopup {
                             ("pick-fold-row", n * 1000 + item),
                             open,
                             MENU_ROW,
+                            sidebar::FOLD,
                         ),
                         None => row,
                     }

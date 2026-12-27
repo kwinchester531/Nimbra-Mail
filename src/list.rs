@@ -2438,6 +2438,7 @@ impl Nimbra {
                                 self.fold_moving(section.fold_key())
                                     .map(|fold| ("list-fold-ground", fold)),
                                 !self.folded(section),
+                                super::sidebar::fold_time(section.fold_key()),
                             ),
                             _ => ground.into_any_element(),
                         });
@@ -2483,6 +2484,7 @@ impl Nimbra {
                                 ("list-fold-row", fold * 100_000 + first + n),
                                 !self.folded(s),
                                 drawn_h + gap,
+                                super::sidebar::fold_time(s.fold_key()),
                             ),
                             None => el,
                         }
@@ -2585,6 +2587,7 @@ impl Nimbra {
                 !self.folded(section),
                 self.fold_moving(section.fold_key())
                     .map(|n| ("list-section-arrow", 2 * n + section as usize)),
+                super::sidebar::fold_time(section.fold_key()),
             ))
             .when(line, |d| d.child(line_beside_heading(t).ml(dp(6.))))
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_section(section, cx)))

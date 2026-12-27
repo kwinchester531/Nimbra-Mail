@@ -1139,6 +1139,7 @@ impl SettingsWindow {
                     .group_hover(fold_id, move |s| s.text_color(bright)),
                 open,
                 None,
+                super::super::sidebar::FOLD,
             ))
             .child(
                 div()

@@ -13515,6 +13515,7 @@ impl Render for AccountPicker {
                                     .hover(move |s| s.text_color(bright)),
                                 open,
                                 None,
+                                super::sidebar::FOLD,
                             ))
                             .own_press()
                             .on_click(cx.listener(move |this, _, _, cx| {
