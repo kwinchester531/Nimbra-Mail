@@ -1140,13 +1140,19 @@ impl Nimbra {
         self.settings.notifications && self.settings.notify_about == NotifyAbout::AllFolders
     }
 
-    /// Which of this account's inbox mail notifies (`Settings::notifies_only`).
-    pub(super) fn notifies_only(&self, account: &str) -> CategoryStyle {
-        self.settings
+    /// Which of this account's new mail notifies: as `Settings::notifies_only` says, and
+    /// none with a muted label (`Settings::muted_labels_of`).
+    pub(super) fn notifies_only(
+        &self,
+        account: &str,
+    ) -> (CategoryStyle, std::collections::BTreeSet<String>) {
+        let style = self
+            .settings
             .accounts
             .iter()
             .find(|a| a.id == account)
-            .map_or(CategoryStyle::Off, |a| self.settings.notifies_only(a))
+            .map_or(CategoryStyle::Off, |a| self.settings.notifies_only(a));
+        (style, self.settings.muted_labels_of(account))
     }
 
     /// Whether new mail filed in the user's own folders is screened for blocked senders:

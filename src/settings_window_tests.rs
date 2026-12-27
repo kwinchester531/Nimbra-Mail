@@ -570,10 +570,18 @@ fn rich_settings(
         // Signed in with Google: no servers of its own.
         let gmail = account(n, &ids[2]);
         n.settings.accounts[gmail].servers = None;
+        // A muted label, under Notify about.
+        n.labels.push(muted_label());
+        let shown = n.account_id.clone();
+        n.settings.mute_label(&shown, "Label_news", true);
         cx.notify();
     });
     cx.run_until_parked();
     (one, ids, nimbra, cx)
+}
+
+fn muted_label() -> nimbra_core::mail::Label {
+    serde_json::from_str(r#"{"id":"Label_news","name":"News"}"#).expect("a label")
 }
 
 /// Every search entry available now chosen in turn: its page shown, its control focused
@@ -2502,6 +2510,28 @@ fn notifications_mutes_a_space_and_keeps_one_off_the_badge() {
         assert!(n.settings.unbadged_spaces.is_empty());
         assert!(n.settings.muted_spaces.is_empty());
     });
+}
+
+#[test]
+fn notifications_lists_muted_labels_under_notify_about_and_unmutes_one() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = rich_settings(&mut app);
+    let settings = open_settings(&nimbra, cx);
+    settings
+        .update(cx, |s, _, cx| {
+            s.tab = Tab::Notifications;
+            cx.notify();
+        })
+        .expect("the Settings window is open");
+    cx.run_until_parked();
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    scx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(2400.)));
+    settle(&mut scx, 2);
+    let at = bounds_of(&mut scx, "mute-label-0".to_string()).center();
+    scx.simulate_click(at, gpui::Modifiers::none());
+    settle(&mut scx, 2);
+    nimbra.read_with(&scx, |n, _| assert!(n.settings.muted_labels.is_empty()));
+    assert!(scx.debug_bounds("mute-label-0").is_none());
 }
 
 #[test]

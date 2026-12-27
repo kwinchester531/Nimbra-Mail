@@ -630,6 +630,12 @@ settings-notify-about = Notify about
 settings-notify-inbox = Inbox
 settings-notify-all-folders = All folders
 settings-notify-all-folders-detail = Your own folders and labels too. Never Spam, Trash or Sent.
+# Under Notify about, while some labels or folders are muted (their right-click menu's
+# Mute notifications): listed below it, each with a switch that unmutes it. The longer line
+# is said when one of them is a label, which can be on mail that stays in the inbox.
+settings-notify-except = Except
+settings-notify-except-detail = Mail in these never notifies you.
+settings-notify-except-detail-inbox = Mail in these never notifies you, even in your Inbox.
 settings-sound = Play a sound
 settings-sound-hear = Hear it
 settings-notification-pictures = Show sender pictures

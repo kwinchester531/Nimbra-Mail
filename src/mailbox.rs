@@ -2374,7 +2374,7 @@ impl Nimbra {
                     continue; // offline, timed out or signed out: try again next time
                 };
                 first = false;
-                let (fresh, filed, store, (notify_filed, only)) = this
+                let (fresh, filed, store, (notify_filed, (only, muted))) = this
                     .update(cx, |this, cx| {
                         let notify_filed = (this.notifies_filed(), this.notifies_only(&account));
                         // Account removed or signed out meanwhile: nothing to update.
@@ -2430,7 +2430,13 @@ impl Nimbra {
                         Vec::new(),
                         Vec::new(),
                         None,
-                        (false, nimbra_core::settings::CategoryStyle::Off),
+                        (
+                            false,
+                            (
+                                nimbra_core::settings::CategoryStyle::Off,
+                                Default::default(),
+                            ),
+                        ),
                     ));
                 if fresh.is_empty() && filed.is_empty() {
                     continue;
@@ -2455,6 +2461,7 @@ impl Nimbra {
                         filed,
                         notify_filed,
                         only,
+                        &muted,
                         dedup,
                     );
                     let rows = arrivals(&*client, &news, &fresh);
@@ -2652,7 +2659,7 @@ impl Nimbra {
             pictures,
             screen_filed,
             notify_filed,
-            only,
+            (only, muted),
             dedup,
         ))) = setup
         else {
@@ -2711,6 +2718,7 @@ impl Nimbra {
                 filed,
                 notify_filed,
                 only,
+                &muted,
                 dedup,
             );
             let rows = arrivals(&*client, &news, &fresh);
@@ -6125,9 +6133,10 @@ fn news_to_combine(
     store: Option<&nimbra_core::store::Store>,
     threads: Vec<String>,
     only: nimbra_core::settings::CategoryStyle,
+    muted: &std::collections::BTreeSet<String>,
 ) -> nimbra_core::notifying::NewMail {
-    use nimbra_core::notifying::{NewMail, important};
-    if only == nimbra_core::settings::CategoryStyle::Off {
+    use nimbra_core::notifying::{NewMail, told};
+    if only == nimbra_core::settings::CategoryStyle::Off && muted.is_empty() {
         let (fresh, named) =
             crate::dedup::fresh_summaries(client, store, threads, crate::dedup::MAX_INSPECT);
         let more = fresh.len().saturating_sub(named.len());
@@ -6143,7 +6152,7 @@ fn news_to_combine(
     let mut named: Vec<mail::Summary> = rows
         .into_iter()
         .flatten()
-        .filter(|row| important(only, &row.labels))
+        .filter(|row| told(only, muted, &row.labels))
         .collect();
     let more = named.len().saturating_sub(crate::dedup::MAX_INSPECT);
     named.truncate(crate::dedup::MAX_INSPECT);
@@ -6154,8 +6163,8 @@ fn news_to_combine(
 /// `notify_filed` the mail filed in the account's own folders (`filed`,
 /// `Changes::new_unread_elsewhere`). Blocked senders' are put away wherever they came, so
 /// filed mail is screened even when it does not notify (the badge may count it). `only`:
-/// the inbox's important mail alone is told (`notifying::new_important_mail`). Blocking
-/// (network).
+/// the inbox's important mail alone is told (`notifying::new_important_mail`); `muted`:
+/// mail with one of these labels is not. Blocking (network).
 fn news_of(
     client: &mail::Client,
     store: Option<&nimbra_core::store::Store>,
@@ -6163,15 +6172,16 @@ fn news_of(
     filed: Vec<String>,
     notify_filed: bool,
     only: nimbra_core::settings::CategoryStyle,
+    muted: &std::collections::BTreeSet<String>,
     deduplicate: bool,
 ) -> nimbra_core::notifying::NewMail {
     let filed: Vec<String> = filed.into_iter().filter(|t| !inbox.contains(t)).collect();
     if notify_filed {
         let all: Vec<String> = inbox.iter().cloned().chain(filed).collect();
         if deduplicate {
-            return news_to_combine(client, store, all, only);
+            return news_to_combine(client, store, all, only, muted);
         }
-        return nimbra_core::notifying::new_important_mail(client, store, all, only);
+        return nimbra_core::notifying::new_important_mail(client, store, all, only, muted);
     }
     if let Some(store) = store
         && !filed.is_empty()
@@ -6179,9 +6189,9 @@ fn news_of(
         crate::blocking::screen(client, store, filed);
     }
     if deduplicate {
-        return news_to_combine(client, store, inbox.to_vec(), only);
+        return news_to_combine(client, store, inbox.to_vec(), only, muted);
     }
-    nimbra_core::notifying::new_important_mail(client, store, inbox.to_vec(), only)
+    nimbra_core::notifying::new_important_mail(client, store, inbox.to_vec(), only, muted)
 }
 
 /// Elapsed wait time using both monotonic and wall-clock time: macOS pauses `Instant`
@@ -6826,6 +6836,36 @@ mod filed_mail_tests {
     }
 
     #[test]
+    fn a_muted_label_silences_its_mail_in_the_inbox_and_filed_but_keeps_its_rows() {
+        let fake = Fake::new("me@example.com");
+        fake.add(Fake::thread("kept", &["INBOX", "Label_news", "UNREAD"], 1));
+        fake.add(Fake::thread("other", &["INBOX", "UNREAD"], 1));
+        fake.add(Fake::thread("filed", &["Label_news", "UNREAD"], 1));
+        let client: Arc<mail::Client> = fake;
+        let inbox = ["kept", "other"].map(String::from);
+        let muted = ["Label_news".to_string()].into();
+        for combine in [true, false] {
+            let news = news_of(
+                &*client,
+                None,
+                &inbox,
+                vec!["filed".into()],
+                true,
+                Off,
+                &muted,
+                combine,
+            );
+            let named: Vec<&str> = news.named.iter().map(|row| row.id.as_str()).collect();
+            assert_eq!((named, news.more), (vec!["other"], 0), "{combine}");
+            assert_eq!(
+                arrivals(&*client, &news, &inbox).len(),
+                2,
+                "both still listed"
+            );
+        }
+    }
+
+    #[test]
     fn muting_one_feed_silences_its_threads_and_summary_but_keeps_unread_rows() {
         let fake = Fake::new("me@example.com");
         for id in ["a", "b", "c", "d"] {
@@ -6841,6 +6881,7 @@ mod filed_mail_tests {
             vec!["a".into(), "filed".into()],
             true,
             Off,
+            &Default::default(),
             false,
         );
         let rows = arrivals(&*client, &news, &inbox);
@@ -6933,10 +6974,28 @@ mod filed_mail_tests {
         let filed = || vec!["filed".to_string()];
 
         // Notify about: Inbox. The filed thread is screened but never told about.
-        let news = news_of(&*client, Some(&store), &inbox, filed(), false, Off, false);
+        let news = news_of(
+            &*client,
+            Some(&store),
+            &inbox,
+            filed(),
+            false,
+            Off,
+            &Default::default(),
+            false,
+        );
         assert_eq!(ids(&news.fresh), ["in"]);
         // All folders: both are told about, but only the inbox's goes in the lists.
-        let news = news_of(&*client, Some(&store), &inbox, filed(), true, Off, false);
+        let news = news_of(
+            &*client,
+            Some(&store),
+            &inbox,
+            filed(),
+            true,
+            Off,
+            &Default::default(),
+            false,
+        );
         assert_eq!(ids(&news.fresh), ["in", "filed"]);
         let rows = arrivals(&*client, &news, &inbox);
         let listed: Vec<String> = rows.iter().filter_map(|m| m.id.clone()).collect();
@@ -6960,6 +7019,7 @@ mod filed_mail_tests {
                 vec!["filed".into()],
                 notify_filed,
                 Off,
+                &Default::default(),
                 false,
             );
             assert!(news.fresh.is_empty(), "{notify_filed}");
@@ -7056,6 +7116,7 @@ mod filed_mail_tests {
                 Vec::new(),
                 false,
                 ImportantOther,
+                &Default::default(),
                 combine,
             );
             assert_eq!(ids(&news.fresh), ["in", "ad"]);
@@ -7079,7 +7140,16 @@ mod filed_mail_tests {
             fake.add(s);
         }
         let client: Arc<mail::Client> = fake;
-        let news = news_of(&*client, None, &inbox, Vec::new(), false, Off, true);
+        let news = news_of(
+            &*client,
+            None,
+            &inbox,
+            Vec::new(),
+            false,
+            Off,
+            &Default::default(),
+            true,
+        );
         assert_eq!(news.named.len(), 6);
         assert_eq!(news.more, 0);
     }
