@@ -37,6 +37,7 @@ app-view-snoozed = Σε αναβολή
 app-view-reminders = Υπενθυμίσεις
 app-view-screener = Gatekeeper
 app-view-scheduled = Προγραμματισμένα
+app-view-files = Αρχεία
 app-view-drafts = Πρόχειρα
 app-view-sent = Απεσταλμένα
 app-view-done = Ολοκληρωμένα
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Διαγραφή «{ $name }»;
 app-delete-folder-body = Είναι φάκελος στον διακομιστή αυτού του λογαριασμού: διαγράφεται μαζί με τα μηνύματα που περιέχει.
 app-delete-label-body = Η ετικέτα αφαιρείται από το Gmail. Τα μηνύματα που την είχαν μένουν εκεί που είναι.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Η ετικέτα αφαιρείται από τον διακομιστή αλληλογραφίας σας. Τα μηνύματα που βρίσκονται μόνο σε αυτήν μεταφέρονται στα Ολοκληρωμένα· τα υπόλοιπα μένουν εκεί που είναι.
 app-delete-proton-label-body = Η ετικέτα αφαιρείται από το Proton Mail. Τα μηνύματα που την είχαν μένουν εκεί που είναι.
 app-delete-proton-folder-body = Ο φάκελος αφαιρείται από το Proton Mail. Τα μηνύματα που περιέχει μένουν στα «Όλα τα μηνύματα».
 # A tag of an IMAP account (a keyword on its messages).

@@ -37,6 +37,7 @@ app-view-snoozed = Zurückgestellt
 app-view-reminders = Erinnerungen
 app-view-screener = Gatekeeper
 app-view-scheduled = Geplant
+app-view-files = Dateien
 app-view-drafts = Entwürfe
 app-view-sent = Gesendet
 app-view-done = Erledigt
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = „{ $name }“ löschen?
 app-delete-folder-body = Das ist ein Ordner auf dem Server dieses Kontos: Er wird mit den E-Mails darin gelöscht.
 app-delete-label-body = Das Label wird aus Gmail entfernt. Die E-Mails damit bleiben, wo sie sind.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Das Label wird von deinem Mailserver entfernt. E-Mails, die nur dort liegen, kommen nach Erledigt; die übrigen bleiben, wo sie sind.
 app-delete-proton-label-body = Das Label wird aus Proton Mail entfernt. Die E-Mails damit bleiben, wo sie sind.
 app-delete-proton-folder-body = Der Ordner wird aus Proton Mail entfernt. Die E-Mails darin bleiben in „Alle E-Mails“.
 # A tag of an IMAP account (a keyword on its messages).

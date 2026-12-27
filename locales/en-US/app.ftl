@@ -40,6 +40,7 @@ app-view-reminders = Reminders
 # does not know waits there for an answer.
 app-view-screener = Gatekeeper
 app-view-scheduled = Scheduled
+app-view-files = Files
 app-view-drafts = Drafts
 app-view-sent = Sent
 app-view-done = Done
@@ -133,6 +134,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Delete “{ $name }”?
 app-delete-folder-body = It is a folder on this account's server: it is deleted with the mail in it.
 app-delete-label-body = The label is removed from Gmail. The mail it was on stays where it is.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = The label is removed from your mail server. Mail that is only in it moves to Done; the rest stays where it is.
 # A label of Proton Mail, through Proton Mail Bridge (not one of its folders).
 app-delete-proton-label-body = The label is removed from Proton Mail. The mail it was on stays where it is.
 # A folder of Proton Mail, through Proton Mail Bridge: its mail stays in Proton's All Mail.

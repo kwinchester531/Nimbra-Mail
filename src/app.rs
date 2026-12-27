@@ -83,6 +83,8 @@ mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
+#[path = "files_view.rs"]
+mod files_view;
 #[path = "new_senders.rs"]
 mod new_senders;
 #[path = "scheduled_view.rs"]
@@ -228,6 +230,9 @@ mod draft_once_tests;
 #[cfg(test)]
 #[path = "draft_probe_tests.rs"]
 mod draft_probe_tests;
+#[cfg(test)]
+#[path = "files_view_tests.rs"]
+mod files_view_tests;
 #[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
@@ -1607,6 +1612,8 @@ pub struct Nimbra {
     /// on this Mac, then Gmail's), the highlighted row (0 is "All results"), and whether
     /// Gmail is still being asked.
     finder_open: bool,
+    /// The Files view's filter and rows (`files_view.rs`).
+    files: files_view::Files,
     finder: Entity<TextInput>,
     _finder_events: gpui::Subscription,
     finder_hits: Vec<Hit>,
@@ -1749,6 +1756,9 @@ pub struct Nimbra {
     /// Threads snoozed from a mailbox that keeps listing them (All Mail, Starred, a label,
     /// search results): what Undo puts back, as `Z` would for a row taken out.
     undo_in_place: Option<Vec<threads::InPlace>>,
+    /// The last change Undo could take back when the list went to another mailbox, by
+    /// thread (`keep_undo_away`).
+    undo_away: Vec<threads::Away>,
     /// What the last quick action changed, for Undo (`quick_run`).
     undo_quick: Option<quick_run::UndoQuick>,
     /// The same for those before it whose rows Undo can still bring back.
@@ -1786,9 +1796,15 @@ pub struct Nimbra {
     /// Threads moved out of the inbox to a label, so Undo can take the label off again.
     /// By thread and account: two accounts can know one message by the same thread id.
     moved: HashMap<ThreadKey, String>,
-    /// Threads whose move to a label is being undone, with that label: it comes off on the
-    /// server once they are back in the inbox (`Nimbra::unlabel_undone`).
-    unlabelling: HashMap<ThreadKey, String>,
+    /// Threads moved to a label some of their messages were in already (`moved`), with the
+    /// rows of the messages the move put there: Undo and Cancel take the label off those
+    /// alone. `None` until the server has said which. Not here when it could not: then off
+    /// the whole thread.
+    moved_part: HashMap<ThreadKey, Option<Vec<String>>>,
+    /// Threads whose move to a label is being undone, with that label and the messages it
+    /// comes off (`moved_part`; `None` for all): it does on the server once they are back
+    /// in the inbox (`Nimbra::unlabel_undone`).
+    unlabelling: HashMap<ThreadKey, (String, Option<Vec<String>>)>,
     /// Threads moved out of a label to the inbox, with that label and the sender it
     /// unblocked (once known), so Undo puts the label back and blocks them again.
     left_label: HashMap<ThreadKey, (String, Option<String>)>,
@@ -2536,6 +2552,7 @@ impl Nimbra {
             day_ends: None,
             day_timer: None,
             finder_open: false,
+            files: Default::default(),
             finder,
             _finder_events: finder_events,
             finder_hits: Vec::new(),
@@ -2705,6 +2722,7 @@ impl Nimbra {
             waking: HashSet::new(),
             wake_failures: HashMap::new(),
             undo_in_place: None,
+            undo_away: Vec::new(),
             undo_quick: None,
             quick_behind: Vec::new(),
             quick_going: Vec::new(),
@@ -2721,6 +2739,7 @@ impl Nimbra {
             held: None,
             loading_more: false,
             moved: HashMap::new(),
+            moved_part: HashMap::new(),
             unlabelling: HashMap::new(),
             left_label: HashMap::new(),
             left_folder: HashMap::new(),
@@ -3750,6 +3769,7 @@ impl Nimbra {
             View::Reminders => t!("app-view-reminders"),
             View::Scheduled => t!("app-view-scheduled"),
             View::Screener => t!("app-view-screener"),
+            View::Files => t!("app-view-files"),
             View::Drafts => t!("app-view-drafts"),
             View::Sent => t!("app-view-sent"),
             View::Done => t!("app-view-done"),
@@ -3776,6 +3796,46 @@ impl Nimbra {
     /// off), rather than conversations.
     pub(super) fn messages_in(&self, view: View) -> bool {
         !self.settings.conversations && can_list_messages(view)
+    }
+
+    /// What deleting the account shown's label `id` does to its mail, and the button that
+    /// deletes it.
+    pub(super) fn delete_label_words(&self, id: &str) -> (SharedString, SharedString) {
+        // One of Proton Mail Bridge's labels, or an IMAP tag: the mail it is on stays
+        // in its folders.
+        let tag = self
+            .labels
+            .iter()
+            .position(|l| l.id == id)
+            .is_some_and(|index| self.is_tag_view(View::Label(index)));
+        let imap_tag = self.labels.iter().any(|l| l.id == id && l.is_tag());
+        // One of its folders: Proton keeps the mail in it, in All Mail.
+        let proton_folder = self
+            .labels
+            .iter()
+            .any(|l| l.id == id && l.proton == Some(crate::keyboard::Proton::Folders));
+        (
+            if imap_tag {
+                t!("app-delete-tag-body")
+            } else if tag {
+                t!("app-delete-proton-label-body")
+            } else if proton_folder {
+                t!("app-delete-proton-folder-body")
+            } else if self.folders_hold_mail(&self.account_id) {
+                t!("app-delete-folder-body")
+            } else if self.kind_of(&self.account_id) == Some(AccountKind::Jmap) {
+                t!("app-delete-jmap-label-body")
+            } else {
+                t!("app-delete-label-body")
+            },
+            if imap_tag {
+                t!("app-delete-tag")
+            } else if self.shows_folders() && !tag {
+                t!("app-delete-folder")
+            } else {
+                t!("app-delete-label")
+            },
+        )
     }
 
     /// The yes-or-no sheet for permanent actions.
@@ -3826,39 +3886,11 @@ impl Nimbra {
                 )
             }
             Some(Ask::DeleteLabel(id, name)) => {
-                // One of Proton Mail Bridge's labels, or an IMAP tag: the mail it is on stays
-                // in its folders.
-                let tag = self
-                    .labels
-                    .iter()
-                    .position(|l| l.id == *id)
-                    .is_some_and(|index| self.is_tag_view(View::Label(index)));
-                let imap_tag = self.labels.iter().any(|l| l.id == *id && l.is_tag());
-                // One of its folders: Proton keeps the mail in it, in All Mail.
-                let proton_folder = self
-                    .labels
-                    .iter()
-                    .any(|l| l.id == *id && l.proton == Some(crate::keyboard::Proton::Folders));
+                let (body, yes) = self.delete_label_words(id);
                 (
                     t!("app-delete-label-title", name = short(name, 30)),
-                    if imap_tag {
-                        t!("app-delete-tag-body")
-                    } else if tag {
-                        t!("app-delete-proton-label-body")
-                    } else if proton_folder {
-                        t!("app-delete-proton-folder-body")
-                    } else if self.folders_hold_mail(&self.account_id) {
-                        t!("app-delete-folder-body")
-                    } else {
-                        t!("app-delete-label-body")
-                    },
-                    if imap_tag {
-                        t!("app-delete-tag")
-                    } else if self.shows_folders() && !tag {
-                        t!("app-delete-folder")
-                    } else {
-                        t!("app-delete-label")
-                    },
+                    body,
+                    yes,
                 )
             }
             Some(Ask::DeleteEveryLabel(name, accounts)) => (
@@ -4762,6 +4794,7 @@ impl Nimbra {
             self.mails.clear();
             self.done.clear();
             self.forget_undo();
+            self.undo_away.clear();
             self.picked.clear();
             self.back.clear();
             self.forward.clear();
@@ -4893,6 +4926,10 @@ impl Nimbra {
         if self.is_demo() && !self.sample_listed_here(i) {
             return false;
         }
+        // Files: each listed file's conversation (the sample's that have one).
+        if self.in_files() {
+            return !self.done[i] && (!self.is_demo() || self.files_hold(i));
+        }
         // The sample's scheduled messages are in Scheduled only.
         if self.is_demo() && self.mails[i].labels.iter().any(|l| l == SCHEDULED_LABEL) {
             return self.mailbox.base() == View::Scheduled && !self.done[i];
@@ -4940,6 +4977,8 @@ impl Nimbra {
                 self.space_band_scroll.reveal(self.space_cursor);
             }
             self.reveal_cursor.set(true);
+        } else if self.in_files() {
+            self.files_step(delta, cx);
         } else if delta.abs() == 1 && self.aimless() {
             // No row lit (no split) or none open (beside the reader): the first J or K
             // lights, or opens, the one it moves from.
@@ -6200,6 +6239,7 @@ impl Nimbra {
         self.roll_day(cx);
         self.pictures.drain_dropped(window);
         self.with_held(|this| this.sync_html_view(window, cx));
+        self.mail_views.settle_link(window, cx);
         // An email kept for a return goes with its account.
         let (shown, settings) = (&self.account_id, &self.settings);
         self.mail_views
@@ -6373,7 +6413,8 @@ impl Nimbra {
         if self.peek.moving() || self.sidebar_sliding() {
             window.request_animation_frame();
         }
-        let empty = !self.any_visible();
+        // Files says itself what it has none of, under its filters.
+        let empty = !self.any_visible() && !self.in_files();
         // An inbox known to be empty, checked again: the sky, waiting.
         // Also while it opens to what was empty last time.
         let zero_waiting = empty && self.zero_while_loading();

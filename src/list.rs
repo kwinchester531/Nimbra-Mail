@@ -217,7 +217,8 @@ impl Nimbra {
             };
         let drafts = self.mailbox.base() == View::Drafts;
         let quick = if self.quick_button() { 32. } else { 0. };
-        let narrow = width < super::reading::worded_bulk(extra, drafts, cx) + quick;
+        let narrow =
+            width < super::reading::worded_bulk(extra, drafts, &self.done_word(), cx) + quick;
         let words = |label: String, color: Hsla| {
             div()
                 .flex_none()
@@ -979,6 +980,15 @@ impl Nimbra {
             return None;
         }
         crate::theme::hex_color(self.account_color(id)?)
+    }
+
+    /// The ring around account `id`'s face in Settings › Accounts: the sidebar's
+    /// (`account_ring`), and with account colours off, still the colour chosen for it.
+    pub(super) fn account_settings_ring(&self, id: &str) -> Option<Hsla> {
+        self.account_ring(id).or_else(|| {
+            let account = self.settings.accounts.iter().find(|a| a.id == id)?;
+            crate::theme::hex_color(account.color.as_deref()?)
+        })
     }
 
     /// The colour an account is told apart by (`#rrggbb`): the one chosen for it, or else one
@@ -1838,7 +1848,12 @@ impl Nimbra {
         }
         // Words only a screen reader needs, looked up only while one listens.
         let listening = window.is_a11y_active();
-        let slots = self.list_slots(&self.visible());
+        let files = self.in_files();
+        let slots = if files {
+            Vec::new()
+        } else {
+            self.list_slots(&self.visible())
+        };
 
         // The filters are the toolbar's actions (an icon and a word, 30pt tall): each has a
         // fixed width, so the active look behind them can slide from one to the other (and
@@ -2019,86 +2034,89 @@ impl Nimbra {
                     .on_mouse_down(MouseButton::Right, |event, window, _| {
                         crate::csd::title_menu(event, window)
                     })
-                    .child(
-                        div()
-                            .id("list-filters")
-                            .role(gpui::Role::TabList)
-                            .when(listening, |d| d.aria_label(t!("list-filters-a11y")))
-                            .relative()
-                            .flex()
-                            .flex_none()
-                            .gap(dp(2.))
-                            .child(pill)
-                            .child(
-                                segment(
-                                    "inbox",
-                                    &all_text,
-                                    None,
-                                    !self.unread_only,
-                                    false,
-                                    widths[0],
-                                )
-                                .id("filter-all")
-                                .role(gpui::Role::Tab)
-                                .aria_label(all_text.clone())
-                                .aria_selected(!self.unread_only)
-                                .when(!labels, |d| {
-                                    d.tooltip(tip(t.dark, named(&all_text, None), ""))
-                                })
-                                .cursor_pointer()
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.set_unread_only(false, cx)),
-                                ),
-                            )
-                            .child(
-                                segment(
-                                    "mail-dot",
-                                    &unread_word,
-                                    unread_text.as_deref().map(|n| (n, t.faint)),
-                                    self.unread_only,
-                                    unread_off,
-                                    widths[1],
-                                )
-                                .id("filter-unread")
-                                .role(gpui::Role::Tab)
-                                .aria_label(unread_word.clone())
-                                .when_some(unread_text.clone(), |d, n| d.aria_value(n))
-                                .aria_selected(self.unread_only)
-                                // Nothing unread: it can't be picked.
-                                .aria_disabled(unread_off)
-                                .when(!labels, |d| {
-                                    d.tooltip(tip(
-                                        t.dark,
-                                        named(&unread_word, unread_text.as_deref()),
-                                        "",
-                                    ))
-                                })
-                                .when(!unread_off, |d| {
-                                    d.cursor_pointer().on_click(
+                    .when(files, |d| d.child(self.files_header(t, cx)))
+                    .when(!files, |d| {
+                        d.child(
+                            div()
+                                .id("list-filters")
+                                .role(gpui::Role::TabList)
+                                .when(listening, |d| d.aria_label(t!("list-filters-a11y")))
+                                .relative()
+                                .flex()
+                                .flex_none()
+                                .gap(dp(2.))
+                                .child(pill)
+                                .child(
+                                    segment(
+                                        "inbox",
+                                        &all_text,
+                                        None,
+                                        !self.unread_only,
+                                        false,
+                                        widths[0],
+                                    )
+                                    .id("filter-all")
+                                    .role(gpui::Role::Tab)
+                                    .aria_label(all_text.clone())
+                                    .aria_selected(!self.unread_only)
+                                    .when(!labels, |d| {
+                                        d.tooltip(tip(t.dark, named(&all_text, None), ""))
+                                    })
+                                    .cursor_pointer()
+                                    .on_click(
                                         cx.listener(|this, _, _, cx| {
-                                            this.set_unread_only(true, cx)
+                                            this.set_unread_only(false, cx)
                                         }),
+                                    ),
+                                )
+                                .child(
+                                    segment(
+                                        "mail-dot",
+                                        &unread_word,
+                                        unread_text.as_deref().map(|n| (n, t.faint)),
+                                        self.unread_only,
+                                        unread_off,
+                                        widths[1],
+                                    )
+                                    .id("filter-unread")
+                                    .role(gpui::Role::Tab)
+                                    .aria_label(unread_word.clone())
+                                    .when_some(unread_text.clone(), |d, n| d.aria_value(n))
+                                    .aria_selected(self.unread_only)
+                                    // Nothing unread: it can't be picked.
+                                    .aria_disabled(unread_off)
+                                    .when(!labels, |d| {
+                                        d.tooltip(tip(
+                                            t.dark,
+                                            named(&unread_word, unread_text.as_deref()),
+                                            "",
+                                        ))
+                                    })
+                                    .when(!unread_off, |d| {
+                                        d.cursor_pointer().on_click(cx.listener(
+                                            |this, _, _, cx| this.set_unread_only(true, cx),
+                                        ))
+                                    }),
+                                )
+                                .when(self.is_demo(), |d| {
+                                    d.child(
+                                        segment(
+                                            "reply",
+                                            &t!("list-filter-needs-reply"),
+                                            Some(("2", t.rose)),
+                                            false,
+                                            false,
+                                            if labels { 140. } else { FILTER_ICON_W },
+                                        )
+                                        .id("filter-needs-reply")
+                                        .role(gpui::Role::Tab)
+                                        .aria_label(t!("list-filter-needs-reply"))
+                                        .aria_value("2")
+                                        .aria_selected(false),
                                     )
                                 }),
-                            )
-                            .when(self.is_demo(), |d| {
-                                d.child(
-                                    segment(
-                                        "reply",
-                                        &t!("list-filter-needs-reply"),
-                                        Some(("2", t.rose)),
-                                        false,
-                                        false,
-                                        if labels { 140. } else { FILTER_ICON_W },
-                                    )
-                                    .id("filter-needs-reply")
-                                    .role(gpui::Role::Tab)
-                                    .aria_label(t!("list-filter-needs-reply"))
-                                    .aria_value("2")
-                                    .aria_selected(false),
-                                )
-                            }),
-                    )
+                        )
+                    })
                     // Beside All and Unread; a click opens Actions.
                     .when_some(queue_pill, |d, pill| {
                         // Without words, what it says; offline, what that means.
@@ -2142,35 +2160,44 @@ impl Nimbra {
                                 .child(anchor_for(&self.menu_anchors, Menu::Queue)),
                         )
                     })
-                    .child(div().flex_1().min_w(dp(0.)).mx(dp(-HEADER_GAP / 2.)))
+                    .when(!files, |d| {
+                        d.child(div().flex_1().min_w(dp(0.)).mx(dp(-HEADER_GAP / 2.)))
+                    })
                     // Compose as the reading toolbar's actions are: its icon and word (just
                     // the icon where the list is narrow). The word ends as far from the line
                     // as the rest of the bar's edges.
-                    .child({
-                        let worded = fit.compose != ComposeLook::Icon;
-                        super::reading::action_button(t, "draft", &t!("list-compose"), worded)
-                            .id("compose")
-                            .accessibility_id("compose")
-                            .mr(dp(if worded { -9. } else { -7. }))
-                            .press(t)
-                            .role(gpui::Role::Button)
-                            .labelled_tip(
-                                t.dark,
-                                t!("list-new-message"),
-                                crate::shortcuts::label("compose"),
-                            )
-                            .on_click(
-                                cx.listener(|this, _, _, cx| {
+                    .when(!files, |d| {
+                        d.child({
+                            let worded = fit.compose != ComposeLook::Icon;
+                            super::reading::action_button(t, "draft", &t!("list-compose"), worded)
+                                .id("compose")
+                                .accessibility_id("compose")
+                                .mr(dp(if worded { -9. } else { -7. }))
+                                .press(t)
+                                .role(gpui::Role::Button)
+                                .labelled_tip(
+                                    t.dark,
+                                    t!("list-new-message"),
+                                    crate::shortcuts::label("compose"),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_compose(ComposeKind::New, cx)
-                                }),
-                            )
+                                }))
+                        })
                     })
             })
             // While mail is checked, a thin line glides along the top of the list, on the
             // header's line (`LoadingLine`).
             .child(self.checking_line.view(t, "checking-mail"))
             .children(self.search_heading(t, cx))
-            .child(self.rows(t, &slots, window, cx))
+            .map(|d| {
+                if files {
+                    d.children(self.files_find_row(t, cx))
+                        .child(self.files_rows(t, window, cx))
+                } else {
+                    d.child(self.rows(t, &slots, window, cx))
+                }
+            })
     }
 
     /// Only the rows in and near view are built; spacers of the exact height stand in for
@@ -3502,6 +3529,7 @@ fn idle_line(mailbox: View, unread: impl FnOnce() -> usize) -> SharedString {
     match mailbox.base() {
         View::Scheduled => t!("list-empty-scheduled-line"),
         View::Drafts => t!("list-idle-drafts-line"),
+        View::Files => t!("files-empty-line"),
         _ => {
             let unread = unread();
             t!(
@@ -3784,11 +3812,11 @@ impl RowText {
         7.4 * self.size / 13.
     }
 }
-const HEADER_H: f32 = 14. + 12. + 6.;
+pub(super) const HEADER_H: f32 = 14. + 12. + 6.;
 const WAITING_H: f32 = 14. + 3. + 9. + 8. + 9. + 14.;
 pub(super) const SLOT_GAP: f32 = 2.;
 /// How far below a pinned heading the rows fade out.
-const PINNED_FADE: f32 = 24.;
+pub(super) const PINNED_FADE: f32 = 24.;
 /// How far past the visible rows they are built, so a fast scroll never shows a gap.
 const OVERDRAW: f32 = 400.;
 
@@ -3916,7 +3944,7 @@ impl Section {
 /// The heading to pin at the top of the list scrolled `scroll` down, where it goes (above 0
 /// once the next heading pushes it up), and how far the list has scrolled past its own
 /// heading. None while its own heading is in place.
-fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f32)> {
+pub(super) fn pinned_header(slots: &[Slot], scroll: f32, row_h: f32) -> Option<(Age, f32, f32)> {
     let mut top = 0.;
     let mut pinned = None;
     for slot in slots {
@@ -4052,7 +4080,7 @@ fn reveal_clear(slots: &[Slot], k: usize) -> f32 {
 /// counting the gap above that entry as its own, or how far it is from that entry's end
 /// when that is nearer: 0 on the line between two entries. The pinned heading fades the
 /// rows under it by this much.
-fn cut_under(slots: &[Slot], line: f32, row_h: f32) -> f32 {
+pub(super) fn cut_under(slots: &[Slot], line: f32, row_h: f32) -> f32 {
     let mut top = 0.;
     for slot in slots {
         let bottom = top + slot.height(row_h);
@@ -4558,15 +4586,17 @@ impl Nimbra {
                         if !self.can_mark_done(i) {
                             return None;
                         }
-                        let label = if matches!(
-                            base,
-                            View::Done | View::Spam | View::Trash | View::Snoozed | View::Reminders
-                        ) {
-                            t!("list-move-to-inbox")
-                        } else {
-                            t!("list-mark-done")
+                        let label = match base {
+                            View::Spam => t!("reading-not-spam"),
+                            View::Trash => t!("reading-restore"),
+                            View::Done | View::Snoozed | View::Reminders => {
+                                t!("list-move-to-inbox")
+                            }
+                            _ => t!("list-mark-done"),
                         };
-                        ("done", label, key("mark-done"))
+                        // As the reading toolbar's Done shows it (`done_instead`).
+                        let icon = self.done_instead(&[i]).map_or("done", |(icon, _)| icon);
+                        (icon, label, key("mark-done"))
                     }
                     RowButton::Snooze => ("clock", t!("list-snooze"), key("snooze")),
                     RowButton::Remind => (

@@ -37,6 +37,7 @@ app-view-snoozed = 다시 알림 설정됨
 app-view-reminders = 리마인더
 app-view-screener = Gatekeeper
 app-view-scheduled = 예약됨
+app-view-files = 파일
 app-view-drafts = 임시 보관함
 app-view-sent = 보낸 편지함
 app-view-done = 완료
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = “{ $name }”을(를) 삭제하겠습니까?
 app-delete-folder-body = 이 계정 서버의 폴더이므로 안에 있는 메일과 함께 삭제됩니다.
 app-delete-label-body = 라벨이 Gmail에서 제거됩니다. 라벨이 붙은 메일은 그대로 남습니다.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = 라벨이 메일 서버에서 제거됩니다. 이 라벨에만 있는 메일은 완료로 이동하고, 나머지는 그대로 남습니다.
 app-delete-proton-label-body = 라벨이 Proton Mail에서 제거됩니다. 라벨이 붙은 메일은 그대로 남습니다.
 app-delete-proton-folder-body = 폴더가 Proton Mail에서 제거됩니다. 안에 있던 메일은 “전체 메일”에 남습니다.
 # A tag of an IMAP account (a keyword on its messages).

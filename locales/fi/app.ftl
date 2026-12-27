@@ -37,6 +37,7 @@ app-view-snoozed = Torkutetut
 app-view-reminders = Muistutukset
 app-view-screener = Gatekeeper
 app-view-scheduled = Ajastetut
+app-view-files = Tiedostot
 app-view-drafts = Luonnokset
 app-view-sent = Lähetetyt
 app-view-done = Valmiit
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Poistetaanko ”{ $name }”?
 app-delete-folder-body = Se on kansio tämän tilin palvelimella: se poistetaan sisältämineen viesteineen.
 app-delete-label-body = Tunniste poistetaan Gmailista. Viestit, joissa se oli, pysyvät paikallaan.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Tunniste poistetaan sähköpostipalvelimeltasi. Viestit, jotka ovat vain siinä, siirtyvät kohtaan Valmiit; muut pysyvät paikallaan.
 app-delete-proton-label-body = Tunniste poistetaan Proton Mailista. Viestit, joissa se oli, pysyvät paikallaan.
 app-delete-proton-folder-body = Kansio poistetaan Proton Mailista. Sen viestit jäävät kansioon ”Kaikki viestit”.
 # A tag of an IMAP account (a keyword on its messages).

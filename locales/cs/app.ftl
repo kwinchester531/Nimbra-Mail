@@ -45,6 +45,7 @@ app-view-snoozed = Odložené
 app-view-reminders = Připomenutí
 app-view-screener = Gatekeeper
 app-view-scheduled = Naplánované
+app-view-files = Soubory
 app-view-drafts = Koncepty
 app-view-sent = Odeslané
 app-view-done = Hotovo
@@ -140,6 +141,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Smazat „{ $name }“?
 app-delete-folder-body = Je to složka na serveru tohoto účtu: smaže se i s poštou, která v ní je.
 app-delete-label-body = Štítek se z Gmailu odstraní. Pošta, která ho měla, zůstane, kde je.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Štítek se odstraní z tvého poštovního serveru. Pošta, která je jen v něm, se přesune do Hotovo; ostatní zůstane, kde je.
 app-delete-proton-label-body = Štítek se z Proton Mailu odstraní. Pošta, která ho měla, zůstane, kde je.
 app-delete-proton-folder-body = Složka se z Proton Mailu odstraní. Pošta, která v ní je, zůstane ve složce „Všechny zprávy“.
 # A tag of an IMAP account (a keyword on its messages).

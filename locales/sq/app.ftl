@@ -37,6 +37,7 @@ app-view-snoozed = Të shtyrat
 app-view-reminders = Kujtesat
 app-view-screener = Gatekeeper
 app-view-scheduled = Të planifikuara
+app-view-files = Skedarë
 app-view-drafts = Skicat
 app-view-sent = Të dërguarat
 app-view-done = Kryer
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Të fshihet “{ $name }”?
 app-delete-folder-body = Është një dosje në serverin e kësaj llogarie: fshihet bashkë me postën që ka brenda.
 app-delete-label-body = Etiketa hiqet nga Gmail. Posta ku ishte mbetet ku është.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Etiketa hiqet nga serveri juaj i postës. Posta që është vetëm në të kalon te Kryer; pjesa tjetër mbetet ku është.
 app-delete-proton-label-body = Etiketa hiqet nga Proton Mail. Posta ku ishte mbetet ku është.
 app-delete-proton-folder-body = Dosja hiqet nga Proton Mail. Posta që ka brenda mbetet te “E gjithë posta”.
 # A tag of an IMAP account (a keyword on its messages).

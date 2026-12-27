@@ -245,6 +245,18 @@ fn reason(sign: &Sign) -> SharedString {
         Sign::RiskyFile { name } => t!("scam-risky-file", name = name),
         Sign::RepliesElsewhere { address } => t!("scam-replies-elsewhere", address = address),
         Sign::FirstFromDomain { domain } => t!("scam-first-from-domain", domain = domain),
+        Sign::Nameless { domain, opens } => {
+            t!("scam-nameless", domain = domain, opens = opens)
+        }
+        Sign::HiddenText => t!("scam-hidden-text"),
+        Sign::ImpossibleAddress { address } => {
+            t!("scam-impossible-address", address = address)
+        }
+        Sign::OddLetters { text } => t!("scam-odd-letters", text = text),
+        Sign::YourName { name } => t!("scam-your-name", name = name),
+        Sign::MailboxNotice => t!("scam-mailbox-notice"),
+        Sign::GreetsByAddress => t!("scam-greets-by-address"),
+        Sign::OnlyPicture => t!("scam-only-picture"),
     }
 }
 
@@ -345,11 +357,20 @@ impl Nimbra {
     }
 
     /// The message of a conversation the checks read: its latest one the user didn't write
-    /// (a reply of theirs must not hide a warning about what it answers), with its text.
-    fn scam_message<'a>(&self, account: &str, m: &'a Mail) -> Option<(&'a Header, &'a [Block])> {
-        std::iter::once((&m.header, &m.body[..]))
-            .chain(m.earlier.iter().map(|e| (&e.header, &e.blocks[..])))
-            .find(|(header, _)| !self.scam_own(account, header))
+    /// (a reply of theirs must not hide a warning about what it answers), with its text and
+    /// its HTML.
+    fn scam_message<'a>(
+        &self,
+        account: &str,
+        m: &'a Mail,
+    ) -> Option<(&'a Header, &'a [Block], Option<&'a str>)> {
+        std::iter::once((&m.header, &m.body[..], m.html.as_deref()))
+            .chain(
+                m.earlier
+                    .iter()
+                    .map(|e| (&e.header, &e.blocks[..], e.html.as_deref())),
+            )
+            .find(|(header, ..)| !self.scam_own(account, header))
     }
 
     /// What the checks find in a conversation (`scam_message`), worked out once for it. For
@@ -384,19 +405,26 @@ impl Nimbra {
             if m.sender_address.is_empty() || self.scam_own(&account, &header) {
                 None
             } else {
-                scam::check(&scam::Input::of_header(&header, &[]), &senders)
-            }
-        } else {
-            self.scam_message(&account, m).and_then(|(header, blocks)| {
-                let mine = std::iter::once(&m.header)
-                    .chain(m.earlier.iter().map(|e| &e.header))
-                    .filter(|h| self.scam_own(&account, h));
                 let input = scam::Input {
-                    answered: scam::answered(&header.from.address, mine),
-                    ..scam::Input::of_header(header, blocks)
+                    subject: &m.subject,
+                    ..scam::Input::of_header(&header, &[])
                 };
                 scam::check(&input, &senders)
-            })
+            }
+        } else {
+            self.scam_message(&account, m)
+                .and_then(|(header, blocks, html)| {
+                    let mine = std::iter::once(&m.header)
+                        .chain(m.earlier.iter().map(|e| &e.header))
+                        .filter(|h| self.scam_own(&account, h));
+                    let input = scam::Input {
+                        answered: scam::answered(&header.from.address, mine),
+                        subject: &m.subject,
+                        html,
+                        ..scam::Input::of_header(header, blocks)
+                    };
+                    scam::check(&input, &senders)
+                })
         };
         self.scam.borrow_mut().verdicts.insert(key, found.clone());
         found
@@ -485,7 +513,7 @@ impl Nimbra {
         let account = self.account_of(m).to_string();
         let sender = self
             .scam_message(&account, m)
-            .map(|(header, _)| header.from.address.clone())
+            .map(|(header, ..)| header.from.address.clone())
             .unwrap_or_else(|| m.sender_address.clone());
         let trusted = (sender.clone(), account.clone());
         let report = (sender, key, account);

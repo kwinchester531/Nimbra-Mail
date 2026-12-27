@@ -816,6 +816,10 @@ impl Nimbra {
                         // Finished, not stopped: said a moment, then folded away.
                         if !going && done {
                             this.downloaded = Some(false);
+                            // The files of what it kept are known now.
+                            if this.in_files() {
+                                this.load_files(cx);
+                            }
                         }
                         going
                     })

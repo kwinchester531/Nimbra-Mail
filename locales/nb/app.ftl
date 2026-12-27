@@ -37,6 +37,7 @@ app-view-snoozed = Slumret
 app-view-reminders = Påminnelser
 app-view-screener = Gatekeeper
 app-view-scheduled = Planlagt
+app-view-files = Filer
 app-view-drafts = Utkast
 app-view-sent = Sendt
 app-view-done = Ferdig
@@ -126,6 +127,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = Vil du slette «{ $name }»?
 app-delete-folder-body = Det er en mappe på tjeneren til denne kontoen: den slettes sammen med e-posten i den.
 app-delete-label-body = Etiketten fjernes fra Gmail. E-posten den var på, blir der den er.
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = Etiketten fjernes fra e-posttjeneren din. E-post som bare ligger under den, flyttes til Ferdig; resten blir der den er.
 app-delete-proton-label-body = Etiketten fjernes fra Proton Mail. E-posten den var på, blir der den er.
 app-delete-proton-folder-body = Mappen fjernes fra Proton Mail. E-posten i den blir liggende i «All e-post».
 # A tag of an IMAP account (a keyword on its messages).

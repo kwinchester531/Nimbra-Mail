@@ -37,6 +37,7 @@ app-view-snoozed = スヌーズ中
 app-view-reminders = リマインダー
 app-view-screener = Gatekeeper
 app-view-scheduled = 送信予定
+app-view-files = ファイル
 app-view-drafts = 下書き
 app-view-sent = 送信済み
 app-view-done = 完了
@@ -125,6 +126,8 @@ app-empty-bin = { $bin ->
 app-delete-label-title = 「{ $name }」を削除しますか？
 app-delete-folder-body = このアカウントのサーバー上のフォルダです。中のメールも一緒に削除されます。
 app-delete-label-body = ラベルはGmailから削除されます。ラベルが付いていたメールはそのまま残ります。
+# A label of a JMAP account (Fastmail): its server, not Gmail. “Done” is app-view-done.
+app-delete-jmap-label-body = ラベルはメールサーバーから削除されます。このラベルだけにあるメールは「完了」に移動し、それ以外はそのまま残ります。
 app-delete-proton-label-body = ラベルはProton Mailから削除されます。ラベルが付いていたメールはそのまま残ります。
 app-delete-proton-folder-body = フォルダはProton Mailから削除されます。中のメールは「すべてのメール」に残ります。
 # A tag of an IMAP account (a keyword on its messages).
