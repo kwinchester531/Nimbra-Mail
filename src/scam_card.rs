@@ -1,5 +1,5 @@
 //! Scam and look-alike warnings in the reader (`nimbra_core::scam`): for a strong sign a
-//! banner under the subject that says why, with Report phishing and Trust this sender, and
+//! banner under the subject that says why, with Move to spam and Trust this sender, and
 //! a shield in place of the sender's picture; for a quiet one a line under the subject. The
 //! checks read the latest message against what the account's mail says of its senders.
 
@@ -464,15 +464,9 @@ impl Nimbra {
         .detach();
     }
 
-    /// Reports the warned message as phishing: to Spam, and its sender's domain never counts
+    /// Moves the warned message to Spam, after which its sender's domain never counts
     /// as one the user knows.
-    fn report_phishing(
-        &mut self,
-        address: String,
-        key: &str,
-        account: &str,
-        cx: &mut Context<Self>,
-    ) {
+    fn scam_to_spam(&mut self, address: String, key: &str, account: &str, cx: &mut Context<Self>) {
         if let Some(client) = self.client_for(Some(account)) {
             cx.background_spawn(async move { client.report_sender(&address) })
                 .detach();
@@ -516,7 +510,7 @@ impl Nimbra {
             .map(|(header, ..)| header.from.address.clone())
             .unwrap_or_else(|| m.sender_address.clone());
         let trusted = (sender.clone(), account.clone());
-        let report = (sender, key, account);
+        let spam = (sender, key, account);
         Some(
             div()
                 .flex()
@@ -562,15 +556,19 @@ impl Nimbra {
                                 .gap(dp(8.))
                                 .pt(dp(6.))
                                 .child(
-                                    button(t, ButtonKind::Secondary, &t!("scam-report"), None)
+                                    button(t, ButtonKind::Secondary, &t!("scam-to-spam"), None)
                                         .text_color(t.rose)
-                                        .id("scam-report")
-                                        .reader_stop(self.key_stop("scam-report", cx), 9., t.violet)
-                                        .a11y_button(t!("scam-report"))
+                                        .id("scam-to-spam")
+                                        .reader_stop(
+                                            self.key_stop("scam-to-spam", cx),
+                                            9.,
+                                            t.violet,
+                                        )
+                                        .a11y_button(t!("scam-to-spam"))
                                         .press_soft()
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            let (sender, key, account) = &report;
-                                            this.report_phishing(sender.clone(), key, account, cx)
+                                            let (sender, key, account) = &spam;
+                                            this.scam_to_spam(sender.clone(), key, account, cx)
                                         })),
                                 )
                                 .child(
