@@ -158,11 +158,10 @@ impl Nimbra {
             latest.id.as_deref()?,
             latest.timestamp_ms
         );
-        let held = self.sender_mail.borrow().get(&key).cloned();
-        if let Some((.., Some(kept))) = &held {
-            return self.scam_verdict(kept);
-        }
-        let asked = held.map(|(last, looks, _)| (last, looks));
+        let asked = match self.sender_mail.borrow().get(&key) {
+            Some((.., Some(kept))) => return self.scam_verdict(kept),
+            held => held.map(|(last, looks, _)| (*last, *looks)),
+        };
         if wants_reading(asked, Instant::now()) {
             let looks = asked.map_or(1, |(_, looks)| looks.saturating_add(1));
             self.read_sender_mail(key, looks, account, latest, cx);
