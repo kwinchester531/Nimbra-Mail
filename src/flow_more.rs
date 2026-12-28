@@ -225,6 +225,18 @@ pub(super) fn filter(f: &mut Flow) {
     f.see_drawn(&t!("settings-filter-star"));
 }
 
+/// Mutes a new label's notifications: it says so in the sidebar and under Notify about.
+pub(super) fn mute_label(f: &mut Flow) {
+    label_new(f);
+    f.right_clicks("TreeItem", "Bills");
+    f.click("MenuItem", &t!("actions-menu-mute-notifications"));
+    f.keys("secondary-,");
+    f.in_new_window();
+    f.click("Tab", &t!("settings-tab-notifications"));
+    f.see(&t!("settings-notify-unmute", name = "Bills"));
+    f.see_drawn(&t!("settings-notify-except-detail-inbox"));
+}
+
 /// Goes from a Space to the other and back: each has its own account's mail.
 pub(super) fn spaces(f: &mut Flow) {
     f.listed(LUNCH, true);

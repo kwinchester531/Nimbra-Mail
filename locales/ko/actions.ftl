@@ -78,6 +78,8 @@ actions-menu-delete-label = 라벨 삭제…
 actions-menu-delete-tag = 태그 삭제…
 actions-menu-move-up = 위로 이동
 actions-menu-move-down = 아래로 이동
+actions-menu-mute-notifications = 알림 끄기
+actions-menu-unmute-notifications = 알림 켜기
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = 사이드바에 표시

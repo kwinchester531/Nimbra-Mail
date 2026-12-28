@@ -79,6 +79,8 @@ actions-menu-delete-label = Slet etiket…
 actions-menu-delete-tag = Slet tag…
 actions-menu-move-up = Flyt op
 actions-menu-move-down = Flyt ned
+actions-menu-mute-notifications = Slå notifikationer fra
+actions-menu-unmute-notifications = Slå notifikationer til
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Vis i indholdsoversigt

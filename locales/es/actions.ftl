@@ -79,6 +79,8 @@ actions-menu-delete-label = Eliminar etiqueta…
 actions-menu-delete-tag = Eliminar marca…
 actions-menu-move-up = Subir
 actions-menu-move-down = Bajar
+actions-menu-mute-notifications = Silenciar notificaciones
+actions-menu-unmute-notifications = Activar notificaciones
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Mostrar en la barra lateral

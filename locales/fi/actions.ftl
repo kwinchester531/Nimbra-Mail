@@ -79,6 +79,8 @@ actions-menu-delete-label = Poista tunniste…
 actions-menu-delete-tag = Poista avainsana…
 actions-menu-move-up = Siirrä ylös
 actions-menu-move-down = Siirrä alas
+actions-menu-mute-notifications = Mykistä ilmoitukset
+actions-menu-unmute-notifications = Poista ilmoitusten mykistys
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Näytä sivupalkissa

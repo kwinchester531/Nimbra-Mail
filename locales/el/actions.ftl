@@ -79,6 +79,8 @@ actions-menu-delete-label = Διαγραφή ετικέτας…
 actions-menu-delete-tag = Διαγραφή σήμανσης…
 actions-menu-move-up = Μετακίνηση πάνω
 actions-menu-move-down = Μετακίνηση κάτω
+actions-menu-mute-notifications = Σίγαση ειδοποιήσεων
+actions-menu-unmute-notifications = Κατάργηση σίγασης ειδοποιήσεων
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Εμφάνιση στην πλαϊνή στήλη

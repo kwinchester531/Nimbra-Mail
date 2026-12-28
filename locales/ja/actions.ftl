@@ -78,6 +78,8 @@ actions-menu-delete-label = ラベルを削除…
 actions-menu-delete-tag = タグを削除…
 actions-menu-move-up = 上へ移動
 actions-menu-move-down = 下へ移動
+actions-menu-mute-notifications = 通知をミュート
+actions-menu-unmute-notifications = 通知のミュートを解除
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = サイドバーに表示

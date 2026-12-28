@@ -49,6 +49,9 @@ mod settings_assistants;
 #[path = "settings_filters.rs"]
 mod settings_filters;
 pub(in crate::app) use settings_filters::does_line;
+// Notify about › Except: the muted labels and folders.
+#[path = "settings_muted.rs"]
+mod settings_muted;
 #[path = "settings_spaces.rs"]
 mod settings_spaces;
 #[path = "settings_spaces_intro.rs"]
@@ -7863,6 +7866,7 @@ impl SettingsWindow {
                         },
                         above: pick.above.iter().filter_map(|a| at(*a)).collect(),
                         parent: pick.parent,
+                        heading: false,
                     });
                 }
                 let selected = match chosen {
@@ -10492,12 +10496,10 @@ impl SettingsWindow {
             .and_then(|tree| tree.get(at))
             .map(|row| row.above.iter().copied().collect())
             .unwrap_or_default();
-        // As tall as the rows shown at first: a folder opened later scrolls.
-        let rows = tree.as_ref().map_or(options.len(), |tree| {
-            tree.iter()
-                .filter(|row| row.above.iter().all(|a| open.contains(a)))
-                .count()
-        });
+        // A tree's window is as tall as all its rows open: its list is drawn as tall as the
+        // rows shown, and grows in it as folders open (`AccountPicker::list_height`), as a
+        // window resized moves on some systems while it redraws.
+        let rows = tree.as_ref().map_or(options.len(), Vec::len);
         let (width, height) = if options.is_empty() {
             (
                 width.max(280.),
@@ -10505,8 +10507,33 @@ impl SettingsWindow {
                     + super::menus::ACCOUNT_LIST_CHROME,
             )
         } else {
-            let labels = options.iter().map(|(label, _)| label.as_str());
-            list_size(labels, rows, width, cx)
+            // A tree's rows as drawn: their own names, in by their depth, with an arrow on
+            // those with folders inside; and no wider than TREE_LIST_MAX (longer ones end in
+            // "…").
+            match &tree {
+                Some(tree) => {
+                    let longest = tree
+                        .iter()
+                        .map(|row| {
+                            let arrow = if row.parent {
+                                super::sidebar::FOLD_ARROW + 6.
+                            } else {
+                                0.
+                            };
+                            label_width(cx, &row.own, 13.).ceil()
+                                + super::sidebar::LABEL_INDENT * row.depth as f32
+                                + arrow
+                        })
+                        .fold(0., f32::max)
+                        .min(TREE_LIST_MAX - OPTION_ROW_CHROME);
+                    let (_, height) = list_size([], rows, width, cx);
+                    (width.max(longest + OPTION_ROW_CHROME), height)
+                }
+                None => {
+                    let labels = options.iter().map(|(label, _)| label.as_str());
+                    list_size(labels, rows, width, cx)
+                }
+            }
         };
         let margin = super::menus::MENU_MARGIN;
         let origin = window.bounds().origin;
@@ -11016,6 +11043,16 @@ impl SettingsWindow {
                     |_, _, _| {},
                 )),
             )
+        };
+        // Except: the labels and folders muted, right under it.
+        let about_row = match self.notify_except(t, on, about, cx) {
+            Some(except) => div()
+                .flex()
+                .flex_col()
+                .child(about_row)
+                .child(except)
+                .into_any_element(),
+            None => about_row,
         };
         // "Play a sound", and a button beside it that plays the sound now.
         let hover = t.hover;
@@ -13249,6 +13286,8 @@ const OPTION_ROW_CHROME: f32 = 2. * 8. + 10. + 14. + 2. * (4. + 1.);
 /// The most rows a choice's list shows at once (the languages are more): the half row
 /// shows it scrolls.
 const MAX_OPTION_ROWS: f32 = 11.5;
+/// The widest a tree of folders' list grows for its names.
+const TREE_LIST_MAX: f32 = 360.;
 
 /// What a field with a list has besides its words: its padding, the gap and the chevron, and
 /// its edges.
@@ -13473,6 +13512,9 @@ pub(super) struct OptionTree {
     above: Vec<usize>,
     /// Folders are inside it.
     parent: bool,
+    /// A heading over those inside it (an account's address), which picks nothing: a click
+    /// opens or folds it.
+    heading: bool,
 }
 
 /// The list under a field in Settings (an account field, or a choice too wide for its row):
@@ -13560,6 +13602,13 @@ impl AccountPicker {
 
     /// The item at `i` picked (a click, or Return on the one marked), and the list closed.
     fn choose(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = self.tree.as_ref().and_then(|tree| tree.get(i))
+            && row.heading
+        {
+            let open = self.open.contains(&i);
+            self.fold(i, !open, cx);
+            return;
+        }
         match self.pick.clone() {
             ListPick::Option(pick) => {
                 self.owner
@@ -13616,8 +13665,9 @@ impl Render for AccountPicker {
                         div()
                             .id(("picker-fold", i))
                             .flex_none()
-                            .p(dp(4.))
-                            .m(dp(-4.))
+                            // A target bigger than the arrow, as easy to hit as a row is tall.
+                            .p(dp(8.))
+                            .m(dp(-8.))
                             .cursor_pointer()
                             .child(super::sidebar::fold_chevron(
                                 icon("down", super::sidebar::FOLD_ARROW, t.text3)
@@ -13682,7 +13732,7 @@ impl Render for AccountPicker {
                 })
                 .collect()
         };
-        super::menus::account_list(&t, &self.scroll, rows)
+        let list = super::menus::account_list(&t, &self.scroll, rows)
             .id("settings-list")
             .role(Role::ListBox)
             .key_context("SettingsList")
@@ -13700,7 +13750,33 @@ impl Render for AccountPicker {
                 let at = this.at;
                 this.choose(at, window, cx)
             }))
-            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.close(window, cx)));
+        // A tree's list as tall as its rows shown; the window's room under it closes it, as
+        // a click outside does.
+        let Some(height) = self.list_height(window) else {
+            return div().size_full().child(list);
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(list.flex_none().h(dp(height)))
+            .child(div().flex_1().w_full().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.close(window, cx)),
+            ))
+    }
+}
+
+impl AccountPicker {
+    /// A tree's list's height, with its margin: its rows shown, up to MAX_OPTION_ROWS (the
+    /// rest scroll), and no taller than its window. None for a list of another kind.
+    fn list_height(&self, window: &Window) -> Option<f32> {
+        self.tree.as_ref()?;
+        let rows = (self.shown().len() as f32).min(MAX_OPTION_ROWS);
+        let height =
+            rows * OPTION_ROW + super::menus::ACCOUNT_LIST_CHROME + 2. * super::menus::MENU_MARGIN;
+        Some(height.min(from_screen(window.bounds().size.height)))
     }
 }
 

@@ -79,6 +79,8 @@ actions-menu-delete-label = Radera etikett…
 actions-menu-delete-tag = Radera tagg…
 actions-menu-move-up = Flytta upp
 actions-menu-move-down = Flytta ned
+actions-menu-mute-notifications = Stäng av notiser
+actions-menu-unmute-notifications = Slå på notiser
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Visa i sidofältet

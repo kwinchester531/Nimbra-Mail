@@ -81,6 +81,8 @@ actions-menu-delete-label = Usuń etykietę…
 actions-menu-delete-tag = Usuń znacznik…
 actions-menu-move-up = Przesuń w górę
 actions-menu-move-down = Przesuń w dół
+actions-menu-mute-notifications = Wycisz powiadomienia
+actions-menu-unmute-notifications = Wyłącz wyciszenie powiadomień
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Pokaż na pasku bocznym

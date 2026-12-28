@@ -79,6 +79,8 @@ actions-menu-delete-label = Verwijder label…
 actions-menu-delete-tag = Verwijder tag…
 actions-menu-move-up = Omhoog
 actions-menu-move-down = Omlaag
+actions-menu-mute-notifications = Meldingen dempen
+actions-menu-unmute-notifications = Meldingen niet meer dempen
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Toon in navigatiekolom

@@ -81,6 +81,8 @@ actions-menu-delete-label = Видалити мітку…
 actions-menu-delete-tag = Видалити тег…
 actions-menu-move-up = Перемістити вгору
 actions-menu-move-down = Перемістити вниз
+actions-menu-mute-notifications = Вимкнути сповіщення
+actions-menu-unmute-notifications = Увімкнути сповіщення
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Показувати на бічній панелі

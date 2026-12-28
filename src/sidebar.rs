@@ -1375,9 +1375,18 @@ impl Nimbra {
         let under = if section == "shared" { 1. } else { 0. };
         let indent = LABEL_INDENT * (label.depth as f32 + under);
         let arrow = if label.parent { FOLD_ARROW + 4. } else { 0. };
+        // Its new mail never notifies: a bell struck through after its name.
+        let muted = match &id {
+            Some(id) => self.settings.is_label_muted(&self.account_id, id),
+            None => self
+                .every_labels
+                .get(index)
+                .is_some_and(|l| self.label_muted(&l.ids)),
+        };
+        let bell = if muted { MUTED_BELL + 4. } else { 0. };
         let shown = fit_by(
             &name,
-            label_room(self.side_w(), count.as_deref(), cx) - indent - arrow,
+            label_room(self.side_w(), count.as_deref(), cx) - indent - arrow - bell,
             |s| text_width_in(s, 13., crate::theme::SANS, weight, cx),
         );
         // A nested label is in the colour of the one at the top of its branch.
@@ -1426,7 +1435,7 @@ impl Nimbra {
                     selected,
                     tint,
                     indent,
-                    arrow,
+                    muted_after(&t, arrow, muted),
                 )
                 .when(unread, bold)
                 .into_any_element()
@@ -1440,7 +1449,8 @@ impl Nimbra {
             std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::default())),
         );
         let said = count_said(count.as_deref(), unread);
-        let row = nav_in(t, icon_name, &shown, count, selected, tint, indent, fold)
+        let after = muted_after(t, fold, muted);
+        let row = nav_in(t, icon_name, &shown, count, selected, tint, indent, after)
             .when(unread, bold)
             .id(("mailbox", view_key(view)))
             .debug_selector(move || format!("sidebar-label-{}", view_key(view)))
@@ -3529,6 +3539,26 @@ pub(super) fn nav_in(
         )
         // The open one's icon and count in the accent, on its tint (the Figma kit's NavItem).
         .children(count.map(|n| mono(n, if selected { t.accent_text } else { t.text3 })))
+}
+
+/// The bell-off icon's size after a muted label's name (`muted_after`).
+const MUTED_BELL: f32 = 13.;
+
+/// What follows a label's name: its fold arrow (`after`), then a bell struck through while
+/// its new mail never notifies (`Settings::muted_labels`).
+fn muted_after(t: &Theme, after: Option<AnyElement>, muted: bool) -> Option<AnyElement> {
+    if !muted {
+        return after;
+    }
+    Some(
+        div()
+            .flex()
+            .items_center()
+            .gap(dp(4.))
+            .children(after)
+            .child(icon("bell-off", MUTED_BELL, t.text3))
+            .into_any_element(),
+    )
 }
 
 /// A sidebar row as a screen reader has it: an item of the sidebar's tree, named `name`

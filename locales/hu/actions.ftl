@@ -79,6 +79,8 @@ actions-menu-delete-label = Címke törlése…
 actions-menu-delete-tag = Kulcsszó törlése…
 actions-menu-move-up = Feljebb
 actions-menu-move-down = Lejjebb
+actions-menu-mute-notifications = Értesítések némítása
+actions-menu-unmute-notifications = Értesítések némításának feloldása
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Megjelenítés az oldalsávban

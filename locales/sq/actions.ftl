@@ -79,6 +79,8 @@ actions-menu-delete-label = Fshi etiketën…
 actions-menu-delete-tag = Fshi shenjën…
 actions-menu-move-up = Ngrije lart
 actions-menu-move-down = Ule poshtë
+actions-menu-mute-notifications = Hesht njoftimet
+actions-menu-unmute-notifications = Aktivizo njoftimet
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Shfaq në shiritin anësor

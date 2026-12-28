@@ -86,6 +86,9 @@ actions-menu-delete-label = Delete label…
 actions-menu-delete-tag = Delete tag…
 actions-menu-move-up = Move up
 actions-menu-move-down = Move down
+# New mail with the label, or in the folder, never notifies (Settings › Notifications › Except).
+actions-menu-mute-notifications = Mute notifications
+actions-menu-unmute-notifications = Unmute notifications
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Show in sidebar

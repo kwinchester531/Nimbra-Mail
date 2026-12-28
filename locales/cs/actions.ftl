@@ -81,6 +81,8 @@ actions-menu-delete-label = Smazat štítek…
 actions-menu-delete-tag = Smazat značku…
 actions-menu-move-up = Posunout nahoru
 actions-menu-move-down = Posunout dolů
+actions-menu-mute-notifications = Ztlumit oznámení
+actions-menu-unmute-notifications = Zrušit ztlumení oznámení
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Zobrazit v postranním panelu

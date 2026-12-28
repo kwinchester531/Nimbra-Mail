@@ -357,6 +357,7 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         self.move_label_colors(account, &listed, old, new);
+        self.move_label_mutes(account, &listed, old, new);
         self.move_label_order(account, &listed, old, new);
         if account != self.account_id {
             let kept = listed.clone();
@@ -402,6 +403,28 @@ impl Nimbra {
         }
         for (_, to, color) in &moved {
             self.settings.set_label_color(account, to, Some(color));
+        }
+    }
+
+    /// `account`'s muted labels stay muted under the ids they are `listed` by after a rename
+    /// of `old` to `new`, as their colours do (`move_label_colors`).
+    fn move_label_mutes(&mut self, account: &str, listed: &[mail::Label], old: &str, new: &str) {
+        let moved: Vec<(String, String)> = self
+            .labels_of(account)
+            .iter()
+            .filter(|label| self.settings.is_label_muted(account, &label.id))
+            .filter_map(|label| {
+                let name = renamed_path(&label.name, old, new)?;
+                let to = listed.iter().find(|l| l.name == name)?;
+                (to.id != label.id).then(|| (label.id.clone(), to.id.clone()))
+            })
+            .collect();
+        // Every old id off first: a new id may be one an old one had.
+        for (from, _) in &moved {
+            self.settings.mute_label(account, from, false);
+        }
+        for (_, to) in &moved {
+            self.settings.mute_label(account, to, true);
         }
     }
 

@@ -78,6 +78,8 @@ actions-menu-delete-label = 刪除標籤…
 actions-menu-delete-tag = 刪除標記…
 actions-menu-move-up = 上移
 actions-menu-move-down = 下移
+actions-menu-mute-notifications = 將通知設為靜音
+actions-menu-unmute-notifications = 取消通知靜音
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = 在側邊欄中顯示

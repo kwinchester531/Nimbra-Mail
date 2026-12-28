@@ -79,6 +79,8 @@ actions-menu-delete-label = Etiketi sil…
 actions-menu-delete-tag = İşareti sil…
 actions-menu-move-up = Yukarı taşı
 actions-menu-move-down = Aşağı taşı
+actions-menu-mute-notifications = Bildirimleri sessize al
+actions-menu-unmute-notifications = Bildirimlerin sesini aç
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Kenar çubuğunda göster

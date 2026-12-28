@@ -81,6 +81,8 @@ actions-menu-delete-label = Удалить ярлык…
 actions-menu-delete-tag = Удалить тег…
 actions-menu-move-up = Переместить вверх
 actions-menu-move-down = Переместить вниз
+actions-menu-mute-notifications = Отключить уведомления
+actions-menu-unmute-notifications = Включить уведомления
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Показать в боковой панели

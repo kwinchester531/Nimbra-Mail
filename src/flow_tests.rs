@@ -795,6 +795,7 @@ const ONE_LANGUAGE: &[&str] = &[
     "files",
     "filter",
     "label_new",
+    "mute_label",
     "move_to",
     "note",
     "schedule_cancelled",
@@ -1230,6 +1231,28 @@ impl Flow {
             self.fail(&format!("no {role} \"{name}\" to click"));
         };
         self.press_node(&node);
+    }
+
+    /// Opens the right-click menu of `name`.
+    fn right_clicks(&mut self, role: &str, name: &str) {
+        let from = Instant::now();
+        let Some(node) = self
+            .tree()
+            .with_role(role)
+            .into_iter()
+            .find(|node| node.label() == Some(name))
+        else {
+            self.fail(&format!("no {role} \"{name}\" to right-click"));
+        };
+        let [x0, y0, x1, y1] = node.bounds().expect("a node's bounds");
+        let scale = f64::from(self.cx.update(|window, _| window.scale_factor()));
+        let middle = |a: f64, b: f64| gpui::px(((a + b) / 2. / scale) as f32);
+        let at = gpui::point(middle(x0, x1), middle(y0, y1));
+        let (right, none) = (gpui::MouseButton::Right, gpui::Modifiers::none());
+        self.cx.simulate_mouse_down(at, right, none);
+        self.cx.simulate_mouse_up(at, right, none);
+        wait(&mut self.cx, Duration::from_secs(1));
+        self.step(format!("Right-click: {name}"), from);
     }
 
     /// Picks `option` of the setting `name`: a row of buttons, or a list to open where its
@@ -1808,6 +1831,7 @@ flows! {
 
     gatekeeper on [Imap];
     filter on [Imap];
+    mute_label on [Gmail];
     spaces on [Spaces];
     template on [Imap];
     message_out on [Imap];

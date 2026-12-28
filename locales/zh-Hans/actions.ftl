@@ -78,6 +78,8 @@ actions-menu-delete-label = 删除标签…
 actions-menu-delete-tag = 删除标记…
 actions-menu-move-up = 上移
 actions-menu-move-down = 下移
+actions-menu-mute-notifications = 静音通知
+actions-menu-unmute-notifications = 取消静音通知
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = 在边栏中显示

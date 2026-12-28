@@ -80,6 +80,8 @@ actions-menu-delete-label = Șterge eticheta…
 actions-menu-delete-tag = Șterge marcajul…
 actions-menu-move-up = Mută în sus
 actions-menu-move-down = Mută în jos
+actions-menu-mute-notifications = Dezactivează notificările
+actions-menu-unmute-notifications = Activează notificările
 
 # A mailbox's right-click menu in the sidebar.
 actions-menu-show-in-sidebar = Afișează în bara laterală
