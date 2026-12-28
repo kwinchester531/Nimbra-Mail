@@ -13541,8 +13541,9 @@ impl Render for AccountPicker {
                         div()
                             .id(("picker-fold", i))
                             .flex_none()
-                            .p(dp(4.))
-                            .m(dp(-4.))
+                            // A target bigger than the arrow, as easy to hit as a row is tall.
+                            .p(dp(8.))
+                            .m(dp(-8.))
                             .cursor_pointer()
                             .child(super::sidebar::fold_chevron(
                                 icon("down", super::sidebar::FOLD_ARROW, t.text3)
