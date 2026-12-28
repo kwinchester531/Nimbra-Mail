@@ -59,6 +59,9 @@ pub(super) fn start_learning(cx: &mut Context<Nimbra>) {
                 learnt
             })
             .await;
+        if REPORT_BUILD {
+            write_report(this.clone(), cx).await;
+        }
         if learnt {
             // Rows of thousands of conversations were read.
             crate::memory::settle();
@@ -136,6 +139,10 @@ fn reason(sign: &Sign) -> SharedString {
         Sign::Nameless { domain, opens } => {
             t!("scam-nameless", domain = domain, opens = opens)
         }
+        Sign::Unbacked { name, opens, .. } => format!(
+            "The sender's name, {name}, isn't backed by the message, which links to {opens}."
+        )
+        .into(),
         Sign::HiddenText => t!("scam-hidden-text"),
         Sign::ImpossibleAddress { address } => {
             t!("scam-impossible-address", address = address)
@@ -243,6 +250,10 @@ pub(super) fn shield_face(t: &Theme, size: f32) -> AnyElement {
 
 /// What the checks find in `input`, and whether trusting its sender would help.
 fn found(input: &scam::Input, senders: &scam::Senders) -> Option<Found> {
+    // Test build: the report alone, no warnings shown.
+    if REPORT_BUILD {
+        return None;
+    }
     let verdict = scam::check(input, senders)?;
     let trust_helps = verdict.level == Level::Strong && {
         let mut trusting = senders.clone();
@@ -617,5 +628,609 @@ impl Nimbra {
                         ),
                 ),
         )
+    }
+}
+
+/// Test build only: writes scam-report.txt beside the app once the history of senders is
+/// learnt, counting what the checks would say of every kept conversation (Inbox, every
+/// folder and label through All Mail, and Trash), today and with the company-name check
+/// (`scam::UNBACKED`). Nothing is shown and nothing in the mail changes.
+const REPORT_BUILD: bool = true;
+
+/// Conversations whose text isn't kept that the report reads from the server.
+const MOST_FETCHED: usize = 5_000;
+
+async fn write_report(this: gpui::WeakEntity<Nimbra>, cx: &mut gpui::AsyncApp) {
+    let Ok(jobs) = this.update(cx, |this, _| {
+        this.settings
+            .accounts
+            .iter()
+            .filter_map(|a| {
+                let db = this.db_of(&a.id)?;
+                let client = this.client_for(Some(&a.id))?;
+                Some((a.id.clone(), db, client.clone(), this.own_addresses(&a.id)))
+            })
+            .collect::<Vec<_>>()
+    }) else {
+        return;
+    };
+    let path = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("scam-report.txt")));
+    let Some(path) = path else { return };
+    std::fs::write(&path, "Still checking, please wait...\n").ok();
+    let text = cx
+        .background_spawn(async move {
+            let mut out = String::from(
+                "Nimbra scam check report (count only, nothing was shown or changed)\n\
+                 NEW = warned only with the company-name check.\n\n",
+            );
+            for (account, db, client, own) in jobs {
+                let senders = client.senders();
+                out.push_str(&report_account(
+                    &account,
+                    &db,
+                    Some(&*client),
+                    &senders,
+                    &own,
+                ));
+            }
+            out
+        })
+        .await;
+    std::fs::write(&path, text).ok();
+}
+
+#[derive(Default)]
+struct Tally {
+    red: usize,
+    quiet: usize,
+    red_after: usize,
+    quiet_after: usize,
+    new: Vec<String>,
+    /// The same, with the company-name check only where the message also asks for a
+    /// sign-in, a check of the account or a payment (`scam::UNBACKED_ASKS`).
+    asks_after: usize,
+    asks_new: Vec<String>,
+    /// kurrat's idea 1: a name known from other domains, writing from a new one, on mail
+    /// today's checks leave alone.
+    known_name: Vec<String>,
+    /// kurrat's idea 2: today's look-alike warnings between two domains both heard from for
+    /// LONG_KNOWN, which that idea would take away.
+    long_known: Vec<String>,
+    look_alikes: usize,
+}
+
+/// How long two domains must both have been heard from for kurrat's idea 2.
+const LONG_KNOWN_MS: i64 = 90 * 24 * 3600 * 1000;
+
+/// A domain's organization, roughly: its last two labels, three for `co.uk`-style endings.
+fn org_of(address: &str) -> Option<String> {
+    let domain = address
+        .trim()
+        .rsplit_once('@')?
+        .1
+        .trim_end_matches('>')
+        .to_lowercase();
+    let labels: Vec<&str> = domain.split('.').filter(|l| !l.is_empty()).collect();
+    let n = labels.len();
+    if n < 2 {
+        return None;
+    }
+    let take = if n >= 3 && labels[n - 1].len() == 2 && labels[n - 2].len() <= 3 {
+        3
+    } else {
+        2
+    };
+    Some(labels[n - take..].join("."))
+}
+
+/// A sender name as kurrat's idea 1 compares it: letters and digits, lower case; none for a
+/// name that is an address, a generic mailbox's or too short to say who.
+fn name_key(name: &str) -> Option<String> {
+    let key: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    const GENERIC: &[&str] = &[
+        "info",
+        "support",
+        "noreply",
+        "donotreply",
+        "notifications",
+        "notification",
+        "team",
+        "hello",
+        "contact",
+        "news",
+        "newsletter",
+        "admin",
+        "mail",
+        "service",
+        "customerservice",
+        "billing",
+        "sales",
+        "help",
+        "updates",
+        "alerts",
+        "security",
+        "accounts",
+        "account",
+    ];
+    (key.chars().count() >= 3 && !name.contains('@') && !GENERIC.contains(&key.as_str()))
+        .then_some(key)
+}
+
+/// Sending services: a name's mail through one of them says nothing of a new domain.
+const SERVICES: &[&str] = &[
+    "sendgrid.net",
+    "mailchimp.com",
+    "mcsv.net",
+    "mailgun.org",
+    "amazonses.com",
+    "sparkpostmail.com",
+    "mandrillapp.com",
+    "constantcontact.com",
+    "hubspot.com",
+    "hubspotemail.net",
+    "salesforce.com",
+    "exacttarget.com",
+    "klaviyo.com",
+    "postmarkapp.com",
+    "zendesk.com",
+    "freshdesk.com",
+    "intercom-mail.com",
+    "substack.com",
+    "beehiiv.com",
+    "convertkit.com",
+    "mailerlite.com",
+    "brevo.com",
+    "sendinblue.com",
+    "google.com",
+    "googlegroups.com",
+    "groups.io",
+    "docusign.net",
+    "calendly.com",
+    "eventbrite.com",
+    "shopify.com",
+    "squarespace.com",
+    "wixemails.com",
+    "github.com",
+    "linkedin.com",
+    "facebookmail.com",
+    "paypal.com",
+    "stripe.com",
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "icloud.com",
+    "me.com",
+    "aol.com",
+    "proton.me",
+    "protonmail.com",
+    "zoho.com",
+    "zohomail.com",
+    "fastmail.com",
+    "gmx.com",
+];
+
+fn report_account(
+    account: &str,
+    db: &nimbra_core::mailstore::MailStore,
+    client: Option<&mail::Client>,
+    senders: &scam::Senders,
+    own: &[String],
+) -> String {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut senders = senders.clone();
+    senders.set_own(own);
+    let strangers = {
+        let mut s = scam::Senders::default();
+        s.set_own(own);
+        s
+    };
+    let mine = |h: &Header| {
+        h.own_copy
+            || h.draft
+            || (h.authenticity != mail::Authenticity::Fail
+                && own
+                    .iter()
+                    .any(|o| o.eq_ignore_ascii_case(h.from.address.trim())))
+    };
+    let (mut checked, mut full) = (0usize, 0usize);
+    let (mut real, mut new) = (Tally::default(), Tally::default());
+    // Who has written, from where and when, as the kept rows have it: for kurrat's ideas.
+    let mut names: HashMap<String, Vec<(String, i64)>> = HashMap::new();
+    let mut orgs: HashMap<String, (i64, i64)> = HashMap::new();
+    for view in [View::Inbox, View::AllMail] {
+        let mut cursor: Option<String> = None;
+        loop {
+            let Ok(page) = db.page(view, None, cursor.as_deref(), 500) else {
+                break;
+            };
+            for row in &page.rows {
+                let at = row.arrived_ms.unwrap_or(row.timestamp_ms);
+                let Some(org) = org_of(&row.sender_address) else {
+                    continue;
+                };
+                let span = orgs.entry(org.clone()).or_insert((at, at));
+                span.0 = span.0.min(at);
+                span.1 = span.1.max(at);
+                if let Some(key) = name_key(&row.sender) {
+                    names.entry(key).or_default().push((org, at));
+                }
+            }
+            cursor = page.cursor;
+            if cursor.is_none() || page.at_edge || page.rows.is_empty() {
+                break;
+            }
+        }
+    }
+    let known_for = |org: &str, before: i64| {
+        orgs.get(org)
+            .is_some_and(|(first, _)| before - *first >= LONG_KNOWN_MS)
+    };
+    let judge = |input: &scam::Input,
+                 real: &mut Tally,
+                 new: &mut Tally,
+                 from: &mail::Person,
+                 date_ms: i64,
+                 place: &str,
+                 subject: &str| {
+        for (tally, known) in [(real, &senders), (new, &strangers)] {
+            scam::UNBACKED.store(false, Relaxed);
+            let before = scam::check(input, known);
+            scam::UNBACKED.store(true, Relaxed);
+            let after = scam::check(input, known);
+            scam::UNBACKED_ASKS.store(true, Relaxed);
+            let asking = scam::check(input, known);
+            scam::UNBACKED_ASKS.store(false, Relaxed);
+            scam::UNBACKED.store(false, Relaxed);
+            if asking.is_some() {
+                tally.asks_after += 1;
+            }
+            let level = |v: &Option<Verdict>| v.as_ref().map(|v| v.level == Level::Strong);
+            match level(&before) {
+                Some(true) => tally.red += 1,
+                Some(false) => tally.quiet += 1,
+                None => {}
+            }
+            match level(&after) {
+                Some(true) => tally.red_after += 1,
+                Some(false) => tally.quiet_after += 1,
+                None => {}
+            }
+            let line = || {
+                format!(
+                    "{} | {} | {} <{}> | {}",
+                    super::reading::long_date(date_ms),
+                    place,
+                    from.name.trim(),
+                    from.address.trim(),
+                    subject.trim(),
+                )
+            };
+            let org = org_of(&from.address);
+            // Idea 1: the name wrote before only from other domains.
+            if before.is_none()
+                && let Some(org) = &org
+                && !SERVICES.contains(&org.as_str())
+                && let Some(key) = name_key(&from.name)
+                && let Some(seen) = names.get(&key)
+            {
+                let earlier: Vec<&(String, i64)> =
+                    seen.iter().filter(|(_, at)| *at < date_ms).collect();
+                if !earlier.is_empty() && earlier.iter().all(|(o, _)| o != org) {
+                    let mut others: Vec<&str> = earlier.iter().map(|(o, _)| o.as_str()).collect();
+                    others.sort();
+                    others.dedup();
+                    tally.known_name.push(format!(
+                        "{}\n      name known from: {}\n",
+                        line(),
+                        others.join(", ")
+                    ));
+                }
+            }
+            // Idea 2: look-alike warnings between two long-known domains.
+            if let Some(verdict) = &before {
+                for sign in &verdict.signs {
+                    let like = match sign {
+                        Sign::LookAlike { like, .. }
+                        | Sign::NameInDomain { like, .. }
+                        | Sign::OtherEnding { like, .. } => like,
+                        _ => continue,
+                    };
+                    tally.look_alikes += 1;
+                    let like_org = org_of(&format!("x@{like}")).unwrap_or_else(|| like.clone());
+                    if let Some(org) = &org
+                        && known_for(org, date_ms)
+                        && known_for(&like_org, date_ms)
+                    {
+                        tally
+                            .long_known
+                            .push(format!("{}\n      looks like: {like}\n", line()));
+                    }
+                    break;
+                }
+            }
+            if before.is_none()
+                && let Some(asking) = &asking
+            {
+                let why = asking
+                    .signs
+                    .iter()
+                    .map(|s| format!("{s:?}"))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                tally.asks_new.push(format!("{}\n      {why}\n", line()));
+            }
+            if before.is_none()
+                && let Some(after) = &after
+            {
+                let why = after
+                    .signs
+                    .iter()
+                    .map(|s| format!("{s:?}"))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                tally.new.push(format!(
+                    "NEW {} | {} | {} <{}> | {}\n      {why}\n",
+                    super::reading::long_date(date_ms),
+                    place,
+                    from.name.trim(),
+                    from.address.trim(),
+                    subject.trim(),
+                ));
+            }
+        }
+    };
+    let judge_messages = |messages: &[mail::Message],
+                          subject: &str,
+                          place: &str,
+                          real: &mut Tally,
+                          new: &mut Tally| {
+        let is_mine = |m: &mail::Message| {
+            m.own_copy
+                || m.draft
+                || (m.authenticity != mail::Authenticity::Fail
+                    && own
+                        .iter()
+                        .any(|o| o.eq_ignore_ascii_case(m.from.address.trim())))
+        };
+        let Some(m) = messages
+            .iter()
+            .filter(|m| !is_mine(m))
+            .max_by_key(|m| m.timestamp_ms)
+        else {
+            return;
+        };
+        let answered = messages.iter().filter(|o| is_mine(o)).any(|o| {
+            o.timestamp_ms > m.timestamp_ms
+                && o.to
+                    .iter()
+                    .chain(&o.cc)
+                    .any(|p| p.address.trim().eq_ignore_ascii_case(m.from.address.trim()))
+        });
+        let input = scam::Input {
+            answered,
+            subject,
+            ..scam::Input::of_message(m)
+        };
+        judge(&input, real, new, &m.from, m.timestamp_ms, place, subject);
+    };
+    let mut fetched = 0usize;
+    let mut seen = std::collections::HashSet::new();
+    let mut places: std::collections::BTreeMap<&str, usize> = Default::default();
+    for (view, place) in [
+        (View::Inbox, "Inbox"),
+        (View::AllMail, "Folders and labels"),
+    ] {
+        let mut cursor: Option<String> = None;
+        loop {
+            let Ok(page) = db.page(view, None, cursor.as_deref(), 200) else {
+                break;
+            };
+            for row in &page.rows {
+                let Some(id) = row.id.clone() else { continue };
+                if !seen.insert(id) {
+                    continue;
+                }
+                checked += 1;
+                *places.entry(place).or_insert(0usize) += 1;
+                let Some(thread) = db.thread_listed(row).ok().flatten().filter(|t| t.loaded) else {
+                    // Its text isn't kept: read from the server, for a few thousand.
+                    if let Some(client) = client
+                        && fetched < MOST_FETCHED
+                        && let Ok(messages) =
+                            super::mailbox::read_row(client, row.id.as_deref().unwrap_or_default())
+                    {
+                        fetched += 1;
+                        full += 1;
+                        judge_messages(&messages, &row.subject, place, &mut real, &mut new);
+                    }
+                    continue;
+                };
+                full += 1;
+                let picked =
+                    std::iter::once((&thread.header, &thread.body[..], thread.html.as_deref()))
+                        .chain(
+                            thread
+                                .earlier
+                                .iter()
+                                .map(|e| (&e.header, &e.blocks[..], e.html.as_deref())),
+                        )
+                        .find(|(h, ..)| !mine(h));
+                let Some((header, blocks, html)) = picked else {
+                    continue;
+                };
+                let mine_here = std::iter::once(&thread.header)
+                    .chain(thread.earlier.iter().map(|e| &e.header))
+                    .filter(|h| mine(h));
+                let input = scam::Input {
+                    answered: scam::answered(&header.from.address, mine_here),
+                    subject: &thread.subject,
+                    html,
+                    ..scam::Input::of_header(header, blocks)
+                };
+                judge(
+                    &input,
+                    &mut real,
+                    &mut new,
+                    &header.from,
+                    header.date_ms,
+                    place,
+                    &thread.subject,
+                );
+            }
+            cursor = page.cursor;
+            if cursor.is_none() || page.at_edge || page.rows.is_empty() {
+                break;
+            }
+        }
+    }
+    // Trash isn't kept by the background download: asked of the server, each conversation
+    // read whole.
+    let mut trash_failed = None;
+    if let Some(client) = client {
+        let mut from: Option<String> = None;
+        'pages: loop {
+            let (page, next) = match client.threads_page(View::Trash, None, 100, from.as_deref()) {
+                Ok(page) => page,
+                Err(error) => {
+                    trash_failed = Some(error.to_string());
+                    break;
+                }
+            };
+            for summary in &page {
+                if !seen.insert(summary.id.clone()) {
+                    continue;
+                }
+                checked += 1;
+                *places.entry("Trash").or_insert(0usize) += 1;
+                let Ok(messages) = client.thread(&summary.id) else {
+                    continue;
+                };
+                full += 1;
+                judge_messages(&messages, &summary.subject, "Trash", &mut real, &mut new);
+                if checked > 200_000 {
+                    break 'pages;
+                }
+            }
+            match next {
+                Some(next) if !page.is_empty() => from = Some(next),
+                _ => break,
+            }
+        }
+    }
+    let part = |title: &str, t: &Tally| {
+        let mut s = format!(
+            "{title}\n  today's checks: {} red, {} quiet\n  with the company-name check: {} red, {} quiet ({} NEW)\n",
+            t.red,
+            t.quiet,
+            t.red_after,
+            t.quiet_after,
+            t.new.len()
+        );
+        for line in &t.new {
+            s.push_str("  ");
+            s.push_str(line);
+        }
+        s.push_str(&format!(
+            "  with the company-name check only when the message also asks (sign-in, account, payment): {} warned ({} NEW)\n",
+            t.asks_after,
+            t.asks_new.len()
+        ));
+        for line in &t.asks_new {
+            s.push_str("  ASKS ");
+            s.push_str(line);
+        }
+        s.push_str(&format!(
+            "  kurrat's idea 1, a known name from a new domain (on mail today's checks leave alone): {}\n",
+            t.known_name.len()
+        ));
+        for line in &t.known_name {
+            s.push_str("  IDEA1 ");
+            s.push_str(line);
+        }
+        s.push_str(&format!(
+            "  kurrat's idea 2, look-alike warnings today: {}, of them between two domains both heard from for 90+ days (would be taken away): {}\n",
+            t.look_alikes,
+            t.long_known.len()
+        ));
+        for line in &t.long_known {
+            s.push_str("  IDEA2 ");
+            s.push_str(line);
+        }
+        s.push('\n');
+        s
+    };
+    format!(
+        "== {account}: {checked} conversations, {full} read whole ({fetched} of them from the server); by place {places:?}{}\n\n{}{}",
+        trash_failed
+            .map(|e| format!(" (Trash not read: {e})"))
+            .unwrap_or_default(),
+        part("What you would see", &real),
+        part("Harder test: every sender taken as new to you", &new),
+    )
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::super::app_tests::{launched_after, wait};
+    use super::*;
+    use nimbra_core::testing::Fake;
+
+    #[test]
+    fn report_reads_inbox_folders_and_trash() {
+        let fake = Fake::new("me@example.com");
+        let now = chrono::Utc::now().timestamp_millis();
+        fake.add(Fake::thread("t-inbox", &["INBOX"], now - 60_000));
+        fake.add(Fake::thread("t-filed", &["Work"], now - 120_000));
+        fake.add(Fake::thread("t-trash", &["TRASH"], now - 180_000));
+        // The name of t-filed's sender, from a domain it never wrote from.
+        let mut odd = Fake::thread("t-odd", &["INBOX"], now - 30_000);
+        odd.sender = "Sender t-filed".into();
+        odd.sender_address = "billing@other-place.org".into();
+        odd.senders = vec![odd.sender_address.clone()];
+        fake.add(odd);
+        let mut app = gpui::TestAppContext::single();
+        let (_one, _ids, nimbra, cx) =
+            launched_after(&mut app, std::slice::from_ref(&fake), |_| {
+                let mut settings = crate::settings::load();
+                settings.keep_mail = nimbra_core::mailstore::Window::Everything;
+                crate::settings::save(&settings).expect("the tests' settings");
+                crate::settings::flush();
+            });
+        nimbra.update(cx, |n, cx| n.select_mailbox(View::Trash, cx));
+        for _ in 0..600 {
+            if nimbra.read_with(cx, |n, _| n.fills[&n.account_id].progress().done) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            wait(cx, Duration::from_secs(1));
+        }
+        let (account, db) = nimbra.read_with(cx, |n, _| {
+            (n.account_id.clone(), n.db_of(&n.account_id).expect("kept"))
+        });
+        let client = nimbra.read_with(cx, |n, _| {
+            n.client_for(Some(&n.account_id)).expect("client")
+        });
+        let text = report_account(
+            &account,
+            &db,
+            Some(&*client),
+            &scam::Senders::default(),
+            &["me@example.com".into()],
+        );
+        eprintln!("{text}");
+        assert!(text.contains(": 4 conversations, 4 read whole"), "{text}");
+        assert!(
+            text.contains("IDEA1 ") && text.contains("name known from: example.com"),
+            "{text}"
+        );
     }
 }
