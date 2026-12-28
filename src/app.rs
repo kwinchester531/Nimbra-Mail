@@ -294,6 +294,9 @@ mod reader_keys_tests;
 #[path = "sample_spaces_tests.rs"]
 mod sample_spaces_tests;
 #[cfg(test)]
+#[path = "scam_inbox_tests.rs"]
+mod scam_inbox_tests;
+#[cfg(test)]
 #[path = "screener_tests.rs"]
 mod screener_tests;
 #[cfg(test)]
