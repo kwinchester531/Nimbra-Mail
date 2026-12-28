@@ -987,6 +987,7 @@ impl SettingsWindow {
                 },
                 above: pick.above.iter().filter_map(|a| at(*a)).collect(),
                 parent: pick.parent,
+                heading: false,
             });
         }
         // One picker per label picked, and one more to add another (a folder: one only),

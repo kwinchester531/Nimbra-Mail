@@ -7867,6 +7867,7 @@ impl SettingsWindow {
                         },
                         above: pick.above.iter().filter_map(|a| at(*a)).collect(),
                         parent: pick.parent,
+                        heading: false,
                     });
                 }
                 let selected = match chosen {
@@ -10496,6 +10497,16 @@ impl SettingsWindow {
             .and_then(|tree| tree.get(at))
             .map(|row| row.above.iter().copied().collect())
             .unwrap_or_default();
+        let open = open
+            .into_iter()
+            .chain(
+                tree.iter()
+                    .flatten()
+                    .enumerate()
+                    .filter(|(_, row)| row.heading)
+                    .map(|(i, _)| i),
+            )
+            .collect::<std::collections::HashSet<usize>>();
         // As tall as the rows shown at first: a folder opened later scrolls.
         let rows = tree.as_ref().map_or(options.len(), |tree| {
             tree.iter()
@@ -13377,6 +13388,9 @@ pub(super) struct OptionTree {
     above: Vec<usize>,
     /// Folders are inside it.
     parent: bool,
+    /// A heading over those inside it (an account's address), which picks nothing: open at
+    /// first, and a click folds it.
+    heading: bool,
 }
 
 /// The list under a field in Settings (an account field, or a choice too wide for its row):
@@ -13464,6 +13478,13 @@ impl AccountPicker {
 
     /// The item at `i` picked (a click, or Return on the one marked), and the list closed.
     fn choose(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = self.tree.as_ref().and_then(|tree| tree.get(i))
+            && row.heading
+        {
+            let open = self.open.contains(&i);
+            self.fold(i, !open, cx);
+            return;
+        }
         match self.pick.clone() {
             ListPick::Option(pick) => {
                 self.owner

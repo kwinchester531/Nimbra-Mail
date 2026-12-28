@@ -2543,9 +2543,15 @@ fn the_add_chips_picker_offers_each_label_once_and_not_one_muted_already() {
         .update(cx, |s, _, cx| s.mute_choices(cx))
         .expect("the Settings window is open");
     assert_eq!((options.len(), tree.len()), (ids.len(), ids.len()));
-    let news = options.iter().position(|o| o == "News").expect("News offered");
+    let news = options
+        .iter()
+        .position(|o| o == "News")
+        .expect("News offered");
     assert!(ids[news].is_none(), "muted already: picks nothing");
     assert!(tree[news].own.ends_with(&*t!("settings-spaces-muted")));
+    // With several accounts, each heads its own: a heading picks nothing.
+    let heading = tree.iter().position(|row| row.heading).expect("an account heading");
+    assert!(ids[heading].is_none() && tree[news].above.contains(&heading));
 }
 
 #[test]

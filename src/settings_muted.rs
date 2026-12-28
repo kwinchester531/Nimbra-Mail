@@ -199,7 +199,7 @@ impl SettingsWindow {
     }
 
     /// The chip that opens the label and folder picker to mute another. With several
-    /// accounts, each account's are under its address, which picks nothing; one muted
+    /// accounts, each account's are under its address, a heading that folds them; one muted
     /// already says so, and picks nothing either.
     fn add_chip(&self, t: &Theme, on: bool, cx: &mut Context<Self>) -> AnyElement {
         const ID: &str = "mute-label-add";
@@ -298,6 +298,7 @@ impl SettingsWindow {
                     own: account.email.clone(),
                     above: Vec::new(),
                     parent: true,
+                    heading: true,
                 });
                 ids.push(None);
                 options.len() - 1
@@ -322,6 +323,7 @@ impl SettingsWindow {
                         .chain(pick.above.iter().filter_map(|a| at(*a)))
                         .collect(),
                     parent: pick.parent,
+                    heading: false,
                 });
                 ids.push((!done).then(|| (account.id.clone(), label.id.clone())));
             }
