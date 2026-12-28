@@ -613,6 +613,7 @@ settings-notify-except-detail = E-post i dessa meddelar dig aldrig.
 settings-notify-except-detail-inbox = E-post i dessa meddelar dig aldrig, inte ens i inkorgen.
 settings-notify-except-add = Lägg till
 settings-notify-unmute = Slå på notiser för { $name }
+settings-notify-muted = Inga notiser
 settings-notify-except-idle = { $name } spelar bara roll med Alla mappar: e-post som sorteras hit ger ändå ingen notis.
 settings-sound = Spela upp ett ljud
 settings-sound-hear = Lyssna

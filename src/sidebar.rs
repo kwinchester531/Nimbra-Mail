@@ -1448,7 +1448,11 @@ impl Nimbra {
             label.parent && !label.folded,
             std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::default())),
         );
-        let said = count_said(count.as_deref(), unread);
+        let mut said = count_said(count.as_deref(), unread);
+        if muted {
+            let quiet = t!("settings-notify-muted");
+            said = Some(crate::a11y::spoken_join(said.into_iter().chain([quiet])).into());
+        }
         let after = muted_after(t, fold, muted);
         let row = nav_in(t, icon_name, &shown, count, selected, tint, indent, after)
             .when(unread, bold)

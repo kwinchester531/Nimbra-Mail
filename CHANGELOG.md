@@ -6,6 +6,8 @@
 
 - **Section titles stay in view in the sidebar.** One you scroll past waits at the top, one still to come at the bottom, and a click on it takes you to its section. Turn it off in Settings › Appearance › Sidebar. Thanks, [kurrat](https://github.com/kurrat).
 - **Warnings about scam and look-alike emails.** A red banner says why an email may not be from who it claims, with Move to spam and Trust this sender, and its sender shows as a shield. Weaker signs get a line under the subject. A link that shows one site and opens another asks you first, and a reply that would go to an address you've never written to says so. It is all worked out on your computer, and no warning doesn't mean an email is safe. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Color rules.** Give emails in the list a background color by sender, domain, subject, label, attachments, read or unread, or any search. Choose **Color mail like this…** in a conversation's right-click menu, or set them up in Settings › Appearance › Color rules, where their order decides which one wins. An email with a scam warning never gets a color. The rules stay on your computer, encrypted, and go in your backup. Thanks, [codefriar](https://github.com/codefriar).
+- **Mute one label or folder.** Right-click it in the sidebar and choose **Mute notifications**: its new mail stops notifying, and unread counts stay as they are. Settings › Notifications lists what is muted under Except. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - Empty mailboxes have a Compose button.
 
 ### Changed
@@ -43,6 +45,7 @@
 - Actions waiting for a connection say they are waiting, and one you undid is no longer counted.
 - An address typed in To becomes a recipient when you click another field or open Cc and Bcc.
 - Your own replies show your initials, not the other person's.
+- Selecting text past the edge of a one-line field scrolls it, and a click near the edge shows more of the text there.
 - Words found by a search are easy to read in every theme.
 - Notices no longer cover the account form or the sync card, "Sent" is not said twice, and the count beside Drafts follows a draft you save.
 - Dates, buttons, labels and hints fit in small windows and longer languages, in the reader, the composer, Scheduled, search, Snooze and Settings.

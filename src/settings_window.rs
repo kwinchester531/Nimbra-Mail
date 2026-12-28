@@ -10554,6 +10554,7 @@ impl SettingsWindow {
                 );
                 (across, down)
             });
+        let over = |top: f32| top < bottom - field;
         let (left, top, height) = match screen {
             Some((across, down)) => {
                 let (top, height) = list_place((bottom - field, bottom), height, down);
@@ -10577,6 +10578,7 @@ impl SettingsWindow {
                 // Closes on any click outside it (`popup::close_on_outside_click`).
                 crate::popup::close_on_outside_click(window, cx, margin, AccountPicker::close);
                 let picker = AccountPicker {
+                    over: over(top),
                     owner,
                     pick,
                     accounts,
@@ -13512,8 +13514,8 @@ pub(super) struct OptionTree {
     above: Vec<usize>,
     /// Folders are inside it.
     parent: bool,
-    /// A heading over those inside it (an account's address), which picks nothing: a click
-    /// opens or folds it.
+    /// It picks nothing: a heading over those inside it (an account's address), which a
+    /// click opens or folds, or what is picked already.
     heading: bool,
 }
 
@@ -13521,6 +13523,8 @@ pub(super) struct OptionTree {
 /// a window of its own, like the menus, so it can hang over the signature editor (a native
 /// view).
 pub(super) struct AccountPicker {
+    /// It opened over its field, not under it.
+    over: bool,
     owner: gpui::WeakEntity<SettingsWindow>,
     pick: ListPick,
     accounts: Vec<super::menus::AccountChoice>,
@@ -13692,7 +13696,13 @@ impl Render for AccountPicker {
                         .items_center()
                         .gap(dp(6.))
                         .whitespace_nowrap()
-                        .child(name.clone())
+                        .child(
+                            div()
+                                .min_w(dp(0.))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .child(name.clone()),
+                        )
                         .children(arrow);
                     let state = OptionState {
                         picked: *on,
@@ -13703,9 +13713,11 @@ impl Render for AccountPicker {
                         .map(IntoElement::into_any_element)
                         .into_iter()
                         .chain([words.into_any_element()]);
+                    let idle = row.is_some_and(|row| row.heading && !row.parent);
                     // Where it is in the tree of folders, too.
                     option_row(&t, ("picker-option", i), name, state, contents)
                         .when(self.tree.is_some(), |d| d.aria_level(depth + 1))
+                        .when(idle, |d| d.aria_disabled(true).text_color(t.text3))
                         .when_some(row.filter(|row| row.parent), |d, _| {
                             d.aria_expanded(self.open.contains(&i))
                         })
@@ -13760,6 +13772,8 @@ impl Render for AccountPicker {
             .size_full()
             .flex()
             .flex_col()
+            // Over its field, the list ends at it.
+            .when(self.over, |d| d.flex_col_reverse())
             .child(list.flex_none().h(dp(height)))
             .child(div().flex_1().w_full().on_mouse_down(
                 MouseButton::Left,

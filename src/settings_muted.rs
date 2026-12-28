@@ -18,6 +18,23 @@ struct Chip {
     tint: Hsla,
 }
 
+impl Chip {
+    /// Filed mail does not notify with Notify about: Inbox, muted or not.
+    fn idle(&self, about: NotifyAbout) -> bool {
+        self.folder && about == NotifyAbout::Inbox
+    }
+}
+
+impl Nimbra {
+    /// Whether a muted label or folder is still in its account, so that Except lists it.
+    fn mutes_listed(&self) -> bool {
+        self.settings.muted_labels.iter().any(|(account, muted)| {
+            let mut labels = self.labels_of(account).iter();
+            labels.any(|label| muted.contains(&label.id))
+        })
+    }
+}
+
 impl SettingsWindow {
     /// The muted labels by name, in the order of the accounts, then of their labels. One
     /// gone from its account is left out.
@@ -79,7 +96,7 @@ impl SettingsWindow {
             "settings-notify-except",
             keywords = ["mute", "silence", "labels", "folders"],
             target_id = |_| "mute-label-add".into(),
-            available = |n| !n.settings.muted_labels.is_empty()
+            available = |n| n.mutes_listed()
         );
         // A label can be on mail that stays in the inbox; a folder holds it alone.
         let detail = if chips.iter().any(|chip| !chip.folder) {
@@ -88,16 +105,21 @@ impl SettingsWindow {
             t!("settings-notify-except-detail")
         };
         drew_title(&except.label());
+        let idle = chips.iter().find(|chip| chip.idle(about));
+        let idle = idle.map(|c| t!("settings-notify-except-idle", name = c.name.clone()));
         let several = self.owner.read(cx).settings.accounts.len() > 1;
         let mut row = div().flex().flex_wrap().items_center().gap(dp(6.));
         for (i, chip) in chips.into_iter().enumerate() {
-            // Filed mail does not notify with Notify about: Inbox, muted or not.
-            let idle = chip.folder && about == NotifyAbout::Inbox;
+            let idle = chip.idle(about);
             row = row.child(self.muted_chip(t, i, chip, on, idle, several, cx));
         }
         row = row.child(self.add_chip(t, on, cx));
         Some(
             div()
+                .id("notify-except")
+                .role(Role::Group)
+                .aria_label(except.label())
+                .aria_description(detail.clone())
                 .mx(dp(16.))
                 .pt(dp(10.))
                 .pb(dp(12.))
@@ -122,6 +144,7 @@ impl SettingsWindow {
                         .child(meta(detail, t.text3)),
                 )
                 .child(row)
+                .children(idle.map(|words| meta(words, t.text3)))
                 .into_any_element(),
         )
     }
@@ -141,31 +164,31 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let glyph = if chip.folder { "folder" } else { "tag" };
-        let tip = if idle {
-            Some(t!("settings-notify-except-idle", name = chip.name.clone()))
-        } else if several {
-            Some(format!("{}: {}", chip.name, chip.emails.join(", ")).into())
-        } else {
-            None
-        };
+        let why = idle.then(|| t!("settings-notify-except-idle", name = chip.name.clone()));
+        let tip = why.clone().or_else(|| {
+            several.then(|| format!("{}: {}", chip.name, chip.emails.join(", ")).into())
+        });
+        let last = self.muted_chips(t, cx).len() == 1;
+        let bright = t.border;
         let key = ("mute-label", i);
         let ids = chip.ids;
-        let unmute = div()
+        let unmute = crate::ui::small_target(16.)
             .id(key)
             .role(Role::Button)
             .aria_label(t!("settings-notify-unmute", name = chip.name.clone()))
+            .when_some(why, |d, why| d.aria_description(why))
+            .aria_disabled(!on)
             .debug_selector(move || format!("mute-label-{i}"))
-            .stop(self.stops.get(key, cx), t)
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(dp(16.))
+            .stop(self.stops.get(key, cx).pill(), t)
             .rounded_full()
             .when(on, |d| {
                 d.cursor_pointer()
-                    .hover(|s| s.bg(t.border))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let ids = ids.clone();
+                        // The list goes with its last one: the keys go to the row over it.
+                        if last {
+                            this.pending_focus = Some(this.stops.handle("notify-about", cx));
+                        }
                         this.set_badge(cx, move |n| {
                             for (account, label) in &ids {
                                 n.settings.mute_label(account, label, false);
@@ -173,7 +196,14 @@ impl SettingsWindow {
                         })
                     }))
             })
-            .child(icon("x", 10., t.text3));
+            .child(
+                crate::ui::small_target_face(16.)
+                    .rounded_full()
+                    .when(on, |d| {
+                        d.group_hover(crate::ui::TARGET_GROUP, move |s| s.bg(bright))
+                    })
+                    .child(icon("x", 10., t.text3)),
+            );
         let body = div()
             .id(("muted-chip", i))
             .flex()
@@ -187,8 +217,8 @@ impl SettingsWindow {
             .border_1()
             .border_color(t.border)
             .text_size(dp(12.5))
-            .when(idle, |d| d.opacity(0.45))
-            .child(icon(glyph, 13., chip.tint))
+            .when(idle, |d| d.text_color(t.text3))
+            .child(icon(glyph, 13., if idle { t.text3 } else { chip.tint }))
             .child(chip.name);
         match tip {
             Some(tip) => body.labelled_tip(t.dark, tip, ""),
@@ -215,7 +245,8 @@ impl SettingsWindow {
             .id(ID)
             .role(Role::Button)
             .aria_label(words.clone())
-            .stop(self.stops.get(ID, cx), t)
+            .aria_disabled(!on)
+            .stop(self.stops.get(ID, cx).pill(), t)
             .flex()
             .items_center()
             .gap(dp(4.))
@@ -282,7 +313,7 @@ impl SettingsWindow {
     ) -> (Vec<String>, Vec<OptionTree>, Vec<Option<(String, String)>>) {
         let n = self.owner.read(cx);
         let inbox = t!("app-view-inbox");
-        let muted = t!("settings-spaces-muted");
+        let muted = t!("settings-notify-muted");
         let several = n.settings.accounts.len() > 1;
         let (mut options, mut tree, mut ids) = (Vec::new(), Vec::new(), Vec::new());
         for account in &n.settings.accounts {
@@ -323,7 +354,7 @@ impl SettingsWindow {
                         .chain(pick.above.iter().filter_map(|a| at(*a)))
                         .collect(),
                     parent: pick.parent,
-                    heading: false,
+                    heading: done,
                 });
                 ids.push((!done).then(|| (account.id.clone(), label.id.clone())));
             }

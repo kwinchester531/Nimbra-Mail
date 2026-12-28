@@ -615,6 +615,7 @@ settings-notify-except-detail = Les messages ici ne vous avertissent jamais.
 settings-notify-except-detail-inbox = Les messages ici ne vous avertissent jamais, même dans votre boîte de réception.
 settings-notify-except-add = Ajouter
 settings-notify-unmute = Réactiver les notifications de { $name }
+settings-notify-muted = En sourdine
 settings-notify-except-idle = { $name } ne compte qu’avec Tous les dossiers : les messages classés ici n’avertissent pas de toute façon.
 settings-sound = Émettre un son
 settings-sound-hear = Écouter

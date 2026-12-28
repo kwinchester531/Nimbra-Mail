@@ -620,6 +620,7 @@ settings-notify-except-detail = La posta qui non ti avvisa mai.
 settings-notify-except-detail-inbox = La posta qui non ti avvisa mai, nemmeno in Posta in arrivo.
 settings-notify-except-add = Aggiungi
 settings-notify-unmute = Riattiva le notifiche di { $name }
+settings-notify-muted = Notifiche silenziate
 settings-notify-except-idle = { $name } conta solo con Tutte le cartelle: la posta archiviata qui non avvisa comunque.
 settings-sound = Riproduci un suono
 settings-sound-hear = Ascolta

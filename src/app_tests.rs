@@ -1766,6 +1766,23 @@ fn an_account_left_with_its_last_label_deleted_brings_none_to_all_inboxes() {
 }
 
 #[test]
+fn deleting_a_muted_label_unmutes_it() {
+    let work = server_with("me@work.example", "w1");
+    let old = mail::Client::create_label(&*work, "Old").expect("a label");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_with(&mut app, &[work]);
+    nimbra.update(cx, |nimbra, cx| {
+        let account = nimbra.account_id.clone();
+        nimbra.settings.mute_label(&account, &old.id, true);
+        nimbra.delete_label(old.id.clone(), cx);
+    });
+    cx.run_until_parked();
+    nimbra.read_with(cx, |nimbra, _| {
+        assert!(nimbra.settings.muted_labels.is_empty())
+    });
+}
+
+#[test]
 fn a_label_made_in_another_account_stays_in_all_inboxes_when_it_lists_again() {
     let (work, home) = (
         server_with("me@work.example", "w1"),

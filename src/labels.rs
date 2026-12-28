@@ -539,6 +539,10 @@ impl Nimbra {
                             }
                         }
                     }
+                    // An IMAP folder's id is its name: one made again by it is not muted.
+                    if this.settings.mute_label(&account, &id, false) {
+                        this.save_settings(cx);
+                    }
                     this.merge_every_labels();
                     let deleted = if tag {
                         t!("labels-tag-deleted")

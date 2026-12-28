@@ -617,6 +617,7 @@ settings-notify-except-detail = E-mails nestes nunca notificam você.
 settings-notify-except-detail-inbox = E-mails nestes nunca notificam você, nem na Caixa de Entrada.
 settings-notify-except-add = Adicionar
 settings-notify-unmute = Reativar notificações de { $name }
+settings-notify-muted = Sem notificações
 settings-notify-except-idle = { $name } só importa com Todas as pastas: e-mails arquivados aqui já não notificam.
 settings-sound = Tocar um som
 settings-sound-hear = Ouvir

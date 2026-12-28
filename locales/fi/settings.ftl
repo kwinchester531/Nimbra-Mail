@@ -613,6 +613,7 @@ settings-notify-except-detail = Näissä oleva posti ei koskaan ilmoita sinulle.
 settings-notify-except-detail-inbox = Näissä oleva posti ei koskaan ilmoita sinulle, ei edes Saapuneissa.
 settings-notify-except-add = Lisää
 settings-notify-unmute = Poista mykistys: { $name }
+settings-notify-muted = Mykistetty
 settings-notify-except-idle = { $name } vaikuttaa vain, kun valittuna on Kaikki kansiot: tänne arkistoitu posti ei muutenkaan ilmoita.
 settings-sound = Toista ääni
 settings-sound-hear = Kuuntele

@@ -613,6 +613,7 @@ settings-notify-except-detail = E-post i disse varsler deg aldri.
 settings-notify-except-detail-inbox = E-post i disse varsler deg aldri, heller ikke i innboksen.
 settings-notify-except-add = Legg til
 settings-notify-unmute = Slå på varsler for { $name }
+settings-notify-muted = Dempet
 settings-notify-except-idle = { $name } har bare betydning med Alle mapper: e-post som legges her, varsler uansett ikke.
 settings-sound = Spill av en lyd
 settings-sound-hear = Hør den

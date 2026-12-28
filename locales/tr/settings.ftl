@@ -601,6 +601,7 @@ settings-notify-except-detail = Bunlardaki postalar size hiç bildirilmez.
 settings-notify-except-detail-inbox = Bunlardaki postalar Gelen Kutusu’nda olsa bile size hiç bildirilmez.
 settings-notify-except-add = Ekle
 settings-notify-unmute = { $name } bildirimlerinin sesini aç
+settings-notify-muted = Sessizde
 settings-notify-except-idle = { $name } yalnızca Tüm klasörler seçiliyken önemlidir: buraya taşınan postalar zaten bildirilmez.
 settings-sound = Ses çal
 settings-sound-hear = Dinle

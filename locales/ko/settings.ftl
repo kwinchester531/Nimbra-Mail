@@ -591,6 +591,7 @@ settings-notify-except-detail = 여기에 있는 메일은 알리지 않습니�
 settings-notify-except-detail-inbox = 여기에 있는 메일은 받은 편지함에 있어도 알리지 않습니다.
 settings-notify-except-add = 추가
 settings-notify-unmute = { $name } 알림 켜기
+settings-notify-muted = 무음
 settings-notify-except-idle = { $name }은(는) 모든 폴더일 때만 적용됩니다. 여기로 분류된 메일은 어차피 알리지 않습니다.
 settings-sound = 사운드 재생
 settings-sound-hear = 들어 보기

@@ -2552,7 +2552,8 @@ fn the_add_chips_picker_offers_each_label_once_and_not_one_muted_already() {
         .position(|o| o == "News")
         .expect("News offered");
     assert!(ids[news].is_none(), "muted already: picks nothing");
-    assert!(tree[news].own.ends_with(&*t!("settings-spaces-muted")));
+    assert!(tree[news].own.ends_with(&*t!("settings-notify-muted")));
+    assert!(tree[news].heading, "and is said to be unavailable");
     // With several accounts, each heads its own: a heading picks nothing.
     let heading = tree
         .iter()

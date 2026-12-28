@@ -626,6 +626,7 @@ settings-notify-except-detail = E-mailurile din acestea nu te notifică niciodat
 settings-notify-except-detail-inbox = E-mailurile din acestea nu te notifică niciodată, nici în Inbox.
 settings-notify-except-add = Adaugă
 settings-notify-unmute = Activează notificările pentru { $name }
+settings-notify-muted = Fără sunet
 settings-notify-except-idle = { $name } contează doar cu Toate dosarele: e-mailurile puse aici oricum nu notifică.
 settings-sound = Redă un sunet
 settings-sound-hear = Ascultă

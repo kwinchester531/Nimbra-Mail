@@ -613,6 +613,7 @@ settings-notify-except-detail = Τα μηνύματα σε αυτά δεν σα�
 settings-notify-except-detail-inbox = Τα μηνύματα σε αυτά δεν σας ειδοποιούν ποτέ, ούτε στα Εισερχόμενα.
 settings-notify-except-add = Προσθήκη
 settings-notify-unmute = Κατάργηση σίγασης για { $name }
+settings-notify-muted = Σε σίγαση
 settings-notify-except-idle = Το { $name } έχει σημασία μόνο με Όλους τους φακέλους: τα μηνύματα που μπαίνουν εδώ δεν ειδοποιούν έτσι κι αλλιώς.
 settings-sound = Αναπαραγωγή ήχου
 settings-sound-hear = Ακρόαση

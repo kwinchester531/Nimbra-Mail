@@ -1206,18 +1206,29 @@ impl Nimbra {
     }
 
     /// Which of this account's new mail notifies: as `Settings::notifies_only` says, and
-    /// none with a muted label (`Settings::muted_labels_of`).
-    pub(super) fn notifies_only(
-        &self,
-        account: &str,
-    ) -> (CategoryStyle, std::collections::BTreeSet<String>) {
+    /// none with a muted label or in a muted folder (`Settings::muted_labels_of`).
+    pub(super) fn notifies_only(&self, account: &str) -> (CategoryStyle, super::mailbox::Muted) {
         let style = self
             .settings
             .accounts
             .iter()
             .find(|a| a.id == account)
             .map_or(CategoryStyle::Off, |a| self.settings.notifies_only(a));
-        (style, self.settings.muted_labels_of(account))
+        // Where mail is in folders (IMAP's and JMAP's), what is no tag is one.
+        let in_folders =
+            self.has_folders(account) || self.kind_of(account) == Some(AccountKind::Jmap);
+        let tags: Vec<&str> = self
+            .labels_of(account)
+            .iter()
+            .filter(|label| crate::keyboard::is_tag(label))
+            .map(|label| label.id.as_str())
+            .collect();
+        let (folders, labels) = self
+            .settings
+            .muted_labels_of(account)
+            .into_iter()
+            .partition(|id| in_folders && !tags.contains(&id.as_str()));
+        (style, super::mailbox::Muted { labels, folders })
     }
 
     /// Whether new mail filed in the user's own folders is screened for blocked senders:

@@ -591,6 +591,7 @@ settings-notify-except-detail = これらのメールは通知されません。
 settings-notify-except-detail-inbox = これらのメールは受信ボックスにあっても通知されません。
 settings-notify-except-add = 追加
 settings-notify-unmute = { $name } のミュートを解除
+settings-notify-muted = ミュート中
 settings-notify-except-idle = { $name } は「すべてのフォルダ」のときだけ有効です。ここに振り分けられたメールはもともと通知されません。
 settings-sound = サウンドを再生
 settings-sound-hear = 再生

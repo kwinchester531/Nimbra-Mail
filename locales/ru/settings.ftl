@@ -640,6 +640,7 @@ settings-notify-except-detail = Письма в них никогда не ув�
 settings-notify-except-detail-inbox = Письма в них никогда не уведомляют, даже во «Входящих».
 settings-notify-except-add = Добавить
 settings-notify-unmute = Включить уведомления для { $name }
+settings-notify-muted = Без звука
 settings-notify-except-idle = { $name } важно только при «Все папки»: письма, разложенные сюда, и так не уведомляют.
 settings-sound = Воспроизводить звук
 settings-sound-hear = Прослушать

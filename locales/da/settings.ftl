@@ -613,6 +613,7 @@ settings-notify-except-detail = Mail i disse giver dig aldrig besked.
 settings-notify-except-detail-inbox = Mail i disse giver dig aldrig besked, heller ikke i din indbakke.
 settings-notify-except-add = Tilføj
 settings-notify-unmute = Slå notifikationer til for { $name }
+settings-notify-muted = Lydløs
 settings-notify-except-idle = { $name } betyder kun noget med Alle mapper: mail, der lægges her, giver alligevel ikke besked.
 settings-sound = Afspil en lyd
 settings-sound-hear = Lyt

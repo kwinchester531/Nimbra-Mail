@@ -640,6 +640,9 @@ settings-notify-except-detail-inbox = Mail in these never notifies you, even in 
 settings-notify-except-add = Add
 # A chip's × for screen readers. { $name } is the label's or folder's name.
 settings-notify-unmute = Unmute { $name }
+# After a label or folder whose new mail never notifies: in the list to mute one from, and
+# said after its name in the sidebar.
+settings-notify-muted = Muted
 # A muted folder's chip with Notify about: Inbox, dimmed: mail filed in a folder does not
 # notify then anyway. { $name } is its name.
 settings-notify-except-idle = { $name } only matters with All folders: mail filed here doesn’t notify anyway.

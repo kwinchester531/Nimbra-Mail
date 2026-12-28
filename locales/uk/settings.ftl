@@ -643,6 +643,7 @@ settings-notify-except-detail = Листи в них ніколи не спов�
 settings-notify-except-detail-inbox = Листи в них ніколи не сповіщають, навіть у «Вхідних».
 settings-notify-except-add = Додати
 settings-notify-unmute = Увімкнути сповіщення для { $name }
+settings-notify-muted = Без звуку
 settings-notify-except-idle = { $name } має значення лише з «Усі папки»: листи, розкладені сюди, і так не сповіщають.
 settings-sound = Відтворювати звук
 settings-sound-hear = Прослухати

@@ -2387,6 +2387,7 @@ impl Nimbra {
         self.wipe_account(&account, cx);
         self.settings.accounts.retain(|a| a.id != account);
         self.settings.muted_accounts.remove(&account);
+        self.settings.muted_labels.remove(&account);
         self.settings.off_accounts.remove(&account);
         crate::gmail_sorting::set(&account, false);
         // The last account on gone, the first one turned off comes on (and is shown below),

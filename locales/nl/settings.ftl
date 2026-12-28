@@ -613,6 +613,7 @@ settings-notify-except-detail = Mail hierin geeft nooit een melding.
 settings-notify-except-detail-inbox = Mail hierin geeft nooit een melding, ook niet in je inbox.
 settings-notify-except-add = Toevoegen
 settings-notify-unmute = { $name } niet meer dempen
+settings-notify-muted = Gedempt
 settings-notify-except-idle = { $name } telt alleen bij Alle mappen: mail die hier wordt opgeborgen, geeft toch al geen melding.
 settings-sound = Speel een geluid af
 settings-sound-hear = Beluister
