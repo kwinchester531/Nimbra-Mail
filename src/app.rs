@@ -2120,6 +2120,9 @@ pub struct Nimbra {
     menu_anchors: menus::Anchors,
     /// What the scam checks found in the conversations read (`scam_card`).
     scam: std::cell::RefCell<scam_card::Cache>,
+    /// The kept messages of the conversations New senders shows, for the scam checks
+    /// (`new_senders`): None while read, or when none are kept.
+    sender_mail: std::cell::RefCell<HashMap<String, Option<Mail>>>,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
     /// The conversation `original` was turned on for, to show a search's words only its
@@ -3039,6 +3042,7 @@ impl Nimbra {
             from_anchor: Default::default(),
             menu_anchors: Default::default(),
             scam: Default::default(),
+            sender_mail: Default::default(),
             original: false,
             original_for_found: None,
             original_images: true,

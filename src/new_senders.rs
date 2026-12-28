@@ -6,12 +6,15 @@
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
+    AnyElement, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
+    prelude::FluentBuilder as _,
 };
 use nimbra_core::mail::{self, View};
+use nimbra_core::scam::{Level, Verdict};
 
 use super::list::{ROW_PAD, ROW_RADIUS};
+use super::scam_card::{self, shield_face};
 use super::{Nimbra, inbox_like, short};
 use crate::a11y::Accessible as _;
 use crate::data::{Mail, Row};
@@ -22,6 +25,8 @@ const LINE_H: f32 = 52.;
 const SHOW_ALL_H: f32 = 36.;
 /// The most people with a line: "Show all" has everyone.
 const LINES: usize = 4;
+/// The most conversations whose kept messages are held for the checks (`sender_verdict`).
+const MOST_HELD: usize = 32;
 
 /// The height of what is under the section's heading, with `count` people waiting.
 pub(super) fn height(count: usize) -> f32 {
@@ -98,6 +103,59 @@ impl Nimbra {
             .collect()
     }
 
+    /// What the scam checks find in a sender's latest conversation, as the reader would once
+    /// it opens: from its messages kept on this computer, read once in the background, and
+    /// from its row until then, or when none are kept.
+    fn sender_verdict(
+        &self,
+        account: &str,
+        latest: &Mail,
+        cx: &mut Context<Self>,
+    ) -> Option<Verdict> {
+        let key = format!(
+            "{account}/{}/{}",
+            latest.id.as_deref()?,
+            latest.timestamp_ms
+        );
+        let held = self.sender_mail.borrow().get(&key).cloned();
+        match held {
+            Some(Some(kept)) => return self.scam_verdict(&kept),
+            Some(None) => {}
+            None => self.read_sender_mail(key, account, latest, cx),
+        }
+        self.scam_verdict(latest)
+    }
+
+    fn read_sender_mail(&self, key: String, account: &str, latest: &Mail, cx: &mut Context<Self>) {
+        {
+            let mut held = self.sender_mail.borrow_mut();
+            if held.len() >= MOST_HELD {
+                held.clear();
+            }
+            held.insert(key.clone(), None);
+        }
+        let Some(db) = self.db_of(account) else {
+            return;
+        };
+        let (row, account) = (latest.row.clone(), account.to_string());
+        cx.spawn(async move |this, cx| {
+            let kept = cx
+                .background_spawn(async move { super::mailbox::read_kept(Some(&db), &row) })
+                .await;
+            let Some(kept) = kept else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let mut kept = Mail::from(*kept);
+                kept.account = Some(account);
+                this.sender_mail.borrow_mut().insert(key, Some(kept));
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Opens the Screener, on conversation `id` of `account` when given.
     fn open_screener_at(&mut self, on: Option<(String, String)>, cx: &mut Context<Self>) {
         let view = if self.every_mode() {
@@ -159,6 +217,19 @@ impl Nimbra {
         } = sender;
         let name = short(&latest.sender, 40);
         let subject = latest.shown_subject().to_string();
+        // A warning shows before Accept is pressed: the reader's shield in place of the face
+        // and its heading in place of the subject when strong, a small shield when quiet.
+        let verdict = self.sender_verdict(&account, &latest, cx);
+        let strong = verdict.as_ref().is_some_and(|v| v.level == Level::Strong);
+        let warning = verdict.as_ref().map(|v| {
+            let reasons: Vec<_> = v.signs.iter().map(scam_card::reason).collect();
+            let title = if strong {
+                scam_card::title(v)
+            } else {
+                t!("scam-careful")
+            };
+            (title, reasons.join(" "))
+        });
         let answer = |let_in: bool| {
             let (id, icon_name, label, tip_text) = if let_in {
                 (
@@ -177,12 +248,14 @@ impl Nimbra {
             };
             let spoken: SharedString = format!("{label}: {name}").into();
             let (account, address, name) = (account.clone(), address.clone(), name.clone());
-            let (fill, over) = if let_in {
+            // Accepting a sender warned about is not what the line invites.
+            let invites = let_in && !strong;
+            let (fill, over) = if invites {
                 (t.violet.opacity(0.18), t.violet.opacity(0.28))
             } else {
                 (t.hover, t.selected)
             };
-            let ink = if let_in { t.violet } else { t.text2 };
+            let ink = if invites { t.violet } else { t.text2 };
             div()
                 .id(id)
                 .a11y_button(spoken)
@@ -222,7 +295,10 @@ impl Nimbra {
         div()
             .id(("new-sender", n))
             .a11y_button(name.clone())
-            .aria_description(format!("{address}, {subject}"))
+            .aria_description(match &warning {
+                Some((title, reasons)) => format!("{address}, {title} {reasons}, {subject}"),
+                None => format!("{address}, {subject}"),
+            })
             .flex()
             .flex_none()
             .items_center()
@@ -233,15 +309,29 @@ impl Nimbra {
             .hover(move |s| s.bg(over))
             .cursor_pointer()
             .own_press()
-            .child(self.sender_avatar(&latest, false, 28.))
+            .child(if strong {
+                shield_face(t, 28.)
+            } else {
+                self.sender_avatar(&latest, false, 28.)
+            })
             .child(
                 div()
                     .id(("new-sender-who", n))
                     .flex_1()
                     .min_w(dp(0.))
                     .ml(dp(ROW_PAD - 8.))
-                    // Who it is really from.
-                    .tooltip(tip(t.dark, address.clone(), ""))
+                    // Who it is really from, and why it is warned about.
+                    .map(|d| match warning.clone() {
+                        Some((title, detail)) => d.tooltip(crate::tooltip::card(
+                            t.dark,
+                            crate::tooltip::Card {
+                                title,
+                                detail: detail.into(),
+                                about: vec![name.clone(), address.clone().into()],
+                            },
+                        )),
+                        None => d.tooltip(tip(t.dark, address.clone(), "")),
+                    })
                     .child(
                         div()
                             .flex()
@@ -257,6 +347,9 @@ impl Nimbra {
                                     .text_color(t.text)
                                     .child(name.clone()),
                             )
+                            .when(verdict.is_some() && !strong, |d| {
+                                d.child(icon("shield-alert", 12., t.amber))
+                            })
                             .when(more > 0, |d| {
                                 d.child(
                                     div()
@@ -272,8 +365,10 @@ impl Nimbra {
                             .truncate()
                             .text_size(dp(12.))
                             .line_height(dp(16.))
-                            .text_color(t.text2)
-                            .child(subject),
+                            .map(|d| match warning.filter(|_| strong) {
+                                Some((title, _)) => d.text_color(t.rose).child(title),
+                                None => d.text_color(t.text2).child(subject),
+                            }),
                     ),
             )
             .child(answer(true))

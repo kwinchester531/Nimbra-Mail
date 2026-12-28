@@ -89,7 +89,7 @@ struct Found {
 }
 
 /// The reason a sign gives, in the reader's words.
-fn reason(sign: &Sign) -> SharedString {
+pub(super) fn reason(sign: &Sign) -> SharedString {
     match sign {
         Sign::LookAlike { domain, like } => t!("scam-look-alike", domain = domain, like = like),
         Sign::NameInDomain { domain, like } => {
@@ -145,6 +145,14 @@ fn reason(sign: &Sign) -> SharedString {
         Sign::MailboxNotice => t!("scam-mailbox-notice"),
         Sign::GreetsByAddress => t!("scam-greets-by-address"),
         Sign::OnlyPicture => t!("scam-only-picture"),
+    }
+}
+
+/// A strong warning's heading: about the company it names, when it names one.
+pub(super) fn title(verdict: &Verdict) -> SharedString {
+    match company(verdict) {
+        Some(site) => t!("scam-title-company", company = site),
+        None => t!("scam-title"),
     }
 }
 
@@ -512,10 +520,7 @@ impl Nimbra {
                 ),
             );
         }
-        let title = match company(&verdict) {
-            Some(site) => t!("scam-title-company", company = site),
-            None => t!("scam-title"),
-        };
+        let title = title(&verdict);
         let account = self.account_of(m).to_string();
         let sender = self
             .scam_message(&account, m)
