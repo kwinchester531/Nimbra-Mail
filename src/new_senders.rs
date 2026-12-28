@@ -4,6 +4,7 @@
 //! It folds as the list's other sections do, and is there only while someone waits.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement as _,
@@ -27,6 +28,9 @@ const SHOW_ALL_H: f32 = 36.;
 const LINES: usize = 4;
 /// The most conversations whose kept messages are held for the checks (`sender_verdict`).
 const MOST_HELD: usize = 32;
+/// How long after finding none kept a conversation's messages are looked for again: a new
+/// sender's mail is often downloaded a moment after its line shows.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
 /// The height of what is under the section's heading, with `count` people waiting.
 pub(super) fn height(count: usize) -> f32 {
@@ -42,6 +46,24 @@ pub(super) struct NewSender {
     /// Their latest conversation, and how many more wait.
     pub latest: Mail,
     pub more: usize,
+}
+
+/// Whether a conversation's kept messages are read for the checks: never asked for (`asked`
+/// None), or found missing a while ago. Not at every drawing.
+fn wants_reading(asked: Option<Instant>, now: Instant) -> bool {
+    asked.is_none_or(|asked| now.duration_since(asked) >= LOOK_AGAIN)
+}
+
+/// What a line says of a warning: the reader's heading when strong, "Be careful" when quiet,
+/// and the reasons.
+fn warning(verdict: &Verdict) -> (SharedString, String) {
+    let title = if verdict.level == Level::Strong {
+        scam_card::title(verdict)
+    } else {
+        t!("scam-careful")
+    };
+    let reasons: Vec<_> = verdict.signs.iter().map(scam_card::reason).collect();
+    (title, reasons.join(" "))
 }
 
 impl Nimbra {
@@ -118,10 +140,11 @@ impl Nimbra {
             latest.timestamp_ms
         );
         let held = self.sender_mail.borrow().get(&key).cloned();
-        match held {
-            Some(Some(kept)) => return self.scam_verdict(&kept),
-            Some(None) => {}
-            None => self.read_sender_mail(key, account, latest, cx),
+        if let Some((_, Some(kept))) = &held {
+            return self.scam_verdict(kept);
+        }
+        if wants_reading(held.map(|(asked, _)| asked), Instant::now()) {
+            self.read_sender_mail(key, account, latest, cx);
         }
         self.scam_verdict(latest)
     }
@@ -132,7 +155,7 @@ impl Nimbra {
             if held.len() >= MOST_HELD {
                 held.clear();
             }
-            held.insert(key.clone(), None);
+            held.insert(key.clone(), (Instant::now(), None));
         }
         let Some(db) = self.db_of(account) else {
             return;
@@ -148,7 +171,8 @@ impl Nimbra {
             this.update(cx, |this, cx| {
                 let mut kept = Mail::from(*kept);
                 kept.account = Some(account);
-                this.sender_mail.borrow_mut().insert(key, Some(kept));
+                let now = Instant::now();
+                this.sender_mail.borrow_mut().insert(key, (now, Some(kept)));
                 cx.notify();
             })
             .ok();
@@ -221,15 +245,7 @@ impl Nimbra {
         // and its heading in place of the subject when strong, a small shield when quiet.
         let verdict = self.sender_verdict(&account, &latest, cx);
         let strong = verdict.as_ref().is_some_and(|v| v.level == Level::Strong);
-        let warning = verdict.as_ref().map(|v| {
-            let reasons: Vec<_> = v.signs.iter().map(scam_card::reason).collect();
-            let title = if strong {
-                scam_card::title(v)
-            } else {
-                t!("scam-careful")
-            };
-            (title, reasons.join(" "))
-        });
+        let warning = verdict.as_ref().map(warning);
         let answer = |let_in: bool| {
             let (id, icon_name, label, tip_text) = if let_in {
                 (
@@ -389,5 +405,34 @@ mod tests {
         // However many wait, the inbox keeps its place.
         assert_eq!(height(5), 4. * LINE_H + SHOW_ALL_H);
         assert_eq!(height(5), height(500));
+    }
+
+    #[test]
+    fn mail_not_kept_yet_is_looked_for_again_after_a_while_not_at_every_drawing() {
+        let asked = Instant::now();
+        assert!(wants_reading(None, asked));
+        assert!(!wants_reading(Some(asked), asked + Duration::from_secs(1)));
+        assert!(wants_reading(Some(asked), asked + LOOK_AGAIN));
+    }
+
+    #[test]
+    fn a_strong_warning_names_the_company_and_a_quiet_one_says_be_careful() {
+        use nimbra_core::scam::Sign;
+        let look_alike = Sign::LookAlike {
+            domain: "paypa1-secure.example".into(),
+            like: "paypal.example".into(),
+        };
+        let strong = Verdict {
+            level: Level::Strong,
+            signs: vec![look_alike.clone()],
+        };
+        let (title, reasons) = warning(&strong);
+        assert!(title.contains("paypal.example"), "{title}");
+        assert!(reasons.contains("paypa1-secure.example"), "{reasons}");
+        let quiet = Verdict {
+            level: Level::Quiet,
+            signs: vec![look_alike],
+        };
+        assert_eq!(warning(&quiet).0, t!("scam-careful"));
     }
 }
