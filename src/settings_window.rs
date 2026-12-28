@@ -10497,12 +10497,10 @@ impl SettingsWindow {
             .and_then(|tree| tree.get(at))
             .map(|row| row.above.iter().copied().collect())
             .unwrap_or_default();
-        // As tall as the rows shown at first: it grows as folders open (its `render`).
-        let rows = tree.as_ref().map_or(options.len(), |tree| {
-            tree.iter()
-                .filter(|row| row.above.iter().all(|a| open.contains(a)))
-                .count()
-        });
+        // A tree's window is as tall as all its rows open: its list is drawn as tall as the
+        // rows shown, and grows in it as folders open (`AccountPicker::list_height`), as a
+        // window resized moves on some systems while it redraws.
+        let rows = tree.as_ref().map_or(options.len(), Vec::len);
         let (width, height) = if options.is_empty() {
             (
                 width.max(280.),
@@ -13531,18 +13529,6 @@ impl Render for AccountPicker {
             self.focused = true;
             window.focus(&self.focus, cx);
         }
-        // A tree's list grows and shrinks with the folders opened, up to MAX_OPTION_ROWS
-        // rows; past that it scrolls.
-        if self.tree.is_some() {
-            let rows = (self.shown().len() as f32).min(MAX_OPTION_ROWS);
-            let height = rows * OPTION_ROW
-                + super::menus::ACCOUNT_LIST_CHROME
-                + 2. * super::menus::MENU_MARGIN;
-            let size = gpui::size(window.bounds().size.width, to_screen(height));
-            if window.bounds().size != size {
-                window.resize(size);
-            }
-        }
         let t = Theme::of(self.dark);
         let hover = t.hover;
         // The item ↑ and ↓ moved to, once the keyboard is in use.
@@ -13649,7 +13635,7 @@ impl Render for AccountPicker {
                 })
                 .collect()
         };
-        super::menus::account_list(&t, &self.scroll, rows)
+        let list = super::menus::account_list(&t, &self.scroll, rows)
             .id("settings-list")
             .role(Role::ListBox)
             .key_context("SettingsList")
@@ -13667,7 +13653,33 @@ impl Render for AccountPicker {
                 let at = this.at;
                 this.choose(at, window, cx)
             }))
-            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.close(window, cx)));
+        // A tree's list as tall as its rows shown; the window's room under it closes it, as
+        // a click outside does.
+        let Some(height) = self.list_height(window) else {
+            return div().size_full().child(list);
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(list.flex_none().h(dp(height)))
+            .child(div().flex_1().w_full().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.close(window, cx)),
+            ))
+    }
+}
+
+impl AccountPicker {
+    /// A tree's list's height, with its margin: its rows shown, up to MAX_OPTION_ROWS (the
+    /// rest scroll), and no taller than its window. None for a list of another kind.
+    fn list_height(&self, window: &Window) -> Option<f32> {
+        self.tree.as_ref()?;
+        let rows = (self.shown().len() as f32).min(MAX_OPTION_ROWS);
+        let height =
+            rows * OPTION_ROW + super::menus::ACCOUNT_LIST_CHROME + 2. * super::menus::MENU_MARGIN;
+        Some(height.min(from_screen(window.bounds().size.height)))
     }
 }
 
