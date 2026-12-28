@@ -32,9 +32,10 @@ const MOST_HELD: usize = 32;
 /// sender's mail is often downloaded a moment after its line shows. One lookup in the
 /// store, off the main thread.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
-/// How many times they are looked for (two minutes): mail that is not kept at all (outside
-/// "Keep mail for") is checked from its line alone.
-const MOST_LOOKS: u8 = 24;
+/// How many times they are looked for that often (two minutes), and then once a minute while
+/// the line is there: a first download, a slow server or no connection can take longer.
+const QUICK_LOOKS: u8 = 24;
+const LOOK_LATER: Duration = Duration::from_secs(60);
 
 /// The kept messages of the conversations with a line, by conversation, with when and how
 /// many times they were asked for.
@@ -57,9 +58,19 @@ pub(super) struct NewSender {
 }
 
 /// Whether a conversation's kept messages are read for the checks: never asked for (`asked`
-/// None), or found missing `LOOK_AGAIN` ago, `MOST_LOOKS` times at most. Not at every drawing.
+/// None), or found missing a while ago (`wait`). Not at every drawing.
 fn wants_reading(asked: Option<(Instant, u8)>, now: Instant) -> bool {
-    asked.is_none_or(|(last, looks)| looks < MOST_LOOKS && now.duration_since(last) >= LOOK_AGAIN)
+    asked.is_none_or(|(last, looks)| now.duration_since(last) >= wait(looks))
+}
+
+/// How long after the `looks`th time kept messages were found missing they are looked for
+/// again.
+fn wait(looks: u8) -> Duration {
+    if looks < QUICK_LOOKS {
+        LOOK_AGAIN
+    } else {
+        LOOK_LATER
+    }
 }
 
 /// What a line says of a warning: the reader's heading when strong, "Be careful" when quiet,
@@ -153,7 +164,7 @@ impl Nimbra {
         }
         let asked = held.map(|(last, looks, _)| (last, looks));
         if wants_reading(asked, Instant::now()) {
-            let looks = asked.map_or(1, |(_, looks)| looks + 1);
+            let looks = asked.map_or(1, |(_, looks)| looks.saturating_add(1));
             self.read_sender_mail(key, looks, account, latest, cx);
         }
         self.scam_verdict(latest)
@@ -186,10 +197,8 @@ impl Nimbra {
                 .await;
             let Some(kept) = kept else {
                 // Drawing again looks again, while the line is there.
-                if looks < MOST_LOOKS {
-                    cx.background_executor().timer(LOOK_AGAIN).await;
-                    this.update(cx, |_, cx| cx.notify()).ok();
-                }
+                cx.background_executor().timer(wait(looks)).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
                 return;
             };
             this.update(cx, |this, cx| {
@@ -442,11 +451,12 @@ mod tests {
             asked + Duration::from_secs(1)
         ));
         assert!(wants_reading(Some((asked, 1)), asked + LOOK_AGAIN));
-        // Mail that is never kept stops being looked for.
+        // Mail that takes long is looked for less often, but still looked for.
         assert!(!wants_reading(
-            Some((asked, MOST_LOOKS)),
+            Some((asked, QUICK_LOOKS)),
             asked + LOOK_AGAIN
         ));
+        assert!(wants_reading(Some((asked, u8::MAX)), asked + LOOK_LATER));
     }
 
     #[test]
