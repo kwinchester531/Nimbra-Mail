@@ -2550,7 +2550,10 @@ fn the_add_chips_picker_offers_each_label_once_and_not_one_muted_already() {
     assert!(ids[news].is_none(), "muted already: picks nothing");
     assert!(tree[news].own.ends_with(&*t!("settings-spaces-muted")));
     // With several accounts, each heads its own: a heading picks nothing.
-    let heading = tree.iter().position(|row| row.heading).expect("an account heading");
+    let heading = tree
+        .iter()
+        .position(|row| row.heading)
+        .expect("an account heading");
     assert!(ids[heading].is_none() && tree[news].above.contains(&heading));
 }
 
