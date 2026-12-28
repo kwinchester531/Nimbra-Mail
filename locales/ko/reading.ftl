@@ -296,6 +296,7 @@ scam-look-alike = 메시지가 { $domain }에서 왔습니다. { $like }와(과)
 scam-name-in-domain = 메시지가 { $domain }에서 왔습니다. { $like }의 이름을 쓰지만 다른 사이트입니다.
 scam-other-ending = 메시지가 { $like }이(가) 아니라 { $domain }에서 왔습니다.
 scam-claims-company = 발신자 이름은 “{ $name }”이지만 메시지는 { $domain }에서 왔습니다.
+scam-your-provider = 발신자 이름은 내 메일함을 운영하는 회사인 “{ $name }”이지만 메시지는 { $domain }에서 왔습니다.
 scam-personal-mailbox = 발신자 이름은 “{ $name }”이지만 메시지는 개인 메일 주소 { $address }에서 왔습니다.
 scam-unreadable-sender = 발신자 이름은 “{ $name }”이지만 주소를 읽을 수 없습니다.
 scam-hosted-page = 링크가 누구나 페이지를 만들 수 있는 서비스인 { $opens }(으)로 연결됩니다.

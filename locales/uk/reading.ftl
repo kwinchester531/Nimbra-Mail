@@ -326,6 +326,7 @@ scam-look-alike = Лист надійшов із { $domain }. Це схоже н
 scam-name-in-domain = Лист надійшов із { $domain }. Тут використано назву { $like }, але це інший сайт.
 scam-other-ending = Лист надійшов із { $domain }, а не з { $like }.
 scam-claims-company = Ім’я відправника: «{ $name }», але лист надійшов із { $domain }.
+scam-your-provider = Ім’я відправника: «{ $name }», компанія, що обслуговує вашу поштову скриньку, але лист надійшов із { $domain }.
 scam-personal-mailbox = Ім’я відправника: «{ $name }», але лист надійшов з особистої скриньки { $address }.
 scam-unreadable-sender = Ім’я відправника: «{ $name }», але його адресу неможливо прочитати.
 scam-hosted-page = Посилання веде на { $opens }, сервіс, де сторінку може створити будь-хто.

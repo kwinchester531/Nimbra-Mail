@@ -343,6 +343,7 @@ scam-look-alike = Zpráva přišla z { $domain }. Podobá se to { $like }, ale j
 scam-name-in-domain = Zpráva přišla z { $domain }. Používá to název { $like }, ale je to jiný web.
 scam-other-ending = Zpráva přišla z { $domain }, ne z { $like }.
 scam-claims-company = Jméno odesílatele je „{ $name }“, ale zpráva přišla z { $domain }.
+scam-your-provider = Jméno odesílatele je „{ $name }“, tedy firma, která provozuje vaši schránku, ale zpráva přišla z { $domain }.
 scam-personal-mailbox = Jméno odesílatele je „{ $name }“, ale zpráva přišla z osobní schránky { $address }.
 scam-unreadable-sender = Jméno odesílatele je „{ $name }“, ale jeho adresu nelze přečíst.
 scam-hosted-page = Odkaz vede na { $opens }, službu, kde si může stránku vytvořit kdokoli.

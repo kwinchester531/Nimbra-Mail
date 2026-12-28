@@ -316,6 +316,7 @@ scam-look-alike = Mesajul a venit de la { $domain }, care seamănă cu { $like }
 scam-name-in-domain = Mesajul a venit de la { $domain }, care folosește numele { $like }, dar este alt site.
 scam-other-ending = Mesajul a venit de la { $domain }, nu de la { $like }.
 scam-claims-company = Numele expeditorului este „{ $name }”, dar mesajul a venit de la { $domain }.
+scam-your-provider = Numele expeditorului este „{ $name }”, firma care vă administrează căsuța de e-mail, dar mesajul a venit de la { $domain }.
 scam-personal-mailbox = Numele expeditorului este „{ $name }”, dar mesajul a venit dintr-o căsuță personală, { $address }.
 scam-unreadable-sender = Numele expeditorului este „{ $name }”, dar adresa lui nu poate fi citită.
 scam-hosted-page = Un link duce la { $opens }, un serviciu unde oricine poate crea o pagină.

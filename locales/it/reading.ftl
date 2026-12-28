@@ -306,6 +306,7 @@ scam-look-alike = Il messaggio è arrivato da { $domain }, che somiglia a { $lik
 scam-name-in-domain = Il messaggio è arrivato da { $domain }, che usa il nome di { $like } ma è un altro sito.
 scam-other-ending = Il messaggio è arrivato da { $domain }, non da { $like }.
 scam-claims-company = Il nome del mittente è “{ $name }”, ma il messaggio è arrivato da { $domain }.
+scam-your-provider = Il nome del mittente è “{ $name }”, l’azienda che gestisce la tua casella, ma il messaggio è arrivato da { $domain }.
 scam-personal-mailbox = Il nome del mittente è “{ $name }”, ma il messaggio è arrivato da una casella personale, { $address }.
 scam-unreadable-sender = Il nome del mittente è “{ $name }”, ma il suo indirizzo non è leggibile.
 scam-hosted-page = Un link porta a { $opens }, un servizio dove chiunque può creare una pagina.

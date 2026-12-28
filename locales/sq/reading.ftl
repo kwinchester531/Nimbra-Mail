@@ -309,6 +309,7 @@ scam-look-alike = Mesazhi erdhi nga { $domain }, që ngjan me { $like }, por ës
 scam-name-in-domain = Mesazhi erdhi nga { $domain }, që përdor emrin e { $like }, por është një sajt tjetër.
 scam-other-ending = Mesazhi erdhi nga { $domain }, jo nga { $like }.
 scam-claims-company = Emri i dërguesit është “{ $name }”, por mesazhi erdhi nga { $domain }.
+scam-your-provider = Emri i dërguesit është “{ $name }”, kompania që mban kutinë tuaj postare, por mesazhi erdhi nga { $domain }.
 scam-personal-mailbox = Emri i dërguesit është “{ $name }”, por mesazhi erdhi nga një kuti postare personale, { $address }.
 scam-unreadable-sender = Emri i dërguesit është “{ $name }”, por adresa e tij nuk lexohet.
 scam-hosted-page = Një lidhje çon te { $opens }, një shërbim ku kushdo mund të krijojë një faqe.

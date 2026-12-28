@@ -306,6 +306,7 @@ scam-look-alike = Viesti tuli osoitteesta { $domain }, joka näyttää samalta k
 scam-name-in-domain = Viesti tuli osoitteesta { $domain }, joka käyttää nimeä { $like } mutta on eri sivusto.
 scam-other-ending = Viesti tuli osoitteesta { $domain }, ei osoitteesta { $like }.
 scam-claims-company = Lähettäjän nimi on ”{ $name }”, mutta viesti tuli osoitteesta { $domain }.
+scam-your-provider = Lähettäjän nimi on ”{ $name }”, postilaatikkosi ylläpitäjä, mutta viesti tuli osoitteesta { $domain }.
 scam-personal-mailbox = Lähettäjän nimi on ”{ $name }”, mutta viesti tuli yksityisestä postilaatikosta { $address }.
 scam-unreadable-sender = Lähettäjän nimi on ”{ $name }”, mutta osoitetta ei voi lukea.
 scam-hosted-page = Linkki vie palveluun { $opens }, jossa kuka tahansa voi tehdä sivun.

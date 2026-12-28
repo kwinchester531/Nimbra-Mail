@@ -296,6 +296,7 @@ scam-look-alike = 此邮件来自 { $domain }，看起来像 { $like }，但并�
 scam-name-in-domain = 此邮件来自 { $domain }，使用了 { $like } 的名称，但并不是同一个网站。
 scam-other-ending = 此邮件来自 { $domain }，而不是 { $like }。
 scam-claims-company = 发件人名称是“{ $name }”，但邮件来自 { $domain }。
+scam-your-provider = 发件人名称是为你提供邮箱服务的公司“{ $name }”，但邮件来自 { $domain }。
 scam-personal-mailbox = 发件人名称是“{ $name }”，但邮件来自个人邮箱 { $address }。
 scam-unreadable-sender = 发件人名称是“{ $name }”，但其地址无法读取。
 scam-hosted-page = 有链接指向 { $opens }，任何人都可以在该服务上创建网页。

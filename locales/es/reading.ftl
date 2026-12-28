@@ -306,6 +306,7 @@ scam-look-alike = El mensaje llegó desde { $domain }, que se parece a { $like }
 scam-name-in-domain = El mensaje llegó desde { $domain }, que usa el nombre de { $like } pero es otro sitio.
 scam-other-ending = El mensaje llegó desde { $domain }, no desde { $like }.
 scam-claims-company = El nombre del remitente es «{ $name }», pero el mensaje llegó desde { $domain }.
+scam-your-provider = El nombre del remitente es «{ $name }», la empresa que gestiona tu buzón, pero el mensaje llegó desde { $domain }.
 scam-personal-mailbox = El nombre del remitente es «{ $name }», pero el mensaje llegó desde un buzón personal, { $address }.
 scam-unreadable-sender = El nombre del remitente es «{ $name }», pero su dirección no se puede leer.
 scam-hosted-page = Un enlace lleva a { $opens }, un servicio donde cualquiera puede crear una página.

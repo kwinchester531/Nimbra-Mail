@@ -326,6 +326,7 @@ scam-look-alike = Wiadomość przyszła z { $domain }. Wygląda to jak { $like }
 scam-name-in-domain = Wiadomość przyszła z { $domain }. Używa to nazwy { $like }, ale to inna witryna.
 scam-other-ending = Wiadomość przyszła z { $domain }, a nie z { $like }.
 scam-claims-company = Nazwa nadawcy to „{ $name }”, ale wiadomość przyszła z { $domain }.
+scam-your-provider = Nazwa nadawcy to „{ $name }”, czyli firma, która prowadzi Twoją skrzynkę, ale wiadomość przyszła z { $domain }.
 scam-personal-mailbox = Nazwa nadawcy to „{ $name }”, ale wiadomość przyszła z prywatnej skrzynki { $address }.
 scam-unreadable-sender = Nazwa nadawcy to „{ $name }”, ale jego adresu nie da się odczytać.
 scam-hosted-page = Link prowadzi do { $opens }, usługi, w której każdy może utworzyć stronę.

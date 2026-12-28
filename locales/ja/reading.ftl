@@ -296,6 +296,7 @@ scam-look-alike = このメッセージは { $domain } から届きました。{
 scam-name-in-domain = このメッセージは { $domain } から届きました。{ $like } の名前を使っていますが、別のサイトです。
 scam-other-ending = このメッセージは { $like } ではなく { $domain } から届きました。
 scam-claims-company = 差出人名は「{ $name }」ですが、メッセージは { $domain } から届きました。
+scam-your-provider = 差出人名はメールボックスの運営会社「{ $name }」ですが、メッセージは { $domain } から届きました。
 scam-personal-mailbox = 差出人名は「{ $name }」ですが、メッセージは個人のメールアドレス { $address } から届きました。
 scam-unreadable-sender = 差出人名は「{ $name }」ですが、アドレスを読み取れません。
 scam-hosted-page = リンク先の { $opens } は、誰でもページを作れるサービスです。

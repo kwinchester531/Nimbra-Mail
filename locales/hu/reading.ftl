@@ -306,6 +306,7 @@ scam-look-alike = Az üzenet innen jött: { $domain }. Hasonlít erre: { $like }
 scam-name-in-domain = Az üzenet innen jött: { $domain }. A { $like } nevét használja, de másik webhely.
 scam-other-ending = Az üzenet innen jött: { $domain }, nem innen: { $like }.
 scam-claims-company = A feladó neve „{ $name }”, de az üzenet innen jött: { $domain }.
+scam-your-provider = A feladó neve „{ $name }”, vagyis a postafiókját üzemeltető cég, de az üzenet innen jött: { $domain }.
 scam-personal-mailbox = A feladó neve „{ $name }”, de az üzenet egy magánpostafiókból jött: { $address }.
 scam-unreadable-sender = A feladó neve „{ $name }”, de a címe nem olvasható.
 scam-hosted-page = Egy hivatkozás ide vezet: { $opens }. Ez olyan szolgáltatás, ahol bárki készíthet oldalt.

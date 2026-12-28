@@ -306,6 +306,7 @@ scam-look-alike = Beskeden kom fra { $domain }, som ligner { $like }, men er et 
 scam-name-in-domain = Beskeden kom fra { $domain }, som bruger navnet på { $like }, men er et andet websted.
 scam-other-ending = Beskeden kom fra { $domain }, ikke { $like }.
 scam-claims-company = Afsenderens navn er “{ $name }”, men beskeden kom fra { $domain }.
+scam-your-provider = Afsenderens navn er “{ $name }”, firmaet der driver din postkasse, men beskeden kom fra { $domain }.
 scam-personal-mailbox = Afsenderens navn er “{ $name }”, men beskeden kom fra en privat postkasse, { $address }.
 scam-unreadable-sender = Afsenderens navn er “{ $name }”, men adressen kan ikke læses.
 scam-hosted-page = Et link går til { $opens }, en tjeneste, hvor alle kan lave en side.

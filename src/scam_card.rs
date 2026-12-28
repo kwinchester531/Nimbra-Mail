@@ -101,6 +101,9 @@ fn reason(sign: &Sign) -> SharedString {
         Sign::ClaimsCompany { name, domain, .. } => {
             t!("scam-claims-company", name = name, domain = domain)
         }
+        Sign::YourProvider { name, domain, .. } => {
+            t!("scam-your-provider", name = name, domain = domain)
+        }
         Sign::PersonalMailbox { name, address, .. } => {
             t!("scam-personal-mailbox", name = name, address = address)
         }
@@ -152,6 +155,7 @@ fn reason(sign: &Sign) -> SharedString {
 fn company(verdict: &Verdict) -> Option<String> {
     verdict.signs.iter().find_map(|sign| match sign {
         Sign::ClaimsCompany { site, .. }
+        | Sign::YourProvider { site, .. }
         | Sign::PersonalMailbox { site, .. }
         | Sign::UnreadableSender { site, .. }
         | Sign::HostedPage { site, .. } => Some(site.clone()),

@@ -306,6 +306,7 @@ scam-look-alike = İletinin geldiği yer: { $domain }. { $like } adresine benziy
 scam-name-in-domain = İletinin geldiği yer: { $domain }. { $like } adını kullanıyor ama farklı bir site.
 scam-other-ending = İletinin geldiği yer { $like } değil, { $domain }.
 scam-claims-company = Gönderenin adı “{ $name }” ama iletinin geldiği yer: { $domain }.
+scam-your-provider = Gönderenin adı posta kutunuzu işleten şirket olan “{ $name }” ama iletinin geldiği yer: { $domain }.
 scam-personal-mailbox = Gönderenin adı “{ $name }” ama ileti kişisel bir posta kutusundan geldi: { $address }.
 scam-unreadable-sender = Gönderenin adı “{ $name }” ama adresi okunamıyor.
 scam-hosted-page = Bir bağlantı, herkesin sayfa oluşturabildiği bir hizmete gidiyor: { $opens }.
