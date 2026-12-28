@@ -268,8 +268,8 @@ pub(super) enum Menu {
     /// A message's own ⋯ in the reader, by its place there (0 the latest, k + 1 is
     /// `earlier[k]`).
     Message(usize),
-    /// The colours for the initials of a message's sender, from a click on their avatar
-    /// in the reader (`set_avatar_color`), by the message's place as `Message`'s.
+    /// The colours for the initials of a message's sender, from a click on them on
+    /// the sender's card (`set_avatar_color`), by the message's place as `Message`'s.
     AvatarColor(usize),
     /// The card of a message's sender, under their name in the reader (`person_card.rs`), by
     /// the message's place as `Message`'s.
@@ -1879,6 +1879,8 @@ impl MenuPopup {
                 } else {
                     owner.menu_window = None;
                     owner.menu_dismissed = Some((menu, std::time::Instant::now()));
+                    // What opened it shows it closed.
+                    cx.notify();
                     owner.close_sub(cx);
                 }
             })
@@ -2104,6 +2106,10 @@ impl MenuPopup {
                 self.owner
                     .update(cx, |owner, cx| owner.sort_person(at, cx))
                     .ok();
+                return;
+            }
+            if press == Some(super::person_card::Press::Color) {
+                self.toggle_person_colors(cx);
                 return;
             }
             self.close(window, cx);
@@ -3303,7 +3309,10 @@ impl Nimbra {
             // were put in): Automatic when none was picked.
             Menu::Category(at) => {
                 let (choices, picked) = match self.category_sender(at) {
-                    Some((address, client)) => self.category_choices(&address, &client),
+                    Some((address, client)) => {
+                        let account = self.account_of(&self.mails[self.selected]);
+                        self.category_choices(&address, account, &client)
+                    }
                     None => (Vec::new(), None),
                 };
                 choices
@@ -3696,7 +3705,7 @@ impl Nimbra {
             .filter(|_| matches!(menu, Menu::Person(_)));
         // A person's card fits under the name it is of, listing fewer where it must.
         if let Some(card) = &mut person {
-            card.room = Some(self.person_card_room(menu, window, cx));
+            card.room = Some(self.person_card_room(menu, card.least(), window, cx));
             if let Some(own) = &mut self.person_card {
                 own.room = card.room;
             }
@@ -3967,6 +3976,8 @@ impl Nimbra {
                             && told.same_opening(card)
                             && told.told != card.told
                         {
+                            // Fewer may be listed now: the keys stay on what they were on.
+                            this.active = this.active.and_then(|at| told.press_now(card, at));
                             this.person = Some(told.clone());
                             cx.notify();
                         }
@@ -4229,12 +4240,17 @@ impl Nimbra {
 
     /// Actions is the menu open.
     pub(super) fn queue_open(&self, cx: &App) -> bool {
+        self.is_open(Menu::Queue, cx)
+    }
+
+    /// `menu` is the one open, in a window of its own or drawn in the main one.
+    pub(super) fn is_open(&self, menu: Menu, cx: &App) -> bool {
         let shown = match (&self.menu_window, &self.menu_inline) {
             (Some(handle), _) => handle.read(cx).ok().map(|popup| popup.menu),
             (None, Some((view, ..))) => Some(view.read(cx).menu),
             (None, None) => None,
         };
-        shown == Some(Menu::Queue)
+        shown == Some(menu)
     }
 
     /// The menu drawn in the main window goes, and the keyboard back to where it was.
@@ -4248,21 +4264,27 @@ impl Nimbra {
         }
     }
 
-    /// Where a person's card this tall starts in `window`: under the name it is of (`menu`),
-    /// over it where the window ends too soon, and as low as it goes where it has room for
-    /// neither.
     /// How tall a person's card can be under the name it is of (`menu`), down to its floor
-    /// (`person_card_floor`), however short: then it lists fewer.
-    fn person_card_room(&self, menu: Menu, window: &Window, cx: &App) -> f32 {
+    /// (`person_card_floor`): then it lists fewer. Where not even its `least` fits there, up
+    /// to the window's top over the name, when that is more (`person_card_top`).
+    fn person_card_room(&self, menu: Menu, least: f32, window: &Window, cx: &App) -> f32 {
         let bottom = self
             .menu_anchors
             .borrow()
             .get(&(window.window_handle().window_id(), menu))
             .map_or(120., |(_, bottom, _)| *bottom);
-        person_card_floor(window, cx) - 8. - (bottom + 6.)
+        let under = person_card_floor(window, cx) - 8. - (bottom + 6.);
+        let over = bottom - super::reading::HEADER_LINE - 6. - 8.;
+        if under < least {
+            under.max(over)
+        } else {
+            under
+        }
     }
 
-    /// `floor`: where it may end, past the window's own end (by default).
+    /// Where a person's card this tall starts in `window`: under the name it is of (`menu`),
+    /// over it where the window ends too soon, and as low as it goes where it has room for
+    /// neither. `floor`: where it may end, past the window's own end (by default).
     fn person_card_top(&self, menu: Menu, height: f32, floor: Option<f32>, window: &Window) -> f32 {
         let bottom = self
             .menu_anchors
@@ -4591,14 +4613,15 @@ impl Nimbra {
                 ));
             }
         }
-        if self.opens_person(mail, &header) {
+        // Pushed just above Block, the other item about the sender.
+        let person = self.opens_person(mail, &header).then(|| {
             let name = short(header.from.label(), 32);
-            items.push((
+            (
                 MessageAction::Person,
-                "user",
+                "user-clock",
                 t!("reading-person-menu", name = name),
-            ));
-        }
+            )
+        });
         if self.category_sender(at).is_some() {
             items.push((
                 MessageAction::Category,
@@ -4628,7 +4651,10 @@ impl Nimbra {
                 "funnel",
                 t!("actions-menu-filter-like-this"),
             ));
-            items.push((MessageAction::Block, "user-round-x", label));
+            items.extend(person);
+            items.push((MessageAction::Block, "user-x", label));
+        } else {
+            items.extend(person);
         }
         // Last. With others beside it, this one alone, out of a bin (there the conversation
         // goes, as the toolbar's Delete); a lone message is its conversation.
@@ -4667,9 +4693,13 @@ impl Nimbra {
 
     /// The inbox categories of the open conversation's account (`menu_categories`).
     fn category_style(&self) -> nimbra_core::settings::CategoryStyle {
-        self.mails
-            .get(self.selected)
-            .and_then(|mail| self.account_ref(self.account_of(mail)))
+        let open = self.mails.get(self.selected);
+        self.category_style_of(open.map_or("", |mail| self.account_of(mail)))
+    }
+
+    /// The inbox categories of `account`.
+    fn category_style_of(&self, account: &str) -> nimbra_core::settings::CategoryStyle {
+        self.account_ref(account)
             .map_or(nimbra_core::settings::CategoryStyle::Off, |a| {
                 self.settings.categories(a)
             })
@@ -4700,10 +4730,12 @@ impl Nimbra {
     }
 
     /// What "Always show in…" offers for `address`: Automatic (`None`), then the categories
-    /// with their mailboxes (`menu_categories`); and the one their mail goes to now.
+    /// with their mailboxes, as `account` sorts its inbox (`menu_categories`); and the one
+    /// their mail goes to now.
     pub(super) fn category_choices(
         &self,
         address: &str,
+        account: &str,
         client: &Arc<mail::Client>,
     ) -> (
         Vec<Option<(nimbra_core::sorting::Category, View)>>,
@@ -4712,7 +4744,7 @@ impl Nimbra {
         let chosen = client.chosen_category(address);
         let choices: Vec<_> = std::iter::once(None)
             .chain(
-                menu_categories(self.category_style())
+                menu_categories(self.category_style_of(account))
                     .iter()
                     .copied()
                     .map(Some),

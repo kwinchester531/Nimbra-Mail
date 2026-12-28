@@ -434,6 +434,10 @@ impl Nimbra {
     /// A key that acts on the thread under the cursor, while none is aimed at, lights the
     /// row it would act on (as J does) instead. Whether the key goes on.
     pub(super) fn aim(&mut self, cx: &mut Context<Self>) -> bool {
+        // Subscriptions is over the list: nothing under it is meant.
+        if self.subscriptions.is_open() {
+            return false;
+        }
         if !self.aimless() {
             return true;
         }
@@ -1862,7 +1866,7 @@ impl Nimbra {
 
     /// Shift with Up or Down: picks from the open thread to one further along.
     pub(super) fn pick_more(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.palette || self.pane == Pane::Sidebar {
+        if self.palette || self.pane == Pane::Sidebar || self.subscriptions.is_open() {
             return;
         }
         if self.in_files() {
@@ -2525,11 +2529,20 @@ impl Nimbra {
         self.forget_snoozes(&rows);
         // Sent back together too, a batch at a time (`gather`).
         let after = quick.as_ref().map(|q| q.over.clone()).unwrap_or_default();
+        // Off the list as the open label came off: the action's steps put all of it back.
+        let steps_only = |row: &usize| {
+            let quick = quick.as_ref().zip(self.undo_key(*row));
+            quick.is_some_and(|(quick, key)| quick.unlabelled(&key))
+        };
+        let unlabelled: Vec<usize> = rows.iter().copied().filter(steps_only).collect();
         let back = |this: &mut Self, cx: &mut Context<Self>| {
             let (done, over) = super::mailbox::over();
             let done = std::rc::Rc::new(done);
             for &index in &rows {
-                this.undo_one(index, &after, &done, cx);
+                match unlabelled.contains(&index) {
+                    true => this.done[index] = false,
+                    false => this.undo_one(index, &after, &done, cx),
+                }
             }
             if let Some(&index) = rows.last() {
                 this.selected = index;
