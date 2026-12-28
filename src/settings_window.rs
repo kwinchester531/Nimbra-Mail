@@ -10510,11 +10510,30 @@ impl SettingsWindow {
                     + super::menus::ACCOUNT_LIST_CHROME,
             )
         } else {
-            // As wide as the field, or the longest option with its padding and check.
-            let longest = options
-                .iter()
-                .map(|(label, _)| label_width(cx, label, 13.).ceil())
-                .fold(0., f32::max);
+            // As wide as the field, or the longest option with its padding and check. A
+            // tree's rows as drawn: their own names, in by their depth, with an arrow on
+            // those with folders inside; and no wider than TREE_LIST_MAX (longer ones end in
+            // "…").
+            let longest = match &tree {
+                Some(tree) => tree
+                    .iter()
+                    .map(|row| {
+                        let arrow = if row.parent {
+                            super::sidebar::FOLD_ARROW + 6.
+                        } else {
+                            0.
+                        };
+                        label_width(cx, &row.own, 13.).ceil()
+                            + super::sidebar::LABEL_INDENT * row.depth as f32
+                            + arrow
+                    })
+                    .fold(0., f32::max)
+                    .min(TREE_LIST_MAX - OPTION_ROW_CHROME),
+                None => options
+                    .iter()
+                    .map(|(label, _)| label_width(cx, label, 13.).ceil())
+                    .fold(0., f32::max),
+            };
             // At most MAX_OPTION_ROWS tall; the rest scrolls.
             (
                 width.max(longest + OPTION_ROW_CHROME),
@@ -13272,6 +13291,8 @@ const OPTION_ROW_CHROME: f32 = 2. * 8. + 10. + 14. + 2. * (4. + 1.);
 /// The most rows a choice's list shows at once (the languages are more): the half row
 /// shows it scrolls.
 const MAX_OPTION_ROWS: f32 = 11.5;
+/// The widest a tree of folders' list grows for its names.
+const TREE_LIST_MAX: f32 = 360.;
 
 /// Between a field and its list, and the least there is between the list and the edge of
 /// the screen.
@@ -13596,7 +13617,13 @@ impl Render for AccountPicker {
                                 .items_center()
                                 .gap(dp(6.))
                                 .whitespace_nowrap()
-                                .child(name)
+                                .child(
+                                    div()
+                                        .min_w(dp(0.))
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .child(name),
+                                )
                                 .children(arrow),
                         )
                         .when(*on, |d| d.child(icon("done", 14., t.violet)))
