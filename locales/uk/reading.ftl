@@ -360,5 +360,6 @@ reading-person-menu = Історія листування: { $name }
 # Beside "Conversations" and beside "Files", each listing the last three.
 reading-person-show-all = Показати всі
 reading-person-none = Інших розмов немає
+reading-person-show-in = Завжди показувати в
 # The latest message's text, after who wrote it: a first name, or "You".
 reading-person-said = { $name }: { $text }

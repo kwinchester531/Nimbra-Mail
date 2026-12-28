@@ -343,5 +343,6 @@ reading-person-menu = Historiku me { $name }
 # Beside "Conversations" and beside "Files", each listing the last three.
 reading-person-show-all = Shfaqi të gjitha
 reading-person-none = Asnjë bisedë tjetër
+reading-person-show-in = Shfaq gjithmonë te
 # The latest message's text, after who wrote it: a first name, or "You".
 reading-person-said = { $name }: { $text }

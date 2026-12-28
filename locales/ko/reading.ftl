@@ -330,5 +330,6 @@ reading-person-menu = { $name }와(과) 주고받은 기록
 # Beside "Conversations" and beside "Files", each listing the last three.
 reading-person-show-all = 모두 표시
 reading-person-none = 다른 대화 없음
+reading-person-show-in = 항상 표시할 위치
 # The latest message's text, after who wrote it: a first name, or "You".
 reading-person-said = { $name }: { $text }

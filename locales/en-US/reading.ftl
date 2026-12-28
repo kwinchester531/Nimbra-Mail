@@ -373,5 +373,7 @@ reading-person-menu = History with { $name }
 # Beside "Conversations" and beside "Files", each listing the last three.
 reading-person-show-all = Show all
 reading-person-none = No other conversations
+# Over Automatic and the inbox categories: where their mail goes, picked on the card.
+reading-person-show-in = Always show in
 # The latest message's text, after who wrote it: a first name, or "You".
 reading-person-said = { $name }: { $text }

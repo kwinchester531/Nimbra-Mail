@@ -6581,9 +6581,11 @@ impl Nimbra {
                     cx.stop_propagation();
                 }
             }))
-            .on_action(
-                cx.listener(|this, _: &crate::input::Copy, _, cx| this.copy_reader_selection(cx)),
-            )
+            .on_action(cx.listener(|this, _: &crate::input::Copy, _, cx| {
+                if !this.copy_card_pick(cx) {
+                    this.copy_reader_selection(cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &Next, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &Prev, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &First, _, cx| this.step_to_end(false, cx)))
