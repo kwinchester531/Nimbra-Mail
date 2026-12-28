@@ -29,8 +29,12 @@ const LINES: usize = 4;
 /// The most conversations whose kept messages are held for the checks (`sender_verdict`).
 const MOST_HELD: usize = 32;
 /// How long after finding none kept a conversation's messages are looked for again: a new
-/// sender's mail is often downloaded a moment after its line shows.
-const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// sender's mail is often downloaded a moment after its line shows. One lookup in the
+/// store, off the main thread.
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
+/// How many times they are looked for (two minutes): mail that is not kept at all (outside
+/// "Keep mail for") is checked from its line alone.
+const MOST_LOOKS: u8 = 24;
 
 /// The height of what is under the section's heading, with `count` people waiting.
 pub(super) fn height(count: usize) -> f32 {
@@ -49,9 +53,9 @@ pub(super) struct NewSender {
 }
 
 /// Whether a conversation's kept messages are read for the checks: never asked for (`asked`
-/// None), or found missing a while ago. Not at every drawing.
-fn wants_reading(asked: Option<Instant>, now: Instant) -> bool {
-    asked.is_none_or(|asked| now.duration_since(asked) >= LOOK_AGAIN)
+/// None), or found missing `LOOK_AGAIN` ago, `MOST_LOOKS` times at most. Not at every drawing.
+fn wants_reading(asked: Option<(Instant, u8)>, now: Instant) -> bool {
+    asked.is_none_or(|(last, looks)| looks < MOST_LOOKS && now.duration_since(last) >= LOOK_AGAIN)
 }
 
 /// What a line says of a warning: the reader's heading when strong, "Be careful" when quiet,
@@ -140,22 +144,33 @@ impl Nimbra {
             latest.timestamp_ms
         );
         let held = self.sender_mail.borrow().get(&key).cloned();
-        if let Some((_, Some(kept))) = &held {
+        if let Some((.., Some(kept))) = &held {
             return self.scam_verdict(kept);
         }
-        if wants_reading(held.map(|(asked, _)| asked), Instant::now()) {
-            self.read_sender_mail(key, account, latest, cx);
+        let asked = held.map(|(last, looks, _)| (last, looks));
+        if wants_reading(asked, Instant::now()) {
+            let looks = asked.map_or(1, |(_, looks)| looks + 1);
+            self.read_sender_mail(key, looks, account, latest, cx);
         }
         self.scam_verdict(latest)
     }
 
-    fn read_sender_mail(&self, key: String, account: &str, latest: &Mail, cx: &mut Context<Self>) {
+    /// Reads a conversation's kept messages for `sender_verdict`, and draws again once they
+    /// are read, or once it is time to look again for ones not kept yet.
+    fn read_sender_mail(
+        &self,
+        key: String,
+        looks: u8,
+        account: &str,
+        latest: &Mail,
+        cx: &mut Context<Self>,
+    ) {
         {
             let mut held = self.sender_mail.borrow_mut();
             if held.len() >= MOST_HELD {
                 held.clear();
             }
-            held.insert(key.clone(), (Instant::now(), None));
+            held.insert(key.clone(), (Instant::now(), looks, None));
         }
         let Some(db) = self.db_of(account) else {
             return;
@@ -166,13 +181,20 @@ impl Nimbra {
                 .background_spawn(async move { super::mailbox::read_kept(Some(&db), &row) })
                 .await;
             let Some(kept) = kept else {
+                // Drawing again looks again, while the line is there.
+                if looks < MOST_LOOKS {
+                    cx.background_executor().timer(LOOK_AGAIN).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                }
                 return;
             };
             this.update(cx, |this, cx| {
                 let mut kept = Mail::from(*kept);
                 kept.account = Some(account);
                 let now = Instant::now();
-                this.sender_mail.borrow_mut().insert(key, (now, Some(kept)));
+                this.sender_mail
+                    .borrow_mut()
+                    .insert(key, (now, looks, Some(kept)));
                 cx.notify();
             })
             .ok();
@@ -411,8 +433,16 @@ mod tests {
     fn mail_not_kept_yet_is_looked_for_again_after_a_while_not_at_every_drawing() {
         let asked = Instant::now();
         assert!(wants_reading(None, asked));
-        assert!(!wants_reading(Some(asked), asked + Duration::from_secs(1)));
-        assert!(wants_reading(Some(asked), asked + LOOK_AGAIN));
+        assert!(!wants_reading(
+            Some((asked, 1)),
+            asked + Duration::from_secs(1)
+        ));
+        assert!(wants_reading(Some((asked, 1)), asked + LOOK_AGAIN));
+        // Mail that is never kept stops being looked for.
+        assert!(!wants_reading(
+            Some((asked, MOST_LOOKS)),
+            asked + LOOK_AGAIN
+        ));
     }
 
     #[test]
