@@ -36,6 +36,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// "Keep mail for") is checked from its line alone.
 const MOST_LOOKS: u8 = 24;
 
+/// The kept messages of the conversations with a line, by conversation, with when and how
+/// many times they were asked for.
+pub(super) type Held = HashMap<String, (Instant, u8, Option<Mail>)>;
+
 /// The height of what is under the section's heading, with `count` people waiting.
 pub(super) fn height(count: usize) -> f32 {
     let show_all = if count > LINES { SHOW_ALL_H } else { 0. };

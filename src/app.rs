@@ -2123,7 +2123,7 @@ pub struct Nimbra {
     /// The kept messages of the conversations New senders shows, for the scam checks
     /// (`new_senders`), with when and how many times they were asked for: None while read,
     /// or when none are kept.
-    sender_mail: std::cell::RefCell<HashMap<String, (std::time::Instant, u8, Option<Mail>)>>,
+    sender_mail: std::cell::RefCell<new_senders::Held>,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
     /// The conversation `original` was turned on for, to show a search's words only its
