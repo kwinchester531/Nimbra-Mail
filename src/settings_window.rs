@@ -10497,7 +10497,7 @@ impl SettingsWindow {
             .and_then(|tree| tree.get(at))
             .map(|row| row.above.iter().copied().collect())
             .unwrap_or_default();
-        // As tall as the rows shown at first: a folder opened later scrolls.
+        // As tall as the rows shown at first: it grows as folders open (its `render`).
         let rows = tree.as_ref().map_or(options.len(), |tree| {
             tree.iter()
                 .filter(|row| row.above.iter().all(|a| open.contains(a)))
@@ -13509,6 +13509,18 @@ impl Render for AccountPicker {
         if !self.focused {
             self.focused = true;
             window.focus(&self.focus, cx);
+        }
+        // A tree's list grows and shrinks with the folders opened, up to MAX_OPTION_ROWS
+        // rows; past that it scrolls.
+        if self.tree.is_some() {
+            let rows = (self.shown().len() as f32).min(MAX_OPTION_ROWS);
+            let height = rows * OPTION_ROW
+                + super::menus::ACCOUNT_LIST_CHROME
+                + 2. * super::menus::MENU_MARGIN;
+            let size = gpui::size(window.bounds().size.width, to_screen(height));
+            if window.bounds().size != size {
+                window.resize(size);
+            }
         }
         let t = Theme::of(self.dark);
         let hover = t.hover;
