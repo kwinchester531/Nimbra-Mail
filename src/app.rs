@@ -192,6 +192,8 @@ mod note_card;
 
 #[path = "person_card.rs"]
 mod person_card;
+#[path = "person_line.rs"]
+mod person_line;
 #[path = "scam_card.rs"]
 mod scam_card;
 
@@ -325,6 +327,8 @@ mod ai_compose;
 mod ai_ui;
 #[path = "reading.rs"]
 pub(crate) mod reading;
+#[path = "subscriptions.rs"]
+mod subscriptions;
 #[path = "templates.rs"]
 mod templates;
 pub(crate) use reading::file_size;
@@ -419,6 +423,8 @@ actions!(
         AiTranslateMessage,
         /// The newest message in a language picked from a list (`ai_ui`).
         AiTranslateTo,
+        /// The newsletters the user gets (`subscriptions`).
+        ShowSubscriptions,
         /// Writing help's menu in the composer (`ai_compose`).
         AiCompose,
         /// Turns images in the reader off, or on again (`Settings::reader_images`).
@@ -1454,6 +1460,8 @@ pub struct Nimbra {
     parked_due: std::collections::HashMap<u64, u64>,
     /// The last timer's number, counting up.
     parked_timer: u64,
+    /// Draft saves still running for messages sent without waiting for them, by serial.
+    late_saves: std::collections::HashMap<u64, outgoing::LateSave>,
     composer_serial: u64,
     /// Messages to send later, from this Mac.
     scheduled: Vec<Scheduled>,
@@ -1868,6 +1876,7 @@ pub struct Nimbra {
     /// Writing help's cards for the open conversation (`ai_ui`): one for the whole of it and
     /// one for each message asked about from its own ⋯, each until it is closed.
     ai_cards: Vec<ai_ui::AiCard>,
+    subscriptions: subscriptions::Subscriptions,
     /// What the items of writing help's open menu do, as it showed them (`ai_compose`).
     ai_choices: Vec<ai_compose::AiChoice>,
     /// The window writing help's menu last opened in, for its next page.
@@ -2111,6 +2120,10 @@ pub struct Nimbra {
     person_card: Option<person_card::PersonCard>,
     person_serial: u64,
     person_file: Option<(String, mail::Attachment)>,
+    /// How many conversations there are with the senders shown (`person_line`).
+    person_counts: std::rc::Rc<std::cell::RefCell<person_line::Counts>>,
+    /// The sample mail's Brief is open (its Summarize).
+    brief_shown: bool,
     /// The reader a right-click opened the Copy menu in, and its window.
     copy_from: Option<(selection::Place, gpui::AnyWindowHandle)>,
     /// What a right-click in an email offers (`open_email_menu`), while its menu is open.
@@ -2123,6 +2136,10 @@ pub struct Nimbra {
     menu_anchors: menus::Anchors,
     /// What the scam checks found in the conversations read (`scam_card`).
     scam: std::cell::RefCell<scam_card::Cache>,
+    /// The kept messages of the conversations New senders shows, for the scam checks
+    /// (`new_senders`), with when and how many times they were asked for: None while read,
+    /// or when none are kept.
+    sender_mail: std::cell::RefCell<new_senders::Held>,
     /// "Show original": the message's own HTML in a web view instead of the native reader.
     original: bool,
     /// The conversation `original` was turned on for, to show a search's words only its
@@ -2815,6 +2832,7 @@ impl Nimbra {
             raw_source: None,
             raw_source_seq: 0,
             ai_cards: Vec::new(),
+            subscriptions: subscriptions::Subscriptions::new(),
             ai_choices: Vec::new(),
             ai_menu_window: None,
             ai_menu_from_button: false,
@@ -2908,6 +2926,7 @@ impl Nimbra {
             chip_sizes: Default::default(),
             parked: Vec::new(),
             parked_due: Default::default(),
+            late_saves: Default::default(),
             parked_timer: 0,
             composer_serial: 0,
             scheduled: Vec::new(),
@@ -3036,12 +3055,16 @@ impl Nimbra {
             person_card: None,
             person_serial: 0,
             person_file: None,
+            person_counts: Default::default(),
+            // NIMBRA_SCREEN=summary: the sample's summary open (screenshots).
+            brief_shown: screen == "summary",
             copy_from: None,
             #[cfg(target_os = "linux")]
             email_menu: None,
             from_anchor: Default::default(),
             menu_anchors: Default::default(),
             scam: Default::default(),
+            sender_mail: Default::default(),
             original: false,
             original_for_found: None,
             original_images: true,
@@ -3209,6 +3232,7 @@ impl Nimbra {
         ) {
             this.open_compose(ComposeKind::New, cx);
         }
+        this.show_sample_subscriptions(&screen, cx);
         // NIMBRA_SCREEN=reply: a reply docked under the open conversation (screenshots).
         if screen == "reply" {
             // Once the conversation is open, as a click on Reply would find it.
@@ -4267,6 +4291,7 @@ impl Nimbra {
     /// A conversation in a window of its own (brought forward if it already has one): one
     /// of the list, or one a link named (`message_links`), from any account (`mail.account`).
     pub(super) fn open_mail_window(&mut self, mail: Mail, cx: &mut Context<Self>) {
+        self.note_again(&self.thread_key(&mail));
         let key = message_window::key_of(&mail);
         let account = self.account_of(&mail).to_string();
         self.message_windows
@@ -4344,6 +4369,16 @@ impl Nimbra {
     /// The account a thread is from (`None` on a mail means the one shown).
     fn account_of<'a>(&'a self, mail: &'a Mail) -> &'a str {
         mail.account.as_deref().unwrap_or(&self.account_id)
+    }
+
+    /// What Tab walks: the Subscriptions page's buttons while it is open, else the open
+    /// conversation's.
+    fn stops_here(&self) -> reader_keys::Scope {
+        if self.subscriptions.is_open() {
+            self.subscriptions.stops.clone()
+        } else {
+            self.reader_stops.clone()
+        }
     }
 
     /// Whether `view` shows the same email in several accounts as one row: every account's
@@ -5029,6 +5064,7 @@ impl Nimbra {
                 !self.done[i] && (found || self.note_found(&self.mails[i], &asks))
             }
             (true, View::Drafts) => self.mails[i].is_sample_draft(),
+            (true, View::Promotions) => !self.done[i] && self.mails[i].header.unsubscribe.is_some(),
             (true, View::Inbox | View::ALL_INBOXES) if self.mails[i].is_sample_draft() => false,
             (true, View::Inbox | View::ALL_INBOXES) | (false, _) => {
                 // The open thread stays listed under Unread even once it is read, unless it
@@ -5061,6 +5097,8 @@ impl Nimbra {
                 self.space_band_scroll.reveal(self.space_cursor);
             }
             self.reveal_cursor.set(true);
+        } else if self.step_subscriptions(delta, cx) {
+            // The page has the keys.
         } else if self.in_files() {
             self.files_step(delta, cx);
         } else if delta.abs() == 1 && self.aimless() {
@@ -5118,6 +5156,9 @@ impl Nimbra {
 
     /// Opens the unread row `row` for Space, as J would open it.
     pub(super) fn open_unread(&mut self, row: usize, cx: &mut Context<Self>) {
+        if self.subscriptions.is_open() {
+            return;
+        }
         self.picked.clear();
         self.pick_end = None;
         self.list_cursor = true;
@@ -5181,14 +5222,18 @@ impl Nimbra {
     }
 
     fn can_go_back(&self) -> bool {
-        self.back.iter().any(|i| !self.done[*i])
+        self.subscriptions.is_open() || self.back.iter().any(|i| !self.done[*i])
     }
 
     fn can_go_forward(&self) -> bool {
-        self.forward.iter().any(|i| !self.done[*i])
+        !self.subscriptions.is_open() && self.forward.iter().any(|i| !self.done[*i])
     }
 
     fn go_back(&mut self, cx: &mut Context<Self>) {
+        // Back from the Subscriptions page is to the list under it.
+        if self.close_subscriptions(cx) {
+            return;
+        }
         // Skip threads that were marked done in the meantime.
         while let Some(i) = self.back.pop() {
             if !self.done[i] {
@@ -5202,6 +5247,9 @@ impl Nimbra {
     }
 
     fn go_forward(&mut self, cx: &mut Context<Self>) {
+        if self.subscriptions.is_open() {
+            return;
+        }
         while let Some(i) = self.forward.pop() {
             if !self.done[i] {
                 self.back.push(self.selected);
@@ -5217,9 +5265,9 @@ impl Nimbra {
 // ---------------------------------------------------------------- helpers
 
 /// Breaks a title into lines for `width` (in points) at `size`, the way a typesetter
-/// would: only at spaces (so "(PR #3345)" or "owner/repo" never split), and balanced, so
-/// the lines are about even and the last is never a lone word. The breaks are returned as
-/// newlines in place of those spaces, so character positions do not change.
+/// would: only at spaces (so "(PR #3345)" or "owner/repo" never split), and with no word or
+/// two left alone on the last (`title_lines`). The breaks are returned as newlines in place
+/// of those spaces, so character positions do not change.
 fn balance_title(text: &str, size: f32, width: f32, cx: &App) -> String {
     if width <= 0. || !text.contains(' ') {
         return text.to_string();
@@ -5228,9 +5276,24 @@ fn balance_title(text: &str, size: f32, width: f32, cx: &App) -> String {
         |s: &str| -> f32 { text_width_in(s, size, crate::theme::SANS, SUBJECT_WEIGHT, cx) };
     let words: Vec<&str> = text.split(' ').collect();
     let widths: Vec<f32> = words.iter().map(|w| measure(w)).collect();
-    let space = measure(" ");
-    // Greedy line filling at a given width: the index of the first word of each line.
-    let fill = |limit: f32| -> Vec<usize> {
+    // A little slack: the italic tail and kerning make real lines slightly wider.
+    let starts = title_lines(&widths, measure(" "), width * 0.97);
+    let mut out = String::with_capacity(text.len());
+    for (i, word) in words.iter().enumerate() {
+        if i > 0 {
+            out.push(if starts.contains(&i) { '\n' } else { ' ' });
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// The first word of each line of a title whose words are `widths` wide, in `limit`: each
+/// line filled, so no blank is left beside the title. When that leaves a last line under a
+/// third of the room, the lines are about even instead, and no more of them.
+fn title_lines(widths: &[f32], space: f32, limit: f32) -> Vec<usize> {
+    // The lines at a given width, and how wide the last is.
+    let fill = |limit: f32| -> (Vec<usize>, f32) {
         let mut starts = vec![0];
         let mut line = 0.;
         for (i, w) in widths.iter().enumerate() {
@@ -5242,38 +5305,38 @@ fn balance_title(text: &str, size: f32, width: f32, cx: &App) -> String {
                 line = next;
             }
         }
-        starts
+        (starts, line)
     };
-    // A little slack: the italic tail and kerning make real lines slightly wider.
-    let limit = width * 0.97;
-    let lines = fill(limit).len();
-    if lines == 1 {
-        return text.to_string();
+    let (full, last) = fill(limit);
+    if full.len() == 1 || last >= limit / 3. {
+        return full;
     }
     // The narrowest width that still needs no more lines than that: balanced lines.
     let (mut lo, mut hi) = (limit * 0.4, limit);
     for _ in 0..14 {
         let mid = (lo + hi) / 2.;
-        if fill(mid).len() <= lines {
+        if fill(mid).0.len() <= full.len() {
             hi = mid;
         } else {
             lo = mid;
         }
     }
-    // Not quite that narrow: lines fill at least four fifths of the room, so a long title
-    // reads wide rather than as a tall block.
-    let starts = fill(hi.max(limit * 0.8));
-    let mut out = String::with_capacity(text.len());
-    for (i, word) in words.iter().enumerate() {
-        if i > 0 {
-            out.push(if starts.contains(&i) { '\n' } else { ' ' });
-        }
-        out.push_str(word);
-    }
-    out
+    fill(hi).0
 }
 
-/// An open email's subject: Geist in semibold, its lines balanced by `balance_title`.
+#[cfg(test)]
+#[test]
+fn a_title_fills_its_lines_unless_the_last_would_be_short() {
+    // Ten words of 50 in 300: five on the first line, and as many on the second.
+    assert_eq!(title_lines(&[50.; 10], 10., 300.), [0, 5]);
+    // Eight: three on the last line are enough to leave the first full.
+    assert_eq!(title_lines(&[50.; 8], 10., 300.), [0, 5]);
+    // Six would leave one alone: three and three.
+    assert_eq!(title_lines(&[50.; 6], 10., 300.), [0, 3]);
+    assert_eq!(title_lines(&[50.; 3], 10., 300.), [0]);
+}
+
+/// An open email's subject: Geist in semibold, broken into lines by `balance_title`.
 fn subject_title(text: impl IntoElement, size: f32, color: Hsla) -> Div {
     div()
         .font_family(crate::theme::SANS)
@@ -6160,10 +6223,11 @@ impl Nimbra {
         self.fit_panes(window, cx);
         if self._stop_lost.is_none() {
             self._stop_lost = Some(cx.on_focus_lost(window, |this, window, cx| {
-                if window
-                    .focused(cx)
-                    .is_some_and(|f| this.reader_stops.owns(&f) || this.owns_note_field(&f, cx))
-                {
+                if window.focused(cx).is_some_and(|f| {
+                    this.reader_stops.owns(&f)
+                        || this.subscriptions.stops.owns(&f)
+                        || this.owns_note_field(&f, cx)
+                }) {
                     window.focus(&this.focus, cx);
                 }
             }));
@@ -6598,26 +6662,26 @@ impl Nimbra {
             // The reading pane is drawn again for its ring (it is a cached view).
             .on_action(
                 cx.listener(|this, _: &reader_keys::IntoReader, window, cx| {
-                    if this.reader_stops.enter(true, window, cx) {
+                    if this.stops_here().enter(true, window, cx) {
                         this.notify_reader(cx);
                     }
                 }),
             )
             .on_action(
                 cx.listener(|this, _: &reader_keys::IntoReaderLast, window, cx| {
-                    if this.reader_stops.enter(false, window, cx) {
+                    if this.stops_here().enter(false, window, cx) {
                         this.notify_reader(cx);
                     }
                 }),
             )
             .on_action(cx.listener(|this, _: &reader_keys::StopNext, window, cx| {
-                if !this.reader_stops.step(true, window, cx) {
+                if !this.stops_here().step(true, window, cx) {
                     window.focus(&this.focus, cx);
                 }
                 this.notify_reader(cx);
             }))
             .on_action(cx.listener(|this, _: &reader_keys::StopPrev, window, cx| {
-                if !this.reader_stops.step(false, window, cx) {
+                if !this.stops_here().step(false, window, cx) {
                     window.focus(&this.focus, cx);
                 }
                 this.notify_reader(cx);
@@ -6631,7 +6695,11 @@ impl Nimbra {
                     this.open_sidebar_row(cx)
                 }
             }))
-            .on_action(cx.listener(|this, _: &PickThread, _, cx| this.pick_thread(cx)))
+            .on_action(cx.listener(|this, _: &PickThread, _, cx| {
+                if !this.act_on_subscriptions(subscriptions::Act::Pick, cx) {
+                    this.pick_thread(cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &PickDown, _, cx| this.pick_more(1, cx)))
             .on_action(cx.listener(|this, _: &PickUp, _, cx| this.pick_more(-1, cx)))
             .on_action(cx.listener(|this, _: &OpenInWindow, _, cx| {
@@ -6695,7 +6763,10 @@ impl Nimbra {
                 }),
             )
             .on_action(cx.listener(|this, _: &MarkDone, _, cx| {
-                if !this.palette && this.aim(cx) {
+                if !this.act_on_subscriptions(subscriptions::Act::Keep, cx)
+                    && !this.palette
+                    && this.aim(cx)
+                {
                     this.mark_done(cx)
                 }
             }))
@@ -6793,6 +6864,9 @@ impl Nimbra {
                 cx.listener(|this, _: &AiTranslateTo, window, cx| {
                     this.ai_translate_menu(window, cx)
                 }),
+            )
+            .on_action(
+                cx.listener(|this, _: &ShowSubscriptions, _, cx| this.show_subscriptions(cx)),
             )
             .on_action(cx.listener(|this, _: &TogglePalette, _, cx| {
                 if this.palette {
@@ -6936,12 +7010,14 @@ impl Nimbra {
                     this.dismiss_rule_sheet(cx);
                 } else if this.dismiss_notice(cx) {
                     // The notice at the bottom, before the panes (`menus::notices`).
-                } else if this.reader_stops.has_focus(window) {
+                } else if this.stops_here().has_focus(window) {
                     // On a stop in the open conversation: the keys go back to the list.
                     window.focus(&this.focus, cx);
                     this.notify_reader(cx);
                 } else if this.pane == Pane::Sidebar && !this.palette {
                     this.leave_sidebar(cx);
+                } else if this.escape_subscriptions(cx) {
+                    // Back to the mailbox under the page, in the end.
                 } else if !this.picked.is_empty() && !this.palette {
                     this.clear_picked(cx);
                 } else if this.list_fills() && this.list_cursor && !this.palette {
@@ -6974,7 +7050,8 @@ impl Nimbra {
                 }
             }))
             .on_action(cx.listener(|this, _: &Confirm, _, cx| {
-                if this.palette {
+                if this.act_on_subscriptions(subscriptions::Act::Leave, cx) {
+                } else if this.palette {
                     this.run_palette(cx);
                 } else if this.pane == Pane::Sidebar {
                     this.open_sidebar_row(cx);
@@ -7074,6 +7151,9 @@ impl Nimbra {
             .map(|d| match self.status {
                 _ if self.in_empty_space() => {
                     d.child(self.empty_space(&t, viewport.0 - self.sidebar_width(0.), cx))
+                }
+                _ if self.subscriptions.is_open() => {
+                    d.child(self.subscriptions_view(&t, window.is_a11y_active(), cx))
                 }
                 _ if zero_shown => d.child(self.zero(&t, self.zero_line.showing(), cx)),
                 Status::Ready if empty && (self.next_page_coming() || self.holding_unlisted()) => {

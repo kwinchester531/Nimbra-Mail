@@ -268,8 +268,8 @@ pub(super) enum Menu {
     /// A message's own ⋯ in the reader, by its place there (0 the latest, k + 1 is
     /// `earlier[k]`).
     Message(usize),
-    /// The colours for the initials of a message's sender, from a click on their avatar
-    /// in the reader (`set_avatar_color`), by the message's place as `Message`'s.
+    /// The colours for the initials of a message's sender, from a click on them on
+    /// the sender's card (`set_avatar_color`), by the message's place as `Message`'s.
     AvatarColor(usize),
     /// The card of a message's sender, under their name in the reader (`person_card.rs`), by
     /// the message's place as `Message`'s.
@@ -1871,6 +1871,8 @@ impl MenuPopup {
                 } else {
                     owner.menu_window = None;
                     owner.menu_dismissed = Some((menu, std::time::Instant::now()));
+                    // What opened it shows it closed.
+                    cx.notify();
                     owner.close_sub(cx);
                 }
             })
@@ -4175,12 +4177,17 @@ impl Nimbra {
 
     /// Actions is the menu open.
     pub(super) fn queue_open(&self, cx: &App) -> bool {
+        self.is_open(Menu::Queue, cx)
+    }
+
+    /// `menu` is the one open, in a window of its own or drawn in the main one.
+    pub(super) fn is_open(&self, menu: Menu, cx: &App) -> bool {
         let shown = match (&self.menu_window, &self.menu_inline) {
             (Some(handle), _) => handle.read(cx).ok().map(|popup| popup.menu),
             (None, Some((view, ..))) => Some(view.read(cx).menu),
             (None, None) => None,
         };
-        shown == Some(Menu::Queue)
+        shown == Some(menu)
     }
 
     /// The menu drawn in the main window goes, and the keyboard back to where it was.
@@ -4524,14 +4531,15 @@ impl Nimbra {
                 ));
             }
         }
-        if self.opens_person(mail, &header) {
+        // Pushed just above Block, the other item about the sender.
+        let person = self.opens_person(mail, &header).then(|| {
             let name = short(header.from.label(), 32);
-            items.push((
+            (
                 MessageAction::Person,
-                "user",
+                "user-clock",
                 t!("reading-person-menu", name = name),
-            ));
-        }
+            )
+        });
         if self.category_sender(at).is_some() {
             items.push((
                 MessageAction::Category,
@@ -4561,7 +4569,10 @@ impl Nimbra {
                 "funnel",
                 t!("actions-menu-filter-like-this"),
             ));
-            items.push((MessageAction::Block, "user-round-x", label));
+            items.extend(person);
+            items.push((MessageAction::Block, "user-x", label));
+        } else {
+            items.extend(person);
         }
         // Last. With others beside it, this one alone, out of a bin (there the conversation
         // goes, as the toolbar's Delete); a lone message is its conversation.

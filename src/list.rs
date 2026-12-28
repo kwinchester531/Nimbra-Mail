@@ -309,6 +309,10 @@ impl Nimbra {
     /// of it loads page after page, each picked as it comes (`keep_selecting_all`), up to
     /// `SELECT_ALL_MOST`.
     pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
+        // The list is under the Subscriptions page.
+        if self.subscriptions.is_open() {
+            return;
+        }
         let visible = self.visible();
         if visible.len() >= 2 {
             self.picked = visible.into_iter().take(SELECT_ALL_MOST).collect();
@@ -2267,6 +2271,7 @@ impl Nimbra {
             // header's line (`LoadingLine`).
             .child(self.checking_line.view(t, "checking-mail"))
             .children(self.search_heading(t, cx))
+            .children(self.manage_subscriptions(t, cx))
             .map(|d| {
                 if files {
                     d.children(self.files_find_row(t, cx))
@@ -3008,6 +3013,7 @@ impl Nimbra {
                 title_text(&title, 28., t.text),
                 empty_line(line, t.text2),
             ))
+            .children(self.manage_subscriptions(t, cx))
             .into_any_element()
     }
 
