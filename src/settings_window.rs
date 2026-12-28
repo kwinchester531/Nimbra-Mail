@@ -10497,16 +10497,6 @@ impl SettingsWindow {
             .and_then(|tree| tree.get(at))
             .map(|row| row.above.iter().copied().collect())
             .unwrap_or_default();
-        let open = open
-            .into_iter()
-            .chain(
-                tree.iter()
-                    .flatten()
-                    .enumerate()
-                    .filter(|(_, row)| row.heading)
-                    .map(|(i, _)| i),
-            )
-            .collect::<std::collections::HashSet<usize>>();
         // As tall as the rows shown at first: a folder opened later scrolls.
         let rows = tree.as_ref().map_or(options.len(), |tree| {
             tree.iter()
@@ -13388,8 +13378,8 @@ pub(super) struct OptionTree {
     above: Vec<usize>,
     /// Folders are inside it.
     parent: bool,
-    /// A heading over those inside it (an account's address), which picks nothing: open at
-    /// first, and a click folds it.
+    /// A heading over those inside it (an account's address), which picks nothing: a click
+    /// opens or folds it.
     heading: bool,
 }
 

@@ -199,7 +199,7 @@ impl SettingsWindow {
     }
 
     /// The chip that opens the label and folder picker to mute another. With several
-    /// accounts, each account's are under its address, a heading that folds them; one muted
+    /// accounts, each account's are under its address, a heading that opens and folds them; one muted
     /// already says so, and picks nothing either.
     fn add_chip(&self, t: &Theme, on: bool, cx: &mut Context<Self>) -> AnyElement {
         const ID: &str = "mute-label-add";
