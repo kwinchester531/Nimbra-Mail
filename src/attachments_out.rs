@@ -291,7 +291,17 @@ impl Nimbra {
             .ok();
             crate::glide::start(dragged, grab, window, cx)
         })
-        .external_drag_payload(move |dragged: &DraggedFile, _, cx| {
+        .external_drag_payload(move |dragged: &DraggedFile, window, cx| {
+            // Out over a draft's own window, it stays Nimbra's drag: let go there, it is
+            // attached at once (`drop_dragged_files`), with no wait for the download here.
+            // A drop handed to the system there landed only once held a moment.
+            let at = window.bounds().origin + window.mouse_position();
+            let over_draft = told
+                .update(cx, |this, cx| this.composer_at(at, cx).is_some())
+                .unwrap_or(false);
+            if over_draft {
+                return None;
+            }
             let (paths, said) = wait_for(&dragged.downloads(), DRAG_WAIT);
             if let Some(said) = said {
                 told.update(cx, |this, cx| {
@@ -327,14 +337,22 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         let at = window.bounds().origin + window.mouse_position();
-        let over = self.composers_in_windows().into_iter().find(|(handle, _)| {
-            handle
-                .update(cx, |_, window, _| window.bounds().contains(&at))
-                .unwrap_or(false)
-        });
-        if let Some((_, serial)) = over {
+        if let Some(serial) = self.composer_at(at, cx) {
             self.attach_dragged_to(dragged, serial, cx);
         }
+    }
+
+    /// The draft in a window of its own (or a reply in a message window) whose window
+    /// covers the point `at` on the screen.
+    fn composer_at(&self, at: gpui::Point<gpui::Pixels>, cx: &mut App) -> Option<u64> {
+        self.composers_in_windows()
+            .into_iter()
+            .find(|(handle, _)| {
+                handle
+                    .update(cx, |_, window, _| window.bounds().contains(&at))
+                    .unwrap_or(false)
+            })
+            .map(|(_, serial)| serial)
     }
 
     /// Attaches dragged files to the draft `serial` once they are downloaded.
