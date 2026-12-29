@@ -20,9 +20,9 @@ fn main() {
 #[cfg(target_os = "windows")]
 mod win {
     use gpui::{
-        App, Bounds, Context, Empty, ExternalDragPayload, FileDragPaths, InteractiveElement,
-        IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window,
-        WindowBounds, WindowOptions, div, point, px, rgb, size,
+        App, AppContext, Bounds, Context, Empty, ExternalDragPayload, FileDragPaths,
+        InteractiveElement, IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement,
+        Styled, Window, WindowBounds, WindowOptions, div, point, px, rgb, size,
     };
     use std::path::PathBuf;
     use std::sync::Arc;
