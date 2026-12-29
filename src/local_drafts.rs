@@ -53,7 +53,9 @@ fn split_quote(text: &str) -> (String, Option<String>) {
 
 /// `outgoing` as the draft it would be read back as from its server.
 pub(super) fn as_draft(id: Option<String>, outgoing: &mail::Outgoing) -> mail::Draft {
-    let html_quotes = |html: &String| -> bool { crate::editor::draft_parts(html).is_some() };
+    // Written here, its quote is in a block of its own. `editor::draft_parts` also finds the
+    // quotes of other apps, by their look, and would take a line typed with ">" for one.
+    let html_quotes = |html: &String| nimbra_core::composing::own_html(html).is_some();
     // A formatted one says itself whether it quotes: a line typed with ">" is not a quote.
     let quotes = outgoing.html.as_ref().is_none_or(html_quotes);
     let (body, quoted) = if quotes {
