@@ -98,6 +98,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Скинути порядок категорій вхідних
         [labels] Скинути порядок міток
+        [folders] Скинути порядок тек
        *[other] Скинути порядок скриньок
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

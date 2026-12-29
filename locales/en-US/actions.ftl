@@ -101,11 +101,12 @@ actions-menu-show-mailbox = Show { $name }
 actions-menu-show-all-hidden = Show all
 actions-menu-sidebar-settings = Sidebar settings…
 actions-menu-hide-from-sidebar = Hide from sidebar
-# Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the inbox categories), "labels" or another.
+# Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the inbox categories), "labels", "folders" (an IMAP account's labels) or another.
 actions-menu-reset-order =
     { $section ->
         [split] Reset inbox categories order
         [labels] Reset Labels order
+        [folders] Reset Folders order
        *[other] Reset Mailbox order
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

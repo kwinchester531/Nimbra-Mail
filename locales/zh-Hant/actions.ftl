@@ -95,6 +95,7 @@ actions-menu-reset-order =
     { $section ->
         [split] 重置收件匣類別順序
         [labels] 重置標籤順序
+        [folders] 重置資料夾順序
        *[other] 重置信箱順序
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

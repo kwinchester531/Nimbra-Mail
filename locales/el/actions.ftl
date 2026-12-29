@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Επαναφορά σειράς κατηγοριών εισερχομένων
         [labels] Επαναφορά σειράς ετικετών
+        [folders] Επαναφορά σειράς φακέλων
        *[other] Επαναφορά σειράς γραμματοκιβωτίων
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

@@ -98,6 +98,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Obnovit pořadí kategorií doručené pošty
         [labels] Obnovit pořadí štítků
+        [folders] Obnovit pořadí složek
        *[other] Obnovit pořadí schránek
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

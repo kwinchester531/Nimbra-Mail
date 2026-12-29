@@ -98,6 +98,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Przywróć kolejność kategorii odebranych
         [labels] Przywróć kolejność etykiet
+        [folders] Przywróć kolejność folderów
        *[other] Przywróć kolejność skrzynek
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
