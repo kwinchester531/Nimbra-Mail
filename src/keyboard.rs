@@ -126,6 +126,10 @@ pub struct Sidebar<'a> {
     /// The account shown keeps tags (IMAP keywords): its Tags section shows with none yet,
     /// to make the first. Never under All inboxes.
     pub keeps_tags: bool,
+    /// The label chosen in Settings for Done to file into (`Mailboxes::archive`), by index:
+    /// its mail is in Done, so it is not listed among the labels unless it is open. Never
+    /// under All inboxes.
+    pub archive_label: Option<usize>,
 }
 
 /// A label as the sidebar's tree has it (`Sidebar::label_tree`): nested labels ("Finance",
@@ -452,6 +456,9 @@ impl Sidebar<'_> {
             "labels" if self.demo => Vec::new(),
             "labels" => (0..self.labels)
                 .filter(|index| !self.is_shared(*index))
+                .filter(|index| {
+                    self.archive_label != Some(*index) || self.mailbox == View::Label(*index)
+                })
                 .map(View::Label)
                 .collect(),
             _ => Vec::new(),
@@ -1345,7 +1352,25 @@ mod tests {
             label_shared: Vec::new(),
             spaces: false,
             keeps_tags: false,
+            archive_label: None,
         }
+    }
+
+    #[test]
+    fn the_label_chosen_for_done_is_not_listed_unless_open() {
+        let one = ids(1);
+        let labels = |mailbox| {
+            Sidebar {
+                archive_label: Some(1),
+                ..sidebar(&one, &[], mailbox)
+            }
+            .section("labels")
+        };
+        assert_eq!(labels(View::Inbox), [View::Label(0), View::Label(2)]);
+        assert_eq!(
+            labels(View::Label(1)),
+            [View::Label(0), View::Label(1), View::Label(2)]
+        );
     }
 
     #[test]
