@@ -112,6 +112,7 @@ actions-menu-original = Vista original
 actions-menu-forward-attachment = Reencaminhar como anexo
 actions-menu-print-conversation = Imprimir conversa
 actions-menu-print = Imprimir
+actions-menu-save-all-attachments = Guardar todos os anexos
 actions-menu-avatar-color = Cor do avatar
 actions-menu-always-show-in = Mostrar sempre em…
 actions-menu-category-automatic = Automático

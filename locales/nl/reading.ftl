@@ -79,6 +79,9 @@ reading-save-ask = Bewaar…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Bewaard in { $folder }
 reading-save-to = Bewaar in { $folder }
+reading-save-all = Alles bewaren
+reading-save-all-to = Alles bewaren in { $folder }
+reading-drag-not-ready = { $name } wordt nog gedownload. Sleep het zo meteen opnieuw.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = BESTAND
 reading-attachments-need-account = Bijlagen hebben een verbonden account nodig.

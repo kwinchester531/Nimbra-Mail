@@ -113,6 +113,7 @@ actions-menu-original = Vizualizare originală
 actions-menu-forward-attachment = Redirecționează ca atașament
 actions-menu-print-conversation = Tipărește conversația
 actions-menu-print = Tipărește
+actions-menu-save-all-attachments = Salvează toate atașamentele
 actions-menu-avatar-color = Culoarea avatarului
 actions-menu-always-show-in = Afișează mereu în…
 actions-menu-category-automatic = Automat

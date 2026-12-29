@@ -79,6 +79,9 @@ reading-save-ask = Ruaj…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = U ruajt te { $folder }
 reading-save-to = Ruaj te { $folder }
+reading-save-all = Ruaji të gjitha
+reading-save-all-to = Ruaji të gjitha te { $folder }
+reading-drag-not-ready = { $name } po shkarkohet ende. Tërhiqeni sërish pas pak.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = SKEDAR
 reading-attachments-need-account = Bashkëngjitjet kërkojnë një llogari të lidhur.

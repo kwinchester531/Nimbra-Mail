@@ -79,6 +79,9 @@ reading-save-ask = 保存…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = { $folder }に保存しました
 reading-save-to = { $folder }に保存
+reading-save-all = すべて保存
+reading-save-all-to = すべてを「{ $folder }」に保存
+reading-drag-not-ready = { $name } はまだダウンロード中です。少ししてからもう一度ドラッグしてください。
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = ファイル
 reading-attachments-need-account = 添付ファイルを扱うには、接続済みのアカウントが必要です。

@@ -5650,7 +5650,7 @@ impl Nimbra {
     /// Files pasted, or dropped on the message (`at`, in the editor's page): pictures go
     /// in there, other files are attached. Reading and converting happen on the background
     /// executor.
-    fn take_files(
+    pub(super) fn take_files(
         &mut self,
         session: u64,
         paths: Vec<std::path::PathBuf>,
@@ -5666,20 +5666,37 @@ impl Nimbra {
                 .background_executor()
                 .spawn(async move { crate::paste_media::prepare_pasted_files(paths, used) })
                 .await;
-            this.update(cx, |this, cx| match prepared {
-                Ok(pasted) => {
-                    this.apply_pasted_images(session, Ok(pasted.images), at, cx);
-                    if !pasted.attach.is_empty()
-                        && this.compose.as_ref().is_some_and(|c| c.serial == session)
-                    {
-                        this.attach_files(pasted.attach, cx);
-                    }
-                }
-                Err(error) => this.apply_pasted_images(session, Err(error), at, cx),
+            // On its own desk: the keyboard may be in another window meanwhile (the main
+            // window, files dragged from there), whose desk is in use.
+            this.update(cx, |this, cx| {
+                this.on_serial(session, cx, |this, cx| {
+                    this.take_prepared(session, prepared, at, cx)
+                })
             })
             .ok();
         })
         .detach();
+    }
+
+    /// `take_files`' files once read: pictures in at `at`, the rest attached.
+    fn take_prepared(
+        &mut self,
+        session: u64,
+        prepared: Result<crate::paste_media::PastedFiles, crate::paste_media::PasteError>,
+        at: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
+        match prepared {
+            Ok(pasted) => {
+                self.apply_pasted_images(session, Ok(pasted.images), at, cx);
+                if !pasted.attach.is_empty()
+                    && self.compose.as_ref().is_some_and(|c| c.serial == session)
+                {
+                    self.attach_files(pasted.attach, cx);
+                }
+            }
+            Err(error) => self.apply_pasted_images(session, Err(error), at, cx),
+        }
     }
 
     /// Inserts prepared pictures at the editor's cursor, or the first where it was dropped
@@ -5710,7 +5727,7 @@ impl Nimbra {
     }
 
     /// Reads picked or dropped files into the composer, within Gmail's 25 MB limit.
-    fn attach_files(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+    pub(super) fn attach_files(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
         let Some(composer) = &self.compose else {
             return;
         };
@@ -7490,6 +7507,15 @@ impl Nimbra {
                 this.attach_files(paths.paths().to_vec(), cx)
             }))
             .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| style.border_color(accent))
+            // An attachment dragged from a message or from Files is attached too.
+            .on_drop(cx.listener(
+                |this, dragged: &super::attachments_out::DraggedFile, window, cx| {
+                    this.attach_dragged(dragged, window, cx)
+                },
+            ))
+            .drag_over::<super::attachments_out::DraggedFile>(move |style, _, _, _| {
+                style.border_color(accent)
+            })
             .when(full, |d| d.relative().size_full())
             // Under the conversation, across the whole pane, divided from it by a line like its own.
             .when(docked, |d| {
@@ -7931,6 +7957,7 @@ impl Nimbra {
                 let hosted: Option<(SharedString, bool)> = None;
                 let in_place = hosted.as_ref().is_some_and(|(_, read)| *read);
                 let origin = self.editor_origin.clone();
+                let size = self.editor_size.clone();
                 // The notices the main window draws over it (window points), cut out of it.
                 let zoom = crate::ui::zoom();
                 // On a message window's desk, the menu drawn in that window.
@@ -8304,6 +8331,10 @@ impl Nimbra {
                                     origin.set((
                                         f32::from(bounds.origin.x) + inset,
                                         f32::from(bounds.origin.y),
+                                    ));
+                                    size.set((
+                                        f32::from(bounds.size.width) - 2. * inset,
+                                        f32::from(bounds.size.height),
                                     ));
                                     if let Some(editor) = &editor {
                                         editor.set_scale(window.scale_factor());

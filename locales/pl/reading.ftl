@@ -79,6 +79,9 @@ reading-save-ask = Zapisz…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Zapisano w: { $folder }
 reading-save-to = Zapisz w: { $folder }
+reading-save-all = Zapisz wszystkie
+reading-save-all-to = Zapisz wszystkie w folderze { $folder }
+reading-drag-not-ready = { $name } wciąż się pobiera. Przeciągnij go ponownie za chwilę.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = PLIK
 reading-attachments-need-account = Załączniki wymagają połączonego konta.

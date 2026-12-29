@@ -112,6 +112,7 @@ actions-menu-original = Eredeti nézet
 actions-menu-forward-attachment = Továbbítás mellékletként
 actions-menu-print-conversation = Beszélgetés nyomtatása
 actions-menu-print = Nyomtatás
+actions-menu-save-all-attachments = Összes melléklet mentése
 actions-menu-avatar-color = Avatar színe
 actions-menu-always-show-in = Mindig itt jelenjen meg…
 actions-menu-category-automatic = Automatikus

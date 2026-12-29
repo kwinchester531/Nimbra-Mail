@@ -122,6 +122,7 @@ actions-menu-original = Original view
 actions-menu-forward-attachment = Forward as attachment
 actions-menu-print-conversation = Print conversation
 actions-menu-print = Print
+actions-menu-save-all-attachments = Save all attachments
 # Colours the initials of the message's sender, on all their mail.
 actions-menu-avatar-color = Avatar color
 # Opens the inbox categories (People, Notifications, Newsletters, or Important and Other) for the message's sender, on an account whose inbox Nimbra sorts on the device.

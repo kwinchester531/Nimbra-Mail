@@ -79,6 +79,9 @@ reading-save-ask = Αποθήκευση…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Αποθηκεύτηκε σε: { $folder }
 reading-save-to = Αποθήκευση σε: { $folder }
+reading-save-all = Αποθήκευση όλων
+reading-save-all-to = Αποθήκευση όλων στο { $folder }
+reading-drag-not-ready = Το { $name } κατεβαίνει ακόμα. Σύρετέ το ξανά σε λίγο.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = ΑΡΧΕΙΟ
 reading-attachments-need-account = Τα συνημμένα χρειάζονται συνδεδεμένο λογαριασμό.

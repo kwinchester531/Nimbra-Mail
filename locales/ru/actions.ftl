@@ -114,6 +114,7 @@ actions-menu-original = Исходный вид
 actions-menu-forward-attachment = Переслать как вложение
 actions-menu-print-conversation = Напечатать цепочку
 actions-menu-print = Напечатать
+actions-menu-save-all-attachments = Сохранить все вложения
 actions-menu-avatar-color = Цвет аватара
 actions-menu-always-show-in = Всегда показывать в…
 actions-menu-category-automatic = Автоматически

@@ -112,6 +112,7 @@ actions-menu-original = Alkuperäinen näkymä
 actions-menu-forward-attachment = Välitä liitteenä
 actions-menu-print-conversation = Tulosta keskustelu
 actions-menu-print = Tulosta
+actions-menu-save-all-attachments = Tallenna kaikki liitteet
 actions-menu-avatar-color = Avatarin väri
 actions-menu-always-show-in = Näytä aina kohteessa…
 actions-menu-category-automatic = Automaattinen

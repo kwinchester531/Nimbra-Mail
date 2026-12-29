@@ -114,6 +114,7 @@ actions-menu-original = Widok oryginalny
 actions-menu-forward-attachment = Przekaż jako załącznik
 actions-menu-print-conversation = Drukuj wątek
 actions-menu-print = Drukuj
+actions-menu-save-all-attachments = Zapisz wszystkie załączniki
 actions-menu-avatar-color = Kolor awatara
 actions-menu-always-show-in = Zawsze pokazuj w…
 actions-menu-category-automatic = Automatycznie

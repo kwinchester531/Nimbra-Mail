@@ -111,6 +111,7 @@ actions-menu-original = 원본 보기
 actions-menu-forward-attachment = 첨부 파일로 전달
 actions-menu-print-conversation = 대화 프린트
 actions-menu-print = 프린트
+actions-menu-save-all-attachments = 첨부 파일 모두 저장
 actions-menu-avatar-color = 아바타 색상
 actions-menu-always-show-in = 항상 표시할 위치…
 actions-menu-category-automatic = 자동

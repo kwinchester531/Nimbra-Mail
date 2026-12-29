@@ -114,6 +114,7 @@ actions-menu-original = Původní zobrazení
 actions-menu-forward-attachment = Přeposlat jako přílohu
 actions-menu-print-conversation = Tisknout konverzaci
 actions-menu-print = Tisknout
+actions-menu-save-all-attachments = Uložit všechny přílohy
 actions-menu-avatar-color = Barva avataru
 actions-menu-always-show-in = Vždy zobrazit v…
 actions-menu-category-automatic = Automaticky

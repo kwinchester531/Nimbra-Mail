@@ -111,6 +111,7 @@ actions-menu-original = 原始檢視
 actions-menu-forward-attachment = 以附件形式轉寄
 actions-menu-print-conversation = 列印對話
 actions-menu-print = 列印
+actions-menu-save-all-attachments = 儲存所有附件
 actions-menu-avatar-color = 頭像顏色
 actions-menu-always-show-in = 一律顯示於…
 actions-menu-category-automatic = 自動

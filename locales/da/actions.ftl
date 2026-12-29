@@ -112,6 +112,7 @@ actions-menu-original = Original visning
 actions-menu-forward-attachment = Videresend som bilag
 actions-menu-print-conversation = Udskriv samtale
 actions-menu-print = Udskriv
+actions-menu-save-all-attachments = Gem alle vedhæftede filer
 actions-menu-avatar-color = Avatarfarve
 actions-menu-always-show-in = Vis altid i…
 actions-menu-category-automatic = Automatisk

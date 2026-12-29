@@ -79,6 +79,9 @@ reading-save-ask = Guardar…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Guardado em { $folder }
 reading-save-to = Guardar em { $folder }
+reading-save-all = Guardar todos
+reading-save-all-to = Guardar todos em { $folder }
+reading-drag-not-ready = { $name } ainda está a ser transferido. Arraste-o novamente daqui a pouco.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = FICHEIRO
 reading-attachments-need-account = Os anexos precisam de uma conta ligada.

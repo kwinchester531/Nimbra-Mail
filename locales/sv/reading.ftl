@@ -79,6 +79,9 @@ reading-save-ask = Spara…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Sparad i { $folder }
 reading-save-to = Spara i { $folder }
+reading-save-all = Spara alla
+reading-save-all-to = Spara alla i { $folder }
+reading-drag-not-ready = { $name } laddas fortfarande ned. Dra ut den igen om en stund.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = FIL
 reading-attachments-need-account = Bilagor kräver ett anslutet konto.

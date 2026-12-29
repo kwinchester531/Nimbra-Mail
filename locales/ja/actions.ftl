@@ -111,6 +111,7 @@ actions-menu-original = オリジナル表示
 actions-menu-forward-attachment = 添付ファイルとして転送
 actions-menu-print-conversation = 会話をプリント
 actions-menu-print = プリント
+actions-menu-save-all-attachments = 添付ファイルをすべて保存
 actions-menu-avatar-color = アバターの色
 actions-menu-always-show-in = 常に表示する場所…
 actions-menu-category-automatic = 自動

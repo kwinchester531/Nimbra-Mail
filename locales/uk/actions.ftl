@@ -114,6 +114,7 @@ actions-menu-original = Оригінальний вигляд
 actions-menu-forward-attachment = Переслати як вкладення
 actions-menu-print-conversation = Друкувати розмову
 actions-menu-print = Друкувати
+actions-menu-save-all-attachments = Зберегти всі вкладення
 actions-menu-avatar-color = Колір аватара
 actions-menu-always-show-in = Завжди показувати в…
 actions-menu-category-automatic = Автоматично

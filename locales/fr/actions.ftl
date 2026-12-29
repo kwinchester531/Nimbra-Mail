@@ -112,6 +112,7 @@ actions-menu-original = Vue originale
 actions-menu-forward-attachment = Transférer en pièce jointe
 actions-menu-print-conversation = Imprimer la conversation
 actions-menu-print = Imprimer
+actions-menu-save-all-attachments = Enregistrer toutes les pièces jointes
 actions-menu-avatar-color = Couleur de l’avatar
 actions-menu-always-show-in = Toujours afficher dans…
 actions-menu-category-automatic = Automatique

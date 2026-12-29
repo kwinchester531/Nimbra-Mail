@@ -112,6 +112,7 @@ actions-menu-original = Pamja origjinale
 actions-menu-forward-attachment = Përcill si bashkëngjitje
 actions-menu-print-conversation = Printo bisedën
 actions-menu-print = Printo
+actions-menu-save-all-attachments = Ruaji të gjitha bashkëngjitjet
 actions-menu-avatar-color = Ngjyra e avatarit
 actions-menu-always-show-in = Shfaq gjithmonë te…
 actions-menu-category-automatic = Automatike

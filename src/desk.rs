@@ -34,6 +34,7 @@ pub(super) struct Desk {
     editor_keys: bool,
     editor_window: Option<gpui::AnyWindowHandle>,
     editor_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
+    editor_size: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     signature_choices: Vec<SignatureChoice>,
     from_choices: Vec<super::menus::FromChoice>,
 }
@@ -66,6 +67,7 @@ impl Desk {
             editor_keys: false,
             editor_window: None,
             editor_origin: Default::default(),
+            editor_size: Default::default(),
             signature_choices: Vec::new(),
             from_choices: Vec::new(),
         }
@@ -95,8 +97,20 @@ impl Nimbra {
         swap(&mut self.editor_keys, &mut desk.editor_keys);
         swap(&mut self.editor_window, &mut desk.editor_window);
         swap(&mut self.editor_origin, &mut desk.editor_origin);
+        swap(&mut self.editor_size, &mut desk.editor_size);
         swap(&mut self.signature_choices, &mut desk.signature_choices);
         swap(&mut self.from_choices, &mut desk.from_choices);
+    }
+
+    /// The composers open in windows other than the main one, with their windows: the
+    /// desk in use's and those waiting.
+    pub(super) fn composers_in_windows(&self) -> Vec<(gpui::AnyWindowHandle, u64)> {
+        let in_use = self.desk_at.zip(self.compose.as_ref().map(|c| c.serial));
+        self.desks
+            .iter()
+            .filter_map(|d| d.key.zip(d.compose.as_ref().map(|c| c.serial)))
+            .chain(in_use)
+            .collect()
     }
 
     /// Puts the desk of the window `key` in use (a new one if it has none yet).
