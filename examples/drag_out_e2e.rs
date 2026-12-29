@@ -105,6 +105,23 @@ mod win {
         std::thread::sleep(Duration::from_millis(15));
     }
 
+    fn class_at((x, y): (i32, i32)) -> String {
+        use windows::Win32::{Foundation::POINT, UI::WindowsAndMessaging::*};
+        unsafe {
+            let hwnd = WindowFromPoint(POINT { x, y });
+            let mut name = [0u16; 128];
+            let n = GetClassNameW(hwnd, &mut name);
+            let root = GetAncestor(hwnd, GA_ROOT);
+            let mut root_name = [0u16; 128];
+            let m = GetClassNameW(root, &mut root_name);
+            format!(
+                "{} (top window {})",
+                String::from_utf16_lossy(&name[..n as usize]),
+                String::from_utf16_lossy(&root_name[..m as usize])
+            )
+        }
+    }
+
     fn glide(from: (i32, i32), to: (i32, i32)) {
         for step in 1..=30 {
             let x = from.0 + (to.0 - from.0) * step / 30;
@@ -130,8 +147,16 @@ mod win {
         let name = format!("gpui-drag-out-{}.txt", std::process::id());
         let file = std::env::temp_dir().join(&name);
         std::fs::write(&file, b"dragged out").unwrap();
-        let desktop = PathBuf::from(std::env::var("USERPROFILE").unwrap()).join("Desktop");
-        std::fs::create_dir_all(&desktop).ok();
+        let desktop = unsafe {
+            let path = windows::Win32::UI::Shell::SHGetKnownFolderPath(
+                &windows::Win32::UI::Shell::FOLDERID_Desktop,
+                Default::default(),
+                None,
+            )
+            .unwrap();
+            PathBuf::from(path.to_string().unwrap())
+        };
+        println!("desktop folder {}", desktop.display());
         let landed = desktop.join(&name);
         let seen = Arc::new(Seen::default());
 
@@ -162,6 +187,7 @@ mod win {
             let screen_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
             let outside = (screen_w - 60, at(0., 150.).1);
             println!("source {source:?} target {target:?} outside {outside:?} scale {scale}");
+            println!("under the drop point: {}", class_at(outside));
 
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(2));
@@ -194,6 +220,15 @@ mod win {
                 ok &= wait_for("B: file copied to the Desktop", || {
                     std::fs::read(&landed).ok().as_deref() == Some(b"dragged out".as_slice())
                 });
+                if !landed.exists() {
+                    let names: Vec<_> = std::fs::read_dir(&desktop)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|entry| entry.file_name())
+                        .collect();
+                    println!("desktop has {names:?}");
+                }
                 if !file.exists() {
                     println!("FAIL: B: the original file was moved, not copied");
                     ok = false;
