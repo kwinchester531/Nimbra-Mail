@@ -2357,6 +2357,8 @@ pub(super) fn as_message(e: Earlier) -> mail::Message {
         enforced: h.enforced,
         proof: h.proof,
         on_list: h.on_list,
+        list: None,
+        size: None,
         own_copy: h.own_copy,
         unread: e.expanded,
         bin: h.bin,

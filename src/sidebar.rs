@@ -469,6 +469,16 @@ impl Nimbra {
             },
             spaces: self.spaces_shown(),
             keeps_tags: !every && self.keeps_tags(&self.account_id),
+            archive_label: (!every)
+                .then(|| {
+                    self.settings
+                        .accounts
+                        .iter()
+                        .find(|a| a.id == self.account_id)
+                })
+                .flatten()
+                .and_then(|a| a.mailboxes.archive.as_deref())
+                .and_then(|id| self.labels.iter().position(|l| l.id == id)),
         }
     }
 

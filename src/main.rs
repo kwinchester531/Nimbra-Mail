@@ -18,7 +18,6 @@ mod autohide;
 mod background_copy;
 mod blur;
 mod checking;
-mod codes;
 mod color_rules;
 mod color_rules_kept;
 mod composer_place;
