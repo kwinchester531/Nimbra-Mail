@@ -467,6 +467,7 @@ pub(super) fn found_words(query: &Query) -> Vec<String> {
         .filter(|term| !term.not)
         .filter_map(|term| match &term.what {
             What::Text(w)
+            | What::Word(w)
             | What::Subject(w)
             | What::From(w)
             | What::To(w)

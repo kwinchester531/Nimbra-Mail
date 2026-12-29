@@ -147,8 +147,12 @@ impl FiltersPane {
 }
 
 /// What a value typed in a field is as search words for `key` ("from"): one word, or a
-/// phrase in quotes; "a OR b" is either.
+/// phrase in quotes; "a OR b" is either. With brackets, the value as typed in a pair of
+/// them, the key going to each word (`from:({a b})`).
 fn keyed(key: &str, value: &str) -> String {
+    if value.contains(['(', ')', '{', '}']) {
+        return format!("{key}:({value})");
+    }
     value
         .split(" OR ")
         .map(str::trim)
@@ -187,7 +191,12 @@ pub(super) fn search_of(
         parts.push(words.trim().to_string());
     }
     let mut quoted = false;
-    for word in without.split_whitespace() {
+    // With brackets: none of what it says, as typed.
+    let brackets = without.contains(['(', ')', '{', '}']);
+    if brackets {
+        parts.push(format!("-{{{}}}", without.trim()));
+    }
+    for word in without.split_whitespace().filter(|_| !brackets) {
         // A phrase in quotes is left out whole.
         if quoted {
             if let Some(part) = parts.last_mut() {
@@ -1397,6 +1406,26 @@ mod tests {
         assert_eq!(
             search_of("", "", "", "x", "\"black friday\" sale", false),
             "x -\"black friday\" -sale"
+        );
+    }
+
+    #[test]
+    fn brackets_in_a_field_go_to_the_search_as_typed() {
+        let search = search_of(
+            "{amazon ebay}",
+            "",
+            "(invoice receipt)",
+            "",
+            "(a b) c",
+            false,
+        );
+        assert_eq!(
+            search,
+            "from:({amazon ebay}) subject:((invoice receipt)) -{(a b) c}"
+        );
+        assert_eq!(
+            Query::parse(&search).unwrap().to_string(),
+            "from:amazon OR from:ebay subject:invoice subject:receipt -a OR -b -c"
         );
     }
 }
