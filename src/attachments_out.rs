@@ -454,6 +454,9 @@ impl Nimbra {
     }
 }
 
+/// How long the drag card takes to fade out past the window's edge, or back in.
+const CARD_FADE: Duration = Duration::from_millis(180);
+
 /// How long a drop on a draft waits for the dragged files (`attach_dragged`), off the
 /// main thread: as long as a big file takes.
 const ATTACH_WAIT: Duration = Duration::from_secs(120);
@@ -468,9 +471,10 @@ pub(super) struct DraggedFile {
     dark: bool,
     /// The files and their downloads, once the drag has started them.
     taken: Rc<RefCell<Taken>>,
-    /// The pointer is past the window's edge (`left_window`), over another window: the
-    /// card, which the window can draw only inside it, is not drawn.
-    out: Rc<std::cell::Cell<bool>>,
+    /// Whether the pointer is past the window's edge (`left_window`), over another
+    /// window: the card, which the window can draw only inside it, fades out there (and
+    /// back in on the way back). `None` until it has been out.
+    out: Rc<std::cell::Cell<Option<bool>>>,
 }
 
 impl DraggedFile {
@@ -482,7 +486,10 @@ impl DraggedFile {
         size: gpui::Size<gpui::Pixels>,
     ) -> bool {
         let out = !gpui::Bounds::new(gpui::Point::default(), size).contains(&at);
-        self.out.replace(out) != out
+        if self.out.get().is_none() && !out {
+            return false;
+        }
+        self.out.replace(Some(out)) != Some(out)
     }
 
     /// Its files' names and downloads, to wait for on any thread (`wait_for`).
@@ -530,9 +537,6 @@ impl crate::glide::Card for DraggedFile {
         _: gpui::Point<gpui::Pixels>,
         _: Option<gpui::Size<gpui::Pixels>>,
     ) -> AnyElement {
-        if self.out.get() {
-            return gpui::Empty.into_any_element();
-        }
         let t = Theme::of(self.dark);
         let taken = self.taken.borrow();
         let (name, mime) = taken
@@ -562,7 +566,30 @@ impl crate::glide::Card for DraggedFile {
                         .child(t!("reading-more-files", n = more)),
                 )
             });
-        crate::glide::lifted(look.into_any_element(), None, 9., pose.lift, &t)
+        let card = crate::glide::lifted(look.into_any_element(), None, 9., pose.lift, &t);
+        let Some(out) = self.out.get() else {
+            return card;
+        };
+        if crate::system::reduces_motion() {
+            return if out {
+                gpui::Empty.into_any_element()
+            } else {
+                card
+            };
+        }
+        let (id, from, to) = if out {
+            ("drag-card-out", 1., 0.)
+        } else {
+            ("drag-card-in", 0., 1.)
+        };
+        div()
+            .child(card)
+            .with_animation(
+                id,
+                gpui::Animation::new(CARD_FADE).with_easing(gpui::ease_out_quint()),
+                move |d, delta| d.opacity(from + (to - from) * delta),
+            )
+            .into_any_element()
     }
 }
 

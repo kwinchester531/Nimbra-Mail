@@ -5666,20 +5666,37 @@ impl Nimbra {
                 .background_executor()
                 .spawn(async move { crate::paste_media::prepare_pasted_files(paths, used) })
                 .await;
-            this.update(cx, |this, cx| match prepared {
-                Ok(pasted) => {
-                    this.apply_pasted_images(session, Ok(pasted.images), at, cx);
-                    if !pasted.attach.is_empty()
-                        && this.compose.as_ref().is_some_and(|c| c.serial == session)
-                    {
-                        this.attach_files(pasted.attach, cx);
-                    }
-                }
-                Err(error) => this.apply_pasted_images(session, Err(error), at, cx),
+            // On its own desk: the keyboard may be in another window meanwhile (the main
+            // window, files dragged from there), whose desk is in use.
+            this.update(cx, |this, cx| {
+                this.on_serial(session, cx, |this, cx| {
+                    this.take_prepared(session, prepared, at, cx)
+                })
             })
             .ok();
         })
         .detach();
+    }
+
+    /// `take_files`' files once read: pictures in at `at`, the rest attached.
+    fn take_prepared(
+        &mut self,
+        session: u64,
+        prepared: Result<crate::paste_media::PastedFiles, crate::paste_media::PasteError>,
+        at: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
+        match prepared {
+            Ok(pasted) => {
+                self.apply_pasted_images(session, Ok(pasted.images), at, cx);
+                if !pasted.attach.is_empty()
+                    && self.compose.as_ref().is_some_and(|c| c.serial == session)
+                {
+                    self.attach_files(pasted.attach, cx);
+                }
+            }
+            Err(error) => self.apply_pasted_images(session, Err(error), at, cx),
+        }
     }
 
     /// Inserts prepared pictures at the editor's cursor, or the first where it was dropped
