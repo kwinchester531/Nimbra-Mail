@@ -108,7 +108,7 @@ jobs:
         run: cargo build --example drag_out_e2e --features vendored-openssl
       - name: Desktop shell
         run: |
-          query session
+          query session; $global:LASTEXITCODE = 0
           Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Id, SessionId, Path
           if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }
           Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Id, SessionId, Path
