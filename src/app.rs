@@ -1690,6 +1690,9 @@ pub struct Nimbra {
     /// Where each attachment saved this session went (by message and attachment id), so Show
     /// in Folder shows that file again rather than saving another copy.
     attachment_files: HashMap<(String, String), std::path::PathBuf>,
+    /// Attachments downloaded for a drag this session, from the moment one was pressed
+    /// (`attachments_out::drags_out`), by message and attachment id.
+    drag_downloads: HashMap<(String, String), std::sync::Arc<attachments_out::Download>>,
     /// The events of each calendar invitation read this session (`invite.rs`), by message
     /// and attachment id: `None` while it is fetched, or when it could not be.
     invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
@@ -2852,6 +2855,7 @@ impl Nimbra {
             attachment_saved: HashMap::new(),
             unsubscribing: HashMap::new(),
             attachment_files: HashMap::new(),
+            drag_downloads: HashMap::new(),
             invites: HashMap::new(),
             save_to: crate::saving::load(),
             notice_window: None,
@@ -6343,6 +6347,13 @@ impl Render for Nimbra {
             // Its last pixels at a fractional scale (`ui::backdrop`).
             .children(crate::ui::backdrop(self.theme().surface))
             .child(main)
+            // Attachments let go where nothing in the window took them: maybe over a draft's
+            // own window (`drop_dragged_files`).
+            .on_drop(
+                cx.listener(|this, dragged: &attachments_out::DraggedFile, window, cx| {
+                    this.drop_dragged_files(dragged, window, cx)
+                }),
+            )
             .child(crate::glide::layer(window))
             // Its own frame where the desktop draws none (`csd`).
             .children(crate::csd::frame(

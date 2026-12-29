@@ -99,6 +99,17 @@ impl Nimbra {
         swap(&mut self.from_choices, &mut desk.from_choices);
     }
 
+    /// The composers open in windows other than the main one, with their windows: the
+    /// desk in use's and those waiting.
+    pub(super) fn composers_in_windows(&self) -> Vec<(gpui::AnyWindowHandle, u64)> {
+        let in_use = self.desk_at.zip(self.compose.as_ref().map(|c| c.serial));
+        self.desks
+            .iter()
+            .filter_map(|d| d.key.zip(d.compose.as_ref().map(|c| c.serial)))
+            .chain(in_use)
+            .collect()
+    }
+
     /// Puts the desk of the window `key` in use (a new one if it has none yet).
     fn use_desk(&mut self, key: Option<gpui::AnyWindowHandle>, cx: &mut App) {
         if self.desk_at == key {

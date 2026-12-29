@@ -265,7 +265,19 @@ impl Nimbra {
             taken: Rc::default(),
         };
         let (app, told) = (cx.entity().downgrade(), cx.entity().downgrade());
-        d.on_drag(dragged, move |dragged, grab, window, cx| {
+        let files = Rc::new(files);
+        let pressed = files.clone();
+        // Pressed, it starts downloading, so a big file is ready, or nearly, by the time
+        // the pointer leaves the window.
+        d.on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                for (att, account) in pressed(this) {
+                    this.download_for_drag(&att, account.as_deref(), cx);
+                }
+            }),
+        )
+        .on_drag(dragged, move |dragged, grab, window, cx| {
             app.update(cx, |this, cx| {
                 let taken: Vec<_> = files(this)
                     .into_iter()
@@ -296,9 +308,37 @@ impl Nimbra {
         })
     }
 
-    /// Attaches dragged files to the draft open in the main window, once they are
-    /// downloaded (off the main thread).
+    /// Attaches dragged files to the draft they were dropped on (the one in use as it
+    /// draws), once they are downloaded (off the main thread).
     pub(super) fn attach_dragged(&mut self, dragged: &DraggedFile, cx: &mut Context<Self>) {
+        if let Some(serial) = self.compose.as_ref().map(|c| c.serial) {
+            self.attach_dragged_to(dragged, serial, cx);
+        }
+    }
+
+    /// Files let go in the main window where nothing there took them: over a draft in a
+    /// window of its own (or a reply in a message window) covering that spot, they are
+    /// attached to it. GPUI hands a drag to such a window only once it leaves the window
+    /// it started in, so one dropped where the two overlap ends here.
+    pub(super) fn drop_dragged_files(
+        &mut self,
+        dragged: &DraggedFile,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = window.bounds().origin + window.mouse_position();
+        let over = self.composers_in_windows().into_iter().find(|(handle, _)| {
+            handle
+                .update(cx, |_, window, _| window.bounds().contains(&at))
+                .unwrap_or(false)
+        });
+        if let Some((_, serial)) = over {
+            self.attach_dragged_to(dragged, serial, cx);
+        }
+    }
+
+    /// Attaches dragged files to the draft `serial` once they are downloaded.
+    fn attach_dragged_to(&mut self, dragged: &DraggedFile, serial: u64, cx: &mut Context<Self>) {
         crate::glide::landed();
         let downloads = dragged.downloads();
         cx.spawn(async move |this, cx| {
@@ -310,7 +350,7 @@ impl Nimbra {
                     this.say_failure(said);
                 }
                 if !paths.is_empty() {
-                    this.attach_files(paths, cx);
+                    this.on_serial(serial, cx, |this, cx| this.attach_files(paths, cx));
                 }
                 cx.notify();
             })
@@ -319,14 +359,19 @@ impl Nimbra {
         .detach();
     }
 
-    /// Starts downloading `att` for a drag, into a private folder of its own; `None` when
-    /// there is no account to fetch it through, which is said.
+    /// Starts downloading `att` for a drag, into a private folder of its own, unless it is
+    /// already (downloading, or downloaded and still there); `None` when there is no
+    /// account to fetch it through, which is said.
     fn download_for_drag(
         &mut self,
         att: &mail::Attachment,
         account: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Download>> {
+        let key = attachment_key(att);
+        if let Some(download) = self.drag_downloads.get(&key).filter(|d| d.usable()) {
+            return Some(download.clone());
+        }
         let client = if crate::eml_files::is_file(&att.message_id) {
             None
         } else {
@@ -352,6 +397,7 @@ impl Nimbra {
             done.finish(saved.map_err(|error| error.to_string()));
         })
         .detach();
+        self.drag_downloads.insert(key, download.clone());
         Some(download)
     }
 }
@@ -464,6 +510,16 @@ impl Download {
         self.ready.notify_all();
     }
 
+    /// Still downloading, or downloaded to a file still there (a drop on a folder may
+    /// have moved it).
+    fn usable(&self) -> bool {
+        match &*self.done.lock().unwrap_or_else(|e| e.into_inner()) {
+            None => true,
+            Some(Ok(path)) => path.is_file(),
+            Some(Err(_)) => false,
+        }
+    }
+
     /// Waits as long as `most` for it to be done: `None` if it is not by then.
     fn wait(&self, most: Duration) -> Option<Result<PathBuf, String>> {
         let done = self.done.lock().unwrap_or_else(|e| e.into_inner());
@@ -524,5 +580,24 @@ mod tests {
         );
         let said = said.expect("said");
         assert!(said.contains("lost.pdf") && said.contains("gone"), "{said}");
+    }
+
+    #[test]
+    fn a_download_is_used_again_while_its_file_is_there() {
+        let going = Download::default();
+        assert!(going.usable());
+        let dir = crate::folders::sandbox().join("drag-downloads");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Plan.pdf");
+        std::fs::write(&file, b"pdf").unwrap();
+        let done = Download::default();
+        done.finish(Ok(file.clone()));
+        assert!(done.usable());
+        // Moved out by a drop on a folder.
+        std::fs::remove_file(&file).unwrap();
+        assert!(!done.usable());
+        let failed = Download::default();
+        failed.finish(Err("offline".into()));
+        assert!(!failed.usable());
     }
 }
