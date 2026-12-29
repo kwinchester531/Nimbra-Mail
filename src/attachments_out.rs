@@ -287,6 +287,7 @@ impl Nimbra {
                     })
                     .collect();
                 dragged.taken.replace(taken);
+                this.dragging_files = Some(dragged.clone());
             })
             .ok();
             crate::glide::start(dragged, grab, window, cx)
@@ -321,6 +322,7 @@ impl Nimbra {
     /// Attaches dragged files to the draft they were dropped on (the one in use as it
     /// draws), once they are downloaded (off the main thread).
     pub(super) fn attach_dragged(&mut self, dragged: &DraggedFile, cx: &mut Context<Self>) {
+        self.dragging_files = None;
         if let Some(serial) = self.compose.as_ref().map(|c| c.serial) {
             self.attach_dragged_to(dragged, serial, cx);
         }

@@ -1693,6 +1693,8 @@ pub struct Nimbra {
     /// Attachments downloaded for a drag this session, from the moment one was pressed
     /// (`attachments_out::drags_out`), by message and attachment id.
     drag_downloads: HashMap<(String, String), std::sync::Arc<attachments_out::Download>>,
+    /// The attachments being dragged, for a drop past the window's edge (`render` hears it).
+    dragging_files: Option<attachments_out::DraggedFile>,
     /// The events of each calendar invitation read this session (`invite.rs`), by message
     /// and attachment id: `None` while it is fetched, or when it could not be.
     invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
@@ -2856,6 +2858,7 @@ impl Nimbra {
             unsubscribing: HashMap::new(),
             attachment_files: HashMap::new(),
             drag_downloads: HashMap::new(),
+            dragging_files: None,
             invites: HashMap::new(),
             save_to: crate::saving::load(),
             notice_window: None,
@@ -6351,7 +6354,20 @@ impl Render for Nimbra {
             // own window (`drop_dragged_files`).
             .on_drop(
                 cx.listener(|this, dragged: &attachments_out::DraggedFile, window, cx| {
+                    this.dragging_files = None;
                     this.drop_dragged_files(dragged, window, cx)
+                }),
+            )
+            // Let go past the window's edge, still Nimbra's drag (over a draft's window):
+            // no element of the window hears that drop.
+            .on_mouse_up_out(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if let Some(dragged) = this.dragging_files.take()
+                        && cx.has_active_drag()
+                    {
+                        this.drop_dragged_files(&dragged, window, cx)
+                    }
                 }),
             )
             .child(crate::glide::layer(window))
