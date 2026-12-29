@@ -58,6 +58,8 @@ pub(crate) struct FieldMenu {
     field_window: gpui::AnyWindowHandle,
     /// Each item, and whether it can be picked now.
     items: [(FieldAct, bool); 4],
+    /// Any key closes it, as a click elsewhere does.
+    _keys: gpui::Subscription,
 }
 
 thread_local! {
@@ -116,6 +118,13 @@ pub(crate) fn open(
             FieldMenu {
                 field_window,
                 items,
+                _keys: cx.intercept_keystrokes(|event, _, cx| {
+                    close(cx);
+                    // Esc is the menu's; every other key still goes to the field.
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                    }
+                }),
             }
         })
     });
@@ -247,5 +256,16 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         assert_eq!(text(cx), "lunchlunch");
+        // A key closes it.
+        for key in ["escape", "end"] {
+            cx.simulate_mouse_down(
+                point(px(200.), px(12.)),
+                MouseButton::Right,
+                Modifiers::none(),
+            );
+            menu(cx);
+            cx.simulate_keystrokes(key);
+            assert!(OPEN.get().is_none(), "{key}");
+        }
     }
 }
