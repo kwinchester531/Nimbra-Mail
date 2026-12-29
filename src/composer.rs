@@ -5650,7 +5650,7 @@ impl Nimbra {
     /// Files pasted, or dropped on the message (`at`, in the editor's page): pictures go
     /// in there, other files are attached. Reading and converting happen on the background
     /// executor.
-    fn take_files(
+    pub(super) fn take_files(
         &mut self,
         session: u64,
         paths: Vec<std::path::PathBuf>,
@@ -7491,9 +7491,11 @@ impl Nimbra {
             }))
             .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| style.border_color(accent))
             // An attachment dragged from a message or from Files is attached too.
-            .on_drop(cx.listener(|this, dragged: &super::attachments_out::DraggedFile, _, cx| {
-                this.attach_dragged(dragged, cx)
-            }))
+            .on_drop(cx.listener(
+                |this, dragged: &super::attachments_out::DraggedFile, window, cx| {
+                    this.attach_dragged(dragged, window, cx)
+                },
+            ))
             .drag_over::<super::attachments_out::DraggedFile>(move |style, _, _, _| {
                 style.border_color(accent)
             })
@@ -7938,6 +7940,7 @@ impl Nimbra {
                 let hosted: Option<(SharedString, bool)> = None;
                 let in_place = hosted.as_ref().is_some_and(|(_, read)| *read);
                 let origin = self.editor_origin.clone();
+                let size = self.editor_size.clone();
                 // The notices the main window draws over it (window points), cut out of it.
                 let zoom = crate::ui::zoom();
                 // On a message window's desk, the menu drawn in that window.
@@ -8311,6 +8314,10 @@ impl Nimbra {
                                     origin.set((
                                         f32::from(bounds.origin.x) + inset,
                                         f32::from(bounds.origin.y),
+                                    ));
+                                    size.set((
+                                        f32::from(bounds.size.width) - 2. * inset,
+                                        f32::from(bounds.size.height),
                                     ));
                                     if let Some(editor) = &editor {
                                         editor.set_scale(window.scale_factor());

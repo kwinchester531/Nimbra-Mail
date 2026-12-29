@@ -263,6 +263,7 @@ impl Nimbra {
         let dragged = DraggedFile {
             dark,
             taken: Rc::default(),
+            out: Rc::default(),
         };
         let (app, told) = (cx.entity().downgrade(), cx.entity().downgrade());
         let files = Rc::new(files);
@@ -319,19 +320,25 @@ impl Nimbra {
         })
     }
 
-    /// Attaches dragged files to the draft they were dropped on (the one in use as it
-    /// draws), once they are downloaded (off the main thread).
-    pub(super) fn attach_dragged(&mut self, dragged: &DraggedFile, cx: &mut Context<Self>) {
+    /// Takes dragged files into the draft they were dropped on (the one in use as it
+    /// draws), at the pointer in `window` (`take_dragged`).
+    pub(super) fn attach_dragged(
+        &mut self,
+        dragged: &DraggedFile,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         self.dragging_files = None;
         if let Some(serial) = self.compose.as_ref().map(|c| c.serial) {
-            self.attach_dragged_to(dragged, serial, cx);
+            let on_message = self.on_message(window.mouse_position());
+            self.take_dragged(dragged, serial, on_message, cx);
         }
     }
 
     /// Files let go in the main window where nothing there took them: over a draft in a
-    /// window of its own (or a reply in a message window) covering that spot, they are
-    /// attached to it. GPUI hands a drag to such a window only once it leaves the window
-    /// it started in, so one dropped where the two overlap ends here.
+    /// window of its own (or a reply in a message window) covering that spot, they go to
+    /// it. GPUI hands a drag to such a window only once it leaves the window it started
+    /// in, so one dropped where the two overlap, or past the edge, ends here.
     pub(super) fn drop_dragged_files(
         &mut self,
         dragged: &DraggedFile,
@@ -339,26 +346,48 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         let at = window.bounds().origin + window.mouse_position();
-        if let Some(serial) = self.composer_at(at, cx) {
-            self.attach_dragged_to(dragged, serial, cx);
+        if let Some((origin, serial)) = self.composer_at(at, cx) {
+            let on_message = self
+                .on_serial(serial, cx, |this, _| this.on_message(at - origin))
+                .flatten();
+            self.take_dragged(dragged, serial, on_message, cx);
         }
     }
 
     /// The draft in a window of its own (or a reply in a message window) whose window
-    /// covers the point `at` on the screen.
-    fn composer_at(&self, at: gpui::Point<gpui::Pixels>, cx: &mut App) -> Option<u64> {
+    /// covers the point `at` on the screen, with where that window is.
+    fn composer_at(
+        &self,
+        at: gpui::Point<gpui::Pixels>,
+        cx: &mut App,
+    ) -> Option<(gpui::Point<gpui::Pixels>, u64)> {
         self.composers_in_windows()
             .into_iter()
-            .find(|(handle, _)| {
-                handle
-                    .update(cx, |_, window, _| window.bounds().contains(&at))
-                    .unwrap_or(false)
+            .find_map(|(handle, serial)| {
+                let bounds = handle.update(cx, |_, window, _| window.bounds()).ok()?;
+                bounds.contains(&at).then_some((bounds.origin, serial))
             })
-            .map(|(_, serial)| serial)
     }
 
-    /// Attaches dragged files to the draft `serial` once they are downloaded.
-    fn attach_dragged_to(&mut self, dragged: &DraggedFile, serial: u64, cx: &mut Context<Self>) {
+    /// Where `at`, a point in the window of the desk in use, is on its message (the
+    /// editor), in the page's own points: `None` off it.
+    fn on_message(&self, at: gpui::Point<gpui::Pixels>) -> Option<(f32, f32)> {
+        let ((left, top), (width, height)) = (self.editor_origin.get(), self.editor_size.get());
+        let (x, y) = (f32::from(at.x) - left, f32::from(at.y) - top);
+        (self.editor.is_some() && (0. ..width).contains(&x) && (0. ..height).contains(&y))
+            .then_some((x, y))
+    }
+
+    /// Takes dragged files into the draft `serial` once they are downloaded: let go on its
+    /// message (`on_message`), pictures go in there, as files dropped from Finder do, and
+    /// the rest is attached; elsewhere on it, all are attached.
+    fn take_dragged(
+        &mut self,
+        dragged: &DraggedFile,
+        serial: u64,
+        on_message: Option<(f32, f32)>,
+        cx: &mut Context<Self>,
+    ) {
         crate::glide::landed();
         let downloads = dragged.downloads();
         cx.spawn(async move |this, cx| {
@@ -370,7 +399,10 @@ impl Nimbra {
                     this.say_failure(said);
                 }
                 if !paths.is_empty() {
-                    this.on_serial(serial, cx, |this, cx| this.attach_files(paths, cx));
+                    this.on_serial(serial, cx, |this, cx| match on_message {
+                        Some(at) => this.take_files(serial, paths, Some(at), cx),
+                        None => this.attach_files(paths, cx),
+                    });
                 }
                 cx.notify();
             })
@@ -436,9 +468,23 @@ pub(super) struct DraggedFile {
     dark: bool,
     /// The files and their downloads, once the drag has started them.
     taken: Rc<RefCell<Taken>>,
+    /// The pointer is past the window's edge (`left_window`), over another window: the
+    /// card, which the window can draw only inside it, is not drawn.
+    out: Rc<std::cell::Cell<bool>>,
 }
 
 impl DraggedFile {
+    /// Says whether the pointer, at `at` in the window `size` big, is out of it; true when
+    /// that changed, so the card is drawn again.
+    pub(super) fn left_window(
+        &self,
+        at: gpui::Point<gpui::Pixels>,
+        size: gpui::Size<gpui::Pixels>,
+    ) -> bool {
+        let out = !gpui::Bounds::new(gpui::Point::default(), size).contains(&at);
+        self.out.replace(out) != out
+    }
+
     /// Its files' names and downloads, to wait for on any thread (`wait_for`).
     fn downloads(&self) -> Vec<(String, Arc<Download>)> {
         self.taken
@@ -484,6 +530,9 @@ impl crate::glide::Card for DraggedFile {
         _: gpui::Point<gpui::Pixels>,
         _: Option<gpui::Size<gpui::Pixels>>,
     ) -> AnyElement {
+        if self.out.get() {
+            return gpui::Empty.into_any_element();
+        }
         let t = Theme::of(self.dark);
         let taken = self.taken.borrow();
         let (name, mime) = taken

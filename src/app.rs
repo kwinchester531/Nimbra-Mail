@@ -1510,6 +1510,8 @@ pub struct Nimbra {
     /// Where the editor was last placed in its window (its top left), for a menu opened
     /// from inside it.
     editor_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
+    /// And its size there, for a drop to tell whether it is on the message.
+    editor_size: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     /// What each item of the open signature menu does, in order.
     signature_choices: Vec<SignatureChoice>,
     /// What each item of the Templates menu does, as it opened (`templates.rs`).
@@ -3048,6 +3050,7 @@ impl Nimbra {
             modal_return: None,
             editor_window: None,
             editor_origin: Default::default(),
+            editor_size: Default::default(),
             signature_choices: Vec::new(),
             template_choices: Vec::new(),
             from_choices: Vec::new(),
@@ -6357,6 +6360,16 @@ impl Render for Nimbra {
                     this.dragging_files = None;
                     this.drop_dragged_files(dragged, window, cx)
                 }),
+            )
+            // Dragged past the window's edge, its card goes rather than stay at the edge.
+            .on_drag_move(
+                |e: &gpui::DragMoveEvent<attachments_out::DraggedFile>, window, cx| {
+                    if e.drag(cx)
+                        .left_window(e.event.position, window.viewport_size())
+                    {
+                        window.refresh();
+                    }
+                },
             )
             // Let go past the window's edge, still Nimbra's drag (over a draft's window):
             // no element of the window hears that drop.
