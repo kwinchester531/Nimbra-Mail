@@ -248,7 +248,7 @@ impl Nimbra {
     /// files go with their accounts: Files' picked ones go together. They are downloaded,
     /// each to a private folder as Quick Look's copies are, from the moment the drag starts;
     /// the pointer leaving the window waits for them a little (`DRAG_WAIT`). Where GPUI
-    /// hands no drag to the system (Windows and X11 so far), they still go to a draft. In
+    /// hands no drag to the system (X11 so far), they still go to a draft. In
     /// the sample mail, which has no account to fetch from, nothing is dragged.
     pub(super) fn drags_out(
         &self,
