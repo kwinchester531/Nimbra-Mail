@@ -95,6 +95,7 @@ actions-menu-reset-order =
     { $section ->
         [split] 받은 편지함 카테고리 순서 재설정
         [labels] 라벨 순서 재설정
+        [folders] 폴더 순서 재설정
        *[other] 편지함 순서 재설정
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

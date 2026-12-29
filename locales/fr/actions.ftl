@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Rétablir l’ordre des catégories de la boîte de réception
         [labels] Rétablir l’ordre des libellés
+        [folders] Rétablir l’ordre des dossiers
        *[other] Rétablir l’ordre des boîtes
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

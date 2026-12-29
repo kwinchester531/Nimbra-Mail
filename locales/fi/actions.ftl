@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Palauta saapuneiden luokkien järjestys
         [labels] Palauta tunnisteiden järjestys
+        [folders] Palauta kansioiden järjestys
        *[other] Palauta postilaatikoiden järjestys
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

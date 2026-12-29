@@ -95,6 +95,7 @@ actions-menu-reset-order =
     { $section ->
         [split] 受信ボックスのカテゴリの順序をリセット
         [labels] ラベルの順序をリセット
+        [folders] フォルダの順序をリセット
        *[other] メールボックスの順序をリセット
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

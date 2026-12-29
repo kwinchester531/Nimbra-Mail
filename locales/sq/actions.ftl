@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Rivendos renditjen e kategorive të kutisë hyrëse
         [labels] Rivendos renditjen e etiketave
+        [folders] Rivendos renditjen e dosjeve
        *[other] Rivendos renditjen e kutive
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] A Bejövő-kategóriák sorrendjének visszaállítása
         [labels] A címkék sorrendjének visszaállítása
+        [folders] A mappák sorrendjének visszaállítása
        *[other] A postafiókok sorrendjének visszaállítása
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

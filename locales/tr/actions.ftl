@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Gelen kutusu kategorilerinin sırasını sıfırla
         [labels] Etiket sırasını sıfırla
+        [folders] Klasör sırasını sıfırla
        *[other] Posta kutusu sırasını sıfırla
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

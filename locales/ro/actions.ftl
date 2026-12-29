@@ -97,6 +97,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Resetează ordinea categoriilor căsuței de intrare
         [labels] Resetează ordinea etichetelor
+        [folders] Resetează ordinea dosarelor
        *[other] Resetează ordinea căsuțelor
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

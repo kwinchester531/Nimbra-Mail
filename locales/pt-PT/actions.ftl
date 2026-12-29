@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Repor ordem das categorias da caixa de entrada
         [labels] Repor ordem das etiquetas
+        [folders] Repor ordem das pastas
        *[other] Repor ordem das caixas
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

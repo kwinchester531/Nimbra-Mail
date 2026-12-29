@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Nulstil rækkefølgen af indbakkekategorier
         [labels] Nulstil rækkefølgen af etiketter
+        [folders] Nulstil rækkefølgen af mapper
        *[other] Nulstil rækkefølgen af postkasser
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

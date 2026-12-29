@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Restablecer orden de las categorías de la bandeja de entrada
         [labels] Restablecer orden de Etiquetas
+        [folders] Restablecer orden de Carpetas
        *[other] Restablecer orden de Buzones
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".

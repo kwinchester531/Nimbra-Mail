@@ -553,12 +553,14 @@ impl Nimbra {
                     actions.push(SideAction::NewInside);
                 }
                 actions.extend(moves);
+                actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
             }
             Menu::EveryLabel(_) => {
                 actions.push(SideAction::Edit);
                 actions.extend(moves);
+                actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
             }
@@ -670,6 +672,14 @@ impl Nimbra {
             SideAction::Delete => ("trash", t!("actions-menu-delete-label"), t.rose),
             SideAction::Hide => ("eye", t!("actions-menu-hide-from-sidebar"), t.text2),
             SideAction::Show => ("eye", t!("actions-menu-show-in-sidebar"), t.text2),
+            SideAction::ResetOrder if matches!(menu, Menu::Label(_) | Menu::EveryLabel(_)) => {
+                let section = if folders { "folders" } else { "labels" };
+                (
+                    "reload",
+                    t!("actions-menu-reset-order", section = section),
+                    t.text2,
+                )
+            }
             SideAction::ResetOrder => {
                 let section = Self::side_view(menu).map_or("mailbox", |v| self.reset_section(v));
                 (
@@ -712,6 +722,7 @@ impl Nimbra {
                         let by = if action == SideAction::MoveUp { -1 } else { 1 };
                         self.move_sidebar_row(View::Label(now), by, cx);
                     }
+                    SideAction::ResetOrder => self.reset_sidebar_section("labels", cx),
                     SideAction::Mute | SideAction::Unmute => {
                         let ids = [(self.account_id.clone(), label.id.clone())];
                         self.mute_label(&ids, action == SideAction::Mute, cx);
@@ -730,6 +741,7 @@ impl Nimbra {
                     let by = if action == SideAction::MoveUp { -1 } else { 1 };
                     self.move_sidebar_row(View::every(View::Label(index)), by, cx);
                 }
+                SideAction::ResetOrder => self.reset_sidebar_section("labels", cx),
                 SideAction::Mute | SideAction::Unmute => {
                     let ids = self.menu_label_ids(menu);
                     self.mute_label(&ids, action == SideAction::Mute, cx);
