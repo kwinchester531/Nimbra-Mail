@@ -1694,7 +1694,7 @@ pub struct Nimbra {
     /// Where each attachment saved this session went (by message and attachment id), so Show
     /// in Folder shows that file again rather than saving another copy.
     attachment_files: HashMap<(String, String), std::path::PathBuf>,
-    /// Attachments downloaded for a drag this session, from the moment one was pressed
+    /// Attachments downloaded for a drag this session, from the moment it started
     /// (`attachments_out::drags_out`), by message and attachment id.
     drag_downloads: HashMap<(String, String), std::sync::Arc<attachments_out::Download>>,
     /// The attachments being dragged, for a drop past the window's edge (`render` hears it).

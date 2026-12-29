@@ -10,8 +10,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
 
-/// How long the pointer leaving the window waits for a dragged file still downloading.
-const DRAG_WAIT: Duration = Duration::from_secs(10);
+/// How long the pointer leaving the window waits for a dragged file still downloading. The
+/// window stands still meanwhile, so not long: the download goes on, for the next drag.
+const DRAG_WAIT: Duration = Duration::from_secs(3);
 
 /// A file saved with others (`save_together`): through its account, or with none from the
 /// email opened from a file it is in (`reading::attachment_bytes`).
@@ -266,27 +267,24 @@ impl Nimbra {
             out: Rc::default(),
         };
         let (app, told) = (cx.entity().downgrade(), cx.entity().downgrade());
-        let files = Rc::new(files);
-        let pressed = files.clone();
-        // Pressed, it starts downloading, so a big file is ready, or nearly, by the time
-        // the pointer leaves the window.
-        d.on_mouse_down(
-            gpui::MouseButton::Left,
-            cx.listener(move |this, _, _, cx| {
-                for (att, account) in pressed(this) {
-                    this.download_for_drag(&att, account.as_deref(), cx);
-                }
-            }),
-        )
-        .on_drag(dragged, move |dragged, grab, window, cx| {
+        // From the drag, not the press: a click to open a file, or to pick rows of Files,
+        // would download them all too.
+        d.on_drag(dragged, move |dragged, grab, window, cx| {
             app.update(cx, |this, cx| {
+                let mut jobs = Vec::new();
                 let taken: Vec<_> = files(this)
                     .into_iter()
                     .filter_map(|(att, account)| {
-                        let download = this.download_for_drag(&att, account.as_deref(), cx)?;
+                        let account = account.as_deref();
+                        let download = this.download_for_drag(&att, account, &mut jobs, cx)?;
                         Some((att, download))
                     })
                     .collect();
+                // One after the other: many picked files would take every background thread.
+                if !jobs.is_empty() {
+                    cx.background_spawn(async move { jobs.into_iter().for_each(|job| job()) })
+                        .detach();
+                }
                 dragged.taken.replace(taken);
                 this.dragging_files = Some(dragged.clone());
             })
@@ -411,13 +409,14 @@ impl Nimbra {
         .detach();
     }
 
-    /// Starts downloading `att` for a drag, into a private folder of its own, unless it is
-    /// already (downloading, or downloaded and still there); `None` when there is no
-    /// account to fetch it through, which is said.
+    /// The download of `att` for a drag, into a private folder of its own: the one there is
+    /// (on its way, or done and its file still there), else a new one, whose work is added
+    /// to `jobs`; `None` when there is no account to fetch it through, which is said.
     fn download_for_drag(
         &mut self,
         att: &mail::Attachment,
         account: Option<&str>,
+        jobs: &mut Vec<Fetching>,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Download>> {
         let key = attachment_key(att);
@@ -437,7 +436,7 @@ impl Nimbra {
         let from = account.unwrap_or(&self.account_id).to_string();
         let download = Arc::new(Download::default());
         let (done, att) = (download.clone(), att.clone());
-        cx.background_spawn(async move {
+        jobs.push(Box::new(move || {
             let saved = (|| {
                 let bytes = reading::attachment_bytes(client.as_deref(), &att)?;
                 reading::save_new(
@@ -447,8 +446,7 @@ impl Nimbra {
                 )
             })();
             done.finish(saved.map_err(|error| error.to_string()));
-        })
-        .detach();
+        }));
         self.drag_downloads.insert(key, download.clone());
         Some(download)
     }
@@ -460,6 +458,9 @@ const CARD_FADE: Duration = Duration::from_millis(180);
 /// How long a drop on a draft waits for the dragged files (`attach_dragged`), off the
 /// main thread: as long as a big file takes.
 const ATTACH_WAIT: Duration = Duration::from_secs(120);
+
+/// The work of a download for a drag (`download_for_drag`). Blocking (network, disk).
+type Fetching = Box<dyn FnOnce() + Send>;
 
 /// Dragged files, each with its download.
 type Taken = Vec<(mail::Attachment, Arc<Download>)>;
