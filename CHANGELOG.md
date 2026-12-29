@@ -7,11 +7,13 @@
 - **Subscriptions in the sidebar.** The page has its own row, above Files, so you can open it without inbox categories. Drag it where you want it, or right-click it to hide it. The button over Newsletters still goes there. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - **Put a copy in a folder with a quick action.** **Also copy to**, a new step in Settings › Shortcuts › Quick actions, files the conversation in a second folder (a second label on Gmail), whether the action leaves it where it is, archives it or moves it. Undo takes the copy away. Where a server keeps each email in one folder, as Zoho Mail and Proton Mail Bridge do, nothing is copied and Nimbra says why. Thanks, [kurrat](https://github.com/kurrat).
 - **Save, copy or open a picture in an email.** Right-click it for **Save image as…**, **Copy image** and **Open image**. It is saved and opened as it was sent, in its own size and format, and copied as a PNG, which every app can paste. In the reader view, `Tab` to the picture and `↵` opens the same menu.
+- **Right-click a text field** for Cut, Copy, Paste and Select all, anywhere in the app. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Put labels and folders back in order.** Right-click one in the sidebar and choose **Reset Labels order** or **Reset Folders order** to list them by name again. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 
 - **A clearer Subscriptions page.** The senders you never opened come first, then the others, and each part folds. The menu at the top right picks one mailbox or all of them, and from All inboxes each line says which mailbox it is for. Thanks, [corentinclichy](https://github.com/corentinclichy).
+- **Reply with AI writes at once.** It no longer asks what to say first. What only you know, such as a date or a price, is left blank in square brackets for you to fill in, and under the reply are up to three suggestions taken from the email. **What should change?** rewrites it in your words. Thanks, [corentinclichy](https://github.com/corentinclichy).
 
 ### Fixed
 
@@ -28,6 +30,7 @@
 - **Add a signature** under a message puts in the signature of the address it is from with one click. It opened a menu first; it still does when the account has several and no default. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - Deleting a draft from the list closes its composer, instead of leaving it open over the list. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - **Nimbra asks to send notifications on a Mac.** The question could be skipped as the app opened, which left out both notifications and the Dock's unread count. The count now also shows as soon as you allow it. Thanks, [LiukerSun](https://github.com/LiukerSun).
+- **A new label or folder goes in its place by name.** Once you had moved any of them, a new one was always listed last. Those you moved stay where you put them. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.90] - 2026-12-29
 
