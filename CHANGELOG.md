@@ -26,6 +26,7 @@
 - **Many accounts on a Mac keep working.** With about 30 accounts, Nimbra could go over macOS's limit on open files: some accounts could no longer be checked for new mail, and changes were not saved, until it was restarted.
 - **One click opens an account.** After All inboxes, an account's row in the sidebar could bring All inboxes back, and had to be clicked again. It now opens the account's Inbox. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - **"Release to refresh" no longer stays stuck** over the list when the end of the pull is not heard there. Thanks, [corentinclichy](https://github.com/corentinclichy).
+- **Nimbra says why Gmail can't archive** while All Mail is hidden from IMAP and no label is chosen for Archive, and what to turn on in Gmail. Done looked like it worked, and the mail stayed in the inbox. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - On a Mac, a swipe on a conversation that the system interrupts puts it back in place, instead of marking it done or deleting it.
 - **Change a draft's From and it moves.** Its row leaves the Drafts it was in at once, instead of staying beside the new one. If the old draft could not be deleted, Nimbra says so. Thanks, [corentinclichy](https://github.com/corentinclichy).
 - A draft opened again takes the signature of the account you change From to. It could keep the old account's, taken for one you had edited. Thanks, [corentinclichy](https://github.com/corentinclichy).
