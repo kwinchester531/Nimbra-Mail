@@ -3,9 +3,9 @@
 //! Opens a window with a drag source (left) and a drop target (right), then moves the real
 //! mouse with SendInput:
 //!   A. press on the source, leave the window, come back, release on the target: the
-//!      in-app drop must fire and nothing may land on the desktop;
-//!   B. press on the source, leave the window, release over the desktop: the file must be
-//!      copied to the Desktop folder, and the original must stay;
+//!      in-app drop must fire and nothing may land in the folder;
+//!   B. press on the source, leave the window, release over an Explorer window: the file
+//!      must be copied into its folder, and the original must stay;
 //!   C. click the target: the window must still take clicks after Windows' drag loop.
 //! Exits 0 when all pass, 1 otherwise.
 
@@ -122,6 +122,38 @@ mod win {
         }
     }
 
+    fn open_explorer(folder: &std::path::Path) -> isize {
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        use windows::core::{HSTRING, w};
+        std::process::Command::new("explorer.exe")
+            .arg(folder)
+            .spawn()
+            .unwrap();
+        let title = HSTRING::from(folder.file_name().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Ok(hwnd) = unsafe { FindWindowW(w!("CabinetWClass"), &title) } {
+                std::thread::sleep(Duration::from_millis(1500));
+                let screen_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+                unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        Some(HWND_TOPMOST),
+                        screen_w - 360,
+                        40,
+                        360,
+                        560,
+                        SWP_SHOWWINDOW,
+                    )
+                    .unwrap()
+                };
+                return hwnd.0 as isize;
+            }
+            assert!(Instant::now() < deadline, "no Explorer window");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
     fn glide(from: (i32, i32), to: (i32, i32)) {
         for step in 1..=30 {
             let x = from.0 + (to.0 - from.0) * step / 30;
@@ -147,17 +179,13 @@ mod win {
         let name = format!("gpui-drag-out-{}.txt", std::process::id());
         let file = std::env::temp_dir().join(&name);
         std::fs::write(&file, b"dragged out").unwrap();
-        let desktop = unsafe {
-            let path = windows::Win32::UI::Shell::SHGetKnownFolderPath(
-                &windows::Win32::UI::Shell::FOLDERID_Desktop,
-                Default::default(),
-                None,
-            )
-            .unwrap();
-            PathBuf::from(path.to_string().unwrap())
-        };
-        println!("desktop folder {}", desktop.display());
-        let landed = desktop.join(&name);
+        // The drop target: an Explorer window on a folder of its own, at the right of the
+        // screen (a CI desktop is covered by its terminal).
+        let folder = std::env::temp_dir().join(format!("gpui-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&desktop).unwrap();
+        let explorer = open_explorer(&folder);
+        println!("explorer window {explorer:?} on {}", folder.display());
+        let landed = folder.join(&name);
         let seen = Arc::new(Seen::default());
 
         let (s, f) = (seen.clone(), file.clone());
@@ -185,7 +213,7 @@ mod win {
             };
             let (source, target) = (at(150., 150.), at(450., 150.));
             let screen_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
-            let outside = (screen_w - 60, at(0., 150.).1);
+            let outside = (screen_w - 180, 300);
             println!("source {source:?} target {target:?} outside {outside:?} scale {scale}");
             println!("under the drop point: {}", class_at(outside));
 
@@ -206,28 +234,28 @@ mod win {
                 });
                 std::thread::sleep(Duration::from_millis(500));
                 if landed.exists() {
-                    println!("FAIL: A: a file landed on the desktop");
+                    println!("FAIL: A: a file landed in the Explorer folder");
                     ok = false;
                 }
 
-                // B: out to the desktop.
+                // B: out to the Explorer window.
                 std::thread::sleep(Duration::from_millis(500));
                 send(Default::default(), source.0, source.1);
                 send(MOUSEEVENTF_LEFTDOWN, source.0, source.1);
                 glide(source, outside);
                 std::thread::sleep(Duration::from_millis(500));
                 send(MOUSEEVENTF_LEFTUP, outside.0, outside.1);
-                ok &= wait_for("B: file copied to the Desktop", || {
+                ok &= wait_for("B: file copied into the Explorer folder", || {
                     std::fs::read(&landed).ok().as_deref() == Some(b"dragged out".as_slice())
                 });
                 if !landed.exists() {
-                    let names: Vec<_> = std::fs::read_dir(&desktop)
+                    let names: Vec<_> = std::fs::read_dir(&folder)
                         .into_iter()
                         .flatten()
                         .flatten()
                         .map(|entry| entry.file_name())
                         .collect();
-                    println!("desktop has {names:?}");
+                    println!("folder has {names:?}");
                 }
                 if !file.exists() {
                     println!("FAIL: B: the original file was moved, not copied");
