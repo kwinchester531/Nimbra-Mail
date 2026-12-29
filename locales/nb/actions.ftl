@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Tilbakestill rekkefølgen på innbokskategorier
         [labels] Tilbakestill rekkefølgen på etiketter
+        [folders] Tilbakestill rekkefølgen på mapper
        *[other] Tilbakestill rekkefølgen på postbokser
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Originalvisning
 actions-menu-forward-attachment = Videresend som vedlegg
 actions-menu-print-conversation = Skriv ut samtalen
 actions-menu-print = Skriv ut
+actions-menu-save-all-attachments = Lagre alle vedlegg
 actions-menu-avatar-color = Avatarfarge
 actions-menu-always-show-in = Vis alltid i…
 actions-menu-category-automatic = Automatisk

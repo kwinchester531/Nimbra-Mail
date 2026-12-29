@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Redefinir ordem das categorias da caixa de entrada
         [labels] Redefinir ordem dos marcadores
+        [folders] Redefinir ordem das pastas
        *[other] Redefinir ordem das caixas
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Visualização original
 actions-menu-forward-attachment = Encaminhar como anexo
 actions-menu-print-conversation = Imprimir conversa
 actions-menu-print = Imprimir
+actions-menu-save-all-attachments = Salvar todos os anexos
 actions-menu-avatar-color = Cor do avatar
 actions-menu-always-show-in = Sempre mostrar em…
 actions-menu-category-automatic = Automático

@@ -98,6 +98,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Przywróć kolejność kategorii odebranych
         [labels] Przywróć kolejność etykiet
+        [folders] Przywróć kolejność folderów
        *[other] Przywróć kolejność skrzynek
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -113,6 +114,7 @@ actions-menu-original = Widok oryginalny
 actions-menu-forward-attachment = Przekaż jako załącznik
 actions-menu-print-conversation = Drukuj wątek
 actions-menu-print = Drukuj
+actions-menu-save-all-attachments = Zapisz wszystkie załączniki
 actions-menu-avatar-color = Kolor awatara
 actions-menu-always-show-in = Zawsze pokazuj w…
 actions-menu-category-automatic = Automatycznie

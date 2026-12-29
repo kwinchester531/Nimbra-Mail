@@ -84,6 +84,8 @@ mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
+#[path = "attachments_out.rs"]
+mod attachments_out;
 #[path = "files_view.rs"]
 mod files_view;
 #[path = "new_senders.rs"]
@@ -100,6 +102,8 @@ mod send_window_tests;
 use outgoing::Unreached;
 use scheduled_view::{SCHEDULED_LABEL, scheduled_row};
 
+#[path = "field_menu.rs"]
+pub(crate) mod field_menu;
 #[path = "menus.rs"]
 mod menus;
 use menus::*;
@@ -1508,6 +1512,8 @@ pub struct Nimbra {
     /// Where the editor was last placed in its window (its top left), for a menu opened
     /// from inside it.
     editor_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
+    /// And its size there, for a drop to tell whether it is on the message.
+    editor_size: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     /// What each item of the open signature menu does, in order.
     signature_choices: Vec<SignatureChoice>,
     /// What each item of the Templates menu does, as it opened (`templates.rs`).
@@ -1688,6 +1694,11 @@ pub struct Nimbra {
     /// Where each attachment saved this session went (by message and attachment id), so Show
     /// in Folder shows that file again rather than saving another copy.
     attachment_files: HashMap<(String, String), std::path::PathBuf>,
+    /// Attachments downloaded for a drag this session, from the moment it started
+    /// (`attachments_out::drags_out`), by message and attachment id.
+    drag_downloads: HashMap<(String, String), std::sync::Arc<attachments_out::Download>>,
+    /// The attachments being dragged, for a drop past the window's edge (`render` hears it).
+    dragging_files: Option<attachments_out::DraggedFile>,
     /// The events of each calendar invitation read this session (`invite.rs`), by message
     /// and attachment id: `None` while it is fetched, or when it could not be.
     invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
@@ -2850,6 +2861,8 @@ impl Nimbra {
             attachment_saved: HashMap::new(),
             unsubscribing: HashMap::new(),
             attachment_files: HashMap::new(),
+            drag_downloads: HashMap::new(),
+            dragging_files: None,
             invites: HashMap::new(),
             save_to: crate::saving::load(),
             notice_window: None,
@@ -3039,6 +3052,7 @@ impl Nimbra {
             modal_return: None,
             editor_window: None,
             editor_origin: Default::default(),
+            editor_size: Default::default(),
             signature_choices: Vec::new(),
             template_choices: Vec::new(),
             from_choices: Vec::new(),
@@ -3370,14 +3384,22 @@ impl Nimbra {
         }
         this.show_sample_subscriptions(&screen, cx);
         // NIMBRA_SCREEN=reply: a reply docked under the open conversation (screenshots).
-        if screen == "reply" {
+        // reply-ai: with writing help writing it.
+        if screen == "reply" || screen == "reply-ai" {
+            let written = screen == "reply-ai";
             // Once the conversation is open, as a click on Reply would find it.
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(800))
                     .await;
-                this.update(cx, |this, cx| this.open_compose(ComposeKind::Reply, cx))
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.open_compose(ComposeKind::Reply, cx);
+                    if written {
+                        let intent = String::new();
+                        this.start_review(crate::ai::actions::Action::Reply { intent }, cx);
+                    }
+                })
+                .ok();
             })
             .detach();
         }
@@ -6341,6 +6363,36 @@ impl Render for Nimbra {
             // Its last pixels at a fractional scale (`ui::backdrop`).
             .children(crate::ui::backdrop(self.theme().surface))
             .child(main)
+            // Attachments let go where nothing in the window took them: maybe over a draft's
+            // own window (`drop_dragged_files`).
+            .on_drop(
+                cx.listener(|this, dragged: &attachments_out::DraggedFile, window, cx| {
+                    this.dragging_files = None;
+                    this.drop_dragged_files(dragged, window, cx)
+                }),
+            )
+            // Dragged past the window's edge, its card goes rather than stay at the edge.
+            .on_drag_move(
+                |e: &gpui::DragMoveEvent<attachments_out::DraggedFile>, window, cx| {
+                    if e.drag(cx)
+                        .left_window(e.event.position, window.viewport_size())
+                    {
+                        window.refresh();
+                    }
+                },
+            )
+            // Let go past the window's edge, still Nimbra's drag (over a draft's window):
+            // no element of the window hears that drop.
+            .on_mouse_up_out(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if let Some(dragged) = this.dragging_files.take()
+                        && cx.has_active_drag()
+                    {
+                        this.drop_dragged_files(&dragged, window, cx)
+                    }
+                }),
+            )
             .child(crate::glide::layer(window))
             // Its own frame where the desktop draws none (`csd`).
             .children(crate::csd::frame(

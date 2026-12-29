@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Restablecer orden de las categorías de la bandeja de entrada
         [labels] Restablecer orden de Etiquetas
+        [folders] Restablecer orden de Carpetas
        *[other] Restablecer orden de Buzones
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Vista original
 actions-menu-forward-attachment = Reenviar como adjunto
 actions-menu-print-conversation = Imprimir conversación
 actions-menu-print = Imprimir
+actions-menu-save-all-attachments = Guardar todos los adjuntos
 actions-menu-avatar-color = Color del avatar
 actions-menu-always-show-in = Mostrar siempre en…
 actions-menu-category-automatic = Automático

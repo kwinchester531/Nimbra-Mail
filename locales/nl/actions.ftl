@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Herstel volgorde van inboxcategorieën
         [labels] Herstel volgorde van labels
+        [folders] Herstel volgorde van mappen
        *[other] Herstel volgorde van postbussen
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Originele weergave
 actions-menu-forward-attachment = Stuur door als bijlage
 actions-menu-print-conversation = Druk gesprek af
 actions-menu-print = Druk af
+actions-menu-save-all-attachments = Alle bijlagen bewaren
 actions-menu-avatar-color = Avatarkleur
 actions-menu-always-show-in = Altijd tonen in…
 actions-menu-category-automatic = Automatisch

@@ -516,6 +516,12 @@ impl Sidebar<'_> {
             Listed::Mailbox(view) => self.name(view),
             Listed::Subscriptions => row.name().map(str::to_string),
         });
+        if section == "labels" && !order.is_empty() {
+            let views = arranged.iter().filter_map(|row| row.view()).collect();
+            arranged = (self.place_new_labels(views, order).into_iter())
+                .map(Listed::Mailbox)
+                .collect();
+        }
         let at = |rows: &[Listed], view: View| {
             rows.iter()
                 .position(|row| row.view().is_some_and(|v| v.base() == view))
@@ -553,6 +559,72 @@ impl Sidebar<'_> {
             arranged.insert(over, page);
         }
         arranged
+    }
+
+    /// Labels made since the order was dragged (not named in `order`) go where they come by
+    /// name among the labels beside them, instead of after all of them: just under the one
+    /// before them by name, or above the first when none is. Those dragged stay where they
+    /// were put.
+    fn place_new_labels(&self, arranged: Vec<View>, order: &[String]) -> Vec<View> {
+        let kept: std::collections::HashSet<&str> = order.iter().map(String::as_str).collect();
+        let (mut placed, new): (Vec<View>, Vec<View>) = arranged
+            .into_iter()
+            .partition(|view| self.name(*view).is_some_and(|n| kept.contains(n.as_str())));
+        if new.is_empty() {
+            return placed;
+        }
+        // The labels beside each other: under the same listed label (as `tree` nests
+        // them), and tags apart from folders.
+        let listed: std::collections::HashMap<String, usize> = (0..self.label_names.len())
+            .rev()
+            .map(|index| (self.label_names[index].clone(), index))
+            .collect();
+        let beside = |view: View| -> (Option<usize>, bool) {
+            let name = self.label_name(view);
+            let mut path = name.as_str();
+            let mut parent = None;
+            while let Some((head, _)) = path.rsplit_once('/') {
+                if let Some(&index) = listed.get(head) {
+                    parent = Some(index);
+                    break;
+                }
+                path = head;
+            }
+            (parent, self.is_tag_label(view))
+        };
+        // By name, as the labels come (`defaults`).
+        let rank: std::collections::HashMap<View, usize> = self
+            .defaults("labels")
+            .into_iter()
+            .enumerate()
+            .map(|(at, view)| (view, at))
+            .collect();
+        let mut keys: std::collections::HashMap<View, (Option<usize>, bool)> =
+            placed.iter().map(|view| (*view, beside(*view))).collect();
+        for view in new {
+            let key = beside(view);
+            let own = rank.get(&view).copied().unwrap_or(usize::MAX);
+            let mut before: Option<(usize, usize)> = None;
+            let mut first: Option<usize> = None;
+            for (at, other) in placed.iter().enumerate() {
+                if keys.get(other) != Some(&key) {
+                    continue;
+                }
+                first.get_or_insert(at);
+                let theirs = rank.get(other).copied().unwrap_or(usize::MAX);
+                if theirs < own && before.is_none_or(|(best, _)| theirs > best) {
+                    before = Some((theirs, at));
+                }
+            }
+            let at = match (before, first) {
+                (Some((_, at)), _) => at + 1,
+                (None, Some(at)) => at,
+                (None, None) => placed.len(),
+            };
+            placed.insert(at, view);
+            keys.insert(view, key);
+        }
+        placed
     }
 
     /// Whether the mailbox is hidden. The inbox is only while it can be (`inbox_hideable`).
@@ -1556,7 +1628,9 @@ mod tests {
         // Investing dragged above Taxes, and Finance above Book Club.
         let order = std::collections::HashMap::from([(
             "labels:".to_string(),
-            vec!["L2".into(), "L4".into(), "L0".into()],
+            ["L2", "L4", "L3", "L0", "L1", "L5"]
+                .map(String::from)
+                .to_vec(),
         )]);
         let bar = tree_sidebar(&accounts, &[], &order, View::Inbox);
         assert_eq!(
@@ -1568,6 +1642,74 @@ mod tests {
                 (1, "Taxes"),
                 (0, "Book Club"),
                 (0, "Travel/2026"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_label_made_after_a_drag_comes_by_name_among_its_own() {
+        let accounts = ids(1);
+        // By name, as the engine lists them.
+        let names = [
+            "Bills",
+            "Projects",
+            "Projects/Alpha",
+            "Projects/Beta",
+            "Projects/Charlie",
+            "Projects/Echo",
+            "Projects/Foxtrot",
+            "Work",
+        ];
+        // Dragged before Charlie was made: Work above Bills, Foxtrot above Echo.
+        let order = std::collections::HashMap::from([(
+            "labels:".to_string(),
+            ["L7", "L0", "L1", "L2", "L3", "L6", "L5"]
+                .map(String::from)
+                .to_vec(),
+        )]);
+        let bar = Sidebar {
+            labels: names.len(),
+            label_ids: (0..names.len()).map(|i| format!("L{i}")).collect(),
+            label_names: names.iter().map(|n| n.to_string()).collect(),
+            ..tree_sidebar(&accounts, &[], &order, View::Inbox)
+        };
+        assert_eq!(
+            shown(&bar.label_tree()),
+            [
+                (0, "Work"),
+                (0, "Bills"),
+                (0, "Projects"),
+                (1, "Alpha"),
+                (1, "Beta"),
+                (1, "Charlie"),
+                (1, "Foxtrot"),
+                (1, "Echo"),
+            ]
+        );
+        // First by name among its own: above the first of them, wherever that was put.
+        let names = names.map(|n| n.replace("Charlie", "Able"));
+        let mut names = names.to_vec();
+        names.sort();
+        let order = std::collections::HashMap::from([(
+            "labels:".to_string(),
+            ["L7", "L0", "L1", "L4", "L3", "L6", "L5"]
+                .map(String::from)
+                .to_vec(),
+        )]);
+        let bar = Sidebar {
+            labels: names.len(),
+            label_ids: (0..names.len()).map(|i| format!("L{i}")).collect(),
+            label_names: names.clone(),
+            ..tree_sidebar(&accounts, &[], &order, View::Inbox)
+        };
+        assert_eq!(
+            shown(&bar.label_tree())[3..],
+            [
+                (1, "Able"),
+                (1, "Beta"),
+                (1, "Alpha"),
+                (1, "Foxtrot"),
+                (1, "Echo"),
             ]
         );
     }
@@ -2066,7 +2208,10 @@ mod tests {
         let accounts = ids(1);
         let mut order = std::collections::HashMap::new();
         order.insert("mailbox".to_string(), vec!["sent".into(), "starred".into()]);
-        order.insert("labels:".to_string(), vec!["L2".into()]);
+        order.insert(
+            "labels:".to_string(),
+            vec!["L2".into(), "L0".into(), "L1".into()],
+        );
         let hidden = ["spam".to_string(), "inbox".to_string()];
         let bar = Sidebar {
             order: &order,

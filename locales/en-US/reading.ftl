@@ -84,6 +84,9 @@ reading-save-ask = Save…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Saved to { $folder }
 reading-save-to = Save to { $folder }
+reading-save-all = Save all
+reading-save-all-to = Save all to { $folder }
+reading-drag-not-ready = { $name } is still downloading. Drag it out again in a moment.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = FILE
 reading-attachments-need-account = Attachments need a connected account.

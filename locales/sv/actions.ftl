@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Återställ ordningen för inkorgskategorier
         [labels] Återställ ordningen för etiketter
+        [folders] Återställ ordningen för mappar
        *[other] Återställ ordningen för brevlådor
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Originalvy
 actions-menu-forward-attachment = Vidarebefordra som bilaga
 actions-menu-print-conversation = Skriv ut konversationen
 actions-menu-print = Skriv ut
+actions-menu-save-all-attachments = Spara alla bilagor
 actions-menu-avatar-color = Avatarfärg
 actions-menu-always-show-in = Visa alltid i…
 actions-menu-category-automatic = Automatiskt

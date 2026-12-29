@@ -95,6 +95,7 @@ actions-menu-reset-order =
     { $section ->
         [split] 重置收件箱类别顺序
         [labels] 重置标签顺序
+        [folders] 重置文件夹顺序
        *[other] 重置邮箱顺序
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -110,6 +111,7 @@ actions-menu-original = 原始视图
 actions-menu-forward-attachment = 作为附件转发
 actions-menu-print-conversation = 打印对话
 actions-menu-print = 打印
+actions-menu-save-all-attachments = 保存所有附件
 actions-menu-avatar-color = 头像颜色
 actions-menu-always-show-in = 始终显示在…
 actions-menu-category-automatic = 自动

@@ -97,6 +97,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Resetează ordinea categoriilor căsuței de intrare
         [labels] Resetează ordinea etichetelor
+        [folders] Resetează ordinea dosarelor
        *[other] Resetează ordinea căsuțelor
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -112,6 +113,7 @@ actions-menu-original = Vizualizare originală
 actions-menu-forward-attachment = Redirecționează ca atașament
 actions-menu-print-conversation = Tipărește conversația
 actions-menu-print = Tipărește
+actions-menu-save-all-attachments = Salvează toate atașamentele
 actions-menu-avatar-color = Culoarea avatarului
 actions-menu-always-show-in = Afișează mereu în…
 actions-menu-category-automatic = Automat

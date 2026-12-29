@@ -84,6 +84,9 @@ reading-save-ask = Uložit…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Uloženo do: { $folder }
 reading-save-to = Uložit do: { $folder }
+reading-save-all = Uložit vše
+reading-save-all-to = Uložit vše do složky { $folder }
+reading-drag-not-ready = { $name } se ještě stahuje. Za chvíli ho přetáhněte znovu.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = SOUBOR
 reading-attachments-need-account = Přílohy vyžadují připojený účet.

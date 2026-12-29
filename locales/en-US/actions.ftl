@@ -101,11 +101,12 @@ actions-menu-show-mailbox = Show { $name }
 actions-menu-show-all-hidden = Show all
 actions-menu-sidebar-settings = Sidebar settings…
 actions-menu-hide-from-sidebar = Hide from sidebar
-# Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the inbox categories), "labels" or another.
+# Puts a sidebar section's mailboxes back in their first order. { $section } is "split" (the inbox categories), "labels", "folders" (an IMAP account's labels) or another.
 actions-menu-reset-order =
     { $section ->
         [split] Reset inbox categories order
         [labels] Reset Labels order
+        [folders] Reset Folders order
        *[other] Reset Mailbox order
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -121,6 +122,7 @@ actions-menu-original = Original view
 actions-menu-forward-attachment = Forward as attachment
 actions-menu-print-conversation = Print conversation
 actions-menu-print = Print
+actions-menu-save-all-attachments = Save all attachments
 # Colours the initials of the message's sender, on all their mail.
 actions-menu-avatar-color = Avatar color
 # Opens the inbox categories (People, Notifications, Newsletters, or Important and Other) for the message's sender, on an account whose inbox Nimbra sorts on the device.

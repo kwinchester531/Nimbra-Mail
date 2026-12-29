@@ -79,6 +79,9 @@ reading-save-ask = Kaydet…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = { $folder } klasörüne kaydedildi
 reading-save-to = { $folder } klasörüne kaydet
+reading-save-all = Tümünü kaydet
+reading-save-all-to = Tümünü { $folder } klasörüne kaydet
+reading-drag-not-ready = { $name } hâlâ indiriliyor. Birazdan yeniden sürükleyin.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = DOSYA
 reading-attachments-need-account = Ekler için bağlı bir hesap gerekir.

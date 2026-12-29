@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Rétablir l’ordre des catégories de la boîte de réception
         [labels] Rétablir l’ordre des libellés
+        [folders] Rétablir l’ordre des dossiers
        *[other] Rétablir l’ordre des boîtes
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Vue originale
 actions-menu-forward-attachment = Transférer en pièce jointe
 actions-menu-print-conversation = Imprimer la conversation
 actions-menu-print = Imprimer
+actions-menu-save-all-attachments = Enregistrer toutes les pièces jointes
 actions-menu-avatar-color = Couleur de l’avatar
 actions-menu-always-show-in = Toujours afficher dans…
 actions-menu-category-automatic = Automatique

@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Gelen kutusu kategorilerinin sırasını sıfırla
         [labels] Etiket sırasını sıfırla
+        [folders] Klasör sırasını sıfırla
        *[other] Posta kutusu sırasını sıfırla
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Orijinal görünüm
 actions-menu-forward-attachment = Ek olarak ilet
 actions-menu-print-conversation = Görüşmeyi yazdır
 actions-menu-print = Yazdır
+actions-menu-save-all-attachments = Tüm ekleri kaydet
 actions-menu-avatar-color = Avatar rengi
 actions-menu-always-show-in = Her zaman şurada göster…
 actions-menu-category-automatic = Otomatik

@@ -79,6 +79,9 @@ reading-save-ask = Tallenna…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Tallennettu kansioon { $folder }
 reading-save-to = Tallenna kansioon { $folder }
+reading-save-all = Tallenna kaikki
+reading-save-all-to = Tallenna kaikki kansioon { $folder }
+reading-drag-not-ready = { $name } latautuu vielä. Vedä se ulos uudelleen hetken päästä.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = TIEDOSTO
 reading-attachments-need-account = Liitteet vaativat yhdistetyn tilin.

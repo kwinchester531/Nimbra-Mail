@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Επαναφορά σειράς κατηγοριών εισερχομένων
         [labels] Επαναφορά σειράς ετικετών
+        [folders] Επαναφορά σειράς φακέλων
        *[other] Επαναφορά σειράς γραμματοκιβωτίων
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Αρχική προβολή
 actions-menu-forward-attachment = Προώθηση ως συνημμένο
 actions-menu-print-conversation = Εκτύπωση συζήτησης
 actions-menu-print = Εκτύπωση
+actions-menu-save-all-attachments = Αποθήκευση όλων των συνημμένων
 actions-menu-avatar-color = Χρώμα avatar
 actions-menu-always-show-in = Εμφάνιση πάντα σε…
 actions-menu-category-automatic = Αυτόματα

@@ -64,6 +64,8 @@ pub(super) enum MessageAction {
     /// The link to it (`message_links`), by its Message-ID.
     CopyLink,
     Print,
+    /// Every one of its attachments, saved together (`save_message_files`).
+    SaveAll,
     /// The inbox category its sender always goes to, where the inbox is sorted on
     /// this device (`Menu::Category`).
     Category,
@@ -77,7 +79,7 @@ impl MessageAction {
             Self::Answer(_) => 0,
             Self::EditDraft | Self::MarkUnreadFromHere | Self::ForwardAsAttachment => 1,
             Self::AiSummarize | Self::AiTranslate | Self::TextSize | Self::ToggleLight => 2,
-            Self::Print | Self::CopyLink | Self::ViewSource => 3,
+            Self::Print | Self::SaveAll | Self::CopyLink | Self::ViewSource => 3,
             Self::Person
             | Self::Category
             | Self::Filter
@@ -4628,6 +4630,14 @@ impl Nimbra {
             ));
         }
         items.push((MessageAction::Print, "printer", t!("actions-menu-print")));
+        // As Save all under its attachments, which it has two or more of.
+        if header.attachments.len() > 1 {
+            items.push((
+                MessageAction::SaveAll,
+                "download",
+                t!("actions-menu-save-all-attachments"),
+            ));
+        }
         if !draft {
             if nimbra_core::links::message_link(&header.message_id).is_some() {
                 items.push((
@@ -5093,6 +5103,15 @@ impl Nimbra {
                 }
                 Some(MessageAction::Print) => {
                     self.print_chosen(crate::print::Scope::Message, Some(at), cx)
+                }
+                Some(MessageAction::SaveAll) => {
+                    if let Some(header) = self.message_header_at(at) {
+                        let account = self.open_mail().and_then(|m| m.account.clone());
+                        let host = self
+                            .more_from
+                            .filter(|h| h.downcast::<MessageWindow>().is_some());
+                        self.save_message_files(&header.attachments, account.as_deref(), host, cx)
+                    }
                 }
                 Some(MessageAction::Person) => {
                     self.in_menu_host(cx, move |this, window, cx| this.open_person(at, window, cx))

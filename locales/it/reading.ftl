@@ -79,6 +79,9 @@ reading-save-ask = Salva…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Salvato in { $folder }
 reading-save-to = Salva in { $folder }
+reading-save-all = Salva tutti
+reading-save-all-to = Salva tutti in { $folder }
+reading-drag-not-ready = { $name } è ancora in download. Trascinalo di nuovo tra un attimo.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = FILE
 reading-attachments-need-account = Gli allegati richiedono un account connesso.

@@ -96,6 +96,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Reihenfolge der Posteingangskategorien zurücksetzen
         [labels] Reihenfolge der Labels zurücksetzen
+        [folders] Reihenfolge der Ordner zurücksetzen
        *[other] Reihenfolge der Postfächer zurücksetzen
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -111,6 +112,7 @@ actions-menu-original = Originalansicht
 actions-menu-forward-attachment = Als Anhang weiterleiten
 actions-menu-print-conversation = Konversation drucken
 actions-menu-print = Drucken
+actions-menu-save-all-attachments = Alle Anhänge speichern
 actions-menu-avatar-color = Avatarfarbe
 actions-menu-always-show-in = Immer anzeigen in…
 actions-menu-category-automatic = Automatisch

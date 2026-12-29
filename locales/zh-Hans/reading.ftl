@@ -79,6 +79,9 @@ reading-save-ask = 存储…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = 已存储到“{ $folder }”
 reading-save-to = 存储到“{ $folder }”
+reading-save-all = 全部保存
+reading-save-all-to = 全部保存到“{ $folder }”
+reading-drag-not-ready = { $name } 仍在下载。请稍后再拖出来。
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = 文件
 reading-attachments-need-account = 附件需要已连接的账户。

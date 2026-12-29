@@ -79,6 +79,9 @@ reading-save-ask = Зберегти…
 # { $folder } is a folder's name, such as Downloads.
 reading-saved-to = Збережено в «{ $folder }»
 reading-save-to = Зберегти в «{ $folder }»
+reading-save-all = Зберегти всі
+reading-save-all-to = Зберегти всі в «{ $folder }»
+reading-drag-not-ready = { $name } ще завантажується. Перетягніть його знову за мить.
 # An attachment's kind when its name has no extension.
 reading-attachment-kind-file = ФАЙЛ
 reading-attachments-need-account = Для вкладень потрібен підключений обліковий запис.

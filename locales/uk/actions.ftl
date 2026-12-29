@@ -98,6 +98,7 @@ actions-menu-reset-order =
     { $section ->
         [split] Скинути порядок категорій вхідних
         [labels] Скинути порядок міток
+        [folders] Скинути порядок тек
        *[other] Скинути порядок скриньок
     }
 # Deletes everything in Trash or Spam for good. { $bin } is "spam" or "trash".
@@ -113,6 +114,7 @@ actions-menu-original = Оригінальний вигляд
 actions-menu-forward-attachment = Переслати як вкладення
 actions-menu-print-conversation = Друкувати розмову
 actions-menu-print = Друкувати
+actions-menu-save-all-attachments = Зберегти всі вкладення
 actions-menu-avatar-color = Колір аватара
 actions-menu-always-show-in = Завжди показувати в…
 actions-menu-category-automatic = Автоматично
