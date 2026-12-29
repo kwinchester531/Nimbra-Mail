@@ -124,15 +124,15 @@ mod win {
 
     fn open_explorer(folder: &std::path::Path) -> isize {
         use windows::Win32::UI::WindowsAndMessaging::*;
-        use windows::core::{HSTRING, w};
+        use windows::core::w;
         std::process::Command::new("explorer.exe")
             .arg(folder)
             .spawn()
             .unwrap();
-        let title = HSTRING::from(folder.file_name().unwrap());
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
-            if let Ok(hwnd) = unsafe { FindWindowW(w!("CabinetWClass"), &title) } {
+            // The only folder window on a CI machine (Windows 11 titles it "… - File Explorer").
+            if let Ok(hwnd) = unsafe { FindWindowW(w!("CabinetWClass"), None) } {
                 std::thread::sleep(Duration::from_millis(1500));
                 let screen_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
                 unsafe {
