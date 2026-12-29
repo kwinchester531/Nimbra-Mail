@@ -3542,6 +3542,7 @@ impl Nimbra {
             sender_address: address.to_string(),
             brand_domain: None,
             authenticity: mail::Authenticity::Unknown,
+            proof: mail::Proof::Unread,
             subject: out.subject.trim().to_string(),
             snippet: snippet.chars().take(200).collect(),
             timestamp_ms: now_ms(),
