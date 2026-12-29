@@ -84,6 +84,8 @@ mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
+#[path = "attachments_out.rs"]
+mod attachments_out;
 #[path = "files_view.rs"]
 mod files_view;
 #[path = "new_senders.rs"]

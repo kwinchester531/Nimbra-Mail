@@ -1,0 +1,528 @@
+//! A message's files taken out of Nimbra: all saved at once (Save all, under a message's
+//! attachments and in Files), or one dragged out of the window into a folder or onto the
+//! desktop (`DraggedFile`).
+
+use super::reader_keys::AsStop as _;
+use super::reading::{self, Fetch, attachment_key};
+use super::*;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Condvar, Mutex};
+
+/// How long the pointer leaving the window waits for a dragged file still downloading.
+const DRAG_WAIT: Duration = Duration::from_secs(10);
+
+/// A file saved with others (`save_together`): through its account, or with none from the
+/// email opened from a file it is in (`reading::attachment_bytes`).
+pub(super) struct SaveJob {
+    pub(super) client: Option<Arc<mail::Client>>,
+    pub(super) att: mail::Attachment,
+}
+
+impl Nimbra {
+    /// Saves every file of `jobs` together: in the folder Save uses, or one asked for once.
+    /// Each shows busy, then its check mark, as Save does; the folder is shown after (the
+    /// Mac's Finder), and how many were saved said in `shown_in` (`say_in`). One that fails
+    /// does not stop the others, and is said; `saved` hears of each one saved, by its place
+    /// in `jobs`.
+    pub(super) fn save_together(
+        &mut self,
+        jobs: Vec<SaveJob>,
+        shown_in: Option<gpui::AnyWindowHandle>,
+        saved: impl Fn(&mut Self, usize) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if jobs.is_empty() {
+            return;
+        }
+        let place = match reading::downloads_dir() {
+            Ok(downloads) => self.save_to.place(&downloads),
+            Err(error) => {
+                self.say_failure_in(
+                    shown_in,
+                    t!("reading-save-failed", error = error.to_string()),
+                );
+                cx.notify();
+                return;
+            }
+        };
+        let asked = match &place {
+            crate::saving::Place::Ask(_) => Some(cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some(t!("files-save-all")),
+            })),
+            crate::saving::Place::Folder { .. } => None,
+        };
+        cx.spawn(async move |this, cx| {
+            let dir = match (place, asked) {
+                (crate::saving::Place::Folder { dir, .. }, _) => dir,
+                (_, Some(asked)) => match crate::picker::answer(asked.await) {
+                    Ok(Some(mut paths)) if !paths.is_empty() => paths.remove(0),
+                    Ok(_) => return,
+                    Err(said) => {
+                        this.update(cx, |this, cx| {
+                            this.say_failure_in(shown_in, said);
+                            cx.notify();
+                        })
+                        .ok();
+                        return;
+                    }
+                },
+                (crate::saving::Place::Ask(_), None) => return,
+            };
+            let keys: Vec<_> = jobs.iter().map(|job| attachment_key(&job.att)).collect();
+            let busy = keys.clone();
+            let marked = this.update(cx, |this, cx| {
+                for key in busy {
+                    this.attachment_busy.insert(key, Fetch::Save);
+                }
+                cx.notify();
+            });
+            if marked.is_err() {
+                return;
+            }
+            let folder = crate::saving::folder_name(&dir);
+            let (mut count, mut last, mut failed) = (0, None, None);
+            for (i, (job, key)) in jobs.into_iter().zip(keys).enumerate() {
+                let name = mail::safe_file_name(&job.att.name);
+                let (as_named, dir) = (name.clone(), dir.clone());
+                let result = within(cx.background_executor(), move || {
+                    let bytes = reading::attachment_bytes(job.client.as_deref(), &job.att)?;
+                    // Given up on meanwhile: said as failed, so not saved either.
+                    nimbra_core::quota::go_on()?;
+                    reading::save_new(&dir, &as_named, &bytes)
+                })
+                .await;
+                let ok = result.is_ok();
+                match result {
+                    Ok(path) => {
+                        count += 1;
+                        last = Some(path);
+                    }
+                    Err(error) => {
+                        failed.get_or_insert_with(|| format!("{name}: {error}"));
+                    }
+                }
+                let path = last.clone().filter(|_| ok);
+                let kept = this.update(cx, |this, cx| {
+                    this.attachment_busy.remove(&key);
+                    if let Some(path) = path {
+                        this.attachment_files.insert(key.clone(), path);
+                        this.flash_saved(key, cx);
+                        saved(this, i);
+                    }
+                    cx.notify();
+                });
+                if kept.is_err() {
+                    return;
+                }
+            }
+            this.update(cx, |this, cx| {
+                if cfg!(all(target_os = "macos", not(test)))
+                    && let Some(last) = last
+                {
+                    cx.reveal_path(&last);
+                }
+                let done = (count > 0).then(|| t!("files-saved", n = count, folder = &folder));
+                match failed.map(|error| t!("reading-download-failed", error = error)) {
+                    None => {
+                        if let Some(done) = done {
+                            this.say_in(shown_in, done);
+                        }
+                    }
+                    Some(failed) => this.say_failure_in(
+                        shown_in,
+                        match done {
+                            Some(done) => SharedString::from(format!("{done} {failed}")),
+                            None => failed,
+                        },
+                    ),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A check mark on a saved attachment's Save, for a moment.
+    pub(super) fn flash_saved(&mut self, key: (String, String), cx: &mut Context<Self>) {
+        self.attachment_saved
+            .insert(key.clone(), std::time::Instant::now());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            this.update(cx, |this, cx| {
+                this.attachment_saved.remove(&key);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Saves every file of a message (Save all), through `account`.
+    pub(super) fn save_message_files(
+        &mut self,
+        attachments: &[mail::Attachment],
+        account: Option<&str>,
+        shown_in: Option<gpui::AnyWindowHandle>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut jobs = Vec::new();
+        for att in attachments {
+            let client = if crate::eml_files::is_file(&att.message_id) {
+                None
+            } else {
+                let Some(client) = self.client_for(account) else {
+                    self.say_in(shown_in, t!("reading-attachments-need-account"));
+                    cx.notify();
+                    return;
+                };
+                Some(client)
+            };
+            if !self.attachment_busy.contains_key(&attachment_key(att)) {
+                jobs.push(SaveJob {
+                    client,
+                    att: att.clone(),
+                });
+            }
+        }
+        self.save_together(jobs, shown_in, |_, _| {}, cx);
+    }
+
+    /// Save all, after a message's attachments: it saves every one of them, those behind
+    /// "+N more" too. Turning while any of them is saved.
+    pub(super) fn save_all_card(
+        &self,
+        t: &Theme,
+        attachments: &[mail::Attachment],
+        account: Option<&str>,
+        base: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let id = ("save-all-files", base);
+        let busy = attachments
+            .iter()
+            .any(|att| self.attachment_busy.get(&attachment_key(att)) == Some(&Fetch::Save));
+        let tip = if self.save_to.ask {
+            t!("reading-save-all")
+        } else {
+            t!("reading-save-all-to", folder = self.save_to.name())
+        };
+        let (files, from) = (attachments.to_vec(), account.map(str::to_string));
+        let glyph = icon("download", reading::SAVE_ALL_ICON, t.text2);
+        card(t)
+            .id(id)
+            .reader_stop(self.key_stop(id, cx), 8., t.violet)
+            .role(gpui::Role::Button)
+            .labelled_tip(t.dark, tip, "")
+            .flex()
+            .items_center()
+            .gap(dp(6.))
+            .px(dp(reading::MORE_PAD))
+            // As tall as the cards, also on a line of its own: their tile, padding and border.
+            .min_h(dp(30. + 12. + 2.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(t.text2)
+            .cursor_pointer()
+            .press(t)
+            .child(if busy {
+                crate::ui::spinning(glyph, Duration::from_millis(900)).into_any_element()
+            } else {
+                glyph.into_any_element()
+            })
+            .child(t!("reading-save-all"))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let shown_in = reading::message_window_of(window);
+                this.save_message_files(&files, from.as_deref(), shown_in, cx)
+            }))
+    }
+
+    /// Lets an attachment (`d`, its card's file part, or a row of Files) be dragged out of
+    /// the window: dropped in a folder or on the desktop, it is saved there; dropped on a
+    /// draft, it is attached (`attach_dragged`). `files` says, as the drag starts, which
+    /// files go with their accounts: Files' picked ones go together. They are downloaded,
+    /// each to a private folder as Quick Look's copies are, from the moment the drag starts;
+    /// the pointer leaving the window waits for them a little (`DRAG_WAIT`). Where GPUI
+    /// hands no drag to the system (Windows and X11 so far), they still go to a draft. In
+    /// the sample mail, which has no account to fetch from, nothing is dragged.
+    pub(super) fn drags_out(
+        &self,
+        d: Stateful<Div>,
+        local: bool,
+        dark: bool,
+        files: impl Fn(&Self) -> Vec<(mail::Attachment, Option<String>)> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        if self.is_demo() && !local {
+            return d;
+        }
+        let dragged = DraggedFile {
+            dark,
+            taken: Rc::default(),
+        };
+        let (app, told) = (cx.entity().downgrade(), cx.entity().downgrade());
+        d.on_drag(dragged, move |dragged, grab, window, cx| {
+            app.update(cx, |this, cx| {
+                let taken: Vec<_> = files(this)
+                    .into_iter()
+                    .filter_map(|(att, account)| {
+                        let download = this.download_for_drag(&att, account.as_deref(), cx)?;
+                        Some((att, download))
+                    })
+                    .collect();
+                dragged.taken.replace(taken);
+            })
+            .ok();
+            crate::glide::start(dragged, grab, window, cx)
+        })
+        .external_drag_payload(move |dragged: &DraggedFile, _, cx| {
+            let (paths, said) = wait_for(&dragged.downloads(), DRAG_WAIT);
+            if let Some(said) = said {
+                told.update(cx, |this, cx| {
+                    this.say_failure(said);
+                    cx.notify();
+                })
+                .ok();
+            }
+            (!paths.is_empty()).then(|| {
+                gpui::ExternalDragPayload::Files(gpui::FileDragPaths::new(
+                    paths.into_iter().map(|path| (path, false)),
+                ))
+            })
+        })
+    }
+
+    /// Attaches dragged files to the draft open in the main window, once they are
+    /// downloaded (off the main thread).
+    pub(super) fn attach_dragged(&mut self, dragged: &DraggedFile, cx: &mut Context<Self>) {
+        crate::glide::landed();
+        let downloads = dragged.downloads();
+        cx.spawn(async move |this, cx| {
+            let (paths, said) = cx
+                .background_spawn(async move { wait_for(&downloads, ATTACH_WAIT) })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some(said) = said {
+                    this.say_failure(said);
+                }
+                if !paths.is_empty() {
+                    this.attach_files(paths, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Starts downloading `att` for a drag, into a private folder of its own; `None` when
+    /// there is no account to fetch it through, which is said.
+    fn download_for_drag(
+        &mut self,
+        att: &mail::Attachment,
+        account: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<Download>> {
+        let client = if crate::eml_files::is_file(&att.message_id) {
+            None
+        } else {
+            let Some(client) = self.client_for(account) else {
+                self.say_in(None, t!("reading-attachments-need-account"));
+                cx.notify();
+                return None;
+            };
+            Some(client)
+        };
+        let from = account.unwrap_or(&self.account_id).to_string();
+        let download = Arc::new(Download::default());
+        let (done, att) = (download.clone(), att.clone());
+        cx.background_spawn(async move {
+            let saved = (|| {
+                let bytes = reading::attachment_bytes(client.as_deref(), &att)?;
+                reading::save_new(
+                    &reading::preview_dir(&from)?,
+                    &mail::safe_file_name(&att.name),
+                    &bytes,
+                )
+            })();
+            done.finish(saved.map_err(|error| error.to_string()));
+        })
+        .detach();
+        Some(download)
+    }
+}
+
+/// How long a drop on a draft waits for the dragged files (`attach_dragged`), off the
+/// main thread: as long as a big file takes.
+const ATTACH_WAIT: Duration = Duration::from_secs(120);
+
+/// Dragged files, each with its download.
+type Taken = Vec<(mail::Attachment, Arc<Download>)>;
+
+/// Attachments dragged (`drags_out`): their card follows the pointer in the window, and out
+/// of it the files are handed to the system.
+#[derive(Clone)]
+pub(super) struct DraggedFile {
+    dark: bool,
+    /// The files and their downloads, once the drag has started them.
+    taken: Rc<RefCell<Taken>>,
+}
+
+impl DraggedFile {
+    /// Its files' names and downloads, to wait for on any thread (`wait_for`).
+    fn downloads(&self) -> Vec<(String, Arc<Download>)> {
+        self.taken
+            .borrow()
+            .iter()
+            .map(|(att, download)| (att.name.clone(), download.clone()))
+            .collect()
+    }
+}
+
+/// Waits as long as `most` for every download: the files saved, and what to say of any
+/// that failed or are not done by then (the first, by name).
+fn wait_for(
+    downloads: &[(String, Arc<Download>)],
+    most: Duration,
+) -> (Vec<PathBuf>, Option<SharedString>) {
+    let until = std::time::Instant::now() + most;
+    let (mut paths, mut said) = (Vec::new(), None);
+    for (name, download) in downloads {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        match download.wait(left) {
+            Some(Ok(path)) => paths.push(path),
+            Some(Err(error)) => {
+                said.get_or_insert_with(|| {
+                    t!(
+                        "reading-download-failed",
+                        error = format!("{name}: {error}")
+                    )
+                });
+            }
+            None => {
+                said.get_or_insert_with(|| t!("reading-drag-not-ready", name = name.clone()));
+            }
+        }
+    }
+    (paths, said)
+}
+
+impl crate::glide::Card for DraggedFile {
+    fn card(
+        &self,
+        pose: crate::glide::Pose,
+        _: gpui::Point<gpui::Pixels>,
+        _: Option<gpui::Size<gpui::Pixels>>,
+    ) -> AnyElement {
+        let t = Theme::of(self.dark);
+        let taken = self.taken.borrow();
+        let (name, mime) = taken
+            .first()
+            .map(|(att, _)| (att.name.clone(), att.mime.clone()))
+            .unwrap_or_default();
+        let (glyph, tint) = reading::file_look(&name, &mime);
+        let more = taken.len().saturating_sub(1);
+        let look = div()
+            .flex()
+            .items_center()
+            .gap(dp(8.))
+            .max_w(dp(280.))
+            .pl(dp(6.))
+            .pr(dp(12.))
+            .py(dp(6.))
+            .text_size(dp(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(t.text)
+            .child(reading::file_tile(tint, 24.).child(icon(glyph, 13., gpui::white())))
+            .child(div().min_w(dp(0.)).truncate().child(name))
+            .when(more > 0, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_color(t.text3)
+                        .child(t!("reading-more-files", n = more)),
+                )
+            });
+        crate::glide::lifted(look.into_any_element(), None, 9., pose.lift, &t)
+    }
+}
+
+/// A dragged file's download: where it was saved, or why it was not, once it is done.
+#[derive(Default)]
+pub(super) struct Download {
+    done: Mutex<Option<Result<PathBuf, String>>>,
+    ready: Condvar,
+}
+
+impl Download {
+    fn finish(&self, result: Result<PathBuf, String>) {
+        *self.done.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+        self.ready.notify_all();
+    }
+
+    /// Waits as long as `most` for it to be done: `None` if it is not by then.
+    fn wait(&self, most: Duration) -> Option<Result<PathBuf, String>> {
+        let done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+        let (done, _) = self
+            .ready
+            .wait_timeout_while(done, most, |done| done.is_none())
+            .unwrap_or_else(|e| e.into_inner());
+        done.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drag_waits_for_its_download_and_no_longer() {
+        let download = Arc::new(Download::default());
+        assert_eq!(download.wait(Duration::from_millis(20)), None);
+        let done = download.clone();
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            done.finish(Ok(PathBuf::from("/tmp/Plan.pdf")));
+        });
+        assert_eq!(
+            download.wait(Duration::from_secs(5)),
+            Some(Ok(PathBuf::from("/tmp/Plan.pdf")))
+        );
+        late.join().unwrap();
+    }
+
+    #[test]
+    fn a_drag_takes_the_files_done_and_names_the_first_that_failed() {
+        let done = |result: Result<PathBuf, String>| {
+            let download = Arc::new(Download::default());
+            download.finish(result);
+            download
+        };
+        let downloads = vec![
+            (
+                "Plan.pdf".to_string(),
+                done(Ok(PathBuf::from("/tmp/Plan.pdf"))),
+            ),
+            ("lost.pdf".to_string(), done(Err("gone".into()))),
+            ("slow.zip".to_string(), Arc::new(Download::default())),
+            (
+                "photo.png".to_string(),
+                done(Ok(PathBuf::from("/tmp/photo.png"))),
+            ),
+        ];
+        let (paths, said) = wait_for(&downloads, Duration::from_millis(20));
+        assert_eq!(
+            paths,
+            [
+                PathBuf::from("/tmp/Plan.pdf"),
+                PathBuf::from("/tmp/photo.png")
+            ]
+        );
+        let said = said.expect("said");
+        assert!(said.contains("lost.pdf") && said.contains("gone"), "{said}");
+    }
+}

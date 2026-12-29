@@ -264,6 +264,18 @@ fn account_previews(root: &std::path::Path, account: &str) -> Option<std::path::
     mail::is_account_id(account).then(|| root.join(format!("account-{account}")))
 }
 
+/// The tile an attachment's icon sits on, `size` square, in its look's colours (`file_look`).
+pub(super) fn file_tile(tint: (u32, u32), size: f32) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(dp(size))
+        .rounded(dp(size * 4. / 15.))
+        .bg(gradient(135., c(tint.0, 1.), c(tint.1, 1.)))
+}
+
 /// An attachment's look by what it is: the icon on its tile and the tile's two colours
 /// (`0xRRGGBB`, top left to bottom right), from its name's extension or else its type.
 /// Red for PDFs, green for spreadsheets, blue for documents, and so on, as people expect
@@ -851,7 +863,9 @@ const CARD_FIXED: f32 = 2. + 8. + 6. + 3. * 30. + 2. * 10. + BUTTONS_GAP;
 /// The room between a message's attachment cards, across and down.
 const FILES_GAP: f32 = 10.;
 /// The padding at the sides of "+N more", after the attachments over a message's text.
-const MORE_PAD: f32 = 14.;
+pub(super) const MORE_PAD: f32 = 14.;
+/// Save all's icon (`save_all_width`).
+pub(super) const SAVE_ALL_ICON: f32 = 14.;
 
 /// An attachment's kind (its extension, in capitals, or "File") and size, as its card
 /// says them.
@@ -894,6 +908,11 @@ fn card_width(att: &mail::Attachment, width: f32, cx: &App) -> f32 {
 /// How wide "+N more" is drawn, `says` being its words: its padding and border.
 fn more_width(says: &str, cx: &App) -> f32 {
     2. * MORE_PAD + 2. + text_width_in(says, 13., crate::theme::SANS, FontWeight::MEDIUM, cx) + 1.
+}
+
+/// How wide Save all is drawn: "+N more"'s padding and border, and its icon.
+fn save_all_width(cx: &App) -> f32 {
+    more_width(&t!("reading-save-all"), cx) + SAVE_ALL_ICON + 6.
 }
 
 /// How many of the cards (their widths, in order) two lines `width` wide hold, `gap` apart
@@ -1963,11 +1982,7 @@ impl Nimbra {
                 return;
             }
             let result = within(cx.background_executor(), move || {
-                let bytes = match client {
-                    Some(client) => download_attachment(&*client, &att)?,
-                    None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
-                        .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
-                };
+                let bytes = attachment_bytes(client.as_deref(), &att)?;
                 if check && !is_what_it_says(&name, &bytes) {
                     return Err(anyhow::Error::new(NotWhatItSays));
                 }
@@ -1992,18 +2007,7 @@ impl Nimbra {
                         }
                         this.attachment_files.insert(key.clone(), path);
                         if what == Fetch::Save {
-                            // A check mark on the attachment for a moment.
-                            this.attachment_saved
-                                .insert(key.clone(), std::time::Instant::now());
-                            cx.spawn(async move |this, cx| {
-                                cx.background_executor().timer(Duration::from_secs(3)).await;
-                                this.update(cx, |this, cx| {
-                                    this.attachment_saved.remove(&key);
-                                    cx.notify();
-                                })
-                                .ok();
-                            })
-                            .detach();
+                            this.flash_saved(key.clone(), cx);
                         }
                     }
                     Err(error) if error.is::<NotWhatItSays>() => {
@@ -5705,6 +5709,11 @@ impl Nimbra {
                                 t.violet,
                             )
                             .debug_selector(move || format!("attachment-open-{}", base + i))
+                            .map(|d| {
+                                let file = (att.clone(), account.map(str::to_string));
+                                let local = crate::eml_files::is_file(&att.message_id);
+                                self.drags_out(d, local, t.dark, move |_| vec![file.clone()], cx)
+                            })
                             .flex()
                             .flex_1()
                             .min_w(dp(0.))
@@ -5727,25 +5736,15 @@ impl Nimbra {
                                         )
                                     }))
                             })
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(dp(30.))
-                                    .rounded(dp(8.))
-                                    .bg(gradient(135., c(tint.0, 1.), c(tint.1, 1.)))
-                                    .child(if opening {
-                                        crate::ui::spinning(
-                                            icon("reload", 15., gpui::white()),
-                                            Duration::from_millis(900),
-                                        )
-                                        .into_any_element()
-                                    } else {
-                                        icon(glyph, 16., gpui::white()).into_any_element()
-                                    }),
-                            )
+                            .child(file_tile(tint, 30.).child(if opening {
+                                crate::ui::spinning(
+                                    icon("reload", 15., gpui::white()),
+                                    Duration::from_millis(900),
+                                )
+                                .into_any_element()
+                            } else {
+                                icon(glyph, 16., gpui::white()).into_any_element()
+                            }))
                             .child(
                                 div()
                                     .flex_1()
@@ -5873,14 +5872,22 @@ impl Nimbra {
         let all = (self.thread_key(m), base);
         // The file chosen in Files shows, however many are above it.
         let target = attachments.iter().any(|att| self.file_target(att));
+        // Save all, after them all, with two or more.
+        let save_all = (attachments.len() > 1).then(|| save_all_width(cx));
         let shown = if above && !target && !self.all_files.contains(&all) {
             let cards: Vec<f32> = attachments
                 .iter()
                 .map(|att| card_width(att, width, cx))
                 .collect();
-            two_lines(&cards, width, FILES_GAP, |n| {
-                more_width(&t!("reading-more-files", n = n), cx)
-            })
+            let with_save: Vec<f32> = cards.iter().copied().chain(save_all).collect();
+            if two_lines(&with_save, width, FILES_GAP, |_| 0.) == with_save.len() {
+                attachments.len()
+            } else {
+                two_lines(&cards, width, FILES_GAP, |n| {
+                    more_width(&t!("reading-more-files", n = n), cx)
+                        + save_all.map_or(0., |w| FILES_GAP + w)
+                })
+            }
         } else {
             attachments.len()
         };
@@ -5893,29 +5900,35 @@ impl Nimbra {
             m.account.as_deref(),
             cx,
         );
-        Some(row.pl(dp(indent)).when(rest > 0, |d| {
-            let id = ("more-files", base);
-            d.child(
-                card(t)
-                    .id(id)
-                    .reader_stop(self.key_stop(id, cx), 8., t.violet)
-                    .role(gpui::Role::Button)
-                    .aria_label(t!("reading-more-files-a11y", n = rest))
-                    .aria_expanded(false)
-                    .flex()
-                    .items_center()
-                    .px(dp(MORE_PAD))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(t.text2)
-                    .cursor_pointer()
-                    .press(t)
-                    .child(t!("reading-more-files", n = rest))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.all_files.insert(all.clone());
-                        cx.notify();
-                    })),
-            )
-        }))
+        Some(
+            row.pl(dp(indent))
+                .when(rest > 0, |d| {
+                    let id = ("more-files", base);
+                    d.child(
+                        card(t)
+                            .id(id)
+                            .reader_stop(self.key_stop(id, cx), 8., t.violet)
+                            .role(gpui::Role::Button)
+                            .aria_label(t!("reading-more-files-a11y", n = rest))
+                            .aria_expanded(false)
+                            .flex()
+                            .items_center()
+                            .px(dp(MORE_PAD))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(t.text2)
+                            .cursor_pointer()
+                            .press(t)
+                            .child(t!("reading-more-files", n = rest))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.all_files.insert(all.clone());
+                                cx.notify();
+                            })),
+                    )
+                })
+                .when(save_all.is_some(), |d| {
+                    d.child(self.save_all_card(t, attachments, m.account.as_deref(), base, cx))
+                }),
+        )
     }
 
     /// What the conversation carries, under its subject: its labels, each with its remove
@@ -8964,6 +8977,19 @@ pub(super) fn message_window_of(window: &Window) -> Option<gpui::AnyWindowHandle
 /// PEC message and its receipts, say).
 pub(super) fn attachment_key(att: &mail::Attachment) -> (String, String) {
     (att.message_id.clone(), att.attachment_id.clone())
+}
+
+/// A file of a message: through its account (`download_attachment`), or, with none, from
+/// the email opened from a file it is in (`eml_files`).
+pub(super) fn attachment_bytes(
+    client: Option<&mail::Client>,
+    att: &mail::Attachment,
+) -> anyhow::Result<Vec<u8>> {
+    match client {
+        Some(client) => download_attachment(client, att),
+        None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
+            .ok_or_else(|| anyhow::anyhow!("the message is no longer open")),
+    }
 }
 
 /// A file of a message, found where the message is now (`download_found`).
