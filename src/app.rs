@@ -100,6 +100,8 @@ mod send_window_tests;
 use outgoing::Unreached;
 use scheduled_view::{SCHEDULED_LABEL, scheduled_row};
 
+#[path = "field_menu.rs"]
+pub(crate) mod field_menu;
 #[path = "menus.rs"]
 mod menus;
 use menus::*;
