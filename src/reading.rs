@@ -5709,7 +5709,11 @@ impl Nimbra {
                                 t.violet,
                             )
                             .debug_selector(move || format!("attachment-open-{}", base + i))
-                            .map(|d| self.drags_out(d, att, account, t.dark, cx))
+                            .map(|d| {
+                                let file = (att.clone(), account.map(str::to_string));
+                                let local = crate::eml_files::is_file(&att.message_id);
+                                self.drags_out(d, local, t.dark, move |_| vec![file.clone()], cx)
+                            })
                             .flex()
                             .flex_1()
                             .min_w(dp(0.))

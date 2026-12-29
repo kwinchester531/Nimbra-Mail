@@ -1057,6 +1057,35 @@ impl Nimbra {
         }
     }
 
+    /// The files a drag from row `k` takes, with their accounts: every picked one when it
+    /// is picked, else its own.
+    fn files_to_drag(&self, k: usize) -> Vec<(mail::Attachment, Option<String>)> {
+        let picked = self
+            .files
+            .shown
+            .get(k)
+            .is_some_and(|f| self.files.picked.contains(&f.key()));
+        self.files
+            .shown
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| {
+                if picked {
+                    self.files.picked.contains(&f.key())
+                } else {
+                    *i == k
+                }
+            })
+            .map(|(_, f)| {
+                let account = f
+                    .account
+                    .clone()
+                    .or_else(|| self.mails.get(f.row)?.account.clone());
+                (f.file.attachment.clone(), account)
+            })
+            .collect()
+    }
+
     /// Saves every picked file together (`save_together`); one saved is picked no longer,
     /// so one that fails stays picked.
     pub(super) fn save_picked(&mut self, cx: &mut Context<Self>) {
@@ -1865,6 +1894,7 @@ impl Nimbra {
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                 this.click_file(k, event.modifiers(), cx)
             }))
+            .map(|d| self.drags_out(d, false, t.dark, move |this| this.files_to_drag(k), cx))
             .child(self.file_pick_box(t, k, picked, glyph, tint, cx))
             .child(
                 div()

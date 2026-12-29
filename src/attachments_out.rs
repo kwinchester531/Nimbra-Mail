@@ -164,7 +164,7 @@ impl Nimbra {
     }
 
     /// Saves every file of a message (Save all), through `account`.
-    fn save_message_files(
+    pub(super) fn save_message_files(
         &mut self,
         attachments: &[mail::Attachment],
         account: Option<&str>,
@@ -241,69 +241,89 @@ impl Nimbra {
             }))
     }
 
-    /// Lets an attachment's card (`d`, its file part) be dragged out of the window: dropped
-    /// in a folder or on the desktop, it is saved there. It is downloaded, to a private
-    /// folder as Quick Look's copies are, from the moment the drag starts; the pointer
-    /// leaving the window waits for it a little (`DRAG_WAIT`). Where GPUI cannot hand a drag
-    /// to the system (Windows), and in the sample mail, which has no account to fetch from,
-    /// it is not dragged.
+    /// Lets an attachment (`d`, its card's file part, or a row of Files) be dragged out of
+    /// the window: dropped in a folder or on the desktop, it is saved there; dropped on a
+    /// draft, it is attached (`attach_dragged`). `files` says, as the drag starts, which
+    /// files go with their accounts: Files' picked ones go together. They are downloaded,
+    /// each to a private folder as Quick Look's copies are, from the moment the drag starts;
+    /// the pointer leaving the window waits for them a little (`DRAG_WAIT`). Where GPUI
+    /// hands no drag to the system (Windows and X11 so far), they still go to a draft. In
+    /// the sample mail, which has no account to fetch from, nothing is dragged.
     pub(super) fn drags_out(
         &self,
         d: Stateful<Div>,
-        att: &mail::Attachment,
-        account: Option<&str>,
+        local: bool,
         dark: bool,
+        files: impl Fn(&Self) -> Vec<(mail::Attachment, Option<String>)> + 'static,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let local = crate::eml_files::is_file(&att.message_id);
-        if cfg!(target_os = "windows") || (self.is_demo() && !local) {
+        if self.is_demo() && !local {
             return d;
         }
         let dragged = DraggedFile {
-            name: att.name.clone().into(),
-            mime: att.mime.clone(),
             dark,
-            file: Rc::default(),
+            taken: Rc::default(),
         };
-        let (app, got, from) = (
-            cx.entity().downgrade(),
-            att.clone(),
-            account.map(str::to_string),
-        );
-        let told = app.clone();
+        let (app, told) = (cx.entity().downgrade(), cx.entity().downgrade());
         d.on_drag(dragged, move |dragged, grab, window, cx| {
             app.update(cx, |this, cx| {
-                let download = this.download_for_drag(got.clone(), from.as_deref(), cx);
-                dragged.file.replace(download);
+                let taken: Vec<_> = files(this)
+                    .into_iter()
+                    .filter_map(|(att, account)| {
+                        let download = this.download_for_drag(&att, account.as_deref(), cx)?;
+                        Some((att, download))
+                    })
+                    .collect();
+                dragged.taken.replace(taken);
             })
             .ok();
             crate::glide::start(dragged, grab, window, cx)
         })
         .external_drag_payload(move |dragged: &DraggedFile, _, cx| {
-            let download = dragged.file.borrow().clone()?;
-            let said = match download.wait(DRAG_WAIT) {
-                Some(Ok(path)) => {
-                    return Some(gpui::ExternalDragPayload::Files(gpui::FileDragPaths::new(
-                        [(path, false)],
-                    )));
+            let (paths, said) = wait_for(&dragged.downloads(), DRAG_WAIT);
+            if let Some(said) = said {
+                told.update(cx, |this, cx| {
+                    this.say_failure(said);
+                    cx.notify();
+                })
+                .ok();
+            }
+            (!paths.is_empty()).then(|| {
+                gpui::ExternalDragPayload::Files(gpui::FileDragPaths::new(
+                    paths.into_iter().map(|path| (path, false)),
+                ))
+            })
+        })
+    }
+
+    /// Attaches dragged files to the draft open in the main window, once they are
+    /// downloaded (off the main thread).
+    pub(super) fn attach_dragged(&mut self, dragged: &DraggedFile, cx: &mut Context<Self>) {
+        crate::glide::landed();
+        let downloads = dragged.downloads();
+        cx.spawn(async move |this, cx| {
+            let (paths, said) = cx
+                .background_spawn(async move { wait_for(&downloads, ATTACH_WAIT) })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some(said) = said {
+                    this.say_failure(said);
                 }
-                Some(Err(error)) => t!("reading-download-failed", error = error),
-                None => t!("reading-drag-not-ready", name = dragged.name.to_string()),
-            };
-            told.update(cx, |this, cx| {
-                this.say_failure(said);
+                if !paths.is_empty() {
+                    this.attach_files(paths, cx);
+                }
                 cx.notify();
             })
             .ok();
-            None
         })
+        .detach();
     }
 
     /// Starts downloading `att` for a drag, into a private folder of its own; `None` when
     /// there is no account to fetch it through, which is said.
     fn download_for_drag(
         &mut self,
-        att: mail::Attachment,
+        att: &mail::Attachment,
         account: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Download>> {
@@ -319,7 +339,7 @@ impl Nimbra {
         };
         let from = account.unwrap_or(&self.account_id).to_string();
         let download = Arc::new(Download::default());
-        let done = download.clone();
+        let (done, att) = (download.clone(), att.clone());
         cx.background_spawn(async move {
             let saved = (|| {
                 let bytes = reading::attachment_bytes(client.as_deref(), &att)?;
@@ -336,15 +356,59 @@ impl Nimbra {
     }
 }
 
-/// An attachment dragged from its card (`drags_out`): its card follows the pointer in the
-/// window, and out of it the file is handed to the system.
+/// How long a drop on a draft waits for the dragged files (`attach_dragged`), off the
+/// main thread: as long as a big file takes.
+const ATTACH_WAIT: Duration = Duration::from_secs(120);
+
+/// Dragged files, each with its download.
+type Taken = Vec<(mail::Attachment, Arc<Download>)>;
+
+/// Attachments dragged (`drags_out`): their card follows the pointer in the window, and out
+/// of it the files are handed to the system.
 #[derive(Clone)]
 pub(super) struct DraggedFile {
-    name: SharedString,
-    mime: String,
     dark: bool,
-    /// Its download, once the drag has started it.
-    file: Rc<RefCell<Option<Arc<Download>>>>,
+    /// The files and their downloads, once the drag has started them.
+    taken: Rc<RefCell<Taken>>,
+}
+
+impl DraggedFile {
+    /// Its files' names and downloads, to wait for on any thread (`wait_for`).
+    fn downloads(&self) -> Vec<(String, Arc<Download>)> {
+        self.taken
+            .borrow()
+            .iter()
+            .map(|(att, download)| (att.name.clone(), download.clone()))
+            .collect()
+    }
+}
+
+/// Waits as long as `most` for every download: the files saved, and what to say of any
+/// that failed or are not done by then (the first, by name).
+fn wait_for(
+    downloads: &[(String, Arc<Download>)],
+    most: Duration,
+) -> (Vec<PathBuf>, Option<SharedString>) {
+    let until = std::time::Instant::now() + most;
+    let (mut paths, mut said) = (Vec::new(), None);
+    for (name, download) in downloads {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        match download.wait(left) {
+            Some(Ok(path)) => paths.push(path),
+            Some(Err(error)) => {
+                said.get_or_insert_with(|| {
+                    t!(
+                        "reading-download-failed",
+                        error = format!("{name}: {error}")
+                    )
+                });
+            }
+            None => {
+                said.get_or_insert_with(|| t!("reading-drag-not-ready", name = name.clone()));
+            }
+        }
+    }
+    (paths, said)
 }
 
 impl crate::glide::Card for DraggedFile {
@@ -355,12 +419,18 @@ impl crate::glide::Card for DraggedFile {
         _: Option<gpui::Size<gpui::Pixels>>,
     ) -> AnyElement {
         let t = Theme::of(self.dark);
-        let (glyph, tint) = reading::file_look(&self.name, &self.mime);
+        let taken = self.taken.borrow();
+        let (name, mime) = taken
+            .first()
+            .map(|(att, _)| (att.name.clone(), att.mime.clone()))
+            .unwrap_or_default();
+        let (glyph, tint) = reading::file_look(&name, &mime);
+        let more = taken.len().saturating_sub(1);
         let look = div()
             .flex()
             .items_center()
             .gap(dp(8.))
-            .max_w(dp(260.))
+            .max_w(dp(280.))
             .pl(dp(6.))
             .pr(dp(12.))
             .py(dp(6.))
@@ -368,7 +438,15 @@ impl crate::glide::Card for DraggedFile {
             .font_weight(FontWeight::MEDIUM)
             .text_color(t.text)
             .child(reading::file_tile(tint, 24.).child(icon(glyph, 13., gpui::white())))
-            .child(div().min_w(dp(0.)).truncate().child(self.name.clone()));
+            .child(div().min_w(dp(0.)).truncate().child(name))
+            .when(more > 0, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_color(t.text3)
+                        .child(t!("reading-more-files", n = more)),
+                )
+            });
         crate::glide::lifted(look.into_any_element(), None, 9., pose.lift, &t)
     }
 }
@@ -415,5 +493,36 @@ mod tests {
             Some(Ok(PathBuf::from("/tmp/Plan.pdf")))
         );
         late.join().unwrap();
+    }
+
+    #[test]
+    fn a_drag_takes_the_files_done_and_names_the_first_that_failed() {
+        let done = |result: Result<PathBuf, String>| {
+            let download = Arc::new(Download::default());
+            download.finish(result);
+            download
+        };
+        let downloads = vec![
+            (
+                "Plan.pdf".to_string(),
+                done(Ok(PathBuf::from("/tmp/Plan.pdf"))),
+            ),
+            ("lost.pdf".to_string(), done(Err("gone".into()))),
+            ("slow.zip".to_string(), Arc::new(Download::default())),
+            (
+                "photo.png".to_string(),
+                done(Ok(PathBuf::from("/tmp/photo.png"))),
+            ),
+        ];
+        let (paths, said) = wait_for(&downloads, Duration::from_millis(20));
+        assert_eq!(
+            paths,
+            [
+                PathBuf::from("/tmp/Plan.pdf"),
+                PathBuf::from("/tmp/photo.png")
+            ]
+        );
+        let said = said.expect("said");
+        assert!(said.contains("lost.pdf") && said.contains("gone"), "{said}");
     }
 }

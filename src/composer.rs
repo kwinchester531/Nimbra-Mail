@@ -5710,7 +5710,7 @@ impl Nimbra {
     }
 
     /// Reads picked or dropped files into the composer, within Gmail's 25 MB limit.
-    fn attach_files(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+    pub(super) fn attach_files(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
         let Some(composer) = &self.compose else {
             return;
         };
@@ -7490,6 +7490,13 @@ impl Nimbra {
                 this.attach_files(paths.paths().to_vec(), cx)
             }))
             .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| style.border_color(accent))
+            // An attachment dragged from a message or from Files is attached too.
+            .on_drop(cx.listener(|this, dragged: &super::attachments_out::DraggedFile, _, cx| {
+                this.attach_dragged(dragged, cx)
+            }))
+            .drag_over::<super::attachments_out::DraggedFile>(move |style, _, _, _| {
+                style.border_color(accent)
+            })
             .when(full, |d| d.relative().size_full())
             // Under the conversation, across the whole pane, divided from it by a line like its own.
             .when(docked, |d| {
