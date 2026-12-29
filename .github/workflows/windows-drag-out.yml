@@ -70,6 +70,9 @@ jobs:
         run: cargo clippy --all-targets --features vendored-openssl
       - name: Test
         run: cargo test --features vendored-openssl
+      - name: End-to-end drag with the real mouse
+        timeout-minutes: 10
+        run: cargo run --example drag_out_e2e --features vendored-openssl
       - name: Build
         run: cargo build --release --features vendored-openssl
         env:
