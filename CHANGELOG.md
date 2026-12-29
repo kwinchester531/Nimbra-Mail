@@ -9,6 +9,8 @@
 - **Save, copy or open a picture in an email.** Right-click it for **Save image as…**, **Copy image** and **Open image**. It is saved and opened as it was sent, in its own size and format, and copied as a PNG, which every app can paste. In the reader view, `Tab` to the picture and `↵` opens the same menu.
 - **Right-click a text field** for Cut, Copy, Paste and Select all, anywhere in the app. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Put labels and folders back in order.** Right-click one in the sidebar and choose **Reset Labels order** or **Reset Folders order** to list them by name again. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Save all of a message's attachments at once.** **Save all** comes after them when there are two or more, and **Save all attachments** is in the message's ⋯ menu. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **Drag an attachment onto a draft** to attach it, from a message or from Files. On a Mac and on Linux with Wayland, drag it out to a folder or the desktop to save it there. In Files, those you picked go together. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ### Changed
 
