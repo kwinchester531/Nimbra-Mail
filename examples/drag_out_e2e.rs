@@ -182,7 +182,7 @@ mod win {
         // The drop target: an Explorer window on a folder of its own, at the right of the
         // screen (a CI desktop is covered by its terminal).
         let folder = std::env::temp_dir().join(format!("gpui-drop-{}", std::process::id()));
-        std::fs::create_dir_all(&desktop).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
         let explorer = open_explorer(&folder);
         println!("explorer window {explorer:?} on {}", folder.display());
         let landed = folder.join(&name);
