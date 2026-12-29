@@ -7988,3 +7988,12 @@ fn a_pills_x_has_the_same_room_on_its_right_as_over_and_under_it() {
     cx.run_until_parked();
     even(cx, "recipient-0-0", "recipient-x-0-0");
 }
+
+#[test]
+fn gmail_with_all_mail_hidden_says_what_to_turn_on() {
+    let error = anyhow::Error::new(mail::AllMailHidden);
+    assert_eq!(error_text(&error), t!("errors-all-mail-hidden").to_string());
+    // What a server said on top of it stays as it is.
+    let said = error.context("Gmail said no");
+    assert_eq!(error_text(&said), "Gmail said no");
+}

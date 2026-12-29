@@ -844,6 +844,8 @@ pub(crate) fn error_text(error: &anyhow::Error) -> String {
         t!("errors-busy")
     } else if own::<mail::OtherMailbox>(error).is_some() {
         t!("errors-other-mailbox")
+    } else if own::<mail::AllMailHidden>(error).is_some() {
+        t!("errors-all-mail-hidden")
     } else if let Some(unavailable) = own::<nimbra_core::delegated::Unavailable>(error) {
         t!(
             "errors-shared-mailbox-unavailable",
