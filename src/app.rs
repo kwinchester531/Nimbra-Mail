@@ -5452,7 +5452,11 @@ impl Nimbra {
             // A note being written in the reader stays with its conversation, to go on with
             // when it is open again (`note_card.rs`).
             self.leave_note_edits();
-            self.back.push(self.selected);
+            // Only a conversation that was showing: the lit row of an idle pane is no
+            // place to go back to, and going there would read it.
+            if !self.reader_idle {
+                self.back.push(self.selected);
+            }
             self.forward.clear();
             self.selected = i;
         }
@@ -5471,15 +5475,16 @@ impl Nimbra {
         if self.close_subscriptions(cx) {
             return;
         }
-        // Skip threads that were marked done in the meantime.
+        // Skip threads that were marked done in the meantime. With none left, nothing
+        // opens: the row lit in an idle pane would be read.
         while let Some(i) = self.back.pop() {
             if !self.done[i] {
                 self.forward.push(self.selected);
                 self.selected = i;
+                self.open_selected(cx);
                 break;
             }
         }
-        self.open_selected(cx);
         cx.notify();
     }
 
@@ -5491,10 +5496,10 @@ impl Nimbra {
             if !self.done[i] {
                 self.back.push(self.selected);
                 self.selected = i;
+                self.open_selected(cx);
                 break;
             }
         }
-        self.open_selected(cx);
         cx.notify();
     }
 }
