@@ -2448,6 +2448,9 @@ pub struct Nimbra {
     /// The message list: shown or hidden, its width, and an in-progress resize
     /// (mouse x at the start, width at the start).
     list_open: bool,
+    /// No split: the mouse's back button left the open conversation for the list, so its
+    /// forward button opens it again (`mouse_forward`).
+    list_by_back: bool,
     list_width: f32,
     /// No split and row density (`list_look.rs`).
     look: crate::list_look::ListLook,
@@ -3289,6 +3292,7 @@ impl Nimbra {
             recent_moves: Vec::new(),
             dark: std::env::var("NIMBRA_THEME").as_deref() != Ok("light"),
             list_open: std::env::var("NIMBRA_LIST").as_deref() != Ok("closed"),
+            list_by_back: false,
             list_width,
             look: crate::list_look::load(),
             composer_place: crate::composer_place::load(),
@@ -5483,6 +5487,28 @@ impl Nimbra {
         cx.notify();
     }
 
+    /// The mouse's back button (and a Mac's swipe between pages): with no split, from the
+    /// open conversation to the list, as the reader's back arrow; otherwise as ⌘[.
+    fn mouse_back(&mut self, cx: &mut Context<Self>) {
+        if self.no_split() && !self.list_open && self.compose.is_none() && !self.palette {
+            self.show_list(true, cx);
+            self.list_by_back = true;
+        } else {
+            self.go_back(cx);
+        }
+    }
+
+    /// The mouse's forward button: with no split, back into the conversation the back
+    /// button left; otherwise as ⌘].
+    fn mouse_forward(&mut self, cx: &mut Context<Self>) {
+        if self.list_fills() && self.list_by_back && self.visible().contains(&self.selected) {
+            self.show_list(false, cx);
+            self.open_selected(cx);
+        } else {
+            self.go_forward(cx);
+        }
+    }
+
     fn go_forward(&mut self, cx: &mut Context<Self>) {
         if self.subscriptions.is_open() {
             return;
@@ -7378,6 +7404,14 @@ impl Nimbra {
             .when(!self.modal_open(), |d| {
                 d.on_action(cx.listener(|this, _: &Back, _, cx| this.go_back(cx)))
                     .on_action(cx.listener(|this, _: &Forward, _, cx| this.go_forward(cx)))
+                    .on_mouse_down(
+                        MouseButton::Navigate(gpui::NavigationDirection::Back),
+                        cx.listener(|this, _, _, cx| this.mouse_back(cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                        cx.listener(|this, _, _, cx| this.mouse_forward(cx)),
+                    )
             })
             .on_action(cx.listener(|this, _: &Reload, _, cx| this.reload(cx)))
             .on_action(cx.listener(|this, _: &MenuReload, _, cx| this.reload(cx)))
