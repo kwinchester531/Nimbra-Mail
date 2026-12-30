@@ -485,14 +485,16 @@ mod platform {
     use wry::{DragDropEvent, NewWindowResponse, Rect, WebView, WebViewBuilder};
 
     pub struct NativeEditor {
+        /// Files dropped on the text, taken from WebView2's own windows
+        /// (`crate::webview_drops`): wry alone missed the one the page is drawn in.
+        /// Before `view`, to be dropped first: its windows must still be there to take the
+        /// targets off them.
+        #[cfg(target_os = "windows")]
+        drops: crate::webview_drops::Drops,
         view: WebView,
         /// The window's scale (`set_scale`): Windows gives a drop's place in pixels.
         #[cfg(target_os = "windows")]
         scale: std::cell::Cell<f32>,
-        /// Files dropped on the text, taken from WebView2's own windows
-        /// (`crate::webview_drops`): wry alone missed the one the page is drawn in.
-        #[cfg(target_os = "windows")]
-        drops: crate::webview_drops::Drops,
         /// The page's zoom (`set_zoom`).
         zoom: std::cell::Cell<f32>,
         /// The part of the window it may show in, top to bottom (`set_clip`).
