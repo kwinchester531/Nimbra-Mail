@@ -5456,7 +5456,11 @@ impl Nimbra {
             // A note being written in the reader stays with its conversation, to go on with
             // when it is open again (`note_card.rs`).
             self.leave_note_edits();
-            self.back.push(self.selected);
+            // Only a conversation that was showing: the lit row of an idle pane is no
+            // place to go back to, and going there would read it.
+            if !self.reader_idle {
+                self.back.push(self.selected);
+            }
             self.forward.clear();
             self.selected = i;
         }

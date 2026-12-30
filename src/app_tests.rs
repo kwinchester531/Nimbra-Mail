@@ -4967,6 +4967,18 @@ fn the_mouses_back_and_forward_buttons_go_back_and_forward() {
         nimbra.read_with(cx, |n, _| n.reader_waits()),
         "nothing opened"
     );
+    // A row opened from the idle pane: the row lit before it is not gone back to.
+    let row = nimbra.update(cx, |n, cx| {
+        let row = n.visible()[3];
+        n.click_row(row, gpui::Modifiers::none(), 1, cx);
+        row
+    });
+    cx.simulate_keystrokes("escape");
+    press(cx, true);
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.reader_waits(), "nothing opened");
+        assert_eq!(n.selected, row);
+    });
     // Beside the list: as ⌘[ and ⌘].
     cx.simulate_keystrokes("j");
     let first = nimbra.read_with(cx, |n, _| n.selected);
