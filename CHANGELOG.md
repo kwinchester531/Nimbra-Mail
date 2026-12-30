@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **Back and forward open only conversations you had open.** With nothing open, they could go to the row lit in the list and mark it as read. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Black text pasted on a dark theme is readable.** Text copied from a web page, a document or an email kept its black or dark grey, which barely showed while you wrote, sometimes in a white box. It now shows in your theme's text color. The email is still sent with the text's own color.
 
 - **Long color names stay inside their buttons** in Settings › Appearance › Colors, in Czech and other languages. A name that doesn't fit now ends in "…". Thanks, [jvaclavovic](https://github.com/jvaclavovic), for the report.

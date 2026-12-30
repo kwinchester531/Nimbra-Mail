@@ -5485,7 +5485,9 @@ impl Nimbra {
         // opens: the row lit in an idle pane would be read.
         while let Some(i) = self.back.pop() {
             if !self.done[i] {
-                self.forward.push(self.selected);
+                if !self.reader_idle {
+                    self.forward.push(self.selected);
+                }
                 self.selected = i;
                 self.open_selected(cx);
                 break;
@@ -5500,7 +5502,9 @@ impl Nimbra {
         }
         while let Some(i) = self.forward.pop() {
             if !self.done[i] {
-                self.back.push(self.selected);
+                if !self.reader_idle {
+                    self.back.push(self.selected);
+                }
                 self.selected = i;
                 self.open_selected(cx);
                 break;

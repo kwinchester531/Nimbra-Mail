@@ -4965,6 +4965,26 @@ fn back_does_not_go_to_the_row_lit_in_an_idle_pane() {
     });
 }
 
+/// Back from an idle pane opens the conversation before; forward from there has nowhere to
+/// go, as the row that was lit was never open.
+#[test]
+fn forward_does_not_go_to_the_row_lit_in_an_idle_pane() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, nimbra, cx) = open(&mut app);
+    cx.simulate_keystrokes("j");
+    cx.simulate_keystrokes("j");
+    let shown = nimbra.update(cx, |n, _| {
+        assert!(n.can_go_back());
+        n.reader_idle = true;
+        n.selected
+    });
+    cx.dispatch_action(Back);
+    nimbra.read_with(cx, |n, _| {
+        assert_ne!(n.selected, shown);
+        assert!(!n.can_go_forward(), "the lit row was not open");
+    });
+}
+
 #[test]
 fn space_with_nothing_open_and_nothing_unread_does_nothing() {
     let mut app = gpui::TestAppContext::single();
