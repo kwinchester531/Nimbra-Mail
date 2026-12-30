@@ -126,16 +126,21 @@ fn too_large() -> String {
 /// Nimbra's script in every page, before the mail: up and down scrolling goes to the app
 /// (the email is as tall as its page, so it has nothing to scroll), sideways scrolling stays
 /// with the email. Only says how far; the app checks what it is told (`wheel`). And a press
-/// of the main button (`PRESS`), which the view tells of only when it takes the keyboard.
+/// of the main button (`PRESS`), which the view tells of only when it takes the keyboard,
+/// and of the mouse's back and forward buttons (`BACK`, `FORWARD`), which are the app's.
 const PAGE_SCRIPT: &str = "(()=>{'use strict';const v=window.chrome&&window.chrome.webview;\
 if(!v)return;const post=v.postMessage.bind(v);\
 window.addEventListener('wheel',(e)=>{if(Math.abs(e.deltaY)<Math.abs(e.deltaX))return;\
 e.preventDefault();post('wheel '+e.deltaY+' '+e.deltaMode);},{capture:true,passive:false});\
-window.addEventListener('mousedown',(e)=>{if(e.button===0)post('press');},\
+window.addEventListener('mousedown',(e)=>{if(e.button===0)post('press');\
+else if(e.button===3)post('back');else if(e.button===4)post('forward');},\
 {capture:true,passive:true});})();";
 
 /// What `PAGE_SCRIPT` says of a press.
 const PRESS: &str = "press";
+/// What `PAGE_SCRIPT` says of the mouse's back and forward buttons.
+const BACK: &str = "back";
+const FORWARD: &str = "forward";
 
 /// A scroll the page hands over (`PAGE_SCRIPT`) as wheel units, Windows' 120 a notch, as
 /// the system sent it: WebView2 makes a notch `lines` × 100/3 CSS pixels at zoom 1. Up is
@@ -324,6 +329,8 @@ impl HtmlView {
                 move |request| {
                     if request.body() == PRESS {
                         pressed();
+                    } else if request.body() == BACK || request.body() == FORWARD {
+                        navigate(request.body() == BACK, host.get());
                     } else {
                         wheel(request.body(), zoom.get(), host.get());
                     }
@@ -833,6 +840,34 @@ fn wheel(message: &str, zoom: f32, host: HWND) {
         let lparam =
             LPARAM(((u32::from(point.y as u16) << 16) | u32::from(point.x as u16)) as isize);
         let _ = PostMessageW(Some(host), WM_MOUSEWHEEL, wparam, lparam);
+    }
+}
+
+/// The mouse's back (or forward) button pressed over the page (`PAGE_SCRIPT`), handed to
+/// the app's window `host` as pressed there, so it goes back as anywhere else in the app.
+fn navigate(back: bool, host: HWND) {
+    use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
+    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, PostMessageW, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
+    };
+    if host.is_invalid() {
+        return;
+    }
+    let mut point = POINT::default();
+    // SAFETY: plain system calls into locals; `host` is the app's window.
+    unsafe {
+        if GetCursorPos(&mut point).is_err() || !ScreenToClient(host, &mut point).as_bool() {
+            return;
+        }
+        let button = if back { XBUTTON1 } else { XBUTTON2 };
+        let wparam = WPARAM(usize::from(button) << 16);
+        // Client coordinates, each in 16 bits.
+        let lparam =
+            LPARAM(((u32::from(point.y as u16) << 16) | u32::from(point.x as u16)) as isize);
+        for message in [WM_XBUTTONDOWN, WM_XBUTTONUP] {
+            let _ = PostMessageW(Some(host), message, wparam, lparam);
+        }
     }
 }
 
