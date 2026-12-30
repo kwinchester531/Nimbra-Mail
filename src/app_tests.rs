@@ -4960,6 +4960,13 @@ fn the_mouses_back_and_forward_buttons_go_back_and_forward() {
         cx.simulate_mouse_down(at, button, gpui::Modifiers::none());
         cx.simulate_mouse_up(at, button, gpui::Modifiers::none());
     };
+    // Nothing open and nowhere to go: nothing opens, so nothing is read.
+    press(cx, true);
+    press(cx, false);
+    assert!(
+        nimbra.read_with(cx, |n, _| n.reader_waits()),
+        "nothing opened"
+    );
     // Beside the list: as ⌘[ and ⌘].
     cx.simulate_keystrokes("j");
     let first = nimbra.read_with(cx, |n, _| n.selected);

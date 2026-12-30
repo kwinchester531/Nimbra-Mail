@@ -5488,23 +5488,24 @@ impl Nimbra {
     }
 
     /// The mouse's back button (and a Mac's swipe between pages): with no split, from the
-    /// open conversation to the list, as the reader's back arrow; otherwise as ⌘[.
+    /// open conversation to the list, as the reader's back arrow; otherwise as the toolbar's
+    /// back arrow, and nothing when it is dimmed (never opening the top conversation).
     fn mouse_back(&mut self, cx: &mut Context<Self>) {
         if self.no_split() && !self.list_open && self.compose.is_none() && !self.palette {
             self.show_list(true, cx);
             self.list_by_back = true;
-        } else {
+        } else if self.can_go_back() {
             self.go_back(cx);
         }
     }
 
     /// The mouse's forward button: with no split, back into the conversation the back
-    /// button left; otherwise as ⌘].
+    /// button left; otherwise as the toolbar's forward arrow, when it is not dimmed.
     fn mouse_forward(&mut self, cx: &mut Context<Self>) {
         if self.list_fills() && self.list_by_back && self.visible().contains(&self.selected) {
             self.show_list(false, cx);
             self.open_selected(cx);
-        } else {
+        } else if self.can_go_forward() {
             self.go_forward(cx);
         }
     }
