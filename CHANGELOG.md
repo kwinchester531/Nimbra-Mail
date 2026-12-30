@@ -15,9 +15,9 @@
 ### Fixed
 
 - **A deleted label no longer stops new mail.** If a label you had opened in Nimbra was deleted somewhere else, the account could stop checking for new mail when Nimbra had to list its mail again. It now leaves that label out and goes on.
+- **The label you chose for Archive is no longer listed under All inboxes.** Its mail is in Archive, as when one account is open. It still shows when it is also another account's own label. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Back and forward open only conversations you had open.** With nothing open, they could go to the row lit in the list and mark it as read. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **Black text pasted on a dark theme is readable.** Text copied from a web page, a document or an email kept its black or dark grey, which barely showed while you wrote, sometimes in a white box. It now shows in your theme's text color. The email is still sent with the text's own color.
-
 - **`⇧V` works in a conversation's own window.** It switches that window between the reader view and the original formatting, and leaves the main window as it is. A new window opens in the view you were reading in. Thanks, [LiukerSun](https://github.com/LiukerSun).
 - **Long color names stay inside their buttons** in Settings › Appearance › Colors, in Czech and other languages. A name that doesn't fit now ends in "…". Thanks, [jvaclavovic](https://github.com/jvaclavovic), for the report.
 - **On Windows, a formatted email scrolls together with its header.** The email ran ahead of the lines around it while you scrolled, long newsletters too. Thanks, [LiukerSun](https://github.com/LiukerSun).
