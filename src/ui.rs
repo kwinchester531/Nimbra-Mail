@@ -832,6 +832,9 @@ pub fn title_band() -> Option<Div> {
                     BAND_HELD.set(true);
                 }
             })
+            // Only a click: a later press elsewhere, dragged up into the strip (to select
+            // text, say), moves nothing.
+            .capture_any_mouse_up(|_, _, _| BAND_HELD.set(false))
             .on_mouse_move(|event, window, _| {
                 if BAND_HELD.replace(false) && event.pressed_button == Some(gpui::MouseButton::Left)
                 {

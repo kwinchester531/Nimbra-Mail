@@ -1,6 +1,7 @@
 //! The reading pane: a thread and its messages, their headers and attachments, the original
 //! HTML view beside the native one, printing and unsubscribing.
 
+use super::attachment_picks::MessageFiles;
 use super::mailbox::BodyFailure;
 use super::reader_keys::AsStop;
 use super::selection::BLOCK_IDS;
@@ -982,6 +983,40 @@ fn card_width(att: &mail::Attachment, width: f32, cx: &App) -> f32 {
     );
     // A point to spare, so rounding never moves a card to another line.
     (CARD_FIXED + name.max(about)).min(width.min(CARD_MAX)) + 1.
+}
+
+/// The outline and tint of the file chosen in Files, over its card's border and under what
+/// the card holds: they fade out once seen.
+fn file_flash(t: &Theme, att: &mail::Attachment) -> impl IntoElement {
+    // How long it shows, and the part of that before it fades.
+    const SHOWN: Duration = Duration::from_millis(2000);
+    const FULL: f32 = 0.6;
+    div()
+        .absolute()
+        .inset(px(-1.))
+        .rounded(dp(12.))
+        .border_1()
+        .border_color(t.violet)
+        .bg(t.selected)
+        .with_animation(
+            // Its own for each file, so another one chosen flashes too.
+            SharedString::from(format!("file-flash-{}-{}", att.message_id, att.name)),
+            gpui::Animation::new(SHOWN),
+            |d, delta| d.opacity(1. - ((delta - FULL) / (1. - FULL)).max(0.)),
+        )
+}
+
+/// The look of Save all and Select all, after a message's attachments: as tall as the cards,
+/// also on a line of their own (their tile, padding and border).
+pub(super) fn files_button(t: &Theme) -> Div {
+    card(t)
+        .flex()
+        .items_center()
+        .gap(dp(6.))
+        .px(dp(MORE_PAD))
+        .min_h(dp(30. + 12. + 2.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(t.text2)
 }
 
 /// How wide "+N more" is drawn, `says` being its words: its padding and border.
@@ -5707,16 +5742,18 @@ impl Nimbra {
     }
 
     /// A message's attachments, each with Quick Look and Save, in a row `width` wide (each
-    /// name is cut to fit its card).
-    pub(super) fn attachment_row(
+    /// name is cut to fit its card): the first `shown` of them.
+    fn attachment_row(
         &self,
         t: &Theme,
-        attachments: &[mail::Attachment],
-        base: usize,
+        of: &MessageFiles,
+        shown: usize,
         width: f32,
-        account: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let (attachments, base) = (&of.files[..shown], of.base);
+        let account = of.account.as_deref();
+        let all_picked = self.picked_attachments(of);
         // The room for a name: the card's widest, or the row's width when that is less,
         // less the card's fixed parts.
         let name_room = width.min(CARD_MAX) - CARD_FIXED;
@@ -5752,13 +5789,17 @@ impl Nimbra {
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                // The file chosen in Files: outlined, and brought into view once.
+                // The file chosen in Files: brought into view once, and outlined for a moment
+                // among others (for good, it looked picked).
                 let target = self.file_target(att);
+                let picked = all_picked.contains(&i);
                 card(t)
                     .id(("attachment", base + i))
+                    .group("attachment")
+                    .when(picked, |d| d.bg(t.selected).border_color(t.violet))
                     .when(target, |d| {
                         d.relative()
-                            .border_color(t.violet)
+                            .when(of.many(), |d| d.child(file_flash(t, att)))
                             .when(self.found_scroll.get(), |d| d.child(self.found_mark(0.)))
                     })
                     .role(gpui::Role::ListItem)
@@ -5788,9 +5829,10 @@ impl Nimbra {
                             )
                             .debug_selector(move || format!("attachment-open-{}", base + i))
                             .map(|d| {
-                                let file = (att.clone(), account.map(str::to_string));
+                                let of = of.clone();
                                 let local = crate::eml_files::is_file(&att.message_id);
-                                self.drags_out(d, local, t.dark, move |_| vec![file.clone()], cx)
+                                let files = move |this: &Self| this.attachments_to_drag(&of, i);
+                                self.drags_out(d, local, t.dark, files, cx)
                             })
                             .flex()
                             .flex_1()
@@ -5804,25 +5846,44 @@ impl Nimbra {
                                     .aria_label(att.name.clone())
                                     .cursor_pointer()
                                     .hover(move |s| s.text_color(accent))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.fetch_attachment(
-                                            open.clone(),
-                                            open_from.as_deref(),
-                                            Fetch::Open,
-                                            message_window_of(window),
-                                            cx,
-                                        )
-                                    }))
                             })
-                            .child(file_tile(tint, 30.).child(if opening {
-                                crate::ui::spinning(
-                                    icon("reload", 15., gpui::white()),
-                                    Duration::from_millis(900),
-                                )
-                                .into_any_element()
-                            } else {
-                                icon(glyph, 16., gpui::white()).into_any_element()
-                            }))
+                            // ⌘ (Ctrl) or Shift picks it, as in Files.
+                            .when(opens || of.many(), |d| {
+                                let of = of.clone();
+                                d.on_click(cx.listener(
+                                    move |this, event: &gpui::ClickEvent, window, cx| {
+                                        let keys = event.modifiers();
+                                        if of.many() && (keys.secondary(cx) || keys.shift) {
+                                            this.pick_attachment(&of, i, keys.shift, cx);
+                                        } else if opens {
+                                            this.fetch_attachment(
+                                                open.clone(),
+                                                open_from.as_deref(),
+                                                Fetch::Open,
+                                                message_window_of(window),
+                                                cx,
+                                            )
+                                        }
+                                    },
+                                ))
+                            })
+                            .child({
+                                let tile = file_tile(tint, 30.).child(if opening {
+                                    crate::ui::spinning(
+                                        icon("reload", 15., gpui::white()),
+                                        Duration::from_millis(900),
+                                    )
+                                    .into_any_element()
+                                } else {
+                                    icon(glyph, 16., gpui::white()).into_any_element()
+                                });
+                                if of.many() {
+                                    self.attachment_pick_box(t, of, i, picked, tile, cx)
+                                        .into_any_element()
+                                } else {
+                                    tile.into_any_element()
+                                }
+                            })
                             .child(
                                 div()
                                     .flex_1()
@@ -5970,14 +6031,14 @@ impl Nimbra {
             attachments.len()
         };
         let rest = attachments.len() - shown;
-        let row = self.attachment_row(
-            t,
-            &attachments[..shown],
+        let of = MessageFiles {
+            thread: all.0.clone(),
             base,
-            width,
-            m.account.as_deref(),
-            cx,
-        );
+            account: m.account.clone(),
+            files: attachments.into(),
+        };
+        let picking = !self.picked_attachments(&of).is_empty();
+        let row = self.attachment_row(t, &of, shown, width, cx);
         Some(
             row.pl(dp(indent))
                 .when(rest > 0, |d| {
@@ -6004,8 +6065,9 @@ impl Nimbra {
                     )
                 })
                 .when(save_all.is_some(), |d| {
-                    d.child(self.save_all_card(t, attachments, m.account.as_deref(), base, cx))
-                }),
+                    d.child(self.save_all_card(t, &of, cx))
+                })
+                .when(picking, |d| d.child(self.pick_all_card(t, &of, cx))),
         )
     }
 
@@ -6236,6 +6298,10 @@ impl Nimbra {
                                     // And as it is shown while it is read again.
                                     if let Some(held) = &mut this.held {
                                         held.show_aside(!showing);
+                                    }
+                                    // Out of sight, none of their files stays picked.
+                                    if showing {
+                                        this.picked_attachments.remove(&shows);
                                     }
                                     cx.notify();
                                 },
@@ -7306,14 +7372,25 @@ impl Nimbra {
 
     /// Opens or folds message `k` of a conversation: `earlier[k]` of the thread's copy a
     /// message window reads first (the open mailbox's, else a cached list's), or when the
-    /// app has none, its window's own (`opened_elsewhere`).
-    fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
+    /// app has none, its window's own (`opened_elsewhere`). Folded, its files are picked no
+    /// longer.
+    pub(super) fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
         let Some(m) = self.copies_of(target).next() else {
+            if !open {
+                self.picked_attachments.remove(target);
+            }
             self.opened_elsewhere.insert((target.clone(), k), open);
             return;
         };
+        let mut folding = None;
         if let Some(e) = m.earlier.get_mut(k) {
             e.expanded = open;
+            if !open {
+                folding = (e.header.attachments.first()).map(|att| att.message_id.clone());
+            }
+        }
+        if let Some(message) = folding {
+            self.unpick_folded(target, &message);
         }
         // And as it is shown while it is read again.
         if let Some(mut held) = self.held.take() {
@@ -7339,9 +7416,10 @@ impl Nimbra {
     }
 
     /// Puts a conversation back as it first shows, for when it is opened again: its earlier
-    /// messages folded (the unread ones came open) and its middle hidden.
+    /// messages folded (the unread ones came open), its middle hidden and no file picked.
     pub(super) fn first_look(&mut self, thread: &ThreadKey) {
         self.revealed.remove(thread);
+        self.picked_attachments.remove(thread);
         for m in self.copies_of(thread) {
             m.show_aside(false);
             if m.earlier.iter().any(|e| e.expanded) {
