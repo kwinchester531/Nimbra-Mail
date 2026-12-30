@@ -1372,6 +1372,30 @@ mod tests {
             labels(View::Label(1)),
             [View::Label(0), View::Label(1), View::Label(2)]
         );
+        // Opened under All inboxes, from its chip or the search panel.
+        assert_eq!(
+            labels(View::every(View::Label(1))),
+            [View::Label(0), View::Label(1), View::Label(2)]
+        );
+        assert_eq!(labels(View::ALL_INBOXES), [View::Label(0), View::Label(2)]);
+    }
+
+    #[test]
+    fn labels_under_the_one_chosen_for_done_stay_listed_by_their_whole_names() {
+        let two = ids(2);
+        let names = ["Google Archive", "Google Archive/2025", "Work"].map(String::from);
+        // Done lists the chosen label's mail alone: this row is the way to the others'.
+        for mailbox in [View::Inbox, View::ALL_INBOXES] {
+            let bar = Sidebar {
+                archive_labels: vec![0],
+                label_names: names.to_vec(),
+                ..sidebar(&two, &[], mailbox)
+            };
+            let tree = bar.label_tree();
+            let shown: Vec<(usize, &str)> =
+                tree.iter().map(|l| (l.depth, l.name.as_str())).collect();
+            assert_eq!(shown, [(0, "Google Archive/2025"), (0, "Work")]);
+        }
     }
 
     #[test]
