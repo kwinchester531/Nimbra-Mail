@@ -117,7 +117,12 @@ impl MessageWindow {
         // A note being written here goes on in the main window's reader (`note_card.rs`).
         cx.on_release(|this, cx| {
             let place = this.place();
-            this.owner.update(cx, |n, cx| n.leave_note_in(&place, cx));
+            let mail = this.mail(cx);
+            this.owner.update(cx, |n, cx| {
+                n.leave_note_in(&place, cx);
+                let thread = n.thread_key(&mail);
+                n.leave_picks_in(&thread);
+            });
         })
         .detach();
         MessageWindow {
@@ -1239,12 +1244,14 @@ impl Render for MessageWindow {
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
                 let (here, place) = (window.window_handle(), this.place());
                 let stops = this.stops.clone();
+                let mail = this.mail(cx);
                 this.owner.update(cx, |n, cx| {
+                    let thread = n.thread_key(&mail);
                     if n.raw_source_in(here) {
                         n.close_raw_source(cx);
                     } else if n.note_has_keys(&place, &stops, window, cx) {
                         n.close_note(&place, cx);
-                    } else {
+                    } else if !n.clear_picked_attachments(&thread, cx) {
                         // The notice over this window (`menus::notices`).
                         n.dismiss_window_notice(here, cx);
                     }

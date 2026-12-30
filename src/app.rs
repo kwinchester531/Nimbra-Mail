@@ -84,6 +84,8 @@ mod local_drafts;
 #[path = "outgoing.rs"]
 mod outgoing;
 
+#[path = "attachment_picks.rs"]
+mod attachment_picks;
 #[path = "attachments_out.rs"]
 mod attachments_out;
 #[path = "files_view.rs"]
@@ -252,6 +254,9 @@ mod account_switch_tests;
 #[cfg(test)]
 #[path = "app_tests.rs"]
 mod app_tests;
+#[cfg(test)]
+#[path = "attachment_picks_tests.rs"]
+mod attachment_picks_tests;
 #[cfg(test)]
 #[path = "bulk_tests.rs"]
 mod bulk_tests;
@@ -1490,6 +1495,8 @@ pub struct Nimbra {
     /// Messages whose attachments over their text all show (`reading::message_files`), by
     /// thread and the message's row base.
     all_files: std::collections::HashSet<(ThreadKey, usize)>,
+    /// Attachments picked to drag or save together, by conversation.
+    picked_attachments: HashMap<ThreadKey, Vec<attachment_picks::PickedAttachments>>,
     /// The conversation open in the reader, put back as it first shows once another is
     /// (`first_look`).
     opened: Option<ThreadKey>,
@@ -3184,6 +3191,7 @@ impl Nimbra {
             opened_elsewhere: HashMap::new(),
             revealed: Default::default(),
             all_files: Default::default(),
+            picked_attachments: Default::default(),
             opened: None,
             display: None,
             pending: Default::default(),
@@ -7494,6 +7502,7 @@ impl Nimbra {
                     this.dismiss_rule_sheet(cx);
                 } else if this.dismiss_notice(cx) {
                     // The notice at the bottom, before the panes (`menus::notices`).
+                } else if this.escape_picked_attachments(cx) {
                 } else if this.stops_here().has_focus(window) {
                     // On a stop in the open conversation: the keys go back to the list.
                     window.focus(&this.focus, cx);
