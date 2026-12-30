@@ -132,11 +132,11 @@ impl Nimbra {
         &mut all[i]
     }
 
-    /// Lets go of what is picked of a message (`None`: of any) of a conversation as it
-    /// folds: files out of sight would go along with a drag.
-    pub(super) fn unpick_folded(&mut self, thread: &ThreadKey, message: Option<&str>) {
+    /// Lets go of what is picked of a message of a conversation as it folds: files out of
+    /// sight would go along with a drag.
+    pub(super) fn unpick_folded(&mut self, thread: &ThreadKey, message: &str) {
         if let Some(all) = self.picked_attachments.get_mut(thread) {
-            all.retain(|p| message.is_some_and(|m| p.of.message() != m));
+            all.retain(|p| p.of.message() != message);
         }
     }
 

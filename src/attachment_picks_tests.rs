@@ -162,15 +162,22 @@ fn all_are_picked_at_once_and_let_go_with_the_conversation() {
     assert_eq!(picked(&nimbra, &of, cx).len(), 11);
     assert_eq!(dragged(&nimbra, &other, 2, cx).len(), 12);
     // Folded, a message's are let go: nothing out of sight is dragged.
-    nimbra.update(cx, |n, _| n.unpick_folded(&of.thread, Some("m1")));
-    assert!(picked(&nimbra, &of, cx).is_empty());
-    assert_eq!(dragged(&nimbra, &other, 2, cx), ["IMG_2.jpeg"]);
+    nimbra.update(cx, |n, _| n.set_open(&of.thread, 0, false));
+    assert!(picked(&nimbra, &other, cx).is_empty());
+    assert_eq!(dragged(&nimbra, &of, 1, cx).len(), 11);
+    // One without files takes no other message's with it.
+    nimbra.update(cx, |n, _| {
+        let row = n.selected;
+        n.mails[row].earlier[0].header.attachments.clear();
+        n.set_open(&of.thread, 0, false)
+    });
+    assert_eq!(picked(&nimbra, &of, cx).len(), 11);
 
     // A window of its own closing leaves them while the main window shows them.
     nimbra.update(cx, |n, _| n.leave_picks_in(&other.thread));
-    assert_eq!(picked(&nimbra, &other, cx), [2]);
+    assert_eq!(picked(&nimbra, &of, cx).len(), 11);
 
     cx.simulate_keystrokes("j");
     cx.run_until_parked();
-    assert!(picked(&nimbra, &other, cx).is_empty());
+    assert!(picked(&nimbra, &of, cx).is_empty());
 }

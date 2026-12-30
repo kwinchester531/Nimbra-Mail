@@ -6299,6 +6299,10 @@ impl Nimbra {
                                     if let Some(held) = &mut this.held {
                                         held.show_aside(!showing);
                                     }
+                                    // Out of sight, none of their files stays picked.
+                                    if showing {
+                                        this.picked_attachments.remove(&shows);
+                                    }
                                     cx.notify();
                                 },
                             )),
@@ -7348,13 +7352,6 @@ impl Nimbra {
             return;
         }
         self.set_open(target, k, !folded);
-        if folded {
-            let folding = self.copies_of(target).next().and_then(|m| {
-                let files = &m.earlier.get(k)?.header.attachments;
-                Some(files.first()?.message_id.clone())
-            });
-            self.unpick_folded(target, folding.as_deref());
-        }
         if folded || !animate {
             self.folds.borrow_mut().remove(&key);
         } else {
@@ -7375,14 +7372,25 @@ impl Nimbra {
 
     /// Opens or folds message `k` of a conversation: `earlier[k]` of the thread's copy a
     /// message window reads first (the open mailbox's, else a cached list's), or when the
-    /// app has none, its window's own (`opened_elsewhere`).
-    fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
+    /// app has none, its window's own (`opened_elsewhere`). Folded, its files are picked no
+    /// longer.
+    pub(super) fn set_open(&mut self, target: &ThreadKey, k: usize, open: bool) {
         let Some(m) = self.copies_of(target).next() else {
+            if !open {
+                self.picked_attachments.remove(target);
+            }
             self.opened_elsewhere.insert((target.clone(), k), open);
             return;
         };
+        let mut folding = None;
         if let Some(e) = m.earlier.get_mut(k) {
             e.expanded = open;
+            if !open {
+                folding = (e.header.attachments.first()).map(|att| att.message_id.clone());
+            }
+        }
+        if let Some(message) = folding {
+            self.unpick_folded(target, &message);
         }
         // And as it is shown while it is read again.
         if let Some(mut held) = self.held.take() {
