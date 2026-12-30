@@ -489,6 +489,10 @@ mod platform {
         /// The window's scale (`set_scale`): Windows gives a drop's place in pixels.
         #[cfg(target_os = "windows")]
         scale: std::cell::Cell<f32>,
+        /// Files dropped on the text, taken from WebView2's own windows
+        /// (`crate::webview_drops`): wry alone missed the one the page is drawn in.
+        #[cfg(target_os = "windows")]
+        drops: crate::webview_drops::Drops,
         /// The page's zoom (`set_zoom`).
         zoom: std::cell::Cell<f32>,
         /// The part of the window it may show in, top to bottom (`set_clip`).
@@ -507,6 +511,8 @@ mod platform {
         pub fn new(window: &gpui::Window, events: UnboundedSender<EditorEvent>) -> Option<Self> {
             let nonce = nonce()?;
             let drops = events.clone();
+            #[cfg(target_os = "windows")]
+            let dropped = events.clone();
             // WebView2 starts the page as a data: URL, not about:blank: that first one only.
             #[cfg(target_os = "windows")]
             let first = std::sync::atomic::AtomicBool::new(true);
@@ -574,10 +580,22 @@ mod platform {
                 // SAFETY: as above.
                 unsafe { crate::appkit::name_for_a11y(webview, "editor") }
             };
+            #[cfg(target_os = "windows")]
+            let drops = {
+                use wry::WebViewExtWindows as _;
+                crate::webview_drops::Drops::new(
+                    windows::Win32::Foundation::HWND(view.hwnd().0),
+                    std::rc::Rc::new(move |paths, at| {
+                        let _ = dropped.unbounded_send(EditorEvent::Dropped { paths, at });
+                    }),
+                )
+            };
             Some(Self {
                 #[cfg(target_os = "macos")]
                 a11y_id,
                 view,
+                #[cfg(target_os = "windows")]
+                drops,
                 #[cfg(target_os = "windows")]
                 scale: std::cell::Cell::new(1.),
                 zoom: std::cell::Cell::new(1.),
@@ -858,6 +876,11 @@ mod platform {
         pub fn set_visible(&self, visible: bool) {
             self.shown.set(visible);
             let _ = self.view.set_visible(visible && !self.cut.get());
+            // By now WebView2 has made the window its page is drawn in.
+            #[cfg(target_os = "windows")]
+            if visible {
+                self.drops.take();
+            }
         }
 
         /// See-through (`false`) or not: the view stays on screen and keeps running (a
