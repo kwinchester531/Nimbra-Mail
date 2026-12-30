@@ -5004,8 +5004,10 @@ fn the_mouses_back_and_forward_buttons_go_back_and_forward() {
         assert!(!n.list_fills(), "the conversation again");
         assert_eq!(n.selected, next);
     });
-    // Forward from a list the back button did not leave opens nothing.
+    // On the list, Back goes nowhere, and Forward only into what Back left.
     press(cx, true);
+    press(cx, true);
+    nimbra.read_with(cx, |n, _| assert!(n.list_fills() && n.selected == next));
     nimbra.update(cx, |n, cx| n.show_list(true, cx));
     press(cx, false);
     assert!(nimbra.read_with(cx, |n, _| n.list_fills()));
