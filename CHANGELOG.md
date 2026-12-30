@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### New
+
+- **Go back and forward with your mouse's side buttons**, through the conversations you had open. With **No split**, back goes to the list and forward opens the conversation again. Thanks, [kwinchester531](https://github.com/kwinchester531).
+
 ### Changed
 
 - **Unread stays open when nothing is unread.** Clearing your last unread email no longer jumps back to All, where the next key could act on an email you had already read. The list says nothing is unread, with nothing selected, and new mail shows there as it comes. You can pick Unread at any time. Thanks, [kzssc](https://github.com/kzssc) and [tomav](https://github.com/tomav), for the idea.

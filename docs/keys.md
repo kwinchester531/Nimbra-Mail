@@ -28,7 +28,7 @@ On a keyboard without `⌘`, most `⌘` keys also work with `⌃` (`⌃Z`, `⌃F
 | `G` then `I` `S` `B` `T` `D` `A` | Go to Inbox, Starred, Snoozed, Sent, Drafts, All Mail |
 | `G` then `L` | Go to Scheduled (while something is scheduled to send) |
 | `⌘1` … `⌘9` | All inboxes, then each account (with one account, `⌘1` is the Inbox) |
-| `⌘[` / `⌘]` | Back / forward through opened threads |
+| `⌘[` / `⌘]` | Back / forward through opened threads, as the mouse's side buttons do |
 
 ## Triage
 
