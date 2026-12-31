@@ -1524,8 +1524,8 @@ impl Nimbra {
             width
                 - LIST_LEFT
                 - LIST_RIGHT
-                - 3. * ROW_PAD
-                - text.avatar
+                - 2. * ROW_PAD
+                - text.picture_room()
                 - 8.
                 - text_width_in(
                     &sender,
@@ -1701,14 +1701,16 @@ impl Nimbra {
             })
             // In the middle of the sender's line and the subject's beside it, also when the
             // start of the email has a line of its own under them.
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(dp(text.beside()))
-                    .child(self.pick_box(t, i, picked, text.avatar, ring, cx)),
-            )
+            .when(text.pictures, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(dp(text.beside()))
+                        .child(self.pick_box(t, i, picked, text.avatar, ring, cx)),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -2952,6 +2954,7 @@ impl Nimbra {
             .with_own_lines(self.settings.subject_own_line)
             .with_two_line_preview(self.look.two_line_preview)
             .with_density(self.look.density, wide)
+            .with_pictures(!self.look.hide_row_pictures)
     }
 
     /// A thread row's height, in points.
@@ -4119,6 +4122,9 @@ pub(super) struct RowText {
     /// The room above and below its lines.
     pub(super) pad: f32,
     pub(super) avatar: f32,
+    /// People's pictures at the left of the rows (Settings › Appearance). Off, the rows
+    /// start with their words, and a row is picked with ⌘-click, Shift-click or its key.
+    pub(super) pictures: bool,
 }
 
 impl RowText {
@@ -4140,6 +4146,23 @@ impl RowText {
             one_line: false,
             pad: 12.,
             avatar: 28.,
+            pictures: true,
+        }
+    }
+
+    /// The same with people's pictures at the left of the rows, or none (Settings ›
+    /// Appearance).
+    pub(super) fn with_pictures(self, pictures: bool) -> Self {
+        RowText { pictures, ..self }
+    }
+
+    /// The room a row's picture takes before its words: the picture and the gap after it,
+    /// nothing without pictures.
+    pub(super) fn picture_room(self) -> f32 {
+        if self.pictures {
+            self.avatar + ROW_PAD
+        } else {
+            0.
         }
     }
 
@@ -4775,7 +4798,7 @@ pub(super) fn line_between(t: &Theme, text: RowText) -> Div {
     div()
         .absolute()
         .top(dp((SLOT_GAP - 1.) / 2.))
-        .left(dp(ROW_PAD + text.avatar + ROW_PAD))
+        .left(dp(ROW_PAD + text.picture_room()))
         .right(dp(ROW_PAD))
         .h(dp(1.))
         .bg(t.border)
@@ -5585,6 +5608,21 @@ mod tests {
             assert!(wide.height() < beside.height());
         }
         assert_eq!(text.with_density(Density::Default, true), text);
+    }
+
+    #[test]
+    fn rows_without_pictures_start_with_their_words_and_keep_their_height() {
+        let text = RowText::of(crate::settings::TextSize::Default);
+        assert!(text.pictures);
+        assert_eq!(text.picture_room(), text.avatar + ROW_PAD);
+        for density in [Density::Default, Density::Comfortable, Density::Compact] {
+            for wide in [false, true] {
+                let with = text.with_density(density, wide);
+                let without = with.with_pictures(false);
+                assert_eq!(without.picture_room(), 0.);
+                assert_eq!(without.height(), with.height());
+            }
+        }
     }
 
     #[test]

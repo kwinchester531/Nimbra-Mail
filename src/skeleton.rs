@@ -289,14 +289,16 @@ impl Nimbra {
                 .px(dp(ROW_PAD))
                 .py(dp(text.pad))
                 .rounded(dp(12.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .h(dp(text.beside()))
-                        .child(div().size(dp(text.avatar)).rounded_full().bg(soft)),
-                )
+                .when(text.pictures, |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .h(dp(text.beside()))
+                            .child(div().size(dp(text.avatar)).rounded_full().bg(soft)),
+                    )
+                })
                 .child(
                     div()
                         .flex()

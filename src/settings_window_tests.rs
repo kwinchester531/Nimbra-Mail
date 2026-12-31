@@ -909,7 +909,12 @@ fn registered_appearance_switches_keep_their_actions() {
         settle(&mut scx, 2);
         assert_eq!(scx.debug_bounds("two-line-preview").is_some(), visible);
     }
-    for id in ["dark-emails", "two-line-preview", "conversations"] {
+    for id in [
+        "dark-emails",
+        "two-line-preview",
+        "conversations",
+        "row-pictures",
+    ] {
         assert!(scx.debug_bounds(id).is_some(), "{id}");
         press(settings, cx, id, "space");
     }
@@ -920,6 +925,9 @@ fn registered_appearance_switches_keep_their_actions() {
         nimbra.read_with(cx, |n, _| n.look.two_line_preview),
         !preview
     );
+    // Pictures are on until turned off; the list's rows then leave them out.
+    assert!(nimbra.read_with(cx, |n, _| n.look.hide_row_pictures));
+    assert!(!nimbra.read_with(cx, |n, _| n.row_text().pictures));
 }
 
 #[test]

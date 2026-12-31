@@ -252,14 +252,16 @@ impl Nimbra {
                         .bg(t.violet),
                 )
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(dp(text.beside()))
-                    .child(self.person_face(&self.mails[first], &said.person, text.avatar)),
-            )
+            .when(text.pictures, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(dp(text.beside()))
+                        .child(self.person_face(&self.mails[first], &said.person, text.avatar)),
+                )
+            })
             .child(
                 div()
                     .flex()

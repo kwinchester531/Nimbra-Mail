@@ -98,6 +98,9 @@ pub struct ListLook {
     pub zero: ZeroLook,
     /// Conversations' notes only in the reader, not under their rows (`notes`).
     pub hide_row_notes: bool,
+    /// People's pictures left out of the list's rows (Settings › Appearance › Pictures in
+    /// the list). On unless turned off.
+    pub hide_row_pictures: bool,
     /// The notes' colour, as `0xrrggbb` from the labels' colours; None for yellow.
     pub note_color: Option<u32>,
     /// In every account's inboxes, the same email in several accounts is one row

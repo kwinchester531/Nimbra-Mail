@@ -5122,6 +5122,20 @@ impl SettingsWindow {
             cx,
             |look| look.unread_stand_out = !look.unread_stand_out,
         );
+        // People's pictures at the left of the rows (`RowText::with_pictures`).
+        let pictures_row = self.look_toggle(
+            t,
+            setting!(
+                Appearance,
+                "row-pictures",
+                "settings-row-pictures",
+                "settings-row-pictures-detail",
+                keywords = ["avatars", "profile pictures", "photos"]
+            ),
+            !look.hide_row_pictures,
+            cx,
+            |look| look.hide_row_pictures = !look.hide_row_pictures,
+        );
         // Only a list of several accounts has rows to tell apart.
         let account_colors = setting!(
             Appearance,
@@ -5478,7 +5492,7 @@ impl SettingsWindow {
                 lines_row
                     .into_iter()
                     .chain(preview_row)
-                    .chain([unread_row])
+                    .chain([unread_row, pictures_row])
                     .chain(account_colors_row)
                     .chain([order_row, conversations_row, group_by_sender_row])
                     .collect(),
