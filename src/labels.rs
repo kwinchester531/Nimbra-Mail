@@ -573,7 +573,12 @@ impl Nimbra {
         let accounts = label
             .ids
             .into_iter()
-            .map(|(account, id)| (account, id, true))
+            .filter_map(|(account, id)| {
+                let label = (self.labels_of(&account).iter())
+                    .find(|l| l.id == id)?
+                    .clone();
+                Some((account, label, true))
+            })
             .collect();
         let name = keyboard::label_said(&label.name).into_owned();
         self.confirm = Some(Ask::DeleteEveryLabel(name, accounts));
@@ -612,7 +617,7 @@ impl Nimbra {
     pub(super) fn label_accounts(
         &self,
         t: &Theme,
-        accounts: &[(String, String, bool)],
+        accounts: &[(String, mail::Label, bool)],
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let hover = t.hover;
@@ -622,12 +627,8 @@ impl Nimbra {
             .rounded(dp(12.))
             .border_1()
             .border_color(t.border)
-            .children(accounts.iter().enumerate().map(|(i, (account, id, on))| {
+            .children(accounts.iter().enumerate().map(|(i, (account, l, on))| {
                 let on = *on;
-                let tag = self
-                    .labels_of(account)
-                    .iter()
-                    .any(|l| l.id == *id && l.is_tag());
                 let email = self
                     .settings
                     .accounts
@@ -635,7 +636,7 @@ impl Nimbra {
                     .find(|a| a.id == *account)
                     .map(|a| a.email.clone())
                     .unwrap_or_else(|| account.clone());
-                let detail = if self.folders_hold_mail(account) && !tag {
+                let detail = if self.folders_hold_mail(account) && !l.is_tag() {
                     t!("labels-delete-folder-detail")
                 } else {
                     t!("labels-delete-label-detail")

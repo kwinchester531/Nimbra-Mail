@@ -18,6 +18,7 @@
 - **Another program on your Linux computer can no longer cut Nimbra off from the desktop or fill its memory** with a message made for it. Notifications, the tray and your saved sign-ins depend on that connection.
 - **A message's ⋯ menu always fits on the screen.** Low in the window it opened under its button all the same, so its last items, **Delete** among them, could be cut off. It now opens above the button when there is no room below, and so does the conversation's own ⋯ menu. Thanks, [Snehit70](https://github.com/Snehit70).
 - **Text you select in Nimbra on Linux can be pasted with a middle click** in other apps, and tools that act on selected text see it. It works in emails, in what you write and in Nimbra's own fields, but never for a password.
+- **Deleting a tag no longer says it deletes a folder.** The question could warn that the mail in it would go too, when only the tag comes off and the mail stays where it is. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.93] - 2026-12-31
 

@@ -1759,13 +1759,39 @@ fn an_account_left_before_its_labels_were_read_keeps_those_known_in_all_inboxes(
 }
 
 #[test]
+fn a_tag_being_deleted_is_never_called_a_folder() {
+    let server = server_with("me@imap.example", "f1");
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.labels = vec![mail::Label::tag("k686f6d65", "home")];
+        nimbra.menu_labels = nimbra.labels.clone();
+        nimbra.run_side_action(
+            Menu::Label(0),
+            crate::app::keyboard_menus::SideAction::Delete,
+            cx,
+        );
+        // Listed anew without it while the sheet asks.
+        nimbra.labels.clear();
+        let Some(Ask::DeleteLabel(label, name)) = &nimbra.confirm else {
+            panic!("it asks first");
+        };
+        assert_eq!(name, "home");
+        assert_eq!(
+            nimbra.delete_label_words(label),
+            (t!("app-delete-tag-body"), t!("app-delete-tag"))
+        );
+    });
+}
+
+#[test]
 fn deleting_a_jmap_label_does_not_name_gmail() {
     let server = server_with("me@fastmail.example", "f1");
     let label = mail::Client::create_label(&*server, "Old").expect("a label");
     let mut app = gpui::TestAppContext::single();
     let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server]);
     let body = |nimbra: &Entity<Nimbra>, cx: &mut gpui::VisualTestContext| {
-        nimbra.read_with(cx, |nimbra, _| nimbra.delete_label_words(&label.id).0)
+        nimbra.read_with(cx, |nimbra, _| nimbra.delete_label_words(&label).0)
     };
     // The tests' accounts are IMAP ones, whose labels are folders: this one is Google's.
     nimbra.update(cx, |nimbra, _| nimbra.settings.accounts[0].servers = None);
