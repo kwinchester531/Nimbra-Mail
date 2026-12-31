@@ -829,6 +829,27 @@ impl Nimbra {
                 .is_some_and(|client| client.keeps_tags())
     }
 
+    /// The open or picked conversations are in one account that keeps tags: what goes on them
+    /// is a tag there, not a label.
+    pub(super) fn targets_keep_tags(&self) -> bool {
+        self.targets_account()
+            .is_some_and(|account| self.keeps_tags(&account))
+    }
+
+    /// The conversations at `rows` are in one account that keeps tags.
+    pub(super) fn rows_keep_tags(&self, rows: &[usize]) -> bool {
+        let mut accounts = (rows.iter())
+            .filter_map(|row| self.mails.get(*row))
+            .map(|mail| self.account_of(mail));
+        (accounts.next())
+            .is_some_and(|first| accounts.all(|a| a == first) && self.keeps_tags(first))
+    }
+
+    /// `account`'s label `id` is a tag.
+    fn is_tag_of(&self, account: &str, id: &str) -> bool {
+        (self.labels_of(account).iter()).any(|l| l.id == id && l.is_tag())
+    }
+
     /// The first of them, which a row shows as its tag: not the label whose mailbox is
     /// open, as every row there has it (Gmail's way).
     pub(super) fn first_label<'a>(&'a self, mail: &'a Mail) -> Option<(usize, &'a mail::Label)> {
@@ -2867,6 +2888,7 @@ impl Nimbra {
         let after = self.tick_after.clone();
         let turn = self.turns.wait(&account);
         let (thread, to) = (id.clone(), label_id.clone());
+        let tag = self.is_tag_of(&account, &label_id);
         cx.spawn(async move |this, cx| {
             let turn = turn.await;
             if let Some(after) = after {
@@ -2891,10 +2913,7 @@ impl Nimbra {
                 match result {
                     Ok(()) => {
                         if let Some(name) = labelled {
-                            this.notice = Some(t!(
-                                "labels-labelled",
-                                name = short(&keyboard::label_said(&name), 30)
-                            ));
+                            this.notice = Some(labelled_words(&name, tag));
                             cx.notify();
                         }
                     }
@@ -3006,6 +3025,7 @@ impl Nimbra {
             }
         }
         let sends = std::mem::replace(&mut self.labelling, outer).unwrap_or_default();
+        let tag = (sends.first()).is_some_and(|(_, account, _)| self.is_tag_of(account, &label_id));
         self.selected = selected;
         self.picked = picked;
         cx.notify();
@@ -3079,10 +3099,7 @@ impl Nimbra {
                 Some(error) => this.fail(error, cx),
                 None => {
                     if let Some(name) = name.filter(|_| say) {
-                        this.notice = Some(t!(
-                            "labels-labelled",
-                            name = short(&keyboard::label_said(&name), 30)
-                        ));
+                        this.notice = Some(labelled_words(&name, tag));
                         cx.notify();
                     }
                 }
@@ -3297,6 +3314,16 @@ pub(super) fn shared_group_of<'a>(labels: &'a [mail::Label], on: &[String]) -> O
         .filter(|label| on.contains(&label.id))
         .find_map(|label| label.shared.as_ref())
         .map(|shared| shared.group.as_str())
+}
+
+/// What is said once a label, or a `tag`, went on.
+fn labelled_words(name: &str, tag: bool) -> SharedString {
+    let name = keyboard::label_said(name);
+    if tag {
+        t!("labels-tagged", name = short(&name, 30))
+    } else {
+        t!("labels-labelled", name = short(&name, 30))
+    }
 }
 
 /// Those of `labels` mail in the shared mailbox `group` (`shared_group_of`) can be moved to

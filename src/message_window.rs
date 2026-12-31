@@ -661,7 +661,7 @@ impl Render for MessageWindow {
         self.fold_lead.set(None);
         let m = self.mail(cx);
         let bin = super::reading::in_bin(&m);
-        let (dark, darkened, images, text_scale, moving, folders) = {
+        let (dark, darkened, images, text_scale, moving, folders, tags) = {
             let n = self.owner.read(cx);
             (
                 n.dark,
@@ -671,6 +671,7 @@ impl Render for MessageWindow {
                 crate::webview::zoom_for(n.settings.reader_text),
                 n.folds_moving(),
                 n.only_folders(&self.account),
+                n.keeps_tags(&self.account),
             )
         };
         let t = Theme::of(dark);
@@ -933,7 +934,7 @@ impl Render for MessageWindow {
                         .role(gpui::Role::Button)
                         .labelled_tip(
                             t.dark,
-                            t!("reading-add-label"),
+                            menus::add_label_words(tags),
                             crate::shortcuts::label("label"),
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
