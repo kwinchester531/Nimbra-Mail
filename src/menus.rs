@@ -143,12 +143,12 @@ pub(super) enum RowAction {
     Find(super::finder::Related),
 }
 
-/// What puts a label on is called: a tag, where the account keeps `tags`.
-pub(super) fn add_label_words(tags: bool) -> SharedString {
+/// The menu that puts labels on and takes them off is called: tags, where the account keeps `tags`.
+pub(super) fn label_menu_words(tags: bool) -> SharedString {
     if tags {
-        t!("reading-add-tag")
+        t!("reading-tags")
     } else {
-        t!("reading-add-label")
+        t!("reading-labels")
     }
 }
 
@@ -167,7 +167,7 @@ impl RowAction {
             RowAction::DiscardDraft => ("trash", t!("reading-discard-draft")),
             RowAction::ReportSpam => ("ban", t!("actions-menu-report-spam")),
             RowAction::MoveTo => ("folder-input", t!("reading-move-to")),
-            RowAction::Label => ("tag", add_label_words(false)),
+            RowAction::Label => ("tag", label_menu_words(false)),
             RowAction::Category => ("inbox", t!("reading-person-show-in")),
             RowAction::Quick => ("zap", t!("settings-quick-actions")),
             RowAction::Color => ("palette", t!("shortcuts-action-color-mail")),
@@ -228,7 +228,7 @@ impl Menu {
     /// `tags`: where it puts tags on, not labels.
     pub(super) fn a11y_name(self, tags: bool) -> SharedString {
         match self {
-            Menu::Labels => add_label_words(tags),
+            Menu::Labels => label_menu_words(tags),
             Menu::More | Menu::Message(_) => t!("reading-more-actions"),
             Menu::From => t!("compose-from"),
             Menu::MoveTo => t!("reading-move-to"),
@@ -3600,7 +3600,7 @@ impl Nimbra {
                     .iter()
                     .map(|action| {
                         let (name, label) = match action {
-                            RowAction::Label => ("tag", add_label_words(tags)),
+                            RowAction::Label => ("tag", label_menu_words(tags)),
                             _ => action.label(),
                         };
                         (name, label, t.text2)
@@ -3727,7 +3727,7 @@ impl Nimbra {
                                     address = super::finder::shown_address(address)
                                 ),
                             ),
-                            (RowAction::Label, _) => ("tag", add_label_words(tags)),
+                            (RowAction::Label, _) => ("tag", label_menu_words(tags)),
                             _ => action.label(),
                         };
                         (name, label, t.text2)
