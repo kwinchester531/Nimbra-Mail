@@ -2280,6 +2280,8 @@ pub struct Nimbra {
     /// When Gmail was last asked for the label list, and for which connection
     /// (`account_gen`): labels are made and renamed in other places too.
     labels_asked: Option<(std::time::Instant, u64)>,
+    /// When each account not shown was last asked for its labels (`refresh_labels_of`).
+    others_labels_asked: HashMap<String, std::time::Instant>,
     /// When Gmail was last asked for each account's "Send mail as" addresses (by account
     /// id), to keep its aliases in step (`refresh_send_as`).
     send_as_asked: HashMap<String, std::time::Instant>,
@@ -3367,6 +3369,7 @@ impl Nimbra {
             label_tag: false,
             menu_labels: Vec::new(),
             labels_asked: None,
+            others_labels_asked: HashMap::new(),
             send_as_asked: HashMap::new(),
             account_sheet: None,
             pending_filter: None,

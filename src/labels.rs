@@ -184,6 +184,71 @@ impl Nimbra {
         .detach();
     }
 
+    /// `refresh_labels` for `account`, shown or not: All inboxes lists every account's, and one
+    /// not shown was only listed again once opened.
+    pub(super) fn refresh_labels_of(&mut self, account: &str, now: bool, cx: &mut Context<Self>) {
+        const EVERY: Duration = Duration::from_secs(300);
+        if account == self.account_id {
+            return self.refresh_labels(now, cx);
+        }
+        let Some(client) = self.client_for(Some(account)) else {
+            return;
+        };
+        let last = self.others_labels_asked.get(account);
+        if !now && last.is_some_and(|at| at.elapsed() < EVERY) {
+            return;
+        }
+        let asked = std::time::Instant::now();
+        let id = account.to_string();
+        self.others_labels_asked.insert(id.clone(), asked);
+        let before = self.account_labels.get(account).cloned();
+        cx.spawn(async move |this, cx| {
+            let listed = cx
+                .background_executor()
+                .spawn(async move { client.labels() })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.others_labels_asked.get(&id) != Some(&asked) {
+                    return; // asked again since
+                }
+                // Changed here since, or being so now: this list may be from before it.
+                let known = this.account_labels.get(&id);
+                let Ok(listed) = listed.map_err(drop).and_then(|listed| {
+                    let same = match (known, &before) {
+                        (Some(known), Some(before)) => same_labels(known, before),
+                        (known, before) => known.is_none() && before.is_none(),
+                    };
+                    let stale = this.writes.any() || !same;
+                    if stale { Err(()) } else { Ok(listed) }
+                }) else {
+                    this.others_labels_asked.remove(&id);
+                    return;
+                };
+                if !known.is_some_and(|known| same_labels(known, &listed)) {
+                    this.relisted_elsewhere(&id, listed, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Every account's labels again (`refresh_labels_of`), for All inboxes' sidebar.
+    pub(super) fn refresh_labels_everywhere(&mut self, cx: &mut Context<Self>) {
+        let accounts: Vec<String> = (self.settings.space_accounts())
+            .map(|a| a.id.clone())
+            .collect();
+        for account in accounts {
+            self.refresh_labels_of(&account, true, cx);
+        }
+    }
+
+    /// Whether `account`'s tags are known from its messages, so that mail that changed may
+    /// have brought one (IMAP).
+    pub(super) fn mail_brings_labels(&self, account: &str) -> bool {
+        self.kind_of(account) == Some(AccountKind::Imap)
+    }
+
     /// Asks Gmail for each Gmail account's verified "Send mail as" addresses, and each JMAP
     /// account's server for its identities, at most every five minutes an account (at once
     /// the first time, at launch), and puts them in place of the aliases it gave before

@@ -570,8 +570,10 @@ fn a_reminder_set_anew_in_snoozed_is_undone_to_the_one_before() {
 fn an_account_never_opened_is_left_and_said_so() {
     let mut app = gpui::TestAppContext::single();
     let servers = servers();
-    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
     show(&nimbra, View::ALL_INBOXES, cx);
+    // As before its server first answers with them.
+    nimbra.update(cx, |n, _| n.account_labels.remove(&ids[1]));
     run(&nimbra, &["h1"], &github(), cx);
     assert_eq!(
         notice(&nimbra, cx),
@@ -1798,6 +1800,42 @@ fn under_all_inboxes_a_label_takes_only_its_own_accounts_mail() {
     assert_eq!(there(&servers[0], "w0"), before[0]);
     drop("w0", github, cx);
     assert!(there(&servers[0], "w0").contains(&"github".to_string()));
+}
+
+/// A tag put on elsewhere, in the account that is not the one shown, is listed once All
+/// inboxes is opened or loaded again: that account need not be opened first.
+#[test]
+fn all_inboxes_lists_a_new_tag_of_an_account_that_is_not_shown() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
+    both_listed(&nimbra, &ids, cx);
+    let shown = |name: &str, cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            let section = crate::keyboard::account_section(&ids[1]);
+            let bar = n.sidebar_now();
+            (bar.rows().iter()).any(|row| match row {
+                crate::keyboard::Row::Mailbox(view) => {
+                    matches!(view.base(), View::Label(i) if bar.label_names[i] == name)
+                        && bar.label_list_of(*view) == section
+                }
+                _ => false,
+            })
+        })
+    };
+    let put = |name: &str| {
+        let label = mail::Label::tag(name, name);
+        servers[1].labels.lock().unwrap().push(label);
+    };
+    nimbra.read_with(cx, |n, _| assert_ne!(n.account_id, ids[1]));
+    put("Home");
+    show(&nimbra, View::Inbox, cx);
+    show(&nimbra, View::ALL_INBOXES, cx);
+    assert!(shown("Home", cx), "opened");
+    put("Garden");
+    nimbra.update(cx, |n, cx| n.reload(cx));
+    cx.run_until_parked();
+    assert!(shown("Garden", cx), "loaded again");
 }
 
 /// The "+" of an account's labels under All inboxes makes a folder there, though the account

@@ -385,6 +385,10 @@ impl Nimbra {
         if view.is_every() {
             self.refresh_every_labels();
         }
+        // Opened from an account's own mailboxes: its sidebar lists every account's labels.
+        if view.is_every() && !self.mailbox.is_every() && !self.is_demo() {
+            self.refresh_labels_everywhere(cx);
+        }
         if view == View::ALL_INBOXES
             && self.cache.get(&view).is_some_and(Vec::is_empty)
             && self.inbox_has_mail()
@@ -2460,6 +2464,9 @@ impl Nimbra {
                             if changed || expired {
                                 this.feed_changes += 1;
                                 this.sync_owed = true;
+                                if this.mail_brings_labels(&account) {
+                                    this.refresh_labels(true, cx);
+                                }
                             }
                             // First look, just after the account was opened: mail that arrived
                             // while its list was loading is behind this point, and no later look
@@ -2897,6 +2904,8 @@ impl Nimbra {
                 if changed {
                     this.feed_changes += 1;
                 }
+                let now = changed && this.mail_brings_labels(&id);
+                this.refresh_labels_of(&id, now, cx);
                 // In All inboxes first, so the notification opens a thread that is there.
                 this.arrived(&id, rows, cx);
                 if let Some((news, faces)) = alerts {
@@ -5801,6 +5810,16 @@ impl Nimbra {
             self.counted = None;
             self.relisted.clear();
             self.relist_labels(cx);
+            if self.mailbox.is_every() {
+                let shown = self.account_id.clone();
+                let others: Vec<String> = (self.settings.space_accounts())
+                    .map(|a| a.id.clone())
+                    .filter(|id| *id != shown)
+                    .collect();
+                for account in others {
+                    self.refresh_labels_of(&account, true, cx);
+                }
+            }
             self.refresh(cx);
             // One that was running quietly is what was asked for now.
             self.checks.show();
