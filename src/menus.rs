@@ -281,7 +281,7 @@ pub(super) enum Menu {
     /// Edit a label, make one inside it (Gmail's), or delete it (right-click in the
     /// sidebar), by index.
     Label(usize),
-    /// Delete a label of every account's (under All inboxes), by index in `every_labels`.
+    /// The menu of a label under All inboxes, by index in `every_labels`.
     EveryLabel(usize),
     /// Edit or delete a smart mailbox (right-click in the sidebar), by index.
     Smart(usize),
