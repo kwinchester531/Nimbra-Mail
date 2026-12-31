@@ -117,6 +117,50 @@ fn nested_labels_are_a_level_in_and_fold_under_theirs() {
     assert!(tree.find("TreeItem", "Taxes").is_none(), "{}", tree.dump());
 }
 
+/// What is drawn, not only what `keyboard::Sidebar` lists: tags are split off for a section of
+/// their own with one account shown, and All inboxes has none.
+#[test]
+fn under_all_inboxes_each_accounts_folders_and_tags_are_drawn() {
+    let work = server_with("me@work.example", "t1");
+    let tag = mail::Label::tag("urgent", "Urgent");
+    let folder = mail::Label::new("receipts", "Receipts");
+    work.labels.lock().unwrap().extend([folder, tag]);
+    // Proton Mail Bridge's folders and labels.
+    let home = server_with("me@home.example", "h1");
+    let theirs = [
+        ("Folders/Trips", keyboard::Proton::Folders),
+        ("Labels/Family", keyboard::Proton::Labels),
+    ];
+    for (name, holder) in theirs {
+        let mut label = mail::Label::new(name, name);
+        label.proton = Some(holder);
+        home.labels.lock().unwrap().push(label);
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_with(&mut app, &[work, home]);
+    screen_reader_on(cx);
+    nimbra.update(cx, |nimbra, cx| {
+        for section in ["mailbox", "accounts"] {
+            nimbra.toggle_fold(section, cx);
+        }
+        nimbra.select_mailbox(View::ALL_INBOXES, cx);
+    });
+    for _ in 0..5 {
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+    }
+    past_the_fold(cx);
+    let tree = A11yTree::of(cx);
+    let rows = tree.expect("Tree", &t!("sidebar-tree-a11y"));
+    let names = ["Receipts", "Urgent", "Trips", "Family"];
+    let drawn: Vec<String> = (tree.descendants(&rows).iter())
+        .filter(|node| node.role() == "TreeItem")
+        .filter_map(|node| node.label().map(str::to_string))
+        .filter(|label| names.contains(&label.as_str()))
+        .collect();
+    assert_eq!(drawn, names, "{}", tree.dump());
+}
+
 #[test]
 fn a_title_docked_in_view_is_in_the_tree_once() {
     let mut app = gpui::TestAppContext::single();

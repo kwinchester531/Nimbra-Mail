@@ -2164,7 +2164,8 @@ impl Nimbra {
         let proton = !demo && bar.proton();
         let (label_lines, tag_lines): (Vec<LabelLine>, Vec<LabelLine>) = label_lines
             .into_iter()
-            .partition(|(row, ..)| !row.label.tag);
+            // Under All inboxes, they stay with their account's folders.
+            .partition(|(row, ..)| bar.every || !row.label.tag);
         // An IMAP account that keeps tags has the section with none yet, to make the first
         // (`keyboard::Sidebar::titled`).
         let tags_toggle = bar.titled("tags").then(|| {
