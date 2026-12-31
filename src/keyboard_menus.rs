@@ -670,12 +670,15 @@ impl Nimbra {
         t: &Theme,
     ) -> (&'static str, SharedString, Hsla) {
         let folders = match menu {
-            Menu::Label(index) => self.shows_folders() && !self.is_tag_view(View::Label(index)),
-            Menu::EveryLabel(_) => self.shows_folders(),
+            Menu::Label(index) => self.is_folder_view(View::Label(index)),
+            Menu::EveryLabel(index) => self.is_folder_view(View::every(View::Label(index))),
             _ => false,
         };
-        let tag = matches!(menu, Menu::Label(index)
-            if self.labels.get(index).is_some_and(mail::Label::is_tag));
+        let tag = match menu {
+            Menu::Label(index) => self.labels.get(index).is_some_and(mail::Label::is_tag),
+            Menu::EveryLabel(index) => self.every_label(index).is_some_and(|(_, l)| l.is_tag()),
+            _ => false,
+        };
         let glyph = if folders { "folder" } else { "tag" };
         match action {
             SideAction::Edit => (glyph, t!("actions-menu-edit"), t.text2),
@@ -761,7 +764,11 @@ impl Nimbra {
                     let by = if action == SideAction::MoveUp { -1 } else { 1 };
                     self.move_sidebar_row(View::every(View::Label(index)), by, cx);
                 }
-                SideAction::ResetOrder => self.reset_sidebar_section("labels", cx),
+                SideAction::ResetOrder => {
+                    let view = View::every(View::Label(index));
+                    let section = self.sidebar_now().label_list_of(view);
+                    self.reset_sidebar_section(section, cx)
+                }
                 SideAction::Mute | SideAction::Unmute => {
                     let ids = self.menu_label_ids(menu);
                     self.mute_label(&ids, action == SideAction::Mute, cx);

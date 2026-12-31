@@ -570,8 +570,10 @@ fn a_reminder_set_anew_in_snoozed_is_undone_to_the_one_before() {
 fn an_account_never_opened_is_left_and_said_so() {
     let mut app = gpui::TestAppContext::single();
     let servers = servers();
-    let (_one, _, nimbra, cx) = both_connected(&mut app, &servers);
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
     show(&nimbra, View::ALL_INBOXES, cx);
+    // As before its server first answers with them.
+    nimbra.update(cx, |n, _| n.account_labels.remove(&ids[1]));
     run(&nimbra, &["h1"], &github(), cx);
     assert_eq!(
         notice(&nimbra, cx),
@@ -1727,32 +1729,129 @@ fn refused_or_cancelled_it_is_back_under_the_open_label() {
 
 /// The same tag open for every account.
 #[test]
-fn it_leaves_the_tag_open_for_every_account() {
+fn it_leaves_the_tag_open_under_all_inboxes_in_its_own_account() {
     let mut app = gpui::TestAppContext::single();
     let servers = servers();
     let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
     both_listed(&nimbra, &ids, cx);
-    let todo = nimbra.read_with(cx, |n, _| {
-        let mut every = n.every_labels.iter();
-        every.position(|l| l.ids.iter().any(|(_, id)| id == "todo"))
-    });
-    show(&nimbra, View::every(View::Label(todo.expect("Todo"))), cx);
     let off = QuickAction {
         remove_tags: vec!["Todo".into()],
         ..out_of_work()
     };
-    run(&nimbra, &["w2", "h2"], &off, cx);
-    for (fake, id) in servers.iter().zip(["w2", "h2"]) {
+    for ((fake, account), id) in servers.iter().zip(&ids).zip(["w2", "h2"]) {
+        let todo = every_row(&nimbra, account, "todo", cx);
+        show(&nimbra, todo, cx);
+        let listed: Vec<_> = nimbra.read_with(cx, |n, _| {
+            n.mails.iter().filter_map(|m| m.id.clone()).collect()
+        });
+        assert_eq!(listed, [id], "no other account's Todo");
+        run(&nimbra, &[id], &off, cx);
         assert_eq!(there(fake, id), ["UNREAD"]);
         assert!(!here(&nimbra, id, cx).1, "{id} is off the list");
-    }
-    undo(&nimbra, cx);
-    for (fake, id) in servers.iter().zip(["w2", "h2"]) {
+        undo(&nimbra, cx);
         assert_eq!(there(fake, id), ["INBOX", "UNREAD", "todo"]);
         let (labels, listed) = here(&nimbra, id, cx);
         assert!(listed, "{id} is back in the list");
         assert_eq!(labels, there(fake, id));
     }
+}
+
+/// `account`'s label `id` in the sidebar of All inboxes.
+fn every_row(
+    nimbra: &Entity<Nimbra>,
+    account: &str,
+    id: &str,
+    cx: &mut gpui::VisualTestContext,
+) -> View {
+    let at = nimbra.read_with(cx, |n, _| {
+        let own = |(a, l): &(String, String)| a == account && l == id;
+        n.every_labels.iter().position(|l| l.ids.iter().any(own))
+    });
+    View::every(View::Label(at.expect("in the sidebar")))
+}
+
+/// Dragged onto a label under All inboxes, a conversation goes there only in its own account.
+#[test]
+fn under_all_inboxes_a_label_takes_only_its_own_accounts_mail() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
+    both_listed(&nimbra, &ids, cx);
+    let drop = |id: &str, onto: View, cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| {
+            nimbra.update(cx, |n, cx| {
+                let dragged = n.dragged_threads(row(n, id), false).expect("a row to drag");
+                n.drop_threads(&dragged, onto, None, window, cx)
+            })
+        });
+        cx.run_until_parked();
+    };
+    let github = every_row(&nimbra, &ids[0], "github", cx);
+    let before = [there(&servers[0], "w0"), there(&servers[1], "h0")];
+    drop("h0", github, cx);
+    assert_eq!(
+        there(&servers[1], "h0"),
+        before[1],
+        "another account's stays"
+    );
+    // Both have a Todo: each takes its own.
+    let todo = every_row(&nimbra, &ids[1], "todo", cx);
+    drop("w0", todo, cx);
+    assert_eq!(there(&servers[0], "w0"), before[0]);
+    drop("w0", github, cx);
+    assert!(there(&servers[0], "w0").contains(&"github".to_string()));
+}
+
+/// A tag put on elsewhere, in the account that is not the one shown, is listed once All
+/// inboxes is opened or loaded again: that account need not be opened first.
+#[test]
+fn all_inboxes_lists_a_new_tag_of_an_account_that_is_not_shown() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
+    both_listed(&nimbra, &ids, cx);
+    let shown = |name: &str, cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            let section = crate::keyboard::account_section(&ids[1]);
+            let bar = n.sidebar_now();
+            (bar.rows().iter()).any(|row| match row {
+                crate::keyboard::Row::Mailbox(view) => {
+                    matches!(view.base(), View::Label(i) if bar.label_names[i] == name)
+                        && bar.label_list_of(*view) == section
+                }
+                _ => false,
+            })
+        })
+    };
+    let put = |name: &str| {
+        let label = mail::Label::tag(name, name);
+        servers[1].labels.lock().unwrap().push(label);
+    };
+    nimbra.read_with(cx, |n, _| assert_ne!(n.account_id, ids[1]));
+    put("Home");
+    show(&nimbra, View::Inbox, cx);
+    show(&nimbra, View::ALL_INBOXES, cx);
+    assert!(shown("Home", cx), "opened");
+    put("Garden");
+    nimbra.update(cx, |n, cx| n.reload(cx));
+    cx.run_until_parked();
+    assert!(shown("Garden", cx), "loaded again");
+}
+
+/// The "+" of an account's labels under All inboxes makes a folder there, though the account
+/// shown is another.
+#[test]
+fn the_plus_under_all_inboxes_makes_a_folder_in_that_account() {
+    let mut app = gpui::TestAppContext::single();
+    let servers = servers();
+    let (_one, ids, nimbra, cx) = both_connected(&mut app, &servers);
+    both_listed(&nimbra, &ids, cx);
+    nimbra.update(cx, |n, cx| {
+        assert_ne!(n.account_id, ids[1]);
+        n.open_new_label_for(ids[1].clone(), cx);
+        assert!(n.label_account == Some(LabelAccounts::One(ids[1].clone())));
+        assert!(!n.sheet_tag());
+    });
 }
 
 /// An imported backup's quick actions are there at once, with their keys.
