@@ -251,8 +251,9 @@ impl Nimbra {
     /// `labels` (account, label id): one account's, or every account's by that name. The
     /// engine moves the labels inside it along, on every kind of account; each account's
     /// labels are listed again after, as those inside are renamed (and an IMAP folder's id
-    /// is its name). Folds in the sidebar go with them. Dropped there (`dropped`), Undo is
-    /// offered once it is done.
+    /// is its name). Folds in the sidebar go with them. The lists here say the new name at
+    /// once: a server may look in every folder for a tag's mail. Refused there, the old one is
+    /// back. Dropped there (`dropped`), Undo is offered once it is done.
     pub(super) fn edit_label(
         &mut self,
         labels: Vec<(String, String)>,
@@ -273,6 +274,14 @@ impl Nimbra {
             return;
         }
         let working = self.writes.begin();
+        let shown: HashMap<String, Vec<(String, String, String)>> = asked
+            .iter()
+            .map(|(account, ..)| (account.clone(), self.names_after(account, &old, &name)))
+            .collect();
+        for (account, names) in &shown {
+            let names = names.iter().map(|(id, was, now)| (id, was, now));
+            self.name_labels(account, names, cx);
+        }
         let to = name.clone();
         let wanted = color.clone();
         cx.spawn(async move |this, cx| {
@@ -304,6 +313,9 @@ impl Nimbra {
                 let mut error = None;
                 let mut renamed = Vec::new();
                 for (account, listed, keeps) in results {
+                    // What is kept by the old name (colours, order, folds) moves from it.
+                    let names = shown.get(&account).into_iter().flatten();
+                    this.name_labels(&account, names.map(|(id, was, now)| (id, now, was)), cx);
                     match listed {
                         Ok(listed) => {
                             // Kept on this device: the renamed label's colour, under its
@@ -347,6 +359,66 @@ impl Nimbra {
         .detach();
     }
 
+    /// What a rename of `old` to `new` calls `account`'s labels: each one's id, name and new
+    /// name. None where a label has the new name already: the server says what comes of two.
+    fn names_after(&self, account: &str, old: &str, new: &str) -> Vec<(String, String, String)> {
+        let labels = self.labels_of(account);
+        if labels.iter().any(|l| l.name == new) {
+            return Vec::new();
+        }
+        labels
+            .iter()
+            .filter_map(|l| {
+                Some((
+                    l.id.clone(),
+                    l.name.clone(),
+                    renamed_path(&l.name, old, new)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Calls `account`'s labels in the lists here by other names: each an id, the name it has
+    /// and the one it gets. One called otherwise since is left.
+    fn name_labels<'a>(
+        &mut self,
+        account: &str,
+        names: impl Iterator<Item = (&'a String, &'a String, &'a String)>,
+        cx: &mut Context<Self>,
+    ) {
+        let names: Vec<_> = names.collect();
+        if names.is_empty() {
+            return;
+        }
+        for (_, from, to) in &names {
+            let scope = format!("fold:labels:{account}:");
+            for key in &mut self.settings.collapsed {
+                if key.strip_prefix(&scope) == Some(from.as_str()) {
+                    *key = format!("{scope}{to}");
+                }
+            }
+        }
+        let rename = |labels: &mut Vec<mail::Label>| {
+            for label in labels {
+                let to = names
+                    .iter()
+                    .find(|(id, from, _)| **id == label.id && **from == label.name);
+                if let Some((_, _, to)) = to {
+                    label.name = to.to_string();
+                }
+            }
+        };
+        self.labels_seen.borrow_mut().renamed();
+        if account == self.account_id {
+            self.change_labels(rename, cx);
+        } else if let Some(labels) = self.account_labels.get_mut(account) {
+            rename(labels);
+            nimbra_core::listing::sort_labels(labels);
+            self.merge_every_labels();
+        }
+        cx.notify();
+    }
+
     /// Puts an account's labels, as listed after a rename of `old` to `new`, in place of
     /// those kept for it: the shown account's (keeping its open label open, under its new
     /// name), or another's, in its list here and in its store.
@@ -361,6 +433,8 @@ impl Nimbra {
         self.move_label_colors(account, &listed, old, new);
         self.move_label_mutes(account, &listed, old, new);
         self.move_label_order(account, &listed, old, new);
+        self.move_labels_on(account, &listed, old, new);
+        self.labels_seen.borrow_mut().renamed();
         if account != self.account_id {
             let kept = listed.clone();
             self.change_kept_labels(account, move |labels| *labels = kept);
@@ -427,6 +501,45 @@ impl Nimbra {
         }
         for (_, to) in &moved {
             self.settings.mute_label(account, to, true);
+        }
+    }
+
+    /// The conversations listed keep `account`'s labels after a rename of `old` to `new`, and
+    /// the labels their counts, under the ids they are `listed` by (a tag's is its keyword):
+    /// until listed and counted again, they would show none.
+    fn move_labels_on(&mut self, account: &str, listed: &[mail::Label], old: &str, new: &str) {
+        let moved: HashMap<String, String> = self
+            .labels_of(account)
+            .iter()
+            .filter_map(|label| {
+                let name = renamed_path(&label.name, old, new)?;
+                let to = listed.iter().find(|l| l.name == name)?;
+                (to.id != label.id).then(|| (label.id.clone(), to.id.clone()))
+            })
+            .collect();
+        if moved.is_empty() {
+            return;
+        }
+        let counts = if account == self.account_id {
+            Some(&mut self.counts)
+        } else {
+            self.account_counts.get_mut(account)
+        };
+        if let Some(counts) = counts {
+            let counted: Vec<_> = (moved.iter())
+                .filter_map(|(from, to)| Some((to.clone(), counts.remove(from)?)))
+                .collect();
+            counts.extend(counted);
+        }
+        for index in 0..self.mails.len() {
+            if self.account_of(&self.mails[index]) != account {
+                continue;
+            }
+            for id in &mut self.mails[index].labels {
+                if let Some(to) = moved.get(id) {
+                    *id = to.clone();
+                }
+            }
         }
     }
 
