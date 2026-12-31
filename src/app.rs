@@ -88,6 +88,8 @@ mod outgoing;
 mod attachment_picks;
 #[path = "attachments_out.rs"]
 mod attachments_out;
+#[path = "file_pictures.rs"]
+mod file_pictures;
 #[path = "files_view.rs"]
 mod files_view;
 #[path = "new_senders.rs"]
@@ -164,6 +166,8 @@ mod drag_threads;
 mod attachment_flags;
 use attachment_flags::FilesAsked;
 
+#[path = "find_bar.rs"]
+mod find_bar;
 #[path = "finder.rs"]
 mod finder;
 pub(crate) use finder::found_ranges as finder_ranges;
@@ -214,6 +218,8 @@ mod scam_card;
 #[path = "color_rule_sheet.rs"]
 mod color_rule_sheet;
 pub(crate) use color_rule_sheet::rule_sheet_bindings;
+#[path = "assistant_settings.rs"]
+mod assistant_settings;
 #[path = "assistant_setup.rs"]
 mod assistant_setup;
 #[path = "assistant_suggest.rs"]
@@ -288,6 +294,9 @@ mod draft_probe_tests;
 #[path = "files_view_tests.rs"]
 mod files_view_tests;
 #[cfg(test)]
+#[path = "find_bar_tests.rs"]
+mod find_bar_tests;
+#[cfg(test)]
 #[path = "first_sync_tests.rs"]
 mod first_sync_tests;
 #[cfg(test)]
@@ -320,6 +329,9 @@ mod open_group_tests;
 #[cfg(test)]
 #[path = "openpgp_keys_tests.rs"]
 mod openpgp_keys_tests;
+#[cfg(test)]
+#[path = "pane_below_tests.rs"]
+mod pane_below_tests;
 #[cfg(test)]
 #[path = "person_card_tests.rs"]
 mod person_card_tests;
@@ -486,6 +498,11 @@ actions!(
         SearchAnywhere,
         SendLaterMenu,
         ToggleOriginal,
+        /// The bar that finds words in the open conversation (`find_bar`), and going from
+        /// one found to the next.
+        FindInMessage,
+        FindNext,
+        FindPrev,
         /// A summary of the open conversation from the user's own model (`ai_ui`).
         AiSummarize,
         /// The newest message in the app's language (`ai_ui`).
@@ -547,6 +564,7 @@ actions!(
         MenuToggleOriginal,
         MenuToggleSidebar,
         MenuSearch,
+        MenuFindInMessage,
         MenuShortcuts,
         // Twins of actions whose keys can be changed, for when none of their keys works
         // anywhere in the app (see `shortcut_item` in main.rs).
@@ -1802,6 +1820,8 @@ pub struct Nimbra {
     invites: HashMap<(String, String), Option<Vec<crate::invite::Event>>>,
     /// Where saved attachments go (Settings › General, `saving.rs`).
     save_to: crate::saving::SaveTo,
+    /// What the attached files look like, in their cards.
+    file_pictures: file_pictures::FilePictures,
     /// The settings as a file someone edits, once they asked for it.
     settings_file: settings_file::SettingsFile,
     /// The message window at the bottom (floats above the email, which is a native view)
@@ -2561,6 +2581,11 @@ pub struct Nimbra {
     reader_stops: reader_keys::Scope,
     /// The stops of the conversation being drawn: the reading pane's or a message window's.
     stops_now: std::cell::RefCell<Option<reader_keys::Scope>>,
+    /// The bar that finds words in the open conversation, while it is open, and what it
+    /// tells of.
+    find: Option<(Entity<find_bar::FindBar>, gpui::Subscription)>,
+    /// What is looked for in the conversation being drawn, set as `stops_now` is.
+    finding: std::cell::RefCell<Option<std::rc::Rc<find_bar::Finding>>>,
     /// Gives the keys back to the window when the stop that had them goes with its
     /// conversation (`reader_keys`).
     _stop_lost: Option<gpui::Subscription>,
@@ -3041,6 +3066,7 @@ impl Nimbra {
             dragging_files: None,
             invites: HashMap::new(),
             save_to: crate::saving::load(),
+            file_pictures: Default::default(),
             settings_file: Default::default(),
             notice_window: None,
             suggest_window: None,
@@ -3549,6 +3575,8 @@ impl Nimbra {
             reader_scroll: gpui::ScrollHandle::new(),
             reader_stops: Default::default(),
             stops_now: Default::default(),
+            find: None,
+            finding: Default::default(),
             _stop_lost: None,
             reader_scrolled: Default::default(),
             reader_scrolled_for: None,
@@ -4739,7 +4767,7 @@ impl Nimbra {
 
     /// Where the reading pane starts right now (following a sidebar or list slide), and
     /// where it will start once the slide ends.
-    fn pane_layout(&self) -> (f32, f32) {
+    pub(super) fn pane_layout(&self) -> (f32, f32) {
         self.pane_layout_at(0.)
     }
 
@@ -4759,13 +4787,11 @@ impl Nimbra {
             }
         };
         let side_now = part(self.sidebar_open, self.sidebar_toggled, self.side_w());
-        let list_now = part(self.list_open, self.list_toggled, self.list_shown());
+        // Over the reading pane, the list takes none of its width.
+        let list = if self.below() { 0. } else { self.list_shown() };
+        let list_now = part(self.list_open, self.list_toggled, list);
         let end = if self.sidebar_open { self.side_w() } else { 0. }
-            + if self.list_open {
-                self.list_shown()
-            } else {
-                0.
-            };
+            + if self.list_open { list } else { 0. };
         (side_now + list_now, end)
     }
 
@@ -5167,6 +5193,15 @@ impl Nimbra {
         self.save_settings(cx);
     }
 
+    /// Keeps the list as large as it was dragged, for the next launch.
+    fn keep_list_size(&mut self, cx: &mut Context<Self>) {
+        if self.below() {
+            self.set_look(self.look, cx);
+        } else {
+            self.keep_list_width(cx);
+        }
+    }
+
     /// Keeps the list's width as it was dragged to, for the next launch.
     pub(super) fn keep_list_width(&mut self, cx: &mut Context<Self>) {
         if self.settings.list_width != self.list_width {
@@ -5175,10 +5210,10 @@ impl Nimbra {
         }
     }
 
-    /// Settings › Appearance: the list beside the reading pane or no split, and how dense
-    /// its rows are. Switching between the two shows the list.
+    /// Settings › Appearance: the list beside the reading pane, over it or no split, and how
+    /// dense its rows are. Switching between them shows the list.
     pub(super) fn set_look(&mut self, look: crate::list_look::ListLook, cx: &mut Context<Self>) {
-        if look.no_split != self.look.no_split {
+        if (look.no_split, look.below) != (self.look.no_split, self.look.below) {
             self.reset_list();
         }
         self.look = look;
@@ -7058,6 +7093,7 @@ impl Nimbra {
         self.last_frame = Some(now);
         self.roll_day(cx);
         self.pictures.drain_dropped(window);
+        self.file_pictures.drain_dropped(window);
         self.with_held(|this| this.sync_html_view(window, cx));
         self.mail_views.settle_link(window, cx);
         // An email kept for a return goes with its account.
@@ -7483,6 +7519,9 @@ impl Nimbra {
                 cx.listener(|this, _: &SendLaterMenu, window, cx| this.open_send_later(window, cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleOriginal, _, cx| this.toggle_original(cx)))
+            .on_action(cx.listener(|this, _: &FindInMessage, _, cx| this.find_in_mail(cx)))
+            .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
+            .on_action(cx.listener(|this, _: &FindPrev, _, cx| this.find_step(false, cx)))
             .on_action(cx.listener(|this, _: &FocusSearch, _, cx| this.focus_search(cx)))
             .on_action(
                 cx.listener(|this, _: &ToggleFullCompose, _, cx| this.toggle_compose_window(cx)),
@@ -7669,6 +7708,7 @@ impl Nimbra {
             }))
             .on_action(cx.listener(|this, _: &MenuToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &MenuSearch, _, cx| this.focus_search(cx)))
+            .on_action(cx.listener(|this, _: &MenuFindInMessage, _, cx| this.find_in_mail(cx)))
             .on_action(cx.listener(|this, _: &MenuCommandPalette, _, cx| {
                 this.open_palette(palette::PaletteMode::Commands, cx)
             }))
@@ -7715,6 +7755,8 @@ impl Nimbra {
                     this.close_smart_sheet(cx);
                 } else if this.dismiss_notice(cx) {
                     // The notice at the bottom, before the panes (`menus::notices`).
+                } else if this.close_find(cx) {
+                    // The find bar over the open conversation, before what is picked in it.
                 } else if this.escape_picked_attachments(cx) {
                 } else if this.stops_here().has_focus(window) {
                     // On a stop in the open conversation: the keys go back to the list.
@@ -7836,7 +7878,13 @@ impl Nimbra {
                 };
                 if event.pressed_button != Some(MouseButton::Left) {
                     this.list_grab = None;
-                    this.keep_list_width(cx);
+                    this.keep_list_size(cx);
+                    return;
+                }
+                if this.below() {
+                    let height = width + from_screen(event.position.y) - start;
+                    this.drag_list_height(Some(height));
+                    cx.notify();
                     return;
                 }
                 this.list_width =
@@ -7847,7 +7895,7 @@ impl Nimbra {
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     if this.list_grab.take().is_some() {
-                        this.keep_list_width(cx);
+                        this.keep_list_size(cx);
                     }
                 }),
             )
@@ -7889,8 +7937,29 @@ impl Nimbra {
                 }
                 Status::Demo | Status::Ready if empty => d.child(self.empty_mailbox(&t, cx)),
                 Status::Demo | Status::Ready => {
-                    d.children(self.list_slot(&panes.list))
-                        .when(!self.list_fills(), |d| {
+                    let list = self.list_slot(&panes.list);
+                    if self.below() {
+                        let handle = list.is_some().then(|| self.list_height_handle(cx));
+                        d.child(
+                            div()
+                                .relative()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(dp(0.))
+                                .h_full()
+                                .children(list)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_h(dp(0.))
+                                        .w_full()
+                                        .child(panes::embed(&panes.reader)),
+                                )
+                                .children(handle),
+                        )
+                    } else {
+                        d.children(list).when(!self.list_fills(), |d| {
                             d.child(
                                 div()
                                     .flex_1()
@@ -7899,6 +7968,7 @@ impl Nimbra {
                                     .child(panes::embed(&panes.reader)),
                             )
                         })
+                    }
                 }
                 Status::Loading if self.waiting_for_keychain() => {
                     d.child(self.status_screen(&t, cx))
