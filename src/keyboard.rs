@@ -88,7 +88,12 @@ const ACCOUNT_LABELS: &str = "labels:";
 
 /// Before an account's labels key (`order_key`), the key its hidden labels' ids are kept
 /// under in the sidebar's orders (`Sidebar::hidden_key`).
-pub const HIDDEN_LABELS: &str = "hidden:";
+const HIDDEN_LABELS: &str = "hidden:";
+
+/// The key the account `id`'s hidden labels are kept under (`Sidebar::hidden_key`).
+pub fn hidden_labels_key(id: &str) -> String {
+    format!("{HIDDEN_LABELS}{ACCOUNT_LABELS}{id}")
+}
 
 /// The account id an account's labels section is for under All inboxes, if `section` is one.
 pub fn section_account(section: &str) -> Option<&str> {

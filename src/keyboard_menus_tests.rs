@@ -234,6 +234,33 @@ fn a_folders_menu_hides_it_from_the_sidebar_and_shows_it_again() {
 }
 
 #[test]
+fn settings_lists_each_accounts_folders_to_hide_and_show() {
+    let mut app = gpui::TestAppContext::single();
+    let fake = Fake::new("me@example.com");
+    let (_one, nimbra, cx) = with_folders(&mut app, &fake, &["Bank", "Notes"]);
+    nimbra.update(cx, |n, cx| {
+        n.open_settings_on(Some(settings_window::Tab::Appearance), None, cx)
+    });
+    cx.run_until_parked();
+    let settings = nimbra
+        .read_with(cx, |n, _| n.settings_window)
+        .expect("Settings opens");
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    screen_reader_on(&mut scx);
+    scx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(6000.)));
+    scx.run_until_parked();
+    // Off, it leaves the sidebar; on again, it is back. Nothing changes on the server.
+    for after in [vec!["Bank"], vec!["Bank", "Notes"]] {
+        let switch = A11yTree::of(&mut scx).expect("Switch", "Notes");
+        crate::app::a11y_tests::press(&mut scx, &switch);
+        scx.run_until_parked();
+        cx.run_until_parked();
+        assert_eq!(order(&nimbra, cx), after);
+    }
+    assert_eq!(folder_names(&fake), ["Bank", "Notes"]);
+}
+
+#[test]
 fn shift_f10_on_a_folder_opens_its_menu_with_move_up_and_down() {
     let mut app = gpui::TestAppContext::single();
     let fake = Fake::new("me@example.com");

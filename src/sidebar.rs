@@ -767,14 +767,7 @@ impl Nimbra {
         }
         // A label among its account's own, by id (`keyboard::Sidebar::hidden_key`).
         if let Some((key, id)) = label {
-            let ids = self.settings.sidebar_order.entry(key.clone()).or_default();
-            ids.retain(|h| *h != id);
-            if hidden {
-                ids.push(id);
-            }
-            if ids.is_empty() {
-                self.settings.sidebar_order.remove(&key);
-            }
+            self.mark_label_hidden(key, &id, hidden);
             return;
         }
         // Every account's is hidden with each account's own.
@@ -784,6 +777,28 @@ impl Nimbra {
         self.settings.sidebar_hidden.retain(|h| h != name);
         if hidden {
             self.settings.sidebar_hidden.push(name.to_string());
+        }
+    }
+
+    /// Whether `account`'s label `id` is hidden from the sidebar.
+    pub(super) fn label_hidden(&self, account: &str, id: &str) -> bool {
+        (self
+            .settings
+            .sidebar_order
+            .get(&keyboard::hidden_labels_key(account)))
+        .is_some_and(|ids| ids.iter().any(|h| h == id))
+    }
+
+    /// Hides the label `id` among those kept under `key` (`keyboard::hidden_labels_key`),
+    /// or shows it again, without saving (as `mark_hidden`).
+    pub(super) fn mark_label_hidden(&mut self, key: String, id: &str, hidden: bool) {
+        let ids = self.settings.sidebar_order.entry(key.clone()).or_default();
+        ids.retain(|h| h != id);
+        if hidden {
+            ids.push(id.to_string());
+        }
+        if ids.is_empty() {
+            self.settings.sidebar_order.remove(&key);
         }
     }
 

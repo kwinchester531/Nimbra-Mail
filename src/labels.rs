@@ -740,7 +740,7 @@ impl Nimbra {
         // And those hidden (`keyboard::Sidebar::hidden_key`) stay hidden.
         let keys = [
             format!("labels:{account}"),
-            format!("{}labels:{account}", crate::keyboard::HIDDEN_LABELS),
+            crate::keyboard::hidden_labels_key(account),
         ];
         for key in &keys {
             for id in orders.get_mut(key).into_iter().flatten() {

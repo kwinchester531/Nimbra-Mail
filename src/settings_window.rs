@@ -5770,6 +5770,51 @@ impl SettingsWindow {
             let prefs = owner.sidebar_prefs;
             (entries, prefs.hidden_row, prefs.titles_in_view)
         };
+        // Each account's folders, labels and tags, under its name (shared mailboxes' are
+        // theirs).
+        type Labels = Vec<(String, String, bool)>;
+        let accounts: Vec<(String, String, Labels)> = {
+            let owner = self.owner.read(cx);
+            let accounts = owner.settings.accounts.iter().filter(|_| !owner.is_demo());
+            accounts
+                .map(|account| {
+                    let labels: Labels = (owner.labels_of(&account.id).iter())
+                        .filter(|label| label.shared.is_none())
+                        .map(|label| {
+                            let name = crate::keyboard::label_said(&label.name).into_owned();
+                            let shown = !owner.label_hidden(&account.id, &label.id);
+                            (label.id.clone(), name, shown)
+                        })
+                        .collect();
+                    (account.id.clone(), account.shown_name().to_string(), labels)
+                })
+                .filter(|(_, _, labels)| !labels.is_empty())
+                .collect()
+        };
+        let mut switches = 0;
+        let label_groups: Vec<AnyElement> = (accounts.into_iter())
+            .map(|(account, title, labels)| {
+                let rows = (labels.into_iter())
+                    .map(|(id, name, shown)| {
+                        let switch = sidebar_label_switch_id(switches);
+                        switches += 1;
+                        let account = account.clone();
+                        row(
+                            t,
+                            &name,
+                            "",
+                            self.toggle_control(t, switch, shown, cx, move |n| {
+                                let key = crate::keyboard::hidden_labels_key(&account);
+                                let hidden = n.label_hidden(&account, &id);
+                                n.mark_label_hidden(key, &id, !hidden);
+                            })
+                            .spoken(name.clone(), ""),
+                        )
+                    })
+                    .collect();
+                group(t, Some(&title), rows)
+            })
+            .collect();
         let mut rows = Vec::new();
         for (index, (listed, title, shown, can)) in entries.into_iter().enumerate() {
             let Some(id) = IDS.get(index).copied() else {
@@ -5865,20 +5910,29 @@ impl SettingsWindow {
                 crate::sidebar_prefs::save(prefs);
             },
         );
-        vec![
-            self.setting_group(
-                t,
-                setting!(
-                    Appearance,
-                    "sidebar-mailboxes",
-                    "settings-sidebar",
-                    keywords = ["mailboxes", "folders", "hide", "show", "split inbox"]
-                ),
-                group(t, None, rows),
-                cx,
+        vec![self.setting_group(
+            t,
+            setting!(
+                Appearance,
+                "sidebar-mailboxes",
+                "settings-sidebar",
+                keywords = [
+                    "mailboxes",
+                    "folders",
+                    "labels",
+                    "tags",
+                    "hide",
+                    "show",
+                    "split inbox"
+                ]
             ),
-            group(t, None, vec![names_row, titles_switch, row_switch]),
-        ]
+            group(t, None, rows),
+            cx,
+        )]
+        .into_iter()
+        .chain(label_groups)
+        .chain([group(t, None, vec![names_row, titles_switch, row_switch])])
+        .collect()
     }
 
     /// The buttons a row in the list shows under the pointer, each on or off. Once
@@ -13518,6 +13572,20 @@ impl AccountPick {
             AccountPick::Filter => "filter-account",
         }
     }
+}
+
+/// The id of the switch of the `i`th folder or label in Settings › Appearance › Sidebar:
+/// made once for each place, as `alias_signature_id`'s.
+fn sidebar_label_switch_id(i: usize) -> &'static str {
+    static IDS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut ids = IDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    while ids.len() <= i {
+        let id = format!("sidebar-label-{}", ids.len());
+        ids.push(Box::leak(id.into_boxed_str()));
+    }
+    ids[i]
 }
 
 /// Gmail's settings, on the accounts tab, where "Send mail as" addresses are added.
