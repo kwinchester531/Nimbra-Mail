@@ -582,7 +582,7 @@ impl Nimbra {
                     actions.push(SideAction::NewInside);
                 }
                 actions.extend(moves);
-                actions.push(self.hide_action(row));
+                actions.extend(self.hide_action(row));
                 actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
@@ -594,7 +594,7 @@ impl Nimbra {
                     actions.push(SideAction::NewInside);
                 }
                 actions.extend(moves);
-                actions.push(self.hide_action(row));
+                actions.extend(self.hide_action(row));
                 actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
@@ -620,11 +620,17 @@ impl Nimbra {
     }
 
     /// Hide from sidebar, or Show in sidebar when the label is hidden (shown for now).
-    fn hide_action(&self, row: Listed) -> SideAction {
-        if self.sidebar_now().is_hidden(row) {
-            SideAction::Show
-        } else {
-            SideAction::Hide
+    /// Neither for the folder Done files into: the sidebar leaves it out already.
+    fn hide_action(&self, row: Listed) -> Option<SideAction> {
+        let bar = self.sidebar_now();
+        let filed = match row.view().map(View::base) {
+            Some(View::Label(index)) => bar.archive_labels.contains(&index),
+            _ => false,
+        };
+        match (filed, bar.is_hidden(row)) {
+            (true, _) => None,
+            (false, true) => Some(SideAction::Show),
+            (false, false) => Some(SideAction::Hide),
         }
     }
 

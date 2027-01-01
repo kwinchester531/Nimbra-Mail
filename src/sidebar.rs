@@ -42,7 +42,8 @@ impl Nimbra {
     /// the same Space and account came in since (made here, or on the server) and grows
     /// into its place (`label_arriving`). Not the first list drawn there, nor a Space's
     /// page beside the one shown while it slides, nor with Reduce Motion.
-    fn see_labels(&self) {
+    /// Labels hidden from the sidebar are not drawn: one shown again comes in too.
+    fn see_labels(&self, bar: &keyboard::Sidebar) {
         if self.sidebar_preview {
             return;
         }
@@ -52,11 +53,13 @@ impl Nimbra {
             self.settings.active_space_id(),
             if every { "" } else { self.account_id.as_str() }
         );
-        let rows: HashSet<String> = if every {
-            self.every_labels.iter().map(every_label_key).collect()
-        } else {
-            self.labels.iter().map(|l| l.id.clone()).collect()
-        };
+        let rows: HashSet<String> = (bar.label_tree().into_iter())
+            .filter_map(|label| match label.view.base() {
+                View::Label(index) if every => self.every_labels.get(index).map(every_label_key),
+                View::Label(index) => self.labels.get(index).map(|l| l.id.clone()),
+                _ => None,
+            })
+            .collect();
         let mut seen = self.labels_seen.borrow_mut();
         let seen = &mut *seen;
         seen.arriving.retain(|_, (at, _)| at.elapsed() < FOLD);
@@ -549,6 +552,10 @@ impl Nimbra {
             order: &self.settings.sidebar_order,
             hidden: &self.settings.sidebar_hidden,
             revealing: &self.revealing,
+            leaving: (self.labels_leaving.iter())
+                .filter(|(_, (at, _))| at.elapsed() < FOLD)
+                .map(|(entry, (_, n))| (entry.clone(), *n))
+                .collect(),
             scheduled: self.waiting_count() > 0,
             screener: self.screened_count() > 0,
             subscriptions: !self.in_empty_space(),
@@ -751,6 +758,14 @@ impl Nimbra {
         self.mark_hidden(row, hidden);
         self.save_settings(cx);
         cx.notify();
+        // A label hidden shrinks away (`labels_leaving`); then its row leaves the keys' too.
+        if !self.labels_leaving.is_empty() {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(FOLD).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
+        }
     }
 
     /// `set_hidden` without saving (Settings saves once it is done). The inbox only while
@@ -792,6 +807,14 @@ impl Nimbra {
     /// Hides the label `id` among those kept under `key` (`keyboard::hidden_labels_key`),
     /// or shows it again, without saving (as `mark_hidden`).
     pub(super) fn mark_label_hidden(&mut self, key: String, id: &str, hidden: bool) {
+        self.labels_leaving.retain(|_, (at, _)| at.elapsed() < FOLD);
+        let entry = (key.clone(), id.to_string());
+        if hidden && !crate::system::reduces_motion() {
+            self.fold_gen += 1;
+            (self.labels_leaving).insert(entry, (std::time::Instant::now(), self.fold_gen));
+        } else {
+            self.labels_leaving.remove(&entry);
+        }
         let ids = self.settings.sidebar_order.entry(key.clone()).or_default();
         ids.retain(|h| h != id);
         if hidden {
@@ -1470,6 +1493,7 @@ impl Nimbra {
             || cx.has_active_drag()
             || self.folding.values().any(|(at, _)| folds(at))
             || self.label_folding.values().any(|(at, _)| folds(at))
+            || self.labels_leaving.values().any(|(at, _)| folds(at))
             || self
                 .labels_seen
                 .borrow()
@@ -1700,6 +1724,19 @@ impl Nimbra {
             None => self.every_labels.get(index).map(every_label_key),
         };
         let arriving = key.and_then(|key| self.label_arriving(&key));
+        // Just hidden (or inside one that was): it shrinks away, the rows below gliding up.
+        let leaving = (self.labels_leaving.values())
+            .any(|(at, _)| at.elapsed() < FOLD)
+            .then(|| self.sidebar_now().leaving(view))
+            .flatten();
+        if let Some(n) = leaving {
+            let id = (
+                "label-leave-row",
+                n.wrapping_mul(1_000_003) ^ view_key(view),
+            );
+            let row = folding_row(row, id, false, NAV_ROW);
+            return self.fold_row(section, kept, view_key(view), row);
+        }
         let row = match (moving, arriving) {
             (Some((open, n)), _) => folding_row(
                 row,
@@ -1905,9 +1942,9 @@ impl Nimbra {
     ) -> (AnyElement, Option<SidebarRow>) {
         let tinted = self.sidebar_tinted(t);
         let t = &tinted;
-        self.see_labels();
         // Once a draw: it copies every label's id and name.
         let bar = self.sidebar_now();
+        self.see_labels(&bar);
         let cursor = (self.pane == Pane::Sidebar)
             .then(|| {
                 let rows = bar.rows();

@@ -90,6 +90,14 @@ const ACCOUNT_LABELS: &str = "labels:";
 /// under in the sidebar's orders (`Sidebar::hidden_key`).
 const HIDDEN_LABELS: &str = "hidden:";
 
+/// Whether the label named `name` is inside one of the labels named `above`.
+fn under(above: &[String], name: &str) -> bool {
+    (above.iter()).any(|above| {
+        name.strip_prefix(above.as_str())
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
 /// The key the account `id`'s hidden labels are kept under (`Sidebar::hidden_key`).
 pub fn hidden_labels_key(id: &str) -> String {
     format!("{HIDDEN_LABELS}{ACCOUNT_LABELS}{id}")
@@ -157,6 +165,9 @@ pub struct Sidebar<'a> {
     pub hidden: &'a [String],
     /// Sections showing their hidden mailboxes for now ("split", "mailbox").
     pub revealing: &'a [&'static str],
+    /// Labels just hidden, by (`hidden_key`, id), with their animation's number: their rows
+    /// stay while they shrink away, with those inside them (`leaving`).
+    pub leaving: Vec<((String, String), usize)>,
     /// Something is scheduled to send (for the account shown, or under All inboxes for
     /// any): Scheduled is listed, under Snoozed.
     pub scheduled: bool,
@@ -575,25 +586,22 @@ impl Sidebar<'_> {
     /// section is showing it). What is open is never hidden, nor the inbox with one account.
     pub fn listed(&self, section: &'static str) -> Vec<Listed> {
         let mut listed = self.arranged(section);
-        // A hidden folder takes the folders inside it along.
+        // A hidden folder takes the folders inside it along; one just hidden stays while
+        // it shrinks away (`leaving`).
         let hidden_above = if lists_labels(section) {
-            self.hidden_label_names(section)
+            self.hidden_label_names(section, false)
         } else {
             Vec::new()
         };
-        let under_hidden = |row: &Listed| {
-            let name = row
-                .view()
-                .map(|view| self.label_name(view))
-                .unwrap_or_default();
-            (hidden_above.iter()).any(|above| {
-                name.strip_prefix(above.as_str())
-                    .is_some_and(|rest| rest.starts_with('/'))
-            })
+        let gone = |row: &Listed| {
+            let view = row.view();
+            let leaving = view.is_some_and(|view| self.leaving_number(view, false).is_some());
+            (self.is_hidden(*row) && !leaving)
+                || view.is_some_and(|view| under(&hidden_above, &self.label_name(view)))
         };
         listed.retain(|row| {
             self.revealing.contains(&section)
-                || (!self.is_hidden(*row) && !under_hidden(row))
+                || !gone(row)
                 || match *row {
                     Listed::Mailbox(view) => view == self.mailbox,
                     Listed::Subscriptions => self.subscriptions_open,
@@ -763,20 +771,48 @@ impl Sidebar<'_> {
         Some((self.hidden_key(self.label_list_of(view)), id))
     }
 
-    /// The whole names of the section's hidden labels: those inside them go with them.
-    fn hidden_label_names(&self, section: &'static str) -> Vec<String> {
+    /// The whole names of the section's hidden labels (those inside them go with them):
+    /// those just hidden (`leaving`), or the others.
+    fn hidden_label_names(&self, section: &'static str, leaving: bool) -> Vec<String> {
         let Some(ids) = self.order.get(&self.hidden_key(section)) else {
             return Vec::new();
         };
         (0..self.label_names.len())
-            .filter(|index| self.label_list_of(View::Label(*index)) == section)
-            .filter(|index| {
-                self.label_ids
-                    .get(*index)
-                    .is_some_and(|id| ids.contains(id))
-            })
-            .map(|index| self.label_names[index].clone())
+            .map(View::Label)
+            .filter(|view| self.label_list_of(*view) == section)
+            .filter(|view| self.name(*view).is_some_and(|id| ids.contains(&id)))
+            .filter(|view| self.leaving_number(*view, false).is_some() == leaving)
+            .map(|view| self.label_name(view))
             .collect()
+    }
+
+    /// The number of the shrinking away of a label just hidden (`leaving`), or, when
+    /// `inside`, of one it is in.
+    fn leaving_number(&self, view: View, inside: bool) -> Option<usize> {
+        let (key, id) = self.label_hide_entry(view)?;
+        let own = (self.leaving.iter()).find(|((k, i), _)| *k == key && *i == id);
+        if let Some((_, n)) = own {
+            return Some(*n);
+        }
+        if !inside {
+            return None;
+        }
+        let name = self.label_name(view);
+        let section = self.label_list_of(view);
+        (0..self.label_names.len())
+            .map(View::Label)
+            .filter(|above| self.label_list_of(*above) == section)
+            .filter(|above| under(&[self.label_name(*above)], &name))
+            .find_map(|above| self.leaving_number(above, false))
+    }
+
+    /// A label's row shrinks away now, hidden just now or inside one that was: the
+    /// animation's number. Not the open one, which stays.
+    pub fn leaving(&self, view: View) -> Option<usize> {
+        if self.leaving.is_empty() || view.base() == self.mailbox.base() {
+            return None;
+        }
+        self.leaving_number(view, true)
     }
 
     /// Whether the inbox may leave the sidebar: with two accounts or more, each account's
@@ -1513,6 +1549,7 @@ mod tests {
             order: &NO_ORDER,
             hidden: &[],
             revealing: &[],
+            leaving: Vec::new(),
             scheduled: false,
             screener: false,
             subscriptions: false,
