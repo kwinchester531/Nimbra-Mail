@@ -723,7 +723,7 @@ impl Nimbra {
             SideAction::Delete if folders => ("trash", t!("actions-menu-delete-folder"), t.rose),
             SideAction::Delete if tag => ("trash", t!("actions-menu-delete-tag"), t.rose),
             SideAction::Delete => ("trash", t!("actions-menu-delete-label"), t.rose),
-            SideAction::Hide => ("eye", t!("actions-menu-hide-from-sidebar"), t.text2),
+            SideAction::Hide => ("eye-off", t!("actions-menu-hide-from-sidebar"), t.text2),
             SideAction::Show => ("eye", t!("actions-menu-show-in-sidebar"), t.text2),
             SideAction::ResetOrder if matches!(menu, Menu::Label(_) | Menu::EveryLabel(_)) => {
                 let section = if folders { "folders" } else { "labels" };

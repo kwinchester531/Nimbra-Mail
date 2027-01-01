@@ -940,6 +940,10 @@ impl Sidebar<'_> {
         stack.reverse();
         while let Some((i, depth, top, above)) = stack.pop() {
             let under = std::mem::take(&mut children[i]);
+            // Those just hidden, shrinking away, are not its any more: its arrow goes at once
+            // (unless it shrinks away with them).
+            let holds = self.leaving(views[i]).is_some()
+                || under.iter().any(|c| self.leaving(views[*c]).is_none());
             let fold_key = format!("fold:{key}:{}", names[i]);
             let name = match parent[i] {
                 Some(p) => names[i][names[p].len() + 1..].to_string(),
@@ -954,8 +958,8 @@ impl Sidebar<'_> {
                 depth,
                 name,
                 top: views[top],
-                parent: !under.is_empty(),
-                folded: !under.is_empty() && self.collapsed.contains(&fold_key),
+                parent: holds,
+                folded: holds && self.collapsed.contains(&fold_key),
                 fold_key: fold_key.clone(),
                 above: above.clone(),
                 inbox: inbox(i),
@@ -1599,6 +1603,18 @@ mod tests {
                 .contains(&View::Label(1))
         );
         assert_eq!(bar(View::Inbox, &["labels"]).section("labels").len(), 4);
+        // Its only folder just hidden, shrinking away: Notes has no arrow from the start.
+        let order: std::collections::HashMap<String, Vec<String>> =
+            [("hidden:labels:a1".to_string(), vec!["L2".to_string()])].into();
+        let shrinking = Sidebar {
+            order: &order,
+            leaving: vec![(("hidden:labels:a1".into(), "L2".into()), 1)],
+            ..bar(View::Inbox, &[])
+        };
+        assert_eq!(shrinking.leaving(View::Label(2)), Some(1));
+        let tree = shrinking.label_tree();
+        let notes = tree.iter().find(|l| l.view == View::Label(1)).unwrap();
+        assert!(!notes.parent);
     }
 
     #[test]
