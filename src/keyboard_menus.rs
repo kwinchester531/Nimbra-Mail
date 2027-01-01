@@ -582,6 +582,7 @@ impl Nimbra {
                     actions.push(SideAction::NewInside);
                 }
                 actions.extend(moves);
+                actions.push(self.hide_action(row));
                 actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
@@ -593,6 +594,7 @@ impl Nimbra {
                     actions.push(SideAction::NewInside);
                 }
                 actions.extend(moves);
+                actions.push(self.hide_action(row));
                 actions.push(SideAction::ResetOrder);
                 actions.push(self.mute_action(menu));
                 actions.push(SideAction::Delete);
@@ -615,6 +617,15 @@ impl Nimbra {
             _ => {}
         }
         actions
+    }
+
+    /// Hide from sidebar, or Show in sidebar when the label is hidden (shown for now).
+    fn hide_action(&self, row: Listed) -> SideAction {
+        if self.sidebar_now().is_hidden(row) {
+            SideAction::Show
+        } else {
+            SideAction::Hide
+        }
     }
 
     /// Mute, or Unmute when the label's new mail is muted already.
@@ -758,6 +769,9 @@ impl Nimbra {
                         let by = if action == SideAction::MoveUp { -1 } else { 1 };
                         self.move_sidebar_row(View::Label(now), by, cx);
                     }
+                    SideAction::Hide | SideAction::Show => {
+                        self.set_hidden(View::Label(now), action == SideAction::Hide, cx);
+                    }
                     SideAction::ResetOrder => self.reset_sidebar_section("labels", cx),
                     SideAction::Mute | SideAction::Unmute => {
                         let ids = [(self.account_id.clone(), label.id.clone())];
@@ -788,6 +802,10 @@ impl Nimbra {
                     SideAction::MoveUp | SideAction::MoveDown => {
                         let by = if action == SideAction::MoveUp { -1 } else { 1 };
                         self.move_sidebar_row(View::every(View::Label(now)), by, cx);
+                    }
+                    SideAction::Hide | SideAction::Show => {
+                        let view = View::every(View::Label(now));
+                        self.set_hidden(view, action == SideAction::Hide, cx);
                     }
                     SideAction::ResetOrder => {
                         let view = View::every(View::Label(now));

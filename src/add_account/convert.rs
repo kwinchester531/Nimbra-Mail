@@ -81,6 +81,10 @@ fn replace_imap(
     settings.forget_label_colors(old);
     settings.muted_labels.remove(old);
     settings.sidebar_order.remove(&format!("labels:{old}"));
+    let hidden = crate::keyboard::HIDDEN_LABELS;
+    settings
+        .sidebar_order
+        .remove(&format!("{hidden}labels:{old}"));
     true
 }
 

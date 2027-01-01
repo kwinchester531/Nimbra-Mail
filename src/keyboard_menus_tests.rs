@@ -186,6 +186,54 @@ fn a_folders_menu_mutes_its_notifications_and_unmutes_them() {
 }
 
 #[test]
+fn a_folders_menu_hides_it_from_the_sidebar_and_shows_it_again() {
+    let mut app = gpui::TestAppContext::single();
+    let fake = Fake::new("me@example.com");
+    let (_one, nimbra, cx) = with_folders(&mut app, &fake, &["Bank", "Notes", "Notes/Old"]);
+    let notes = label(&nimbra, cx, "Notes");
+    let View::Label(index) = notes else {
+        unreachable!()
+    };
+    let menu = Menu::Label(index);
+    let run = |action, cx: &mut VisualTestContext| {
+        nimbra.update(cx, |n, cx| {
+            assert!(n.side_actions(menu).contains(&action));
+            n.menu_labels = vec![n.labels[index].clone()];
+            n.run_side_action(menu, action, cx);
+        });
+        cx.run_until_parked();
+    };
+    run(SideAction::Hide, cx);
+    // Gone from the sidebar with the folder inside it, and from the keys' rows; only here,
+    // nothing changed on the server.
+    assert_eq!(order(&nimbra, cx), ["Bank"]);
+    let rows = nimbra.read_with(cx, |n, _| n.sidebar_now().rows());
+    assert!(!rows.contains(&SidebarRow::Mailbox(notes)));
+    assert_eq!(folder_names(&fake), ["Bank", "Notes", "Notes/Old"]);
+    let hidden = nimbra.read_with(cx, |n, _| n.sidebar_now().hidden_rows("labels"));
+    assert_eq!(hidden, [notes.into()]);
+    // "1 hidden" shows it for now, with Show in sidebar on its menu.
+    nimbra.update(cx, |n, cx| {
+        n.revealing.push("labels");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(order(&nimbra, cx), ["Bank", "Notes", "Notes/Old"]);
+    run(SideAction::Show, cx);
+    let saved = nimbra.read_with(cx, |n, _| n.settings.sidebar_order.clone());
+    assert!(!saved.keys().any(|key| key.starts_with("hidden:")));
+    // Hidden again, Reset order shows it too.
+    run(SideAction::Hide, cx);
+    nimbra.update(cx, |n, cx| {
+        n.revealing.clear();
+        n.menu_labels = vec![n.labels[index].clone()];
+        n.run_side_action(menu, SideAction::ResetOrder, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(order(&nimbra, cx), ["Bank", "Notes", "Notes/Old"]);
+}
+
+#[test]
 fn shift_f10_on_a_folder_opens_its_menu_with_move_up_and_down() {
     let mut app = gpui::TestAppContext::single();
     let fake = Fake::new("me@example.com");
@@ -207,6 +255,7 @@ fn shift_f10_on_a_folder_opens_its_menu_with_move_up_and_down() {
             t!("actions-menu-new-folder-inside"),
             t!("actions-menu-move-up"),
             t!("actions-menu-move-down"),
+            t!("actions-menu-hide-from-sidebar"),
             t!("actions-menu-reset-order", section = "folders"),
             t!("actions-menu-mute-notifications"),
             t!("actions-menu-delete-folder"),

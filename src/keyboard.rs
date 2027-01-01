@@ -86,6 +86,10 @@ pub fn account_section(id: &str) -> &'static str {
 
 const ACCOUNT_LABELS: &str = "labels:";
 
+/// Before an account's labels key (`order_key`), the key its hidden labels' ids are kept
+/// under in the sidebar's orders (`Sidebar::hidden_key`).
+pub const HIDDEN_LABELS: &str = "hidden:";
+
 /// The account id an account's labels section is for under All inboxes, if `section` is one.
 pub fn section_account(section: &str) -> Option<&str> {
     section.strip_prefix(ACCOUNT_LABELS)
@@ -566,9 +570,25 @@ impl Sidebar<'_> {
     /// section is showing it). What is open is never hidden, nor the inbox with one account.
     pub fn listed(&self, section: &'static str) -> Vec<Listed> {
         let mut listed = self.arranged(section);
+        // A hidden folder takes the folders inside it along.
+        let hidden_above = if lists_labels(section) {
+            self.hidden_label_names(section)
+        } else {
+            Vec::new()
+        };
+        let under_hidden = |row: &Listed| {
+            let name = row
+                .view()
+                .map(|view| self.label_name(view))
+                .unwrap_or_default();
+            (hidden_above.iter()).any(|above| {
+                name.strip_prefix(above.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+        };
         listed.retain(|row| {
             self.revealing.contains(&section)
-                || !self.is_hidden(*row)
+                || (!self.is_hidden(*row) && !under_hidden(row))
                 || match *row {
                     Listed::Mailbox(view) => view == self.mailbox,
                     Listed::Subscriptions => self.subscriptions_open,
@@ -713,9 +733,45 @@ impl Sidebar<'_> {
     }
 
     /// Whether the mailbox is hidden. The inbox is only while it can be (`inbox_hideable`).
+    /// A label is by its id, among its account's (`hidden_key`).
     pub fn is_hidden(&self, row: impl Into<Listed>) -> bool {
         let row = row.into();
+        if let Some((key, id)) = row.view().and_then(|view| self.label_hide_entry(view)) {
+            return (self.order.get(&key)).is_some_and(|ids| ids.contains(&id));
+        }
         self.can_hide(row) && (row.name()).is_some_and(|name| self.hidden.iter().any(|h| h == name))
+    }
+
+    /// Where a label's account keeps the ids of its labels hidden from the sidebar, beside
+    /// their order (`order_key`): "hidden:labels:<account>". Each account's own, the same
+    /// under All inboxes.
+    pub fn hidden_key(&self, section: &str) -> String {
+        format!("{HIDDEN_LABELS}{}", self.order_key(section))
+    }
+
+    /// A label's place among the hidden: its account's key (`hidden_key`), and its id.
+    pub fn label_hide_entry(&self, view: View) -> Option<(String, String)> {
+        let View::Label(_) = view.base() else {
+            return None;
+        };
+        let id = self.name(view)?;
+        Some((self.hidden_key(self.label_list_of(view)), id))
+    }
+
+    /// The whole names of the section's hidden labels: those inside them go with them.
+    fn hidden_label_names(&self, section: &'static str) -> Vec<String> {
+        let Some(ids) = self.order.get(&self.hidden_key(section)) else {
+            return Vec::new();
+        };
+        (0..self.label_names.len())
+            .filter(|index| self.label_list_of(View::Label(*index)) == section)
+            .filter(|index| {
+                self.label_ids
+                    .get(*index)
+                    .is_some_and(|id| ids.contains(id))
+            })
+            .map(|index| self.label_names[index].clone())
+            .collect()
     }
 
     /// Whether the inbox may leave the sidebar: with two accounts or more, each account's
@@ -728,6 +784,9 @@ impl Sidebar<'_> {
     /// Whether the user can hide this mailbox (or show it again) now.
     pub fn can_hide(&self, row: impl Into<Listed>) -> bool {
         let row = row.into();
+        if (row.view()).is_some_and(|view| matches!(view.base(), View::Label(_))) {
+            return !self.demo;
+        }
         let inbox = row.view().is_some_and(|view| view.base() == View::Inbox);
         row.name().is_some() && (!inbox || self.inbox_hideable())
     }
@@ -1461,6 +1520,80 @@ mod tests {
             smart: Vec::new(),
             smart_open: None,
         }
+    }
+
+    #[test]
+    fn hidden_labels_leave_the_sidebar_with_those_inside_them() {
+        let one = ids(1);
+        let order: std::collections::HashMap<String, Vec<String>> =
+            [("hidden:labels:a1".to_string(), vec!["L1".to_string()])].into();
+        let bar = |mailbox, revealing: &'static [&'static str]| Sidebar {
+            shown: "a1",
+            labels: 4,
+            label_ids: vec!["L0".into(), "L1".into(), "L2".into(), "L3".into()],
+            label_names: vec![
+                "Clients".into(),
+                "Notes".into(),
+                "Notes/Old".into(),
+                "Travel".into(),
+            ],
+            order: &order,
+            revealing,
+            ..sidebar(&one, &[], mailbox)
+        };
+        let hidden = bar(View::Inbox, &[]);
+        assert_eq!(hidden.hidden_key("labels"), "hidden:labels:a1");
+        assert!(hidden.can_hide(View::Label(1)));
+        assert!(hidden.is_hidden(View::Label(1)));
+        // Only the one hidden counts, but the folder inside it goes too.
+        assert!(!hidden.is_hidden(View::Label(2)));
+        assert_eq!(hidden.hidden_rows("labels"), [View::Label(1).into()]);
+        assert_eq!(hidden.section("labels"), [View::Label(0), View::Label(3)]);
+        assert!(!hidden.rows().contains(&Row::Mailbox(View::Label(2))));
+        // Open, it stays; "1 hidden" shows them all for now.
+        assert!(
+            bar(View::Label(1), &[])
+                .section("labels")
+                .contains(&View::Label(1))
+        );
+        assert_eq!(bar(View::Inbox, &["labels"]).section("labels").len(), 4);
+    }
+
+    #[test]
+    fn each_accounts_hidden_labels_are_its_own_under_all_inboxes() {
+        let two = vec!["a1".to_string(), "a2".to_string()];
+        let order: std::collections::HashMap<String, Vec<String>> =
+            [("hidden:labels:a2".to_string(), vec!["L0".to_string()])].into();
+        let bar = Sidebar {
+            order: &order,
+            label_sections: vec![
+                account_section("a1"),
+                account_section("a2"),
+                account_section("a2"),
+            ],
+            by_account: vec![
+                AccountLabels {
+                    section: account_section("a1"),
+                    proton: false,
+                },
+                AccountLabels {
+                    section: account_section("a2"),
+                    proton: false,
+                },
+            ],
+            // The same id on two accounts: only a2's is hidden.
+            label_ids: vec!["L0".into(), "L0".into(), "L2".into()],
+            ..sidebar(&two, &[], View::every(View::Inbox))
+        };
+        let (first, second) = (View::every(View::Label(0)), View::every(View::Label(1)));
+        assert_eq!(
+            bar.label_hide_entry(second),
+            Some(("hidden:labels:a2".into(), "L0".into()))
+        );
+        assert!(!bar.is_hidden(first));
+        assert!(bar.is_hidden(second));
+        assert_eq!(bar.hidden_rows(account_section("a2")), [second.into()]);
+        assert!(bar.section(account_section("a1")).contains(&first));
     }
 
     #[test]
