@@ -159,7 +159,12 @@ fn condition(criterion: &Value) -> Option<Condition> {
         },
     };
     let value = criterion["Expression"].as_str()?.trim().to_string();
-    Some(Condition { field, how, value })
+    Some(Condition {
+        field,
+        how,
+        value,
+        ..Condition::blank(Field::Message)
+    })
 }
 
 /// A property list, text or binary, as the system reads it.
@@ -255,6 +260,7 @@ mod tests {
             field,
             how,
             value: value.into(),
+            ..Condition::blank(Field::Message)
         };
         assert_eq!(
             found.mailboxes,

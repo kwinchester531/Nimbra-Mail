@@ -839,6 +839,8 @@ settings-mailbox-all-mail = Kaikki viestit
 settings-mailbox-gmail-detail = Arkistointi voi myös lisätä tunnisteen. Gmail pitää omat Roskakorin, Roskapostin, Lähetetyt ja Luonnokset.
 settings-mailbox-missing = Valittua kansiota ei enää ole palvelimella, joten käytetään oletusta.
 settings-mailbox-emptied = Tyhjentäminen poistaa kaiken tästä kansiosta pysyvästi.
+settings-mailbox-trash-emptied = Mitään ei poisteta nyt. Kun tyhjennät Roskakorin myöhemmin, kaikki tästä kansiosta poistetaan pysyvästi.
+settings-mailbox-spam-emptied = Mitään ei poisteta nyt. Kun tyhjennät Roskapostin myöhemmin, kaikki tästä kansiosta poistetaan pysyvästi.
 settings-mailbox-trash-title = Käytetäänkö ”{ $folder }” Roskakorina?
 settings-mailbox-spam-title = Käytetäänkö ”{ $folder }” Roskapostina?
 settings-mailbox-use-trash = Käytä Roskakorina
@@ -1152,6 +1154,14 @@ settings-compose-in-window = Avaa uudet viestit ja vastaukset uudessa ikkunassa
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Pikatoiminnot
 settings-quick-actions-detail = Useita vaiheita yhdellä näppäimellä, kuten merkitse luetuksi, lisää tunniste ja siirrä.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Komentopaletista
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Myös postilaatikoilla, tunnisteilla, tileillä ja tiloilla voi olla pikanäppäin. Valitse sellainen paletista ja paina ⌘↵.
+       *[other] Myös postilaatikoilla, tunnisteilla, tileillä ja tiloilla voi olla pikanäppäin. Valitse sellainen paletista ja paina Ctrl+↵.
+    }
+settings-palette-keys-open = Avaa paletti
 
 ## Composing › Templates (the composer's saved messages)
 

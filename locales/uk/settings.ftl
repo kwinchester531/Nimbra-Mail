@@ -885,6 +885,8 @@ settings-mailbox-all-mail = Уся пошта
 settings-mailbox-gmail-detail = Під час архівування можна також додавати мітку. Кошик, Спам, Надіслані й Чернетки залишаються від Gmail.
 settings-mailbox-missing = Вибраної папки більше немає на сервері, тому використовується типова.
 settings-mailbox-emptied = Очищення назавжди видаляє все в цій папці.
+settings-mailbox-trash-emptied = Зараз нічого не видаляється. Якщо пізніше очистити Кошик, усе в цій папці буде видалено назавжди.
+settings-mailbox-spam-emptied = Зараз нічого не видаляється. Якщо пізніше очистити Спам, усе в цій папці буде видалено назавжди.
 settings-mailbox-trash-title = Використовувати «{ $folder }» як Кошик?
 settings-mailbox-spam-title = Використовувати «{ $folder }» як Спам?
 settings-mailbox-use-trash = Використовувати як Кошик
@@ -1206,6 +1208,14 @@ settings-compose-in-window = Відкривати нові листи й від�
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Швидкі дії
 settings-quick-actions-detail = Кілька кроків однією клавішею, як-от позначити прочитаним, додати мітку і перемістити.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = З палітри команд
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Скорочення можуть мати й скриньки, мітки, облікові записи та простори. Виберіть там потрібний пункт і натисніть ⌘↵.
+       *[other] Скорочення можуть мати й скриньки, мітки, облікові записи та простори. Виберіть там потрібний пункт і натисніть Ctrl+↵.
+    }
+settings-palette-keys-open = Відкрити палітру
 
 ## Composing › Templates (the composer's saved messages)
 

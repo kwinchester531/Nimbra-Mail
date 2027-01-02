@@ -841,6 +841,8 @@ settings-mailbox-all-mail = Tous les messages
 settings-mailbox-gmail-detail = L’archivage peut aussi ajouter un libellé. Gmail garde ses propres Corbeille, Spam, Envoyés et Brouillons.
 settings-mailbox-missing = Le dossier choisi n’est plus sur le serveur, celui par défaut est donc utilisé.
 settings-mailbox-emptied = Le vider supprime définitivement tout ce qu’il contient.
+settings-mailbox-trash-emptied = Rien n’est supprimé maintenant. Vider la Corbeille plus tard supprimera définitivement tout le contenu de ce dossier.
+settings-mailbox-spam-emptied = Rien n’est supprimé maintenant. Vider le Spam plus tard supprimera définitivement tout le contenu de ce dossier.
 settings-mailbox-trash-title = Utiliser « { $folder } » comme Corbeille ?
 settings-mailbox-spam-title = Utiliser « { $folder } » comme Spam ?
 settings-mailbox-use-trash = Utiliser comme Corbeille
@@ -1138,6 +1140,14 @@ settings-compose-in-window = Ouvrir les nouveaux messages et les réponses dans 
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Actions rapides
 settings-quick-actions-detail = Plusieurs étapes avec une seule touche, comme marquer comme lu, ajouter un libellé et déplacer.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Depuis la palette de commandes
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Les boîtes aux lettres, les libellés, les comptes et les espaces peuvent aussi avoir un raccourci. Choisissez-en un dans la palette et appuyez sur ⌘↵.
+       *[other] Les boîtes aux lettres, les libellés, les comptes et les espaces peuvent aussi avoir un raccourci. Choisissez-en un dans la palette et appuyez sur Ctrl+↵.
+    }
+settings-palette-keys-open = Ouvrir la palette
 
 ## Composing › Templates (the composer's saved messages)
 

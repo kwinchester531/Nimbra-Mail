@@ -878,6 +878,8 @@ settings-mailbox-all-mail = All Mail
 settings-mailbox-gmail-detail = Archiving can also add a label. Gmail keeps its own Trash, Spam, Sent and Drafts.
 settings-mailbox-missing = The folder picked is gone from the server, so its default is used.
 settings-mailbox-emptied = Emptying it deletes everything in this folder for good.
+settings-mailbox-trash-emptied = Nothing is deleted now. Emptying Trash later deletes everything in this folder for good.
+settings-mailbox-spam-emptied = Nothing is deleted now. Emptying Spam later deletes everything in this folder for good.
 # Asked before a folder picked on an account's page becomes Trash or Spam.
 settings-mailbox-trash-title = Use “{ $folder }” as Trash?
 settings-mailbox-spam-title = Use “{ $folder }” as Spam?
@@ -1115,6 +1117,14 @@ settings-note-color-detail = Used for notes in the list and in open emails.
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Quick actions
 settings-quick-actions-detail = Several steps with one key, like mark read, label and move.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = From the command palette
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Mailboxes, labels, accounts and Spaces can have a shortcut too. Pick one there and press ⌘↵.
+       *[other] Mailboxes, labels, accounts and Spaces can have a shortcut too. Pick one there and press Ctrl+↵.
+    }
+settings-palette-keys-open = Open palette
 
 ## Settings › Filters: what to do with new mail that matches a search, as Gmail's filters.
 settings-filters-what = Sort new mail as it arrives.

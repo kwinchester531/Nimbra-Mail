@@ -839,6 +839,8 @@ settings-mailbox-all-mail = All e-post
 settings-mailbox-gmail-detail = Arkivering kan også legge til en etikett. Gmail beholder sin egen Papirkurv, Søppelpost, Sendt og Utkast.
 settings-mailbox-missing = Den valgte mappen finnes ikke lenger på serveren, så standarden brukes.
 settings-mailbox-emptied = Tømming sletter alt i denne mappen for godt.
+settings-mailbox-trash-emptied = Ingenting slettes nå. Når du senere tømmer Papirkurv, slettes alt i denne mappen for godt.
+settings-mailbox-spam-emptied = Ingenting slettes nå. Når du senere tømmer Søppelpost, slettes alt i denne mappen for godt.
 settings-mailbox-trash-title = Vil du bruke «{ $folder }» som Papirkurv?
 settings-mailbox-spam-title = Vil du bruke «{ $folder }» som Søppelpost?
 settings-mailbox-use-trash = Bruk som Papirkurv
@@ -1136,6 +1138,14 @@ settings-compose-in-window = Åpne nye meldinger og svar i et nytt vindu
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Hurtighandlinger
 settings-quick-actions-detail = Flere trinn med én tast, som å merke som lest, legge til en etikett og flytte.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Fra kommandopaletten
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Postbokser, etiketter, kontoer og områder kan også ha en snarvei. Velg en der og trykk ⌘↵.
+       *[other] Postbokser, etiketter, kontoer og områder kan også ha en snarvei. Velg en der og trykk Ctrl+↵.
+    }
+settings-palette-keys-open = Åpne paletten
 
 ## Composing › Templates (the composer's saved messages)
 

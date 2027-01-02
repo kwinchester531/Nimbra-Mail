@@ -512,6 +512,7 @@ impl Nimbra {
     /// check brings it up to date.
     fn put_back_every(&mut self, list: EveryList, cx: &mut Context<Self>) {
         self.mailbox = list.mailbox;
+        self.carry_unread();
         self.mails = list.mails;
         self.done = list.done;
         self.selected = list.selected;
@@ -650,11 +651,13 @@ impl Nimbra {
         };
         // With what was changed here since (in every account's mailboxes), as
         // `show_listed` lists a kept list.
+        let include_trash = self.search_includes_trash();
         self.pending.apply(
             mailbox,
             &id,
             &mut mails,
             false,
+            include_trash,
             |_| false,
             |m| m.account.clone().unwrap_or_else(|| id.clone()),
             |a| super::mailbox::takes_pending(&self.settings, mailbox, a),
@@ -667,6 +670,7 @@ impl Nimbra {
             self.duplicate_unread_overlap = overlap;
         }
         self.mailbox = mailbox;
+        self.carry_unread();
         self.mails = mails;
         self.list_whole_groups();
         self.done = vec![false; self.mails.len()];
@@ -1279,10 +1283,14 @@ impl Nimbra {
         self.keychain_slow = false;
         // What was on its way is for the other account, and its answer is dropped.
         self.prefetching = false;
+        self.prefetch_owed = false;
+        self.stepped = 0;
+        self.stepped_in = None;
         self.loading_more = false;
         self.body_failed.clear();
         self.body_why.clear();
         self.mailbox = View::Inbox;
+        self.carry_unread();
         self.mails.clear();
         self.done.clear();
         self.forget_undo();
@@ -1345,6 +1353,7 @@ impl Nimbra {
         self.wake_failures.clear();
         self.search_opened = None;
         self.search_found_here = None;
+        self.search_cache = None;
         self.html_shown = None;
         self.mail_views.clear();
         // Other accounts' changes stay (every account's mailboxes still list them); label
@@ -1921,11 +1930,13 @@ impl Nimbra {
                 m.account.clone().unwrap_or_else(|| shown.clone()),
             ))
         };
+        let include_trash = self.search_includes_trash();
         self.pending.apply(
             self.mailbox,
             &shown,
             &mut fresh,
             listed,
+            include_trash,
             |m| key_of(m).is_some_and(|key| cleared.contains(&key)),
             |m| m.account.clone().unwrap_or_else(|| shown.clone()),
             |a| super::mailbox::takes_pending(&self.settings, self.mailbox, a),
@@ -1934,16 +1945,7 @@ impl Nimbra {
         self.drop_made_up_listed(&mut fresh);
         // For the chips of other accounts' snoozed threads (All inboxes), and Snoozed.
         self.read_snoozed_elsewhere();
-        // Snoozed lists Gmail's own snoozed threads and the ones snoozed here; Reminders,
-        // only the ones here.
-        if matches!(self.mailbox.base(), View::Snoozed | View::Reminders) {
-            for mail in self.snoozed_rows(self.mailbox.base() == View::Reminders) {
-                if !fresh.iter().any(|m| m.id.is_some() && m.id == mail.id) {
-                    fresh.push(mail);
-                }
-            }
-            fresh.sort_by_key(|m| std::cmp::Reverse(m.timestamp_ms));
-        }
+        self.add_snoozed_rows(self.mailbox, &mut fresh);
         self.leave_out_gone(&mut fresh);
         if inbox_like(self.mailbox) {
             self.read_screeners(cx);
@@ -2235,6 +2237,7 @@ impl Nimbra {
         self.left_views.clear();
         self.synced_to.clear();
         self.notify_feeds.remove(&self.account_id);
+        self.feeds_owed.remove(&self.account_id);
         self.forget_checked();
         self.notice = Some(t!("accounts-cleared"));
         self.fetch_inbox(cx);
@@ -2255,6 +2258,7 @@ impl Nimbra {
         self.change_lists(cx, move || {
             crate::notes::forget_account(&gone);
             crate::star_kinds::forget_account(&gone);
+            crate::reply_later::forget_account(&gone);
             // Messages to send later its list still keeps for others go to their own first.
             if !others.is_empty() {
                 let _ = super::scheduled_view::hand_over(&gone, &others);
@@ -2409,6 +2413,7 @@ impl Nimbra {
         self.others.remove(account);
         self.others_labels_asked.remove(account);
         self.notify_feeds.remove(account);
+        self.feeds_owed.remove(account);
         self.forget_photo(account);
         self.other_stores.remove(account);
         self.snoozed_away.remove(account);
@@ -2864,11 +2869,8 @@ pub(super) fn clear_store(store: &Arc<crate::store::Store>) {
 }
 
 /// Takes `account`'s mail out of what another account's `store` keeps: the rows of its Snoozed
-/// and Reminders, which list every account's, messages to send later, and the picture of the
-/// email open last. Blocking (disk).
+/// and Reminders, which list every account's, and messages to send later. Blocking (disk).
 pub(super) fn forget_mail_in(store: &crate::store::Store, account: &str) -> anyhow::Result<()> {
-    // Whoever's it is: it is taken again when another email is open.
-    store.remove(crate::mail_views::KEPT_LOOK);
     for view in [View::Snoozed, View::Reminders] {
         // After any save on its way. A list never kept stays nothing: it still needs loading.
         let others = |rows: &mut Option<Vec<crate::data::Row>>| {

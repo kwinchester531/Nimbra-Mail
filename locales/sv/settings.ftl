@@ -839,6 +839,8 @@ settings-mailbox-all-mail = All post
 settings-mailbox-gmail-detail = Arkivering kan också lägga till en etikett. Gmail behåller sin egen Papperskorg, Skräppost, Skickat och Utkast.
 settings-mailbox-missing = Den valda mappen finns inte längre på servern, så standarden används.
 settings-mailbox-emptied = Att tömma raderar allt i den här mappen för gott.
+settings-mailbox-trash-emptied = Inget raderas nu. Om du tömmer Papperskorgen senare raderas allt i den här mappen för gott.
+settings-mailbox-spam-emptied = Inget raderas nu. Om du tömmer Skräpposten senare raderas allt i den här mappen för gott.
 settings-mailbox-trash-title = Använda ”{ $folder }” som Papperskorg?
 settings-mailbox-spam-title = Använda ”{ $folder }” som Skräppost?
 settings-mailbox-use-trash = Använd som Papperskorg
@@ -1136,6 +1138,14 @@ settings-compose-in-window = Öppna nya meddelanden och svar i ett nytt fönster
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Snabbåtgärder
 settings-quick-actions-detail = Flera steg med en tangent, som att markera som läst, lägga till en etikett och flytta.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Från kommandopaletten
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Brevlådor, etiketter, konton och områden kan också ha ett kortkommando. Välj ett där och tryck på ⌘↵.
+       *[other] Brevlådor, etiketter, konton och områden kan också ha ett kortkommando. Välj ett där och tryck på Ctrl+↵.
+    }
+settings-palette-keys-open = Öppna paletten
 
 ## Composing › Templates (the composer's saved messages)
 

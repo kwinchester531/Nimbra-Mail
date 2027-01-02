@@ -843,6 +843,8 @@ settings-mailbox-all-mail = Todos os e-mails
 settings-mailbox-gmail-detail = Arquivar também pode adicionar um marcador. O Gmail mantém sua própria Lixeira, Spam, Enviados e Rascunhos.
 settings-mailbox-missing = A pasta escolhida não está mais no servidor, então o padrão é usado.
 settings-mailbox-emptied = Esvaziar apaga para sempre tudo nesta pasta.
+settings-mailbox-trash-emptied = Nada é apagado agora. Esvaziar a Lixeira depois apaga para sempre tudo nesta pasta.
+settings-mailbox-spam-emptied = Nada é apagado agora. Esvaziar o Spam depois apaga para sempre tudo nesta pasta.
 settings-mailbox-trash-title = Usar “{ $folder }” como Lixeira?
 settings-mailbox-spam-title = Usar “{ $folder }” como Spam?
 settings-mailbox-use-trash = Usar como Lixeira
@@ -1140,6 +1142,14 @@ settings-compose-in-window = Abrir novas mensagens e respostas em uma nova janel
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Ações rápidas
 settings-quick-actions-detail = Várias etapas com uma tecla, como marcar como lida, adicionar um marcador e mover.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Da paleta de comandos
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Caixas de correio, marcadores, contas e espaços também podem ter um atalho. Escolha um item lá e pressione ⌘↵.
+       *[other] Caixas de correio, marcadores, contas e espaços também podem ter um atalho. Escolha um item lá e pressione Ctrl+↵.
+    }
+settings-palette-keys-open = Abrir paleta
 
 ## Composing › Templates (the composer's saved messages)
 

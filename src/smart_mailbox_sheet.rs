@@ -23,6 +23,8 @@ const SHEET_PAD: f32 = 16.;
 const SHEET_GAP: f32 = 14.;
 const SHEET_MARGIN: f32 = 8.;
 const FIELD_H: f32 = 30.;
+/// How far a group's conditions stand in from its line.
+const GROUP_IN: f32 = 22.;
 const VALUE_W: f32 = 170.;
 /// The least a condition's lists and its value narrow to, in a small window.
 const PART_LEAST: f32 = 90.;
@@ -31,6 +33,9 @@ const PART_LEAST: f32 = 90.;
 const ROW_CHROME: f32 = 2. * (SHEET_PAD + 1.) + 2. * FIELD_H + 4. * 6.;
 /// How long after a change the unread are counted again: once for a burst of them.
 const COUNT_AFTER: Duration = Duration::from_millis(400);
+/// How long a count waits for what was done here to be in the kept mail. The numbers stay as
+/// they were moved otherwise, and it is counted again later.
+const WRITTEN_WITHIN: Duration = Duration::from_secs(20);
 /// And how many times what the last count took is left to pass before the next.
 const COUNT_REST: u32 = 20;
 /// The most unread rows looked at in each of a mailbox's searches: past it, its number is
@@ -54,6 +59,8 @@ impl Field {
             Field::NotInMailbox => t!("smart-field-not-in-mailbox"),
             Field::Attachments => t!("smart-field-attachments"),
             Field::AttachmentName => t!("smart-field-attachment-name"),
+            // Never in the list of fields, nor named: a group has its own line, and words.
+            Field::Group => SharedString::default(),
         }
     }
 }
@@ -75,6 +82,15 @@ pub(super) fn chosen_name(field: Field, value: &str) -> SharedString {
 /// A condition in words, as the sheet has them.
 pub(super) fn condition_words(condition: &Condition) -> String {
     let field = condition.field;
+    if field == Field::Group {
+        let conditions: Vec<String> = condition.group.iter().map(condition_words).collect();
+        let conditions = conditions.join(", ");
+        return match condition.any {
+            true => t!("smart-group-any-words", conditions = conditions),
+            false => t!("smart-group-all-words", conditions = conditions),
+        }
+        .to_string();
+    }
     let mut words = vec![field.name().to_string()];
     if !field.hows().is_empty() {
         words.push(condition.how.name().to_string());
@@ -156,6 +172,10 @@ pub(super) struct Counting {
     stop: Option<StopOnDrop>,
     /// Something changed since it began.
     again: bool,
+    /// How many times a number was moved here (`shift_smart_counts`), and how many of them
+    /// the last count had.
+    moved: u64,
+    counted: u64,
     took: Duration,
 }
 
@@ -232,6 +252,11 @@ enum Stop {
     Value(usize),
     Remove(usize),
     Add(usize),
+    /// How many of a group's conditions have to match, on the group's own line.
+    GroupMatch(usize),
+    /// A condition of its own under the others, beside no group.
+    AddCondition,
+    AddGroup,
     Trash,
     Sent,
     Cancel,
@@ -248,6 +273,9 @@ impl Stop {
             Stop::Value(id) => ("smart-value", id).into(),
             Stop::Remove(id) => ("smart-remove", id).into(),
             Stop::Add(id) => ("smart-add", id).into(),
+            Stop::GroupMatch(id) => ("smart-group-match", id).into(),
+            Stop::AddCondition => "smart-condition-add".into(),
+            Stop::AddGroup => "smart-group-add".into(),
             Stop::Trash => "smart-trash".into(),
             Stop::Sent => "smart-sent".into(),
             Stop::Cancel => "smart-cancel".into(),
@@ -264,11 +292,26 @@ struct Line {
     how: How,
     text: Entity<TextInput>,
     chosen: String,
+    /// The line of the group it is in (`Field::Group`), whose conditions follow it.
+    inside: Option<usize>,
+    /// On a group's own line: any one of its conditions is enough.
+    any: bool,
+    /// A group kept inside a group, which the sheet has one level of and so only shows in
+    /// words: kept as it is, or removed.
+    whole: Option<Condition>,
     _events: gpui::Subscription,
 }
 
 impl Line {
+    /// Whether it is a group's own line, with the group's conditions after it.
+    fn heads(&self) -> bool {
+        self.field == Field::Group && self.whole.is_none()
+    }
+
     fn condition(&self, cx: &App) -> Condition {
+        if let Some(whole) = &self.whole {
+            return whole.clone();
+        }
         Condition {
             field: self.field,
             how: self.how,
@@ -277,6 +320,7 @@ impl Line {
             } else {
                 self.text.read(cx).text().trim().to_string()
             },
+            ..Condition::blank(Field::Message)
         }
     }
 }
@@ -331,13 +375,59 @@ impl SmartSheet {
         self.lines.iter().find(|line| line.id == id)
     }
 
+    /// The conditions as set up: a group's line with those that follow it in it.
+    fn conditions(&self, cx: &App) -> Vec<Condition> {
+        let mut all: Vec<Condition> = Vec::new();
+        for line in &self.lines {
+            let group = all.last_mut().filter(|last| last.field == Field::Group);
+            match (line.inside, group) {
+                _ if line.heads() => all.push(Condition::group(line.any, Vec::new())),
+                (Some(_), Some(group)) => group.group.push(line.condition(cx)),
+                _ => all.push(line.condition(cx)),
+            }
+        }
+        all
+    }
+
+    /// Whether the line can be removed: a condition is always left, and with a group's
+    /// line go its conditions.
+    fn removable(&self, id: usize) -> bool {
+        let Some(line) = self.line(id) else {
+            return false;
+        };
+        let left = self.lines.iter().filter(|other| {
+            !other.heads() && other.id != id && (!line.heads() || other.inside != Some(id))
+        });
+        left.count() > 0
+    }
+
+    /// The lines with what each is called by: a condition's number among the conditions
+    /// and the number of the group it is in, a group's line its number among the groups.
+    fn numbered(&self) -> Vec<(&Line, usize, Option<usize>)> {
+        let (mut conditions, mut groups) = (0, 0);
+        let mut heads: HashMap<usize, usize> = HashMap::new();
+        let mut all = Vec::new();
+        for line in &self.lines {
+            if line.heads() {
+                groups += 1;
+                heads.insert(line.id, groups);
+                all.push((line, groups, None));
+            } else {
+                conditions += 1;
+                let group = line.inside.and_then(|head| heads.get(&head).copied());
+                all.push((line, conditions, group));
+            }
+        }
+        all
+    }
+
     /// The mailbox as set up, whether or not it can be kept yet.
     fn mailbox(&self, cx: &App) -> SmartMailbox {
         SmartMailbox {
             id: self.editing.clone().unwrap_or_default(),
             name: self.name.read(cx).text().trim().to_string(),
             any: self.any,
-            conditions: self.lines.iter().map(|line| line.condition(cx)).collect(),
+            conditions: self.conditions(cx),
             trash: self.trash,
             sent: self.sent,
         }
@@ -352,6 +442,15 @@ impl SmartSheet {
     fn order(&self, cx: &App) -> Vec<Stop> {
         let mut order = vec![Stop::Name, Stop::Match];
         for line in &self.lines {
+            if line.heads() || line.whole.is_some() {
+                if line.heads() {
+                    order.push(Stop::GroupMatch(line.id));
+                }
+                if self.removable(line.id) {
+                    order.push(Stop::Remove(line.id));
+                }
+                continue;
+            }
             order.push(Stop::Field(line.id));
             if !line.field.hows().is_empty() {
                 order.push(Stop::How(line.id));
@@ -359,12 +458,18 @@ impl SmartSheet {
             if line.condition(cx).has_value() {
                 order.push(Stop::Value(line.id));
             }
-            if self.lines.len() > 1 {
+            if self.removable(line.id) {
                 order.push(Stop::Remove(line.id));
             }
             order.push(Stop::Add(line.id));
         }
-        order.extend([Stop::Trash, Stop::Sent, Stop::Cancel]);
+        order.extend([
+            Stop::AddCondition,
+            Stop::AddGroup,
+            Stop::Trash,
+            Stop::Sent,
+            Stop::Cancel,
+        ]);
         if self.savable(cx) {
             order.push(Stop::Submit);
         }
@@ -422,11 +527,24 @@ impl Nimbra {
     }
 
     fn smart_matches(&self, mailbox: &SmartMailbox, mail: &Mail, state: State) -> bool {
-        let account = self.account_of(mail);
+        // The sample has no server that found it first: only what is sure.
+        let unsure = !self.is_demo();
+        self.smart_judges(mailbox, self.account_of(mail), mail, state)
+            .unwrap_or(unsure)
+    }
+
+    /// Whether its conditions take `mail`; `None` where they cannot tell from its row.
+    fn smart_judges(
+        &self,
+        mailbox: &SmartMailbox,
+        account: &str,
+        mail: &Mail,
+        state: State,
+    ) -> Option<bool> {
         let labels = self.labels_of(account);
         let own = self.own_addresses(account);
         let email = self.account_email(account);
-        let taken = mailbox.takes(
+        mailbox.takes(
             &mail.row,
             &About {
                 account: &email,
@@ -439,12 +557,7 @@ impl Nimbra {
                         .map(|l| l.id.clone())
                 },
             },
-        );
-        if self.is_demo() {
-            taken == Some(true)
-        } else {
-            taken != Some(false)
-        }
+        )
     }
 
     /// The address of the account `id`, as a condition on the account names it.
@@ -456,7 +569,9 @@ impl Nimbra {
     /// Lists a smart mailbox: its search, in every account it can take mail of.
     pub(super) fn open_smart(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(mailbox) = smart_mailboxes::all().into_iter().find(|m| m.id == id) {
-            self.list_smart(mailbox, false, cx);
+            // Under Unread, as the mailbox it is opened from (the sample lists all of it).
+            let unread = (self.unread_only || self.unread_aside) && !self.is_demo();
+            self.list_smart(mailbox, unread, cx);
         }
     }
 
@@ -491,10 +606,13 @@ impl Nimbra {
         self.smart_open = Some((mailbox, self.asked_for(&search)));
         self.search_unkept(&search, None, cx);
         self.unread_only = unread;
+        if !self.is_demo() {
+            self.unread_aside = false;
+        }
         // All its unread are asked for: with none, Unread stays and says so.
         self.unread_held = None;
         self.unread_idled = None;
-        self.unread_in = unread.then(|| (self.account_id.clone(), self.mailbox));
+        self.unread_settled = unread;
     }
 
     /// The smart mailboxes were read or changed: the one open is listed again as it now is.
@@ -560,6 +678,70 @@ impl Nimbra {
         self.count_smart(true, cx);
     }
 
+    /// Moves the smart mailboxes' numbers by what `change` does to `mail` (one account's own
+    /// copy), as the sidebar's others are (`shift_counts`): the kept mail has it only once
+    /// written, behind whatever else waits to be.
+    pub(super) fn shift_smart_counts(&mut self, account: &str, mail: &Mail, change: mail::Change) {
+        use mail::Change::*;
+        if self.smart_counts.is_empty() || !self.settings.space_accounts().any(|a| a.id == account)
+        {
+            return;
+        }
+        let relabelled = |labels: &[String], change| {
+            let (add, remove) = kept::relabeling(change);
+            let left = labels.iter().filter(|l| !remove.contains(&l.as_str()));
+            let labels = left.cloned().chain(add.iter().map(|l| l.to_string()));
+            labels.collect::<Vec<_>>()
+        };
+        // A row keeps the labels it was listed with: what is taken back was done to them.
+        let back = matches!(change, Untrash | NotSpam | Unarchive)
+            || matches!(
+                (change, self.mailbox.base()),
+                (Trash, View::Trash) | (Spam, View::Spam) | (Archive, View::Done)
+            );
+        let before = match change.inverse().filter(|_| back) {
+            Some(undone) => relabelled(&mail.labels, undone),
+            None => mail.labels.clone(),
+        };
+        let after = relabelled(&before, change);
+        let (read, unread) = (change == MarkRead, change == MarkUnread);
+        let (star, unstar) = (change == Star, change == Unstar);
+        let was = State {
+            unread: read || (mail.unread && !unread),
+            starred: unstar || (mail.starred && !star),
+            labels: &before,
+        };
+        let is = State {
+            unread: unread || (mail.unread && !read),
+            starred: star || (mail.starred && !unstar),
+            labels: &after,
+        };
+        let email = self.account_email(account);
+        for mailbox in smart_mailboxes::all() {
+            if !self.smart_counts.contains_key(&mailbox.id) || !mailbox.asks(&email) {
+                continue;
+            }
+            // Where its conditions cannot tell, it is in the one that lists it.
+            let open = self.smart_shown().is_some_and(|open| open.id == mailbox.id);
+            let counts = |state: State| {
+                let binned = |bin: &str| state.labels.iter().any(|l| l == bin);
+                state.unread
+                    && !binned("SPAM")
+                    && (mailbox.trash || !binned("TRASH"))
+                    && self
+                        .smart_judges(&mailbox, account, mail, state)
+                        .unwrap_or(open)
+            };
+            let by = isize::from(counts(is)) - isize::from(counts(was));
+            if by != 0
+                && let Some(count) = self.smart_counts.get_mut(&mailbox.id)
+            {
+                *count = count.saturating_add_signed(by);
+                self.smart_counting.moved += 1;
+            }
+        }
+    }
+
     /// Counts them off the main thread, one count at a time. `changed`: the mailboxes did, so
     /// what is being counted is of no use; otherwise a change of the mail waits for the count
     /// under way, and for a while in proportion to what the last one took: a long sync never
@@ -592,6 +774,8 @@ impl Nimbra {
                 }
                 // What changes from here on is for the next.
                 this.smart_counting.again = false;
+                let moved = this.smart_counting.moved;
+                let unwritten = moved != this.smart_counting.counted;
                 let ids = this.settings.space_accounts().map(|a| a.id.clone());
                 let accounts: Vec<_> = ids
                     .filter_map(|id| {
@@ -600,29 +784,45 @@ impl Nimbra {
                         Some((id, email, own, db))
                     })
                     .collect();
-                Some((accounts, this.label_ids()))
+                Some((accounts, this.label_ids(), moved, unwritten))
             });
-            let Ok(Some((accounts, labels))) = asked else {
+            let Ok(Some((accounts, labels, moved, unwritten))) = asked else {
                 return;
             };
             let flag = stopped.clone();
-            let (counts, took) = cx
+            let (counts, written, took) = cx
                 .background_spawn(async move {
+                    // What was done here waits for its turn to be written. A mailbox just
+                    // made or changed does not: its number is not known at all.
+                    let patience = std::time::Instant::now() + WRITTEN_WITHIN;
+                    let written = !unwritten
+                        || (!changed && accounts.iter().all(|(.., db)| db.flush(patience)));
+                    if !written && !changed {
+                        return (HashMap::new(), false, Duration::ZERO);
+                    }
                     let began = std::time::Instant::now();
                     let counts = nimbra_core::quota::unless(&flag, || {
                         count_unread(&mailboxes, &accounts, &labels)
                     });
-                    (counts, began.elapsed())
+                    (counts, written, began.elapsed())
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if stopped.load(Ordering::SeqCst) {
                     return;
                 }
-                let again = this.smart_counting.again;
+                // Without all that was done here, or with more done since, it is not taken
+                // over the numbers moved by it.
+                let sure = written && this.smart_counting.moved == moved;
+                let again = this.smart_counting.again || !sure;
                 this.smart_counting.stop = None;
-                this.smart_counting.took = took;
-                if this.smart_counts != counts {
+                if written || changed {
+                    this.smart_counting.took = took;
+                }
+                if sure {
+                    this.smart_counting.counted = moved;
+                }
+                if (sure || changed) && this.smart_counts != counts {
                     this.smart_counts = counts;
                     this.notify_sidebar(cx);
                     cx.notify();
@@ -736,11 +936,30 @@ impl Nimbra {
             input
         });
         let events = smart_input_events(&name, cx);
-        let lines: Vec<_> = mailbox
-            .conditions
+        // A group's line, then its conditions. A group in a group is kept whole.
+        let mut flat: Vec<(Condition, Option<usize>, Option<Condition>)> = Vec::new();
+        for mut condition in mailbox.conditions {
+            if condition.field != Field::Group {
+                flat.push((condition, None, None));
+                continue;
+            }
+            let inside = std::mem::take(&mut condition.group);
+            let head = flat.len();
+            flat.push((condition, None, None));
+            for member in inside {
+                let whole = (member.field == Field::Group).then(|| member.clone());
+                flat.push((member, Some(head), whole));
+            }
+        }
+        let lines: Vec<_> = flat
             .into_iter()
             .enumerate()
-            .map(|(n, condition)| self.smart_line(n, condition, cx))
+            .map(|(n, (condition, inside, whole))| {
+                let mut line = self.smart_line(n, condition, cx);
+                line.inside = inside;
+                line.whole = whole;
+                line
+            })
             .collect();
         let sheet = SmartSheet {
             editing: Some(mailbox.id).filter(|id| !id.is_empty()),
@@ -780,9 +999,12 @@ impl Nimbra {
             id,
             field: condition.field,
             how: condition.how,
+            any: condition.any,
             _events: smart_input_events(&text, cx),
             text,
             chosen,
+            inside: None,
+            whole: None,
         }
     }
 
@@ -842,7 +1064,9 @@ impl Nimbra {
             how: like.map_or(How::Contains, |line| line.how),
             ..Condition::blank(like.map_or(Field::Recipient, |line| line.field))
         };
-        let line = self.smart_line(id, blank, cx);
+        let inside = like.and_then(|line| line.inside);
+        let mut line = self.smart_line(id, blank, cx);
+        line.inside = inside;
         if let Some(sheet) = &mut self.smart_sheet {
             sheet.next += 1;
             let at = sheet.lines.iter().position(|l| l.id == after);
@@ -853,6 +1077,37 @@ impl Nimbra {
         self.smart_focus(Stop::Value(id), window, cx);
     }
 
+    /// Adds a condition of its own under all there is, in no group.
+    fn smart_add_condition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.smart_sheet else {
+            return;
+        };
+        let id = sheet.next;
+        let line = self.smart_line(id, Condition::blank(Field::Recipient), cx);
+        if let Some(sheet) = &mut self.smart_sheet {
+            sheet.next += 1;
+            sheet.lines.push(line);
+        }
+        self.smart_focus(Stop::Value(id), window, cx);
+    }
+
+    /// Adds a group under the conditions, with a first condition in it: any one of its
+    /// conditions is enough, as that is what a group is mostly for.
+    fn smart_add_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.smart_sheet else {
+            return;
+        };
+        let head = sheet.next;
+        let group = self.smart_line(head, Condition::group(true, Vec::new()), cx);
+        let mut first = self.smart_line(head + 1, Condition::blank(Field::From), cx);
+        first.inside = Some(head);
+        if let Some(sheet) = &mut self.smart_sheet {
+            sheet.next += 2;
+            sheet.lines.extend([group, first]);
+        }
+        self.smart_focus(Stop::Value(head + 1), window, cx);
+    }
+
     fn smart_remove(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.smart_sheet else {
             return;
@@ -860,12 +1115,27 @@ impl Nimbra {
         let Some(at) = sheet.lines.iter().position(|line| line.id == id) else {
             return;
         };
-        if sheet.lines.len() < 2 {
+        if !sheet.removable(id) {
             return;
         }
-        sheet.lines.remove(at);
-        let to = sheet.lines[at.min(sheet.lines.len() - 1)].id;
-        self.smart_focus(Stop::Field(to), window, cx);
+        let gone = sheet.lines.remove(at);
+        // A group's conditions go with it, and a group with its last condition.
+        sheet.lines.retain(|line| line.inside != Some(id));
+        let mut at = at;
+        if let Some(head) = gone.inside
+            && sheet.lines.iter().all(|line| line.inside != Some(head))
+        {
+            // Its line was the one before.
+            sheet.lines.retain(|line| line.id != head);
+            at -= 1;
+        }
+        // The line now there, or the last.
+        let to = match &sheet.lines[at.min(sheet.lines.len() - 1)] {
+            line if line.heads() => Stop::GroupMatch(line.id),
+            line if line.whole.is_some() => Stop::Remove(line.id),
+            line => Stop::Field(line.id),
+        };
+        self.smart_focus(to, window, cx);
     }
 
     fn smart_focus(&mut self, to: Stop, window: &mut Window, cx: &mut Context<Self>) {
@@ -925,7 +1195,9 @@ impl Nimbra {
             return;
         };
         let line = match of {
-            Stop::Field(id) | Stop::How(id) | Stop::Value(id) => sheet.line(id),
+            Stop::Field(id) | Stop::How(id) | Stop::Value(id) | Stop::GroupMatch(id) => {
+                sheet.line(id)
+            }
             _ => None,
         };
         let mut values = Vec::new();
@@ -933,6 +1205,10 @@ impl Nimbra {
             (Stop::Match, _) => (
                 vec![t!("smart-any"), t!("smart-all")],
                 Some(usize::from(!sheet.any)),
+            ),
+            (Stop::GroupMatch(_), Some(line)) => (
+                vec![t!("smart-any"), t!("smart-all")],
+                Some(usize::from(!line.any)),
             ),
             (Stop::Field(_), Some(line)) => (
                 Field::ALL.map(Field::name).to_vec(),
@@ -1010,13 +1286,14 @@ impl Nimbra {
             return;
         };
         let line = match list.of {
-            Stop::Field(id) | Stop::How(id) | Stop::Value(id) => {
+            Stop::Field(id) | Stop::How(id) | Stop::Value(id) | Stop::GroupMatch(id) => {
                 sheet.lines.iter_mut().find(|line| line.id == id)
             }
             _ => None,
         };
         match (list.of, line) {
             (Stop::Match, _) => sheet.any = at == 0,
+            (Stop::GroupMatch(_), Some(line)) => line.any = at == 0,
             (Stop::Field(_), Some(line)) => {
                 if let Some(field) = Field::ALL.get(at).filter(|f| **f != line.field) {
                     line.field = *field;
@@ -1116,19 +1393,25 @@ impl Nimbra {
             .into_any_element()
     }
 
-    /// The − or + at a condition's end.
+    /// The − or + at a condition's end: of condition `n`, in `group` if it is in one, or of
+    /// group `n` on a group's own line.
     fn smart_line_button(
         &self,
         t: &Theme,
         sheet: &SmartSheet,
         stop: Stop,
-        n: usize,
+        (n, group): (usize, Option<usize>),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let remove = matches!(stop, Stop::Remove(_));
-        let off = remove && sheet.lines.len() < 2;
-        let (glyph, words) = if remove {
+        let heads = matches!(stop, Stop::Remove(id) if sheet.line(id).is_some_and(Line::heads));
+        let off = matches!(stop, Stop::Remove(id) if !sheet.removable(id));
+        let (glyph, words) = if heads {
+            ("minus", t!("smart-group-remove", n = n))
+        } else if remove {
             ("minus", t!("smart-remove", n = n))
+        } else if let Some(group) = group {
+            ("plus", t!("smart-group-condition-add", n = group))
         } else {
             ("plus", t!("smart-add"))
         };
@@ -1156,11 +1439,63 @@ impl Nimbra {
         &self,
         t: &Theme,
         sheet: &SmartSheet,
-        (n, line): (usize, &Line),
+        (line, n, group): (&Line, usize, Option<usize>),
         (field_w, how_w): (f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = line.id;
+        let said = match group {
+            Some(group) => t!("smart-condition-in-group-a11y", n = n, group = group),
+            None => t!("smart-condition-a11y", n = n),
+        };
+        if let Some(whole) = &line.whole {
+            // A group in a group: in words, to keep or remove.
+            return div()
+                .id(("smart-condition", id))
+                .role(gpui::Role::Group)
+                .aria_label(said)
+                .w_full()
+                .pl(dp(GROUP_IN))
+                .flex()
+                .items_center()
+                .gap(dp(8.))
+                .text_size(dp(13.))
+                .text_color(t.text2)
+                .child(
+                    div()
+                        .id(("smart-group-words", id))
+                        .role(gpui::Role::Label)
+                        .aria_label(condition_words(whole))
+                        .flex_1()
+                        .min_w(dp(0.))
+                        .child(condition_words(whole)),
+                )
+                .child(self.smart_line_button(t, sheet, Stop::Remove(id), (n, group), cx))
+                .into_any_element();
+        }
+        if line.field == Field::Group {
+            let any = if line.any {
+                t!("smart-any")
+            } else {
+                t!("smart-all")
+            };
+            let match_w = list_field_width(&[t!("smart-any"), t!("smart-all")], cx);
+            let stop = Stop::GroupMatch(id);
+            let combo = self.smart_combo(t, sheet, stop, t!("smart-group-match"), Some(any), cx);
+            return div()
+                .id(("smart-condition", id))
+                .role(gpui::Role::Group)
+                .aria_label(t!("smart-group-a11y", n = n))
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(dp(8.))
+                .text_size(dp(13.))
+                .child(div().w(dp(match_w)).flex_none().child(combo))
+                .child(div().flex_1().min_w(dp(0.)).child(t!("smart-group-after")))
+                .child(self.smart_line_button(t, sheet, Stop::Remove(id), (n, group), cx))
+                .into_any_element();
+        }
         let condition = line.condition(cx);
         let field = self.smart_combo(
             t,
@@ -1194,8 +1529,10 @@ impl Nimbra {
         div()
             .id(("smart-condition", id))
             .role(gpui::Role::Group)
-            .aria_label(t!("smart-condition-a11y", n = n))
+            .aria_label(said)
             .w_full()
+            // A group's conditions stand in from its line.
+            .when(line.inside.is_some(), |d| d.pl(dp(GROUP_IN)))
             .flex()
             .items_center()
             .gap(dp(6.))
@@ -1211,8 +1548,8 @@ impl Nimbra {
                     .child(div().flex_1().min_w(dp(0.)).children(value))
                     .when(days, |d| d.child(meta(t!("smart-days"), t.text2))),
             )
-            .child(self.smart_line_button(t, sheet, Stop::Remove(id), n, cx))
-            .child(self.smart_line_button(t, sheet, Stop::Add(id), n, cx))
+            .child(self.smart_line_button(t, sheet, Stop::Remove(id), (n, group), cx))
+            .child(self.smart_line_button(t, sheet, Stop::Add(id), (n, group), cx))
             .into_any_element()
     }
 
@@ -1289,9 +1626,23 @@ impl Nimbra {
             .child(t!("smart-match-before"))
             .child(div().w(dp(match_w)).child(combo))
             .child(t!("smart-match-after"));
-        let lines: Vec<_> = (sheet.lines.iter().enumerate())
-            .map(|(n, line)| self.smart_line_view(t, sheet, (n + 1, line), columns, cx))
+        let lines: Vec<_> = (sheet.numbered().into_iter())
+            .map(|line| self.smart_line_view(t, sheet, line, columns, cx))
             .collect();
+        let add_condition = button(t, ButtonKind::Ghost, &t!("smart-condition-add"), None)
+            .id(Stop::AddCondition.id())
+            .a11y_button(t!("smart-condition-add"))
+            .map(|d| self.smart_keys(d, Stop::AddCondition, cx))
+            .stop(sheet.stops.get(Stop::AddCondition.id(), cx).round(9.), t)
+            .press_soft()
+            .on_click(cx.listener(|this, _, window, cx| this.smart_add_condition(window, cx)));
+        let add_group = button(t, ButtonKind::Ghost, &t!("smart-group-add"), None)
+            .id(Stop::AddGroup.id())
+            .a11y_button(t!("smart-group-add"))
+            .map(|d| self.smart_keys(d, Stop::AddGroup, cx))
+            .stop(sheet.stops.get(Stop::AddGroup.id(), cx).round(9.), t)
+            .press_soft()
+            .on_click(cx.listener(|this, _, window, cx| this.smart_add_group(window, cx)));
         let cancel = button(t, ButtonKind::Ghost, &t!("app-cancel"), None)
             .id(Stop::Cancel.id())
             .a11y_button(t!("app-cancel"))
@@ -1336,7 +1687,14 @@ impl Nimbra {
                     .flex_none()
                     .flex_col()
                     .gap(dp(8.))
-                    .children(lines),
+                    .children(lines)
+                    .child(
+                        div()
+                            .flex()
+                            .gap(dp(4.))
+                            .child(add_condition)
+                            .child(add_group),
+                    ),
             )
             .child(
                 div()
@@ -1410,6 +1768,7 @@ impl Nimbra {
         let list = sheet.list.as_ref()?;
         let name = match list.of {
             Stop::Match => t!("smart-match"),
+            Stop::GroupMatch(_) => t!("smart-group-match"),
             Stop::Field(_) => t!("smart-field"),
             Stop::How(_) => t!("smart-how"),
             _ => t!("smart-value"),

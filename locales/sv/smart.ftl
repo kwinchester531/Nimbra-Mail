@@ -90,3 +90,14 @@ smart-how-is-not = är inte
 smart-how-today = är i dag
 smart-how-within = är de senaste
 smart-how-not-within = är inte de senaste
+
+smart-group-match = Hur många av gruppens villkor som ska uppfyllas
+smart-group-after = dessa villkor:
+smart-group-a11y = Grupp { $n }
+smart-group-add = Lägg till grupp
+smart-group-remove = Ta bort grupp { $n } och dess villkor
+smart-group-any-words = något av ({ $conditions })
+smart-group-all-words = alla ({ $conditions })
+smart-condition-in-group-a11y = Villkor { $n }, i grupp { $group }
+smart-condition-add = Lägg till villkor
+smart-group-condition-add = Lägg till villkor i grupp { $n }

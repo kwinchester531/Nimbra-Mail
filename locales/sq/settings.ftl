@@ -842,6 +842,8 @@ settings-mailbox-all-mail = E gjithë posta
 settings-mailbox-gmail-detail = Arkivimi mund të shtojë edhe një etiketë. Gmail mban Koshin, Të padëshiruarat, Të dërguarat dhe Draftet e veta.
 settings-mailbox-missing = Dosja e zgjedhur nuk është më në server, ndaj përdoret parazgjedhja.
 settings-mailbox-emptied = Zbrazja fshin përgjithmonë gjithçka në këtë dosje.
+settings-mailbox-trash-emptied = Tani nuk fshihet asgjë. Zbrazja e Koshit më vonë fshin përgjithmonë gjithçka në këtë dosje.
+settings-mailbox-spam-emptied = Tani nuk fshihet asgjë. Zbrazja e Spam-it më vonë fshin përgjithmonë gjithçka në këtë dosje.
 settings-mailbox-trash-title = Të përdoret “{ $folder }” si Koshi?
 settings-mailbox-spam-title = Të përdoret “{ $folder }” si Spam?
 settings-mailbox-use-trash = Përdore si Koshi
@@ -1139,6 +1141,14 @@ settings-compose-in-window = Hapi mesazhet e reja dhe përgjigjet në një drita
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Veprime të shpejta
 settings-quick-actions-detail = Disa hapa me një tast, si shënimi si të lexuar, vendosja e një etikete dhe zhvendosja.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Nga paleta e komandave
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Edhe kutitë postare, etiketat, llogaritë dhe hapësirat mund të kenë një shkurtore. Zgjidhni një atje dhe shtypni ⌘↵.
+       *[other] Edhe kutitë postare, etiketat, llogaritë dhe hapësirat mund të kenë një shkurtore. Zgjidhni një atje dhe shtypni Ctrl+↵.
+    }
+settings-palette-keys-open = Hap paletën
 
 ## Composing › Templates (the composer's saved messages)
 

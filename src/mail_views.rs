@@ -182,6 +182,8 @@ pub enum Event {
     Pressed(u64),
     /// No email has been shown for `REST`.
     Rested,
+    /// The reader has been empty for `READY_AFTER`.
+    Ready,
 }
 
 /// The link under the pointer in an email, for the window to show where it goes, and
@@ -241,73 +243,6 @@ impl Capture {
     }
 }
 
-/// The record a window's first look is kept in, in the account's store (`Kept`).
-pub const KEPT_LOOK: &str = "first-look";
-
-/// How much of the open email the first look keeps, from its top, in points: a screen's
-/// worth, whatever is scrolled to.
-const FIRST_SCREEN: f32 = 1200.;
-
-/// A picture of the open email's first screen as it was drawn, kept in the account's
-/// store (encrypted, as its mail is) when the window is left. At the next launch it is
-/// drawn in the email's place until its web view has loaded the same email, at the same
-/// width, zoom and look: the window opens with the email in it.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub struct Kept {
-    key: String,
-    width: f32,
-    height: f32,
-    zoom: f32,
-    images: bool,
-    dark: bool,
-    /// The dark page's colour (`Look::darkened`).
-    surface: Option<[u8; 3]>,
-    /// PNG at the screen's pixels, in base64.
-    png: String,
-}
-
-/// A kept first look, read (`Kept::read`), waiting for its email's view to be made.
-pub struct FirstLook {
-    key: String,
-    width: f32,
-    height: f32,
-    zoom: f32,
-    look: Look,
-    image: Arc<RenderImage>,
-    /// How much of the email it shows, in points.
-    shown: f32,
-}
-
-impl Kept {
-    /// Its picture, read into what GPUI draws. Blocking: off the main thread.
-    pub fn read(self) -> Option<FirstLook> {
-        use base64::Engine as _;
-        let png = base64::engine::general_purpose::STANDARD
-            .decode(&self.png)
-            .ok()?;
-        let read = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
-        let shown = self.width * read.height() as f32 / read.width().max(1) as f32;
-        let mut pixels = read.into_rgba8();
-        // GPUI draws BGRA.
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-        }
-        Some(FirstLook {
-            key: self.key,
-            width: self.width,
-            height: self.height,
-            zoom: self.zoom,
-            look: Look {
-                images: self.images,
-                dark: self.dark,
-                darkened: self.surface,
-            },
-            image: Arc::new(RenderImage::new([image::Frame::new(pixels)])),
-            shown,
-        })
-    }
-}
-
 /// One message's web view, as the column places it while it is drawn.
 pub struct Slot {
     id: u64,
@@ -343,14 +278,6 @@ pub struct Slot {
     snapshot: std::cell::RefCell<Option<Snapshot>>,
     /// A capture may finish after the page changed, even to one of exactly the same size.
     picture_version: Cell<u64>,
-    /// Last time's picture of it, drawn in its place until it has loaded (`FirstLook`):
-    /// the picture, the width it was taken at and how much of the email it shows.
-    first_look: std::cell::RefCell<Option<(Arc<RenderImage>, f32, f32)>>,
-    /// Once it has loaded, until when last time's picture stays under it: a web view
-    /// shown is clear until its first paint, which comes a frame or two later.
-    first_under: Cell<Option<std::time::Instant>>,
-    /// Its view is clear, last time's picture showing in its place (`hold_view`).
-    held: Cell<bool>,
     /// How many frames in a row its picture has been drawn under the view (`picture_ready`).
     standing: Cell<u32>,
     /// When to ask for its height once more after its width changed (`measure_again`).
@@ -450,50 +377,6 @@ impl Slot {
         }
     }
 
-    /// Last time's picture of the email, while it stands in for it (`FirstLook`), and how
-    /// much of the email it shows, in points.
-    pub fn first_look(&self) -> Option<(Arc<RenderImage>, f32)> {
-        if self.first_under.get().is_some() {
-            return None;
-        }
-        let first = self.first_look.borrow();
-        let (image, width, shown) = first.as_ref()?;
-        let now = self.width.get();
-        (now <= 0. || (now - width).abs() <= 0.5).then(|| (image.clone(), *shown))
-    }
-
-    /// Last time's picture, kept under the email just shown until it has painted, and
-    /// how much of the email it shows. Let go once that is past.
-    pub fn first_under(&self) -> Option<(Arc<RenderImage>, f32)> {
-        const FIRST_PAINT: std::time::Duration = std::time::Duration::from_millis(1000);
-        let since = self.first_under.get()?;
-        if since.elapsed() >= FIRST_PAINT {
-            self.first_under.set(None);
-            self.drop_first_look();
-            return None;
-        }
-        let first = self.first_look.borrow();
-        first
-            .as_ref()
-            .map(|(image, _, shown)| (image.clone(), *shown))
-    }
-
-    /// Keeps the view clear while last time's picture stands in for it, and for a moment
-    /// once it has loaded: it paints its page's background a frame before the page.
-    /// Whether it is clear now.
-    pub fn hold_view(&self) -> bool {
-        const FIRST_PAINT: std::time::Duration = std::time::Duration::from_millis(150);
-        let hold = self.first_look.borrow().is_some()
-            && self
-                .first_under
-                .get()
-                .is_none_or(|since| since.elapsed() < FIRST_PAINT);
-        if self.held.replace(hold) != hold {
-            self.view.set_opaque(!hold);
-        }
-        hold
-    }
-
     /// Whether the view can step aside if the email moves. The view leaves the screen
     /// at once, while a new picture underneath can take a frame or two to show.
     pub fn picture_ready(&self, drawing: bool) -> bool {
@@ -527,16 +410,6 @@ impl Slot {
     /// Pictures are waiting to be let go, at the window's next frame (`MailViews::sync`).
     pub fn letting_go(&self) -> bool {
         !self.dropped.borrow().is_empty()
-    }
-
-    /// Lets last time's picture go: the email shows itself.
-    fn drop_first_look(&self) {
-        if let Some((image, _, _)) = self.first_look.borrow_mut().take() {
-            self.dropped.borrow_mut().push(image);
-        }
-        if self.held.replace(false) {
-            self.view.set_opaque(true);
-        }
     }
 
     fn capture(&self) -> Capture {
@@ -678,16 +551,6 @@ impl Slot {
             self.again
                 .set(Some(std::time::Instant::now() + MEASURE_AGAIN_AFTER));
         }
-        // Laid out at another width than last time's picture of it.
-        let other_width = self
-            .first_look
-            .borrow()
-            .as_ref()
-            .is_some_and(|(_, width, _)| (width - full.2).abs() > 0.5);
-        if other_width {
-            self.first_under.set(None);
-            self.drop_first_look();
-        }
     }
 
     /// Its conversation is left. A page wider than the column scrolls sideways by itself:
@@ -805,6 +668,27 @@ const KEEP_LEFT: usize = 1;
 /// its web process holds tens of megabytes.
 const REST: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// How long the reader has been empty before the emails' web process is started for the
+/// first one opened (`Ready`): launching and listing the mail come first.
+const READY_AFTER: std::time::Duration = std::time::Duration::from_millis(1000);
+
+/// The emails' web process, started before the first email is opened, which would otherwise
+/// wait for it: several times as long as for the email itself. A blank view keeps it, as the
+/// emails' own do once there are any; while none is opened, no longer than they would
+/// (`REST`), and not again until the app is come back to.
+#[derive(Default)]
+enum Ready {
+    #[default]
+    No,
+    /// The reader is empty: due soon (`READY_AFTER`).
+    Soon(#[allow(dead_code)] gpui::Task<()>),
+    /// At the next frame: a view is made with its window.
+    Due,
+    Kept(#[allow(dead_code)] Box<HtmlView>),
+    /// An email has its own view now, or none was opened for long.
+    Over,
+}
+
 /// The web views of the conversation a window shows.
 pub struct MailViews {
     /// The words a search found, marked in the emails (`lit_html`).
@@ -814,6 +698,8 @@ pub struct MailViews {
     left: std::collections::VecDeque<String>,
     /// Counts down to letting the view kept go, while no email is shown (`rest`).
     resting: Option<gpui::Task<()>>,
+    /// The web process for the first email (`Ready`).
+    ready: Ready,
     next: u64,
     tell: UnboundedSender<Event>,
     zoom: f32,
@@ -825,14 +711,6 @@ pub struct MailViews {
     restarts: HashMap<String, u32>,
     /// Pictures let go (`Slot::dropped`).
     dropped: Rc<std::cell::RefCell<Vec<Arc<RenderImage>>>>,
-    /// Last time's first look, until the open email's view is made (`FirstLook`).
-    first_look: Option<FirstLook>,
-    /// How many of the window's first frames were drawn with the first look alone, its
-    /// view not made yet (`defer_first`).
-    first_deferred: u8,
-    /// What the first look kept now is of (`keep_first_look`): not taken again until the
-    /// open email or how it shows changes.
-    kept: Option<(String, f32, f32, f32, Look)>,
     /// Hidden emails not made yet, waiting for an open one to load (`sync`).
     deferred: bool,
     pub peek: Peek,
@@ -930,7 +808,6 @@ impl Held {
 impl Drop for Slot {
     fn drop(&mut self) {
         self.drop_snapshot();
-        self.drop_first_look();
     }
 }
 
@@ -938,8 +815,8 @@ impl Drop for Slot {
 /// Kept at most `width` pixels wide: the email's width at the scale it was taken at
 /// (`picture_scale`), which a platform that pictures at the screen's pixels anyway is
 /// shrunk to.
-fn picture(bytes: &[u8], width: f32) -> Option<Arc<RenderImage>> {
-    let read = image::load_from_memory_with_format(bytes, crate::webview::SNAPSHOT_FORMAT).ok()?;
+fn picture(taken: &crate::webview::Taken, width: f32) -> Option<Arc<RenderImage>> {
+    let read = crate::webview::read_taken(taken)?;
     let mut wanted = width.round().max(1.) as u32;
     // The actual pixels can differ from the layout at a fractional display scale.
     if cfg!(target_os = "windows") {
@@ -974,6 +851,7 @@ impl MailViews {
                 slots: HashMap::new(),
                 left: std::collections::VecDeque::new(),
                 resting: None,
+                ready: Ready::No,
                 next: 0,
                 tell,
                 zoom: 1.,
@@ -981,9 +859,6 @@ impl MailViews {
                 column: Rc::new(Cell::new(0.)),
                 restarts: HashMap::new(),
                 dropped: Rc::default(),
-                first_look: None,
-                first_deferred: 0,
-                kept: None,
                 deferred: false,
                 lit: Vec::new(),
                 peek: Peek::default(),
@@ -1032,6 +907,9 @@ impl MailViews {
         }
         if !wanted.is_empty() {
             self.resting = None;
+            if matches!(self.ready, Ready::Soon(_) | Ready::Due) {
+                self.ready = Ready::Over;
+            }
         }
         // A view kept of a draft's old text goes: it opens in a new one, which shows once it
         // has the new text.
@@ -1089,9 +967,7 @@ impl MailViews {
         // to open at once) wait: they share its web process and would hold it up.
         let open_loading = wanted
             .iter()
-            .any(|w| w.open && !self.slots.get(&w.key).is_some_and(|slot| slot.loaded.get()))
-            // Nor while last time's picture is still under the open one (its first paint).
-            || self.slots.values().any(|slot| slot.first_look.borrow().is_some());
+            .any(|w| w.open && !self.slots.get(&w.key).is_some_and(|slot| slot.loaded.get()));
         for want in wanted {
             let look = want.look(look);
             let page = self.slots.get(&want.key).and_then(|slot| slot.page.get());
@@ -1158,9 +1034,6 @@ impl MailViews {
                         snapping: Cell::new(false),
                         snapshot: std::cell::RefCell::new(None),
                         picture_version: Cell::new(0),
-                        first_look: std::cell::RefCell::new(None),
-                        first_under: Cell::new(None),
-                        held: Cell::new(false),
                         standing: Cell::new(0),
                         again: Cell::new(None),
                         dropped: self.dropped.clone(),
@@ -1178,20 +1051,6 @@ impl MailViews {
                         handed: Cell::new(false),
                         tell,
                     });
-                    // The open email's view, made at launch: last time's picture of it, as
-                    // tall as it was, until it has loaded (once: any other lets it go).
-                    if open
-                        && latest
-                        && let Some(first) = self.first_look.take().filter(|first| {
-                            first.key == key
-                                && first.look == look
-                                && (first.zoom - zoom).abs() <= f32::EPSILON
-                        })
-                    {
-                        slot.height.set(first.height);
-                        *slot.first_look.borrow_mut() =
-                            Some((first.image, first.width, first.shown));
-                    }
                     self.slots.insert(key, slot.clone());
                     slot
                 }
@@ -1274,14 +1133,52 @@ impl MailViews {
             darkened: None,
         };
         self.sync(Vec::new(), look, "", self.zoom, false, None, window);
-        if self.resting.is_none() && !self.slots.is_empty() {
-            let (timer, tell) = (cx.background_executor(), self.tell.clone());
-            let rest = timer.timer(REST);
-            self.resting = Some(timer.spawn(async move {
-                rest.await;
-                let _ = tell.unbounded_send(Event::Rested);
-            }));
+        let kept = !self.slots.is_empty() || matches!(self.ready, Ready::Kept(_));
+        if self.resting.is_none() && kept {
+            self.resting = Some(self.tell_after(REST, Event::Rested, cx));
         }
+    }
+
+    /// Nothing is open: the view left last rests (`rest`), and the emails' web process is
+    /// started when there is none, for the first email to open as fast as the next ones.
+    pub fn wait(&mut self, window: &mut gpui::Window, cx: &gpui::App) {
+        // Elsewhere the first view is not known to be worth one made ahead.
+        if cfg!(target_os = "macos") && self.slots.is_empty() && window.is_window_active() {
+            match self.ready {
+                Ready::No => {
+                    self.ready = Ready::Soon(self.tell_after(READY_AFTER, Event::Ready, cx));
+                }
+                Ready::Due => {
+                    self.ready = match HtmlView::with_loaded(window, || {}) {
+                        Some(view) => Ready::Kept(Box::new(view)),
+                        None => Ready::Over,
+                    };
+                }
+                Ready::Soon(_) | Ready::Kept(_) | Ready::Over => {}
+            }
+        }
+        self.rest(window, cx);
+    }
+
+    /// The app is come back to: an email may be opened soon, so its web process can be
+    /// started again (`wait`).
+    pub fn come_back(&mut self) {
+        if self.slots.is_empty() && matches!(self.ready, Ready::Over) {
+            self.ready = Ready::No;
+        }
+    }
+
+    fn tell_after(
+        &self,
+        wait: std::time::Duration,
+        event: Event,
+        cx: &gpui::App,
+    ) -> gpui::Task<()> {
+        let (timer, tell) = (cx.background_executor().clone(), self.tell.clone());
+        cx.background_executor().spawn(async move {
+            timer.timer(wait).await;
+            let _ = tell.unbounded_send(event);
+        })
     }
 
     /// Lets the view kept for a return go when its account has (signed out, removed or
@@ -1429,14 +1326,24 @@ impl MailViews {
                 }
                 true
             }
+            Event::Ready => {
+                let soon = matches!(self.ready, Ready::Soon(_));
+                if soon {
+                    self.ready = Ready::Due;
+                }
+                soon
+            }
             Event::Rested => {
                 // Not when an email was shown meanwhile.
                 if self.resting.is_some() {
                     self.clear();
+                    self.ready = Ready::Over;
                 }
                 false
             }
             Event::Loaded(id) => {
+                // The process is this email's now.
+                self.ready = Ready::Over;
                 // The hidden ones that waited for it are made at the next frame (`sync`).
                 let mut draw = std::mem::take(&mut self.deferred);
                 if let Some(slot) = self.slots.values().find(|s| s.id == id) {
@@ -1544,17 +1451,6 @@ impl MailViews {
                 let Some(slot) = self.slots.values().find(|s| s.id == id) else {
                     return false;
                 };
-                // Until it has loaded, its page is not all there: last time's picture of it
-                // stays, at last time's height.
-                if slot.first_look.borrow().is_some() && slot.first_under.get().is_none() {
-                    if !slot.loaded.get() {
-                        return false;
-                    }
-                    slot.first_under.set(Some(std::time::Instant::now()));
-                    slot.height.set(height);
-                    slot.steady_since.set(std::time::Instant::now());
-                    return true;
-                }
                 let old = slot.height.replace(height);
                 if (old - height).abs() > 0.5 {
                     slot.steady_since.set(std::time::Instant::now());
@@ -1677,128 +1573,19 @@ impl MailViews {
             }
             slot.snapping.set(true);
             let (id, tell) = (slot.id, slot.tell.clone());
-            slot.view.snapshot(per_point, move |bytes| {
+            slot.view.snapshot(per_point, move |taken| {
                 let tell = tell.clone();
                 std::thread::spawn(move || {
-                    let image = bytes
-                        .as_deref()
-                        .and_then(|bytes| picture(bytes, area.width * per_point));
+                    let image = taken
+                        .as_ref()
+                        .and_then(|taken| picture(taken, area.width * per_point));
                     // The full-size picture it was read from is let go: tens of megabytes.
-                    drop(bytes);
+                    drop(taken);
                     crate::memory::settle();
                     let _ = tell.unbounded_send(Event::Snapshot(id, image, area));
                 });
             });
         }
-    }
-
-    /// Last time's first look, for the open email's view when it is made (`FirstLook`).
-    pub fn set_first_look(&mut self, first: FirstLook) {
-        self.kept = Some((
-            first.key.clone(),
-            first.width,
-            first.height,
-            first.zoom,
-            first.look,
-        ));
-        self.first_look = Some(first);
-    }
-
-    /// Whether to leave the views unmade for this frame: one of the window's first two
-    /// (the one drawn as it opens and the first shown), with last time's picture of the
-    /// open email to draw (`first_look_for`), so the window shows without waiting for a
-    /// web view to be made. A picture of another look or zoom is let go.
-    pub fn defer_first(&mut self, look: Look, zoom: f32) -> bool {
-        if self
-            .first_look
-            .as_ref()
-            .is_some_and(|first| first.look != look || (first.zoom - zoom).abs() > f32::EPSILON)
-        {
-            self.first_look = None;
-        }
-        const FIRST_FRAMES: u8 = 2;
-        if self.first_look.is_none() || self.first_deferred >= FIRST_FRAMES {
-            return false;
-        }
-        self.first_deferred += 1;
-        true
-    }
-
-    /// Last time's picture of the email `key`, before its view is made: the picture, how
-    /// much of the email it shows and the email's height, in points.
-    pub fn first_look_for(&self, key: &str) -> Option<(Arc<RenderImage>, f32, f32)> {
-        self.first_look
-            .as_ref()
-            .filter(|first| first.key == key)
-            .map(|first| (first.image.clone(), first.shown, first.height))
-    }
-
-    /// Takes a picture of the open email's first screen, for the next launch (`Kept`),
-    /// and hands it to `keep` off the main thread. Only when it is loaded and shown, and
-    /// is not what was kept last.
-    pub fn keep_first_look(&mut self, keep: impl FnOnce(Kept) + Send + 'static) {
-        if !self.shown {
-            return;
-        }
-        let Some((key, slot)) = self.slots.iter().find(|(_, slot)| {
-            slot.open.get()
-                && slot.latest.get()
-                && slot.loaded.get()
-                && slot.placed.get()
-                && slot.height.get() > 0.
-                && slot.first_look.borrow().is_none()
-        }) else {
-            return;
-        };
-        let Some(look) = slot.page.get() else {
-            return;
-        };
-        let (width, height, zoom) = (slot.width.get(), slot.height.get(), slot.zoom.get());
-        let now = (key.clone(), width, height, zoom, look);
-        if self.kept.as_ref() == Some(&now) {
-            return;
-        }
-        self.kept = Some(now);
-        let key = key.clone();
-        let keep = std::sync::Mutex::new(Some(keep));
-        slot.view
-            .snapshot_top(height.min(FIRST_SCREEN), move |bytes| {
-                let Some(keep) = keep.lock().ok().and_then(|mut keep| keep.take()) else {
-                    return;
-                };
-                let key = key.clone();
-                std::thread::spawn(move || {
-                    use base64::Engine as _;
-                    let Some(read) = bytes.and_then(|bytes| {
-                        image::load_from_memory_with_format(&bytes, crate::webview::SNAPSHOT_FORMAT)
-                            .ok()
-                    }) else {
-                        return;
-                    };
-                    // Quick to make (it is read once, at the next launch) over small.
-                    let mut png = Vec::new();
-                    let encoder = image::codecs::png::PngEncoder::new_with_quality(
-                        &mut png,
-                        image::codecs::png::CompressionType::Fast,
-                        image::codecs::png::FilterType::Adaptive,
-                    );
-                    if read.write_with_encoder(encoder).is_err() {
-                        return;
-                    }
-                    drop(read);
-                    keep(Kept {
-                        key,
-                        width,
-                        height,
-                        zoom,
-                        images: look.images,
-                        dark: look.dark,
-                        surface: look.darkened,
-                        png: base64::engine::general_purpose::STANDARD.encode(&png),
-                    });
-                    crate::memory::settle();
-                });
-            });
     }
 
     /// Something of the app's opens over the emails: they go at once, before the next draw,
@@ -1822,6 +1609,11 @@ impl MailViews {
         self.slots.clear();
         self.left.clear();
         self.resting = None;
+        match self.ready {
+            Ready::Soon(_) | Ready::Due => self.ready = Ready::No,
+            Ready::Kept(_) => self.ready = Ready::Over,
+            Ready::No | Ready::Over => {}
+        }
         self.restarts.clear();
     }
 
@@ -2165,50 +1957,6 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_first_look_reads_back_at_its_size() {
-        use base64::Engine as _;
-        // A picture 4 by 2 pixels of an email 2 points wide: 1 point of it shown.
-        let picture = image::RgbaImage::from_pixel(4, 2, image::Rgba([10, 20, 30, 255]));
-        let mut png = Vec::new();
-        image::DynamicImage::ImageRgba8(picture)
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        let kept = Kept {
-            key: "a:t1<<m@x>>".into(),
-            width: 2.,
-            height: 40.,
-            zoom: 1.,
-            images: true,
-            dark: false,
-            surface: None,
-            png: base64::engine::general_purpose::STANDARD.encode(&png),
-        };
-        let kept: Kept = serde_json::from_slice(&serde_json::to_vec(&kept).unwrap()).unwrap();
-        let first = kept.read().unwrap();
-        assert_eq!(first.key, "a:t1<<m@x>>");
-        assert_eq!(first.height, 40.);
-        assert_eq!(first.shown, 1.);
-        assert!(first.look.images && !first.look.dark);
-        // Drawn as GPUI draws, blue first.
-        assert_eq!(&first.image.as_bytes(0).unwrap()[..4], &[30, 20, 10, 255]);
-    }
-
-    #[test]
-    fn a_first_look_that_is_not_a_png_is_not_shown() {
-        let kept = Kept {
-            key: "k".into(),
-            width: 2.,
-            height: 4.,
-            zoom: 1.,
-            images: false,
-            dark: false,
-            surface: None,
-            png: "bm90IGEgcGljdHVyZQ==".into(),
-        };
-        assert!(kept.read().is_none());
-    }
-
-    #[test]
     fn a_message_is_known_by_its_id_else_its_place() {
         use nimbra_core::listing::{Earlier, Header, Row};
         let header = |id: &str| Header {
@@ -2439,6 +2187,104 @@ mod tests {
         cx.add_empty_window()
             .update(|window, cx| views.rest(window, cx));
         assert!(views.peek.link.is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn the_first_email_has_its_web_process_ready(cx: &mut gpui::TestAppContext) {
+        let (mut views, mut events) = MailViews::new();
+        let cx = cx.add_empty_window();
+        // Inactive window (such as a background launch) does not schedule warmup.
+        cx.deactivate_window();
+        cx.run_until_parked();
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::No));
+        cx.executor().advance_clock(READY_AFTER);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err(), "inactive window");
+
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.update(|window, cx| views.wait(window, cx));
+        cx.executor().advance_clock(READY_AFTER / 2);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err(), "launching comes first");
+        // Drawn again meanwhile: still from when the reader was first empty.
+        cx.update(|window, cx| views.wait(window, cx));
+        cx.executor().advance_clock(READY_AFTER / 2);
+        cx.run_until_parked();
+        assert!(views.handle(events.try_recv().expect("due")), "a frame");
+        assert!(matches!(views.ready, Ready::Due));
+        // Inactive while due: does not spawn a web view in the background.
+        cx.deactivate_window();
+        cx.run_until_parked();
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Due));
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.update(|window, cx| views.wait(window, cx));
+        // Made then; tests have no web view to keep.
+        assert!(matches!(views.ready, Ready::Over));
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Over), "once");
+        views.come_back();
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Soon(_)));
+        // Clearing while pending resets back to No and cancels the timer.
+        views.clear();
+        assert!(matches!(views.ready, Ready::No));
+        cx.executor().advance_clock(READY_AFTER);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err());
+        // Opening an email while Soon or Due marks warmup Over.
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Soon(_)));
+        let look = Look {
+            images: false,
+            dark: false,
+            darkened: None,
+        };
+        let want = || {
+            vec![Wanted {
+                key: "k".into(),
+                html: "<p>hi</p>",
+                open: true,
+                latest: true,
+                account: None,
+                history: false,
+                images: false,
+                light: false,
+                ahead: false,
+            }]
+        };
+        assert!(!cx.update(|window, _| views.sync(want(), look, "", 1., true, None, window)));
+        assert!(matches!(views.ready, Ready::Over));
+        cx.executor().advance_clock(READY_AFTER);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err());
+        views.ready = Ready::Due;
+        assert!(!cx.update(|window, _| views.sync(want(), look, "", 1., true, None, window)));
+        assert!(matches!(views.ready, Ready::Over));
+        // Resting ends warmup as Over so the next redraw does not re-arm it.
+        views.come_back();
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Soon(_)));
+        views.resting = Some(cx.update(|_, cx| views.tell_after(REST, Event::Rested, cx)));
+        assert!(!views.handle(Event::Rested));
+        assert!(matches!(views.ready, Ready::Over));
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Over));
+        cx.executor().advance_clock(READY_AFTER);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err());
+        // An email has loaded: the process is its own.
+        views.come_back();
+        cx.update(|window, cx| views.wait(window, cx));
+        assert!(matches!(views.ready, Ready::Soon(_)));
+        views.handle(Event::Loaded(3));
+        cx.executor().advance_clock(READY_AFTER);
+        cx.run_until_parked();
+        assert!(events.try_recv().is_err());
     }
 
     #[test]

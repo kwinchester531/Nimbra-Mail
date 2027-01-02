@@ -839,6 +839,8 @@ settings-mailbox-all-mail = Alle e-mail
 settings-mailbox-gmail-detail = Archiveren kan ook een label toevoegen. Gmail houdt zijn eigen Prullenmand, Spam, Verzonden en Concepten.
 settings-mailbox-missing = De gekozen map staat niet meer op de server, dus de standaard wordt gebruikt.
 settings-mailbox-emptied = Legen verwijdert alles in deze map voorgoed.
+settings-mailbox-trash-emptied = Er wordt nu niets verwijderd. Als je later de Prullenmand leegt, wordt alles in deze map voorgoed verwijderd.
+settings-mailbox-spam-emptied = Er wordt nu niets verwijderd. Als je later Spam leegt, wordt alles in deze map voorgoed verwijderd.
 settings-mailbox-trash-title = “{ $folder }” als Prullenmand gebruiken?
 settings-mailbox-spam-title = “{ $folder }” als Spam gebruiken?
 settings-mailbox-use-trash = Gebruik als Prullenmand
@@ -1136,6 +1138,14 @@ settings-compose-in-window = Nieuwe berichten en antwoorden in een nieuw venster
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Snelle acties
 settings-quick-actions-detail = Meerdere stappen met één toets, zoals markeren als gelezen, een label toevoegen en verplaatsen.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Uit het opdrachtenpalet
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Postbussen, labels, accounts en ruimtes kunnen ook een sneltoets hebben. Kies er daar een en druk op ⌘↵.
+       *[other] Postbussen, labels, accounts en ruimtes kunnen ook een sneltoets hebben. Kies er daar een en druk op Ctrl+↵.
+    }
+settings-palette-keys-open = Open palet
 
 ## Composing › Templates (the composer's saved messages)
 

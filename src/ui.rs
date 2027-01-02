@@ -744,17 +744,33 @@ pub fn icon_button_nudged(t: &Theme, name: &str, dx: f32, dy: f32) -> Div {
     icon_button_of(
         t,
         icon(name, 16., t.text2).relative().left(dp(dx)).top(dp(dy)),
+        Svg::into_any_element,
     )
 }
 
-/// `icon_button` with its glyph in a colour that says something, which stays under the pointer.
-pub fn icon_button_in(name: &str, color: Hsla, t: &Theme) -> Div {
-    icon_button_glyph(t, icon(name, 16., color))
+/// `icon_button` with its glyph in a colour that says something, which stays under the pointer,
+/// as `moved` has it.
+pub fn icon_button_in(
+    name: &str,
+    color: Hsla,
+    t: &Theme,
+    moved: impl FnOnce(Svg) -> gpui::AnyElement,
+) -> Div {
+    icon_button_glyph(t, icon(name, 16., color), moved)
+}
+
+/// `icon_button` whose glyph `moved` animates.
+pub fn icon_button_moved(
+    t: &Theme,
+    name: &str,
+    moved: impl FnOnce(Svg) -> gpui::AnyElement,
+) -> Div {
+    icon_button_of(t, icon(name, 16., t.text2), moved)
 }
 
 /// `icon_button` for the end of a line of small text.
 pub fn icon_button_small(t: &Theme, name: &str) -> Div {
-    icon_button_of(t, icon(name, 14., t.text3)).size(dp(26.))
+    icon_button_of(t, icon(name, 14., t.text3), Svg::into_any_element).size(dp(26.))
 }
 
 /// `icon_button` with its glyph turning (`spinning`): while what it started is under way.
@@ -765,19 +781,21 @@ pub fn icon_button_spinning(t: &Theme, name: &str) -> Div {
             icon(name, 16., t.text2),
             std::time::Duration::from_millis(900),
         ),
+        Svg::into_any_element,
     )
 }
 
-/// The button around `glyph`, which brightens with the button's hover.
-fn icon_button_of(t: &Theme, glyph: Svg) -> Div {
+/// The button around `glyph`, which brightens with the button's hover, as `moved` has it.
+fn icon_button_of(t: &Theme, glyph: Svg, moved: impl FnOnce(Svg) -> gpui::AnyElement) -> Div {
     let bright = t.text;
     icon_button_glyph(
         t,
         glyph.group_hover("icon-button", move |s| s.text_color(bright)),
+        moved,
     )
 }
 
-fn icon_button_glyph(t: &Theme, glyph: Svg) -> Div {
+fn icon_button_glyph(t: &Theme, glyph: Svg, moved: impl FnOnce(Svg) -> gpui::AnyElement) -> Div {
     let hover = t.hover;
     div()
         .group("icon-button")
@@ -790,7 +808,7 @@ fn icon_button_glyph(t: &Theme, glyph: Svg) -> Div {
         .cursor_pointer()
         .own_press()
         .hover(move |s| s.bg(hover))
-        .child(glyph)
+        .child(moved(glyph))
 }
 
 /// Whether the keyboard moved the focus last (Tab, the arrows), rather than a click: the

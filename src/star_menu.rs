@@ -134,16 +134,31 @@ impl MenuPopup {
 
 impl Nimbra {
     /// A toolbar's star, with its word when `worded`: its icon, in its colour where there
-    /// are several to tell apart.
-    pub(super) fn star_button(&self, t: &Theme, now: Option<StarKind>, worded: bool) -> Div {
+    /// are several to tell apart, making `motion`.
+    pub(super) fn star_button(
+        &self,
+        t: &Theme,
+        now: Option<StarKind>,
+        worded: bool,
+        motion: Option<Motion>,
+    ) -> Div {
         let name = now.map_or(crate::flags::icon("star"), StarKind::icon);
         let color = now
             .filter(|kind| *kind != StarKind::Yellow || self.look.stars.several())
-            .map_or(t.text2, |kind| kind.color(t));
+            .map(|kind| kind.color(t));
         if worded {
-            crate::app::reading::action_button_in(t, name, color, &t!("reading-star"), true)
+            crate::app::reading::action_button_in(
+                t,
+                name,
+                color.unwrap_or(t.text2),
+                &t!("reading-star"),
+                true,
+                motion,
+            )
+        } else if let Some(color) = color {
+            crate::ui::icon_button_in(name, color, t, |glyph| with_motion(glyph, motion))
         } else {
-            crate::ui::icon_button_in(name, color, t)
+            crate::ui::icon_button_moved(t, name, |glyph| with_motion(glyph, motion))
         }
     }
 

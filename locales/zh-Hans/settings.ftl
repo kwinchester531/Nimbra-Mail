@@ -816,6 +816,8 @@ settings-mailbox-all-mail = 所有邮件
 settings-mailbox-gmail-detail = 归档时还可以添加标签。Gmail 保留自己的废纸篓、垃圾邮件、已发送和草稿。
 settings-mailbox-missing = 所选文件夹已不在服务器上，因此使用默认文件夹。
 settings-mailbox-emptied = 清空会永久删除此文件夹中的所有邮件。
+settings-mailbox-trash-emptied = 现在不会删除任何内容。以后清空废纸篓时，会永久删除此文件夹中的所有邮件。
+settings-mailbox-spam-emptied = 现在不会删除任何内容。以后清空垃圾邮件时，会永久删除此文件夹中的所有邮件。
 settings-mailbox-trash-title = 要将“{ $folder }”用作废纸篓吗？
 settings-mailbox-spam-title = 要将“{ $folder }”用作垃圾邮件吗？
 settings-mailbox-use-trash = 用作废纸篓
@@ -1109,6 +1111,14 @@ settings-compose-in-window = 在新窗口中打开新邮件和回复
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = 快速操作
 settings-quick-actions-detail = 用一个按键完成多个步骤，例如标记为已读、添加标签并移动。
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = 来自命令面板
+settings-palette-keys-detail =
+    { $os ->
+        [macos] 邮箱、标签、账户和空间也可以有快捷键。在命令面板中选择一项，然后按 ⌘↵。
+       *[other] 邮箱、标签、账户和空间也可以有快捷键。在命令面板中选择一项，然后按 Ctrl+↵。
+    }
+settings-palette-keys-open = 打开面板
 
 ## Composing › Templates (the composer's saved messages)
 

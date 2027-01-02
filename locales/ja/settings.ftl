@@ -810,6 +810,8 @@ settings-mailbox-all-mail = すべてのメール
 settings-mailbox-gmail-detail = アーカイブ時にラベルを付けることもできます。ゴミ箱、迷惑メール、送信済み、下書きは Gmail のものが使われます。
 settings-mailbox-missing = 選んだフォルダがサーバーにないため、既定のものが使われます。
 settings-mailbox-emptied = 空にすると、このフォルダ内のすべてが完全に削除されます。
+settings-mailbox-trash-emptied = 今は何も削除されません。後でゴミ箱を空にすると、このフォルダ内のすべてが完全に削除されます。
+settings-mailbox-spam-emptied = 今は何も削除されません。後で迷惑メールを空にすると、このフォルダ内のすべてが完全に削除されます。
 settings-mailbox-trash-title = 「{ $folder }」をゴミ箱として使いますか？
 settings-mailbox-spam-title = 「{ $folder }」を迷惑メールとして使いますか？
 settings-mailbox-use-trash = ゴミ箱として使う
@@ -1103,6 +1105,14 @@ settings-compose-in-window = 新規メッセージと返信を新しいウイン
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = クイックアクション
 settings-quick-actions-detail = 既読にする、ラベルを付ける、移動するなど、複数のステップを1つのキーで行います。
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = コマンドパレットから
+settings-palette-keys-detail =
+    { $os ->
+        [macos] メールボックス、ラベル、アカウント、スペースにもショートカットを割り当てられます。パレットで選んで⌘↵を押します。
+       *[other] メールボックス、ラベル、アカウント、スペースにもショートカットを割り当てられます。パレットで選んでCtrl+↵を押します。
+    }
+settings-palette-keys-open = パレットを開く
 
 ## Composing › Templates (the composer's saved messages)
 

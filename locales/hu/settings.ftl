@@ -827,6 +827,8 @@ settings-mailbox-all-mail = Összes levél
 settings-mailbox-gmail-detail = Az archiválás címkét is hozzáadhat. A Gmail megtartja a saját Kukáját, Spamjét, Elküldöttjeit és Piszkozatait.
 settings-mailbox-missing = A kiválasztott mappa már nincs a szerveren, ezért az alapértelmezett használatos.
 settings-mailbox-emptied = Az ürítés véglegesen töröl mindent ebben a mappában.
+settings-mailbox-trash-emptied = Most semmi sem törlődik. A Kuka későbbi ürítése véglegesen töröl mindent ebben a mappában.
+settings-mailbox-spam-emptied = Most semmi sem törlődik. A Spam későbbi ürítése véglegesen töröl mindent ebben a mappában.
 settings-mailbox-trash-title = Kukaként használja ezt: „{ $folder }”?
 settings-mailbox-spam-title = Spamként használja ezt: „{ $folder }”?
 settings-mailbox-use-trash = Használat Kukaként
@@ -1140,6 +1142,14 @@ settings-compose-in-window = Új üzenetek és válaszok megnyitása új ablakba
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Gyorsműveletek
 settings-quick-actions-detail = Több lépés egyetlen billentyűvel, például megjelölés olvasottként, címke hozzáadása és áthelyezés.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = A parancspalettáról
+settings-palette-keys-detail =
+    { $os ->
+        [macos] A postafiókoknak, címkéknek, fiókoknak és tereknek is lehet billentyűparancsuk. Válasszon ki egyet a palettán, és nyomja meg: ⌘↵.
+       *[other] A postafiókoknak, címkéknek, fiókoknak és tereknek is lehet billentyűparancsuk. Válasszon ki egyet a palettán, és nyomja meg: Ctrl+↵.
+    }
+settings-palette-keys-open = Paletta megnyitása
 
 ## Composing › Templates (the composer's saved messages)
 

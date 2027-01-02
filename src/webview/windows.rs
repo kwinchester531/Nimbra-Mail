@@ -46,9 +46,6 @@ use super::{
     Bounds, PAGE_HOST, anchor_for, dark_script, document_with, head, mark, peeked, visible_part,
 };
 
-/// What `snapshot` answers in.
-pub const SNAPSHOT_FORMAT: image::ImageFormat = image::ImageFormat::Png;
-
 /// Whether the view reaches the screen ahead of the app's frame around it while the
 /// conversation scrolls (`super::moves_ahead_while_scrolling`): it does, as its window is
 /// moved at once (`apply`) and the app's frame is presented later.
@@ -576,17 +573,6 @@ impl HtmlView {
                 size: PhysicalSize::new(at.2, at.3).into(),
             });
         });
-    }
-
-    /// Clear or as it is: only the Mac's web view can be drawn clear while it paints, to
-    /// show the picture under it (`mail_views`). Here it always shows.
-    pub fn set_opaque(&self, _opaque: bool) {}
-
-    /// A picture of the page's top `height` points: only the Mac's web view makes one
-    /// (the picture an email opens with at the next launch). Here none, so an email opens
-    /// as it did before.
-    pub fn snapshot_top(&self, _height: f32, answer: impl Fn(Option<Vec<u8>>) + 'static) {
-        answer(None);
     }
 
     /// A picture of the view as it is drawn now (PNG), for `answer`; `None` when

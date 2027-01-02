@@ -810,6 +810,8 @@ settings-mailbox-all-mail = 전체 메일
 settings-mailbox-gmail-detail = 보관할 때 라벨도 추가할 수 있습니다. 휴지통, 스팸, 보낸 편지함, 임시 보관함은 Gmail의 것을 사용합니다.
 settings-mailbox-missing = 선택한 폴더가 서버에 없어 기본값을 사용합니다.
 settings-mailbox-emptied = 비우면 이 폴더의 모든 메일이 영구 삭제됩니다.
+settings-mailbox-trash-emptied = 지금은 아무것도 삭제되지 않습니다. 나중에 휴지통을 비우면 이 폴더의 모든 메일이 영구 삭제됩니다.
+settings-mailbox-spam-emptied = 지금은 아무것도 삭제되지 않습니다. 나중에 스팸을 비우면 이 폴더의 모든 메일이 영구 삭제됩니다.
 settings-mailbox-trash-title = “{ $folder }”을(를) 휴지통으로 사용하겠습니까?
 settings-mailbox-spam-title = “{ $folder }”을(를) 스팸으로 사용하겠습니까?
 settings-mailbox-use-trash = 휴지통으로 사용
@@ -1103,6 +1105,14 @@ settings-compose-in-window = 새 메시지와 답장을 새 창에서 열기
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = 빠른 동작
 settings-quick-actions-detail = 읽음으로 표시, 라벨 추가, 이동 같은 여러 단계를 키 하나로 실행합니다.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = 명령 팔레트에서
+settings-palette-keys-detail =
+    { $os ->
+        [macos] 편지함, 라벨, 계정, 스페이스에도 단축키를 지정할 수 있습니다. 팔레트에서 항목을 선택하고 ⌘↵ 키를 누르십시오.
+       *[other] 편지함, 라벨, 계정, 스페이스에도 단축키를 지정할 수 있습니다. 팔레트에서 항목을 선택하고 Ctrl+↵ 키를 누르십시오.
+    }
+settings-palette-keys-open = 팔레트 열기
 
 ## Composing › Templates (the composer's saved messages)
 

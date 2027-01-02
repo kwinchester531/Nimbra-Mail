@@ -122,6 +122,7 @@ fn a_row_says_what_its_mailbox_takes() {
         field,
         how,
         value: value.into(),
+        ..Condition::blank(Field::Message)
     };
     let mut mailbox = danas();
     assert_eq!(conditions_line(&mailbox).as_ref(), "From begins with dana@");

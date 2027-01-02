@@ -448,6 +448,12 @@ impl MessageWindow {
         {
             crate::star_kinds::set([(account.as_str(), self.key.as_str())], kind);
             self.last.starred = starred;
+            if starred {
+                let key = self.key.clone();
+                self.owner.update(cx, |n, _| {
+                    n.icon_moves.start(Act::Star, vec![(key, account)])
+                });
+            }
             cx.notify();
         }
     }
@@ -852,8 +858,14 @@ impl Render for MessageWindow {
         let worded = width >= toolbar_width(&done_word, true, cx) + if quick { 32. } else { 0. };
         // Where this window's menu buttons are, for their menus to open under them.
         let anchors = self.owner.read(cx).menu_anchors.clone();
+        let (star_moves, clock_moves) = {
+            let thread = (self.key.clone(), self.account.clone());
+            let moves = &self.owner.read(cx).icon_moves;
+            (moves.on(Act::Star, &thread), moves.on(Act::Snooze, &thread))
+        };
         let action = |name: &'static str, word: SharedString, label: SharedString, id: usize| {
-            super::reading::action_button(&t, name, &word, worded)
+            let motion = clock_moves.filter(|_| name == "clock");
+            super::reading::action_button_moving(&t, name, &word, worded, motion)
                 .id(("message-window-action", id))
                 .press(&t)
                 .role(gpui::Role::Button)
@@ -959,7 +971,7 @@ impl Render for MessageWindow {
                 let n = self.owner.read(cx);
                 let star = n.star_kind(&m);
                 let (words, several) = (n.star_words(star.is_some()), n.look.stars.several());
-                n.star_button(&t, star, false)
+                n.star_button(&t, star, false, star_moves)
                     .id("message-window-star")
                     .accessibility_id("message-window-star")
                     .aria_toggled(if m.starred {
@@ -1463,6 +1475,15 @@ impl Render for MessageWindow {
             ))
             // N: the conversation's note, written in this window.
             .on_action(cx.listener(|this, _: &AddNote, _, cx| this.edit_note(cx)))
+            // ⇧R: on the Reply later pile, or off it.
+            .on_action(cx.listener(|this, _: &ReplyLater, _, cx| {
+                if this.from_file {
+                    return;
+                }
+                let (account, key) = (this.account.clone(), this.key.clone());
+                this.owner
+                    .update(cx, |n, cx| n.toggle_later_key(&account, &key, cx));
+            }))
             // Z, ⌘Z and Edit › Undo, as in the main window: a reply discarded here comes back
             // here.
             .on_action(

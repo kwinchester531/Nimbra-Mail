@@ -507,24 +507,22 @@ impl Nimbra {
         self.remove_picked_with(change, true, cx);
     }
 
-    fn remove_picked_with(
+    /// Takes `targets` off the list and sends `change` for each, without moving the
+    /// selection, clearing what is picked, or offering Undo (the caller finishes those).
+    pub(super) fn take_out_rows(
         &mut self,
+        targets: &[usize],
         change: mail::Change,
         sync_duplicates: bool,
         cx: &mut Context<Self>,
     ) {
-        let targets = self.targets();
         if targets.is_empty() {
             return;
         }
-        let unblocks = change == mail::Change::Unarchive
-            && targets
-                .iter()
-                .any(|&index| self.blocked_to_leave(index).is_some());
         self.put_quick_behind();
         // Sent together, a batch at a time, not a request each (`gather`).
         self.gather(cx, |this, cx| {
-            for &index in &targets {
+            for &index in targets {
                 this.recount(index, change);
                 this.done[index] = true;
                 this.history.push(index);
@@ -543,6 +541,23 @@ impl Nimbra {
         self.history_groups.push(targets.len());
         self.undo_in_place = None;
         self.undo_nested = None;
+    }
+
+    fn remove_picked_with(
+        &mut self,
+        change: mail::Change,
+        sync_duplicates: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let targets = self.targets();
+        if targets.is_empty() {
+            return;
+        }
+        let unblocks = change == mail::Change::Unarchive
+            && targets
+                .iter()
+                .any(|&index| self.blocked_to_leave(index).is_some());
+        self.take_out_rows(&targets, change, sync_duplicates, cx);
         if self.acts_on_group() {
             self.group_removed(&targets, cx);
         } else {
@@ -718,6 +733,9 @@ impl Nimbra {
             row.id = Some(thread.to_string());
             row.message = None;
             new.push((account, Snooze::new(&row, until_ms, no_reply)));
+        }
+        for (account, snooze) in &new {
+            self.drop_kept_snoozed(account, &snooze.thread_id);
         }
         let owners: std::collections::BTreeSet<String> =
             new.iter().map(|(owner, _)| owner.clone()).collect();
@@ -943,11 +961,32 @@ impl Nimbra {
         .detach();
     }
 
+    /// Takes a thread out of the lists of Snoozed and Reminders kept for a return: it is
+    /// snoozed no more. The one on screen is not touched.
+    pub(super) fn drop_kept_snoozed(&mut self, account: &str, id: &str) {
+        let shown = &self.account_id;
+        for view in [View::Snoozed, View::Reminders] {
+            for kept in [view, View::every(view)] {
+                if kept != self.mailbox
+                    && let Some(list) = self.cache.get_mut(&kept)
+                {
+                    list.retain(|m| {
+                        m.id.as_deref() != Some(id)
+                            || m.account.as_deref().unwrap_or(shown) != account
+                    });
+                }
+            }
+        }
+    }
+
     /// Forgets the snoozes of these threads (account, thread id), whichever account's list
     /// keeps them: each thread's own, and any other that has one of them (snoozed from All
     /// inboxes before its store had opened). Only that account's: two accounts' threads can
     /// have the same id.
     pub(super) fn forget_snoozes_of(&mut self, threads: &[(String, String)]) {
+        for (account, id) in threads {
+            self.drop_kept_snoozed(account, id);
+        }
         let shown = self.account_id.clone();
         let keepers: Vec<String> = std::iter::once(shown.clone())
             .chain(self.other_stores.keys().filter(|k| **k != shown).cloned())
@@ -1006,6 +1045,24 @@ impl Nimbra {
                 mail
             })
             .collect()
+    }
+
+    /// Puts what was snoozed here among `mails`, the rows of `view`, newest first: Snoozed
+    /// lists Gmail's own snoozed threads and these; Reminders, only these.
+    pub(super) fn add_snoozed_rows(&mut self, view: View, mails: &mut Vec<Mail>) {
+        if !matches!(view.base(), View::Snoozed | View::Reminders) {
+            return;
+        }
+        for mail in self.snoozed_rows(view.base() == View::Reminders) {
+            if !mails.iter().any(|m| {
+                m.id.is_some()
+                    && (m.id.as_deref(), self.account_of(m))
+                        == (mail.id.as_deref(), self.account_of(&mail))
+            }) {
+                mails.push(mail);
+            }
+        }
+        mails.sort_by_key(|m| std::cmp::Reverse(m.timestamp_ms));
     }
 
     /// The other signed-in accounts' snoozes, from their lists as last read, each marked
@@ -1410,7 +1467,7 @@ impl Nimbra {
         // Out of Drafts' list and count until Undo, as there (`sync`). One kept on this
         // computer has a row of its own there, and is not saved meanwhile.
         let row = local.map_or(key.0.clone(), |at| self.local_drafts[at].row.clone());
-        let listed = self.pending.rows_of(&key.1, &row).next().cloned();
+        let listed = self.pending.row_of(&key.1, &row);
         self.pending.remove(View::Drafts, &key.1, &row);
         self.shift_counts(&key.1, &[("DRAFT".to_string(), 0, -1)]);
         if local.is_some() {
@@ -1970,7 +2027,11 @@ impl Nimbra {
         if self.in_files() && !self.palette {
             return self.files_pick_one(cx);
         }
-        if self.palette || self.group_cursor.is_some() || !self.visible().contains(&self.selected) {
+        if self.palette
+            || self.group_cursor.is_some()
+            || !self.visible().contains(&self.selected)
+            || self.folded_dates().open == Some(self.selected)
+        {
             return;
         }
         if !self.picked.remove(&self.selected) {
@@ -2017,9 +2078,13 @@ impl Nimbra {
             return;
         }
         let Some(change) = self.done_change() else {
-            self.done_in_place(&self.targets(), cx);
+            let targets = self.targets();
+            if self.done_in_place(&targets, cx) {
+                self.move_icons(Act::Done, &targets, cx);
+            }
             return;
         };
+        self.move_icons(Act::Done, &self.targets(), cx);
         if matches!(self.mailbox.base(), View::Snoozed | View::Reminders) {
             self.forget_snoozes(&self.targets());
         }
@@ -2248,7 +2313,7 @@ impl Nimbra {
     }
 
     /// These rows, and for each message listed on its own (`mail::message_row_id`) the other
-    /// visible rows of its conversation, of its account, in the list's order.
+    /// listed rows of its conversation, of its account, in the list's order.
     pub(super) fn with_their_conversations(&self, rows: Vec<usize>) -> Vec<usize> {
         let threads: Vec<(String, String)> = rows
             .iter()
@@ -2264,7 +2329,7 @@ impl Nimbra {
         if threads.is_empty() {
             return rows;
         }
-        self.visible()
+        self.all_listed()
             .into_iter()
             .filter(|i| {
                 rows.contains(i) || {
@@ -2317,6 +2382,7 @@ impl Nimbra {
             }
             return;
         }
+        self.move_icons(Act::Trash, &self.targets(), cx);
         self.remove_selected(mail::Change::Trash, cx);
     }
 
@@ -2578,6 +2644,25 @@ impl Nimbra {
         }
     }
 
+    /// Takes `rows` off the list for Undo without recounting, moving the selection, or
+    /// changing what is picked (the caller finishes those).
+    pub(super) fn lift_rows(&mut self, rows: &[usize], change: mail::Change) {
+        if rows.is_empty() {
+            return;
+        }
+        self.put_quick_behind();
+        for &index in rows {
+            self.done[index] = true;
+            self.history.push(index);
+            if let Some(key) = self.undo_key(index) {
+                self.removed_by.insert(key, change);
+            }
+        }
+        self.history_groups.push(rows.len());
+        self.undo_in_place = None;
+        self.undo_nested = None;
+    }
+
     /// Row `index` off the list, the next one selected in its place.
     fn hide_row(&mut self, index: usize) {
         let next = self.row_after(index);
@@ -2697,7 +2782,11 @@ impl Nimbra {
             if self.compose.is_some() {
                 // In the main window, the message open there put away for it.
                 self.on_desk(None, cx, |this, cx| {
+                    let was_running = this.later_running();
                     this.replace_compose(cx);
+                    if was_running {
+                        this.resume_later_run();
+                    }
                     this.unpark(serial, cx);
                 });
             } else {
@@ -3127,6 +3216,9 @@ impl Nimbra {
                 }
             });
         }
+        if kind.is_some() {
+            self.move_icons(Act::Star, rows, cx);
+        }
         cx.notify();
     }
 
@@ -3175,12 +3267,13 @@ impl Nimbra {
     }
 
     /// Unread picked, and nothing unread listed or looked for further down: the list says so
-    /// under its filters. Not where every thread was cleared (Inbox zero, an empty mailbox).
+    /// under its filters. Not where every thread was cleared (Inbox zero, an empty mailbox),
+    /// except in a smart mailbox whose search asked only for its unread.
     pub(super) fn unread_empty(&self) -> bool {
         self.unread_only
             && matches!(self.status, Status::Demo | Status::Ready)
             && !self.in_files()
-            && !self.all_cleared()
+            && (!self.all_cleared() || (self.smart_shown().is_some() && !self.searching_here()))
             && !self.any_listed()
             && !self.seeking_unread()
     }
@@ -3188,7 +3281,11 @@ impl Nimbra {
     /// Whether the list has a row, or an open group may get one from its older mail.
     fn any_listed(&self) -> bool {
         match self.open_group {
-            Some(_) => self.more_older() || !self.shown_rows().is_empty(),
+            Some(_) => {
+                self.more_older()
+                    || !self.shown_rows().is_empty()
+                    || !self.folded_dates().ages.is_empty()
+            }
             None => self.any_visible(),
         }
     }
@@ -3213,7 +3310,7 @@ impl Nimbra {
             return;
         }
         if visible.iter().any(|&i| self.mails[i].unread) {
-            self.unread_in = Some((self.account_id.clone(), self.mailbox));
+            self.unread_settled = true;
         }
         if visible.contains(&self.selected) {
             return;
@@ -3242,15 +3339,14 @@ impl Nimbra {
     }
 
     /// Nothing is unread: Unread stays, with nothing open or picked for a key to act on by
-    /// accident. In a mailbox only just shown, or where the unread that the count told of
-    /// was not found (`seeking_unread`), it goes back to All, where the mail is. So it does
-    /// in an open group, whose mailbox may have unread mail yet.
+    /// accident. Just picked, where the unread that the count told of was not found
+    /// (`seeking_unread`), it goes back to All, where the mail is. So it does in an open
+    /// group, whose mailbox may have unread mail yet.
     fn rest_unread(&mut self, cx: &mut Context<Self>) {
         if !self.unread_empty() {
             return;
         }
-        let here = (self.account_id.clone(), self.mailbox);
-        if self.open_group.is_some() || self.unread_in.as_ref() != Some(&here) {
+        if self.open_group.is_some() || !self.unread_settled {
             self.set_unread_only(false, cx);
         } else if !self.reader_idle || self.list_cursor || !self.picked.is_empty() {
             self.unread_idled
@@ -3264,8 +3360,23 @@ impl Nimbra {
         }
     }
 
+    /// Another mailbox, account or search is shown: Unread stays on from one to the next,
+    /// even where nothing is unread, and waits where it would hide everything.
+    pub(super) fn carry_unread(&mut self) {
+        let on = self.unread_only || self.unread_aside;
+        let waits = matches!(
+            self.mailbox.base(),
+            View::Search | View::Drafts | View::Sent | View::Scheduled
+        );
+        self.unread_only = on && !waits;
+        self.unread_aside = on && waits;
+        self.unread_settled = on;
+        self.unread_held = None;
+    }
+
     pub(super) fn set_unread_only(&mut self, unread_only: bool, cx: &mut Context<Self>) {
         let switched = self.unread_only != unread_only;
+        self.unread_aside = false;
         // Come back to, or picked again: only what is unread now.
         self.let_go_read();
         if switched {
@@ -3282,8 +3393,7 @@ impl Nimbra {
             self.unread_idled = None;
             // Picked with nothing unread, it stays. With a count that says there is some,
             // only once some is listed.
-            self.unread_in =
-                (self.unread_shown() == 0).then(|| (self.account_id.clone(), self.mailbox));
+            self.unread_settled = self.unread_shown() == 0;
         }
         self.unread_only = unread_only;
         let nothing = self.shown_rows().is_empty();

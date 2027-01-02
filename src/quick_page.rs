@@ -11,6 +11,9 @@ pub(super) const KEY: &str = "quick-action";
 /// The quick action on the page, not saved yet.
 pub(super) struct Draft {
     pub(super) action: QuickAction,
+    /// Its key was typed or taken away here. Else the one it has when it is saved stays: the
+    /// command palette can give it another meanwhile.
+    key_set: bool,
     new: bool,
     pub(super) name: Entity<TextInput>,
     /// Why the key typed can't be one.
@@ -46,7 +49,7 @@ impl crate::glide::Card for DraggedQuick {
 }
 
 /// Names in a sentence: two at most, then how many more.
-pub(super) fn names_line(all: &[SharedString]) -> String {
+pub(in crate::app) fn names_line(all: &[SharedString]) -> String {
     match all {
         [] => String::new(),
         [one] => one.to_string(),
@@ -354,6 +357,7 @@ impl SettingsWindow {
         self.pending_focus = Some(name.read(cx).focus_handle(cx));
         self.quick_delete = None;
         self.quick = Some(Draft {
+            key_set: false,
             action,
             new,
             name,
@@ -403,10 +407,15 @@ impl SettingsWindow {
 
     /// Save: its key is taken from whatever has it now, as the page said.
     pub(super) fn save_quick(&mut self, cx: &mut Context<Self>) {
-        let Some(action) = self.quick_ready(cx) else {
+        let Some(mut action) = self.quick_ready(cx) else {
             return;
         };
         let mut actions = quick_actions::current();
+        if self.quick.as_ref().is_some_and(|draft| !draft.key_set)
+            && let Some(now) = actions.iter().find(|a| a.id == action.id)
+        {
+            action.key = now.key.clone();
+        }
         if let Some(key) = &action.key {
             actions = quick_actions::without_key(actions, key, &action.id);
             let now = shortcuts::current();
@@ -436,9 +445,19 @@ impl SettingsWindow {
                     name = name
                 ))
             }
-            _ => draft.action.key = Some(key),
+            _ => {
+                draft.action.key = Some(key);
+                draft.key_set = true;
+            }
         }
         cx.notify();
+    }
+
+    fn clear_quick_key(&mut self, cx: &mut Context<Self>) {
+        if let Some(draft) = &mut self.quick {
+            draft.key_set = true;
+        }
+        self.change_quick(cx, |action| action.key = None);
     }
 
     fn change_quick(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut QuickAction)) {
@@ -503,6 +522,9 @@ impl SettingsWindow {
         ];
         steps.push(self.quick_copy(t, &action, &choices, cx));
         steps.push(self.quick_save(t, draft, cx));
+        if action.save_to.is_some() {
+            steps.extend(self.quick_save_which(t, &action, cx));
+        }
         steps.push(self.quick_remind(t, &action, cx));
         steps.extend(self.quick_then(t, &action, &choices, cx));
         let ready = self.quick_ready(cx).is_some();
@@ -628,7 +650,7 @@ impl SettingsWindow {
                         .press(t)
                         .labelled_tip(t.dark, t!("quick-key-clear"), "")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.change_quick(cx, |action| action.key = None);
+                            this.clear_quick_key(cx);
                             this.pending_focus = Some(this.stops.handle(keys_stop(KEY), cx));
                         })),
                 )
@@ -640,8 +662,7 @@ impl SettingsWindow {
                 match shortcuts::taken_in_mail(&now, key, &crate::fixed_in_mail()) {
                     Taken::Used(ids) => ids
                         .iter()
-                        .filter_map(|id| shortcuts::find(id))
-                        .map(|s| s.name())
+                        .map(|id| self.owner.read(cx).shortcut_name(id))
                         .collect(),
                     _ => Vec::new(),
                 };
@@ -858,6 +879,57 @@ impl SettingsWindow {
             |this, i, cx| this.pick_quick_save(i == 1, cx),
         );
         row(t, &title, &detail, choice)
+    }
+
+    /// Which files are saved, once there is a folder: of one kind or all, and of every
+    /// message or the latest that has them.
+    fn quick_save_which(
+        &self,
+        t: &Theme,
+        action: &QuickAction,
+        cx: &mut Context<Self>,
+    ) -> [AnyElement; 2] {
+        use mail::FileKind;
+        let title = t!("quick-save-kind");
+        let words: Vec<SharedString> = std::iter::once(t!("quick-save-all-kinds"))
+            .chain(FileKind::ALL.into_iter().map(crate::saving::kind_name))
+            .collect();
+        let options: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
+        let selected = (action.save_kind)
+            .and_then(|kind| FileKind::ALL.iter().position(|k| *k == kind))
+            .map_or(0, |at| at + 1);
+        let pick = |this: &mut Self, i: usize, cx: &mut Context<Self>| {
+            let kind = i.checked_sub(1).map(|i| FileKind::ALL[i]);
+            this.change_quick(cx, |action| action.save_kind = kind)
+        };
+        let kinds = self.choice_tree(
+            t,
+            "quick-save-kind",
+            &title,
+            "",
+            false,
+            &options,
+            None,
+            selected,
+            cx,
+            pick,
+        );
+        let from = t!("quick-save-from");
+        let (every, latest) = (t!("quick-save-every"), t!("quick-save-latest"));
+        let detail = match action.save_latest {
+            true => t!("quick-save-latest-detail"),
+            false => "".into(),
+        };
+        let messages = self.choice_with(
+            t,
+            "quick-save-from",
+            &from,
+            &[every.as_ref(), latest.as_ref()],
+            usize::from(action.save_latest),
+            cx,
+            |this, i, cx| this.change_quick(cx, |action| action.save_latest = i == 1),
+        );
+        [row(t, &title, "", kinds), row(t, &from, &detail, messages)]
     }
 
     /// Save attachments off, or `on`, to a folder picked now (cancelling keeps what was

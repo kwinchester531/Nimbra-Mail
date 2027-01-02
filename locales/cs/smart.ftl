@@ -92,3 +92,14 @@ smart-how-is-not = není
 smart-how-today = je dnes
 smart-how-within = je v posledních
 smart-how-not-within = není v posledních
+
+smart-group-match = Kolik podmínek skupiny musí platit
+smart-group-after = z těchto podmínek:
+smart-group-a11y = Skupina { $n }
+smart-group-add = Přidat skupinu
+smart-group-remove = Odebrat skupinu { $n } i s jejími podmínkami
+smart-group-any-words = kterákoli z ({ $conditions })
+smart-group-all-words = všechny z ({ $conditions })
+smart-condition-in-group-a11y = Podmínka { $n }, ve skupině { $group }
+smart-condition-add = Přidat podmínku
+smart-group-condition-add = Přidat podmínku do skupiny { $n }

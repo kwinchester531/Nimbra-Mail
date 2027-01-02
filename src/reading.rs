@@ -1482,12 +1482,11 @@ impl Nimbra {
             .get(self.selected)
             .filter(|_| self.original_on() && !self.reader_waits())
         else {
-            // A mail is open that has no HTML, or whose content is not here yet.
-            if self.original
-                && matches!(self.status, Status::Demo | Status::Ready)
-                && !self.reader_waits()
-                && self.selected < self.mails.len()
-            {
+            let reads = self.original && matches!(self.status, Status::Demo | Status::Ready);
+            if reads && self.reader_waits() {
+                self.mail_views.wait(window, cx);
+            } else if reads && self.selected < self.mails.len() {
+                // A mail is open that has no HTML, or whose content is not here yet.
                 self.mail_views.rest(window, cx);
             } else {
                 self.mail_views.clear();
@@ -1506,7 +1505,6 @@ impl Nimbra {
         // Each message's images load as the thread's setting says, or by its sender's.
         let (images_from, drafts) = (&self.settings.images_from, self.in_drafts());
         let trusted = |header: &Header| sender_trusted(images_from, header, drafts || bin);
-        let latest_images = trusted(&mail.header);
         let mut wanted = crate::mail_views::wanted(
             mail,
             &thread,
@@ -1524,54 +1522,39 @@ impl Nimbra {
         }
         // The conversations beside it in the list: their latest email loaded and laid out,
         // hidden, so that moving to one (J, K, a click) shows it at once.
-        let visible = self.shown_rows();
-        if let Some(at) = visible.iter().position(|row| *row == self.selected) {
-            let near = [at.checked_sub(1), at.checked_add(1)];
-            for row in near.into_iter().flatten().filter_map(|at| visible.get(at)) {
-                let Some(other) = self.mails.get(*row) else {
-                    continue;
-                };
-                let Some(html) = other.html.as_deref() else {
-                    continue;
-                };
-                let key = crate::mail_views::message_key(&self.original_thread(other), other, 0);
-                wanted.push(crate::mail_views::Wanted {
-                    light: self.light_shown.contains(&key),
-                    key,
-                    html,
-                    open: false,
-                    latest: true,
-                    // By field (not `account_of`): the views are changed below.
-                    account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
-                    history: false,
-                    images: sender_trusted(images_from, &other.header, drafts || in_bin(other)),
-                    ahead: true,
-                });
-            }
+        for row in self.rows_beside() {
+            let Some(other) = self.mails.get(row) else {
+                continue;
+            };
+            let Some(html) = other.html.as_deref() else {
+                continue;
+            };
+            let key = crate::mail_views::message_key(&self.original_thread(other), other, 0);
+            wanted.push(crate::mail_views::Wanted {
+                light: self.light_shown.contains(&key),
+                key,
+                html,
+                open: false,
+                latest: true,
+                // By field (not `account_of`): the views are changed below.
+                account: Some(other.account.as_deref().unwrap_or(&self.account_id)),
+                history: false,
+                images: sender_trusted(images_from, &other.header, drafts || in_bin(other)),
+                ahead: true,
+            });
         }
         let look = crate::mail_views::Look {
             images: self.original_images,
             dark: self.dark,
             darkened: self.darkens_mail().then(crate::theme::Theme::dark_surface),
         };
-        // The window's first frame: last time's picture of the email, its view made at
-        // the next one (making one takes a while).
         let zoom = crate::webview::zoom_for(self.settings.reader_text);
-        // Last time's picture is of the open email as it was shown, its sender's images in.
-        let first = crate::mail_views::Look {
-            images: look.images || latest_images,
-            ..look
-        };
         let lit: &[String] = if self.mailbox.base() == View::Search {
             &self.search_words
         } else {
             &[]
         };
         self.mail_views.set_lit(lit);
-        if self.mail_views.defer_first(first, zoom) {
-            window.request_animation_frame();
-            return;
-        }
         // The emails are above all the app draws, so they are clipped short of the floating
         // sidebar, a frame ahead while it moves (see `pane_lead`).
         let ahead = if crate::webview::placed_a_frame_ahead()
@@ -3314,7 +3297,7 @@ impl Nimbra {
         let drafts = self.in_drafts();
         d.when(!drafts, |d| {
             d.child(
-                action_button(t, icon, &word, !narrow)
+                action_button_moving(t, icon, &word, !narrow, self.icon_moves.of(Act::Done))
                     .id("mark-done")
                     .accessibility_id("reader-mark-done")
                     .press(t)
@@ -3330,7 +3313,8 @@ impl Nimbra {
             } else {
                 "reading-move-to-trash"
             };
-            action_button(t, "trash", &trash_word(drafts), !narrow)
+            let motion = self.icon_moves.of(Act::Trash);
+            action_button_moving(t, "trash", &trash_word(drafts), !narrow, motion)
                 .id("trash")
                 .accessibility_id("reader-trash")
                 .press(t)
@@ -3346,7 +3330,11 @@ impl Nimbra {
             d.child({
                 // Where the Snooze menu drops from, also when opened with H.
                 let anchor = self.snooze_anchor.clone();
-                action_button(t, "clock", &t!("reading-snooze"), !narrow)
+                let motion = targets
+                    .iter()
+                    .filter_map(|&row| self.mails.get(row))
+                    .find_map(|mail| self.icon_moves.on(Act::Snooze, &self.thread_key(mail)));
+                action_button_moving(t, "clock", &t!("reading-snooze"), !narrow, motion)
                     .id("snooze")
                     .accessibility_id("reader-snooze")
                     .relative()
@@ -3446,16 +3434,19 @@ impl Nimbra {
                 t!("reading-word-unread"),
             )
         };
-        let button = |name: &str, word: SharedString| {
+        let button = |name: &str, word: SharedString, motion: Option<Motion>| {
             if worded {
-                action_button(t, name, &word, true)
+                action_button_moving(t, name, &word, true, motion)
             } else {
-                icon_button(t, name)
+                icon_button_moved(t, name, |glyph| with_motion(glyph, motion))
             }
         };
+        let star_moves = (self.targets().iter())
+            .filter_map(|&row| self.mails.get(row))
+            .find_map(|mail| self.icon_moves.on(Act::Star, &self.thread_key(mail)));
         d.when(!self.in_scheduled() && !self.in_drafts(), |d| {
             d.child(
-                button(read_icon, read_word)
+                button(read_icon, read_word, None)
                     .id("toggle-read")
                     .accessibility_id("reader-toggle-read")
                     .press(t)
@@ -3470,7 +3461,7 @@ impl Nimbra {
         })
         .child(
             self.with_star_menu(
-                self.star_button(t, star, worded)
+                self.star_button(t, star, worded, star_moves)
                     .id("star")
                     .accessibility_id("reader-star")
                     .press(t)
@@ -3487,27 +3478,31 @@ impl Nimbra {
         )
         .when(!self.targets_in_folders(), |d| {
             d.child(
-                button("tag", menus::label_menu_words(self.targets_keep_tags()))
-                    .id("label")
-                    .accessibility_id("reader-label")
-                    .aria_expanded(self.menu == Some(Menu::Labels))
-                    .relative()
-                    .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
-                    .press(t)
-                    .role(gpui::Role::Button)
-                    .labelled_tip(
-                        t.dark,
-                        menus::label_menu_words(self.targets_keep_tags()),
-                        crate::shortcuts::label("label"),
-                    )
-                    .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_menu(Menu::Labels, window, cx)
-                    })),
+                button(
+                    "tag",
+                    menus::label_menu_words(self.targets_keep_tags()),
+                    None,
+                )
+                .id("label")
+                .accessibility_id("reader-label")
+                .aria_expanded(self.menu == Some(Menu::Labels))
+                .relative()
+                .child(menus::anchor_for(&self.menu_anchors, Menu::Labels))
+                .press(t)
+                .role(gpui::Role::Button)
+                .labelled_tip(
+                    t.dark,
+                    menus::label_menu_words(self.targets_keep_tags()),
+                    crate::shortcuts::label("label"),
+                )
+                .when(self.menu == Some(Menu::Labels), |d| d.bg(t.selected))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_menu(Menu::Labels, window, cx)),
+                ),
             )
         })
         .child(
-            button("folder-input", t!("reading-word-move"))
+            button("folder-input", t!("reading-word-move"), None)
                 .id("move-to")
                 .accessibility_id("reader-move-to")
                 .aria_expanded(self.menu == Some(Menu::MoveTo))
@@ -3796,6 +3791,15 @@ impl Nimbra {
             )
             // While the message loads, the line the list has while mail is checked.
             .child(self.reader_line.view(t, "reader-loading"))
+            .when(
+                !self.list_open && !self.list_moving() && self.later_running(),
+                |d| {
+                    d.children(
+                        self.later_heading(t, cx)
+                            .map(|h| h.border_b_1().border_color(t.border)),
+                    )
+                },
+            )
             .children(find.map(|bar| super::find_bar::FindBar::view(bar, t, cx)))
             // Conversation (native reader)
             .when(loading, |d| d.child(self.loading_pane(t, m, cx.entity())))
@@ -7129,37 +7133,6 @@ impl Nimbra {
         };
         // The message, and when it has quoted history (`quoted.rs`), that history while
         // shown, under the toggle; `indent` is where the toggle lines up with the text.
-        // Before its view is made at launch: last time's picture of it, where it will be.
-        let first = conv
-            .emails
-            .filter(|_| slot.is_none())
-            .and_then(|(views, _)| views.first_look_for(&key));
-        if let Some((picture, seen, height)) = first {
-            return div()
-                .id(("email-picture", index))
-                .ml(dp(-ORIGINAL_SIDE))
-                .mr(dp(-ORIGINAL_SIDE))
-                .mb(dp(-gap_under))
-                .pr(dp(beside))
-                .border_t_1()
-                .border_color(t.border)
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .h(px(height))
-                        .overflow_hidden()
-                        .bg(if darkened { t.surface } else { gpui::white() })
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left(px(conv.lead))
-                                .right_0()
-                                .child(gpui::img(picture).w_full().h(px(seen))),
-                        ),
-                );
-        }
         let edits = self.draft_message(m) == Some(index);
         let (body, history, indent) = match slot {
             Some(slot) => {
@@ -8900,19 +8873,10 @@ pub(super) fn email_frame(
     // While it opens, the web view keeps its full height and only that much shows.
     let (height, opening) = slot.shown_height();
     let full = slot.height();
-    // Last time's picture of it, at launch, until it has loaded (`FirstLook`).
-    let first = slot.first_look();
-    let has_first = first.is_some();
-    // Just shown: last time's picture under it until its first paint.
-    let under = slot.first_under();
-    let has_under = under.is_some();
-    // Clear over last time's picture until it has painted its page.
-    let hold = slot.hold_view();
     // A picture let go is given back at the next frame: one comes, idle or not.
     let letting_go = slot.letting_go();
-    let under = under.filter(|_| hold);
     // Windows paints the part covered by its picture in the canvas below.
-    let picture = if !cfg!(target_os = "windows") && !has_first && moving {
+    let picture = if !cfg!(target_os = "windows") && moving {
         slot.snapshot()
     } else {
         None
@@ -8965,22 +8929,6 @@ pub(super) fn email_frame(
                 } else {
                     gpui::white()
                 })
-                .children(under.map(|(picture, shown)| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left(px(lead))
-                        .right(px(-lead))
-                        .child(gpui::img(picture).w_full().h(px(shown)))
-                }))
-                .children(first.map(|(picture, shown)| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left(px(lead))
-                        .right(px(-lead))
-                        .child(gpui::img(picture).w_full().h(px(shown)))
-                }))
                 .children(picture.map(|picture| {
                     gpui::img(picture)
                         .absolute()
@@ -9004,11 +8952,11 @@ pub(super) fn email_frame(
                         }
                         // While it has no height too: each frame asks for it
                         // (`MailViews::measure_waiting`), or finds it has failed.
-                        if opening || has_under || letting_go || slot.waiting() {
+                        if opening || letting_go || slot.waiting() {
                             window.request_animation_frame();
                         }
                         #[cfg(target_os = "windows")]
-                        let drawing = !has_first && slot.paint_snapshot(bounds, window);
+                        let drawing = slot.paint_snapshot(bounds, window);
                         let ready = slot.picture_ready(drawing);
                         if drawing && !ready {
                             window.request_animation_frame();
@@ -9290,16 +9238,28 @@ pub(super) fn key_width(key: &str, cx: &App) -> f32 {
 /// A toolbar action as an icon and a word (Done, Snooze, Reply, Forward); just the icon
 /// where the pane is narrow. Also drawn, dimmed, on the loading screen.
 pub(super) fn action_button(t: &Theme, name: &str, label: &str, worded: bool) -> Div {
-    action_button_in(t, name, t.text2, label, worded)
+    action_button_moving(t, name, label, worded, None)
 }
 
-/// `action_button`, its icon in `color`.
+/// `action_button`, its icon making `motion`.
+pub(super) fn action_button_moving(
+    t: &Theme,
+    name: &str,
+    label: &str,
+    worded: bool,
+    motion: Option<Motion>,
+) -> Div {
+    action_button_in(t, name, t.text2, label, worded, motion)
+}
+
+/// `action_button`, its icon in `color`, making `motion`.
 pub(super) fn action_button_in(
     t: &Theme,
     name: &str,
     color: gpui::Hsla,
     label: &str,
     worded: bool,
+    motion: Option<Motion>,
 ) -> Div {
     let hover = t.hover;
     div()
@@ -9314,7 +9274,7 @@ pub(super) fn action_button_in(
         .own_press()
         .text_color(t.text2)
         .hover(move |s| s.bg(hover))
-        .child(icon(name, 16., color))
+        .child(with_motion(icon(name, 16., color), motion))
         .when(worded, |d| {
             d.child(
                 div()

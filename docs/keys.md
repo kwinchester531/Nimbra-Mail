@@ -39,6 +39,7 @@ On a keyboard without `⌘`, most `⌘` keys also work with `⌃` (`⌃Z`, `⌃F
 | `V` | Move to a folder or label (see [Command palette and Move to](#command-palette-and-move-to)) |
 | `L` | Labels, put on or taken off: the tag button's menu (Gmail, JMAP and Proton Mail Bridge, where mail has labels beside its folders, and IMAP accounts that keep tags) |
 | `N` | Add a private note to the conversation, or edit it (in its own window too) |
+| `⇧R` | Put the conversation in [Reply later](guide.md#reply-later), or take it out (in its own window too) |
 | `S` | Star or unstar |
 | `U` | Mark the open thread as unread, or read again |
 | `⌫`, `⌦` or `⌘⌫` | Move to trash |
@@ -186,6 +187,13 @@ your mail for what you typed. Each action shows its key, the one it has now in *
 palette also teaches them. With a label open, it also has **Edit label** and **Delete label…**
 for it, as the label's menu in the sidebar does.
 
+`⌘↵` on a row (`Ctrl+↵` on Windows and Linux) changes its key: type the new one, and if something else has it, the
+palette asks before it moves. Mailboxes, inbox categories, labels, smart mailboxes, accounts and Spaces can have a key too, which works
+like `G` then `S`: with All inboxes open it opens every account's where All inboxes lists it, elsewhere the shown
+account's. A label's key opens that account's label, from any account in the Space. Those with a key are listed in
+**Settings › Shortcuts › From the command palette**, to change or remove.
+`⌫` while typing a key for one of them in the palette removes it too, and **Reset all shortcuts** removes them all.
+
 `V` (or **Move to…** in the palette) opens the same bar on the places the open or picked threads can go: their
 account's labels or folders, the inbox, Spam, and **New label…**. The last ones you moved to come first, on `1` `2`
 `3`. Below those are the folders of your other accounts in the same Space, each account's under its address: the
@@ -196,6 +204,7 @@ thread is put there, and its original goes to the trash. `Tab` switches to **Cop
 | type | Find an action, a mailbox or label, or (in Move to) a place |
 | `↑` `↓`, `⌃P` `⌃N` or `Tab` `⇧Tab` | Move through the rows |
 | `Tab` | In Move to, when another account can take the thread: switch between Move to and Copy to |
+| `⌘↵` | Change the lit row's shortcut |
 | `↵` | Run the action, open the mailbox, or move there |
 | `1` `2` `3` | In Move to, with nothing typed: the places moved to lately |
 | `⌫` | In Move to, with nothing typed: back to the commands (from one account's folders, back to Move to) |

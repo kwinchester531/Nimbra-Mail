@@ -846,6 +846,8 @@ settings-mailbox-all-mail = Tutti i messaggi
 settings-mailbox-gmail-detail = L’archiviazione può anche aggiungere un’etichetta. Gmail mantiene i propri Cestino, Spam, Inviati e Bozze.
 settings-mailbox-missing = La cartella scelta non è più sul server, quindi si usa quella predefinita.
 settings-mailbox-emptied = Svuotarla elimina definitivamente tutto ciò che contiene.
+settings-mailbox-trash-emptied = Ora non viene eliminato nulla. Svuotare il Cestino in seguito eliminerà definitivamente tutto ciò che è in questa cartella.
+settings-mailbox-spam-emptied = Ora non viene eliminato nulla. Svuotare lo Spam in seguito eliminerà definitivamente tutto ciò che è in questa cartella.
 settings-mailbox-trash-title = Usare «{ $folder }» come Cestino?
 settings-mailbox-spam-title = Usare «{ $folder }» come Spam?
 settings-mailbox-use-trash = Usa come Cestino
@@ -1159,6 +1161,14 @@ settings-compose-in-window = Apri i nuovi messaggi e le risposte in una nuova fi
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Azioni rapide
 settings-quick-actions-detail = Più passaggi con un solo tasto, come segnare come letto, aggiungere un’etichetta e spostare.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Dalla tavolozza comandi
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Anche caselle, etichette, account e spazi possono avere una scorciatoia. Scegline uno lì e premi ⌘↵.
+       *[other] Anche caselle, etichette, account e spazi possono avere una scorciatoia. Scegline uno lì e premi Ctrl+↵.
+    }
+settings-palette-keys-open = Apri tavolozza
 
 ## Composing › Templates (the composer's saved messages)
 

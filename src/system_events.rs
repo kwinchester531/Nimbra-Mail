@@ -524,6 +524,11 @@ impl Nimbra {
         crate::notify::refresh_settings();
         self.update_badge();
         self.apply_theme(cx);
+        // One reader for the whole process: in the tests it would be the first app's, woken on
+        // another test's thread once its own had ended. They call `on_system_event`.
+        if cfg!(test) {
+            return;
+        }
         let Some(mut events) = crate::integration::take_events() else {
             return;
         };
@@ -643,7 +648,9 @@ impl Nimbra {
             Event::DisplayOptions => self.display_options_changed(cx),
             #[cfg(target_os = "windows")]
             Event::Wallpaper => self.notify_sidebar(cx),
-            Event::Notes | Event::Stars | Event::ColorRules => cx.refresh_windows(),
+            Event::Notes | Event::Stars | Event::ColorRules | Event::ReplyLater => {
+                cx.refresh_windows()
+            }
             Event::SmartMailboxes => self.smart_changed(cx),
             Event::Appearance => self.apply_theme(cx),
             // Settings says when macOS has turned these off.
@@ -1003,7 +1010,7 @@ impl Nimbra {
             .mails
             .iter()
             .position(|m| m.matches_copy(&self.account_id, &account, &thread))
-            .filter(|row| !self.done[*row] && self.visible().contains(row))
+            .filter(|row| !self.done[*row] && self.all_listed().contains(row))
         {
             match change {
                 // As Done does, but in the background: the window stays where it was.
@@ -1048,7 +1055,7 @@ impl Nimbra {
                 && m.account.as_ref().unwrap_or(&self.account_id) == &account
         };
         let kept = self.cache.values().flatten().find(|m| is(m)).cloned();
-        let arrived = self.pending.rows_of(&account, &thread).next().cloned();
+        let arrived = self.pending.row_of(&account, &thread);
         let Some(mut mail) = arrived.or(kept) else {
             self.sync_thread(client, account, thread, change, false, cx);
             return;
@@ -1132,12 +1139,7 @@ impl Nimbra {
             && self.paged.contains(&View::Inbox)
             && !self.next_pages.contains_key(&View::Inbox);
         if listed_whole {
-            let unread = self
-                .visible()
-                .into_iter()
-                .filter(|&i| self.mails[i].unread)
-                .count();
-            return u32::try_from(unread).unwrap_or(u32::MAX);
+            return u32::try_from(self.unread_listed()).unwrap_or(u32::MAX);
         }
         self.counts
             .get("INBOX")

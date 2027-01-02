@@ -90,3 +90,14 @@ smart-how-is-not = nuk është
 smart-how-today = është sot
 smart-how-within = është në
 smart-how-not-within = nuk është në
+
+smart-group-match = Sa kushte të grupit duhet të plotësohen
+smart-group-after = këto kushte:
+smart-group-a11y = Grupi { $n }
+smart-group-add = Shto grup
+smart-group-remove = Hiq grupin { $n } dhe kushtet e tij
+smart-group-any-words = të paktën një nga ({ $conditions })
+smart-group-all-words = të gjitha ({ $conditions })
+smart-condition-in-group-a11y = Kushti { $n }, në grupin { $group }
+smart-condition-add = Shto kusht
+smart-group-condition-add = Shto kusht në grupin { $n }

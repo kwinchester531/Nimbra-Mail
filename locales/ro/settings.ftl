@@ -859,6 +859,8 @@ settings-mailbox-all-mail = Toate mesajele
 settings-mailbox-gmail-detail = Arhivarea poate adăuga și o etichetă. Gmail își păstrează propriile Coș, Spam, Trimise și Ciorne.
 settings-mailbox-missing = Dosarul ales nu mai este pe server, așa că se folosește cel implicit.
 settings-mailbox-emptied = Golirea șterge definitiv tot ce este în acest dosar.
+settings-mailbox-trash-emptied = Nu se șterge nimic acum. Golirea ulterioară a Coșului de gunoi șterge definitiv tot ce este în acest dosar.
+settings-mailbox-spam-emptied = Nu se șterge nimic acum. Golirea ulterioară a dosarului Spam șterge definitiv tot ce este în acest dosar.
 settings-mailbox-trash-title = Folosiți „{ $folder }” ca Coș de gunoi?
 settings-mailbox-spam-title = Folosiți „{ $folder }” ca Spam?
 settings-mailbox-use-trash = Folosiți ca Coș de gunoi
@@ -1160,6 +1162,14 @@ settings-compose-in-window = Deschide mesajele noi și răspunsurile într-o fer
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Acțiuni rapide
 settings-quick-actions-detail = Mai mulți pași cu o singură tastă, cum ar fi marcarea ca citit, adăugarea unei etichete și mutarea.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Din paleta de comenzi
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Și căsuțele poștale, etichetele, conturile și spațiile pot avea o scurtătură. Alegeți una acolo și apăsați ⌘↵.
+       *[other] Și căsuțele poștale, etichetele, conturile și spațiile pot avea o scurtătură. Alegeți una acolo și apăsați Ctrl+↵.
+    }
+settings-palette-keys-open = Deschide paleta
 
 ## Composing › Templates (the composer's saved messages)
 

@@ -827,6 +827,8 @@ settings-mailbox-all-mail = Tüm Postalar
 settings-mailbox-gmail-detail = Arşivleme bir etiket de ekleyebilir. Gmail kendi Çöp Kutusu, Spam, Gönderilenler ve Taslaklar klasörlerini kullanır.
 settings-mailbox-missing = Seçilen klasör artık sunucuda yok, bu yüzden varsayılan kullanılıyor.
 settings-mailbox-emptied = Boşaltmak bu klasördeki her şeyi kalıcı olarak siler.
+settings-mailbox-trash-emptied = Şu anda hiçbir şey silinmez. Çöp Kutusu’nu daha sonra boşaltmak bu klasördeki her şeyi kalıcı olarak siler.
+settings-mailbox-spam-emptied = Şu anda hiçbir şey silinmez. Spam’i daha sonra boşaltmak bu klasördeki her şeyi kalıcı olarak siler.
 settings-mailbox-trash-title = “{ $folder }” Çöp Kutusu olarak kullanılsın mı?
 settings-mailbox-spam-title = “{ $folder }” Spam olarak kullanılsın mı?
 settings-mailbox-use-trash = Çöp Kutusu olarak kullan
@@ -1124,6 +1126,14 @@ settings-compose-in-window = Yeni iletileri ve yanıtları yeni bir pencerede a�
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Hızlı eylemler
 settings-quick-actions-detail = Tek tuşla birkaç adım: örneğin okundu olarak işaretleme, etiket ekleme ve taşıma.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Komut paletinden
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Posta kutularının, etiketlerin, hesapların ve alanların da kısayolu olabilir. Orada birini seçip ⌘↵ tuşlarına basın.
+       *[other] Posta kutularının, etiketlerin, hesapların ve alanların da kısayolu olabilir. Orada birini seçip Ctrl+↵ tuşlarına basın.
+    }
+settings-palette-keys-open = Paleti aç
 
 ## Composing › Templates (the composer's saved messages)
 

@@ -124,6 +124,8 @@ pub enum Event {
     Notes,
     /// The kinds of star were read, or one changed (`star_kinds`).
     Stars,
+    /// The Reply later pile was read, or changed (`reply_later`).
+    ReplyLater,
     /// The colour rules were read, or changed (`color_rules_kept`).
     ColorRules,
     /// The smart mailboxes were read, or changed (`smart_mailboxes`).
@@ -390,8 +392,8 @@ pub struct MailApp {
 }
 
 pub use platform::{
-    app_is_active, default_mail_app, mac_is_dark, make_default_mail_app, set_app_appearance,
-    set_menu_check,
+    app_is_active, default_mail_app, mac_is_dark, make_default_mail_app, reapply_menu_checks,
+    set_app_appearance, set_menu_check,
 };
 
 #[cfg(target_os = "macos")]
@@ -742,10 +744,37 @@ mod platform {
         }
     }
 
+    thread_local! {
+        /// The last menu bar check mark asked for (`set_menu_check`), so rebuilding the menu
+        /// bar (`reapply_menu_checks`) puts it back.
+        static MENU_CHECK: std::cell::RefCell<Option<(Vec<String>, String)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
     /// Puts a check mark on the item titled `checked` in the menu bar submenu at `path`
     /// (titles), and takes it off the others. Main thread. Not in tests, which have no menu
     /// bar: asking for it would start AppKit's app in the test process.
     pub fn set_menu_check(path: &[&str], checked: &str) {
+        MENU_CHECK.with(|saved| {
+            *saved.borrow_mut() = Some((
+                path.iter().map(|title| (*title).to_string()).collect(),
+                checked.to_string(),
+            ));
+        });
+        apply_menu_check(path, checked);
+    }
+
+    /// Puts the last check mark (`set_menu_check`) back after the menu bar is rebuilt. Main
+    /// thread.
+    pub fn reapply_menu_checks() {
+        let saved = MENU_CHECK.with(|saved| saved.borrow().clone());
+        if let Some((path, checked)) = saved {
+            let refs: Vec<&str> = path.iter().map(String::as_str).collect();
+            apply_menu_check(&refs, &checked);
+        }
+    }
+
+    fn apply_menu_check(path: &[&str], checked: &str) {
         if cfg!(test) {
             return;
         }
@@ -954,6 +983,8 @@ mod platform {
     }
 
     pub fn set_menu_check(_path: &[&str], _checked: &str) {}
+
+    pub fn reapply_menu_checks() {}
 
     #[cfg(target_os = "linux")]
     pub use crate::freedesktop::{default_mail_app, make_default_mail_app};

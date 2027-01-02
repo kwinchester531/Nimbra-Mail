@@ -4,9 +4,6 @@
 /// No web view on this platform yet; the app keeps the native reader.
 pub struct HtmlView;
 
-/// What `snapshot` answers in (it never does).
-pub const SNAPSHOT_FORMAT: image::ImageFormat = image::ImageFormat::Png;
-
 /// No view, so nothing to run ahead.
 pub const MOVES_AHEAD_WHILE_SCROLLING: bool = false;
 
@@ -52,16 +49,7 @@ impl HtmlView {
     }
     pub fn run_script(&self, _script: &str, _answer: impl Fn(String) + Send + 'static) {}
     pub fn measure(&self, _answer: impl Fn(f32, Option<f32>) + Send + 'static) {}
-    /// Clear or as it is: only the Mac's web view can be drawn clear while it paints, to
-    /// show the picture under it (`mail_views`). Here it always shows.
-    pub fn set_opaque(&self, _opaque: bool) {}
-    /// A picture of the page's top `height` points: only the Mac's web view makes one
-    /// (the picture an email opens with at the next launch). Here none, so an email opens
-    /// as it did before.
-    pub fn snapshot_top(&self, _height: f32, answer: impl Fn(Option<Vec<u8>>) + 'static) {
-        answer(None);
-    }
-    pub fn snapshot(&self, _per_point: f32, answer: impl Fn(Option<Vec<u8>>) + 'static) {
+    pub fn snapshot(&self, _per_point: f32, answer: impl Fn(Option<super::Taken>) + 'static) {
         answer(None);
     }
     pub fn focused(&self) -> bool {

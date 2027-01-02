@@ -90,3 +90,14 @@ smart-how-is-not = δεν είναι
 smart-how-today = είναι σήμερα
 smart-how-within = είναι στις τελευταίες
 smart-how-not-within = δεν είναι στις τελευταίες
+
+smart-group-match = Πόσες από τις συνθήκες της ομάδας πρέπει να ισχύουν
+smart-group-after = αυτές τις συνθήκες:
+smart-group-a11y = Ομάδα { $n }
+smart-group-add = Προσθήκη ομάδας
+smart-group-remove = Αφαίρεση της ομάδας { $n } και των συνθηκών της
+smart-group-any-words = τουλάχιστον μία από ({ $conditions })
+smart-group-all-words = όλες ({ $conditions })
+smart-condition-in-group-a11y = Συνθήκη { $n }, στην ομάδα { $group }
+smart-condition-add = Προσθήκη συνθήκης
+smart-group-condition-add = Προσθήκη συνθήκης στην ομάδα { $n }

@@ -89,3 +89,14 @@ smart-how-is-not = が次と一致しない
 smart-how-today = が今日
 smart-how-within = が次の日数以内
 smart-how-not-within = が次の日数以内でない
+
+smart-group-match = グループの条件のうち満たす必要のある数
+smart-group-after = の条件を満たす：
+smart-group-a11y = グループ{ $n }
+smart-group-add = グループを追加
+smart-group-remove = グループ{ $n }とその条件を削除
+smart-group-any-words = いずれか（{ $conditions }）
+smart-group-all-words = すべて（{ $conditions }）
+smart-condition-in-group-a11y = 条件{ $n }、グループ{ $group }内
+smart-condition-add = 条件を追加
+smart-group-condition-add = グループ{ $n }に条件を追加

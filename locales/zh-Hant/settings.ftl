@@ -817,6 +817,8 @@ settings-mailbox-all-mail = 所有郵件
 settings-mailbox-gmail-detail = 封存時也可以加上標籤。Gmail 保留自己的垃圾桶、垃圾郵件、寄件備份和草稿。
 settings-mailbox-missing = 所選資料夾已不在伺服器上，因此使用預設資料夾。
 settings-mailbox-emptied = 清空會永久刪除此資料夾中的所有郵件。
+settings-mailbox-trash-emptied = 現在不會刪除任何內容。之後清空垃圾桶時，會永久刪除此資料夾中的所有郵件。
+settings-mailbox-spam-emptied = 現在不會刪除任何內容。之後清空垃圾郵件時，會永久刪除此資料夾中的所有郵件。
 settings-mailbox-trash-title = 要將「{ $folder }」用作垃圾桶嗎？
 settings-mailbox-spam-title = 要將「{ $folder }」用作垃圾郵件嗎？
 settings-mailbox-use-trash = 用作垃圾桶
@@ -1110,6 +1112,14 @@ settings-compose-in-window = 在新視窗中打開新郵件和回覆
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = 快速動作
 settings-quick-actions-detail = 用一個按鍵完成多個步驟，例如標示為已讀、加上標籤並移動。
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = 來自指令面板
+settings-palette-keys-detail =
+    { $os ->
+        [macos] 信箱、標籤、帳號和空間也可以有快速鍵。在指令面板中選擇一項，然後按 ⌘↵。
+       *[other] 信箱、標籤、帳號和空間也可以有快速鍵。在指令面板中選擇一項，然後按 Ctrl+↵。
+    }
+settings-palette-keys-open = 開啟面板
 
 ## Composing › Templates (the composer's saved messages)
 

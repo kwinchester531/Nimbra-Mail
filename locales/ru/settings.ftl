@@ -879,6 +879,8 @@ settings-mailbox-all-mail = Вся почта
 settings-mailbox-gmail-detail = При архивации можно также добавлять ярлык. Корзина, Спам, Отправленные и Черновики остаются от Gmail.
 settings-mailbox-missing = Выбранной папки больше нет на сервере, поэтому используется папка по умолчанию.
 settings-mailbox-emptied = Очистка навсегда удаляет всё в этой папке.
+settings-mailbox-trash-emptied = Сейчас ничего не удаляется. Если позже очистить Корзину, всё в этой папке будет удалено навсегда.
+settings-mailbox-spam-emptied = Сейчас ничего не удаляется. Если позже очистить Спам, всё в этой папке будет удалено навсегда.
 settings-mailbox-trash-title = Использовать «{ $folder }» как Корзину?
 settings-mailbox-spam-title = Использовать «{ $folder }» как Спам?
 settings-mailbox-use-trash = Использовать как Корзину
@@ -1200,6 +1202,14 @@ settings-compose-in-window = Открывать новые письма и от�
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Быстрые действия
 settings-quick-actions-detail = Несколько шагов одной клавишей, например отметить как прочитанное, добавить ярлык и переместить.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Из палитры команд
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Сочетание клавиш может быть и у почтовых ящиков, ярлыков, аккаунтов и пространств. Выберите там нужный пункт и нажмите ⌘↵.
+       *[other] Сочетание клавиш может быть и у почтовых ящиков, ярлыков, аккаунтов и пространств. Выберите там нужный пункт и нажмите Ctrl+↵.
+    }
+settings-palette-keys-open = Открыть палитру
 
 ## Composing › Templates (the composer's saved messages)
 

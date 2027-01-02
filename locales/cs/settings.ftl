@@ -921,6 +921,8 @@ settings-mailbox-all-mail = Všechny zprávy
 settings-mailbox-gmail-detail = Archivace může přidat i štítek. Gmail si ponechává vlastní Koš, Spam, Odeslané a Koncepty.
 settings-mailbox-missing = Vybraná složka už na serveru není, proto se použije výchozí.
 settings-mailbox-emptied = Vysypáním se vše v této složce trvale smaže.
+settings-mailbox-trash-emptied = Teď se nic nesmaže. Pozdější vysypání Koše trvale smaže vše v této složce.
+settings-mailbox-spam-emptied = Teď se nic nesmaže. Pozdější vysypání Spamu trvale smaže vše v této složce.
 settings-mailbox-trash-title = Použít „{ $folder }“ jako Koš?
 settings-mailbox-spam-title = Použít „{ $folder }“ jako Spam?
 settings-mailbox-use-trash = Použít jako Koš
@@ -1258,6 +1260,14 @@ settings-compose-in-window = Otevírat nové zprávy a odpovědi v novém okně
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Rychlé akce
 settings-quick-actions-detail = Několik kroků jednou klávesou, třeba označit jako přečtené, přidat štítek a přesunout.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Z palety příkazů
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Zkratku mohou mít i schránky, štítky, účty a prostory. Vyber tam některou položku a stiskni ⌘↵.
+       *[other] Zkratku mohou mít i schránky, štítky, účty a prostory. Vyber tam některou položku a stiskni Ctrl+↵.
+    }
+settings-palette-keys-open = Otevřít paletu
 
 ## Composing › Templates (the composer's saved messages)
 

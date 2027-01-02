@@ -90,3 +90,14 @@ smart-how-is-not = non è
 smart-how-today = è oggi
 smart-how-within = è negli ultimi
 smart-how-not-within = non è negli ultimi
+
+smart-group-match = Quante condizioni del gruppo devono essere soddisfatte
+smart-group-after = condizioni qui sotto:
+smart-group-a11y = Gruppo { $n }
+smart-group-add = Aggiungi gruppo
+smart-group-remove = Rimuovi il gruppo { $n } e le sue condizioni
+smart-group-any-words = almeno una di ({ $conditions })
+smart-group-all-words = tutte ({ $conditions })
+smart-condition-in-group-a11y = Condizione { $n }, nel gruppo { $group }
+smart-condition-add = Aggiungi condizione
+smart-group-condition-add = Aggiungi condizione al gruppo { $n }

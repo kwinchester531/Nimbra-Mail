@@ -839,6 +839,8 @@ settings-mailbox-all-mail = Όλα τα μηνύματα
 settings-mailbox-gmail-detail = Η αρχειοθέτηση μπορεί να προσθέσει και ετικέτα. Το Gmail κρατά τα δικά του Κάδο, Ανεπιθύμητα, Απεσταλμένα και Πρόχειρα.
 settings-mailbox-missing = Ο φάκελος που επιλέχθηκε δεν υπάρχει πια στον διακομιστή, οπότε χρησιμοποιείται η προεπιλογή.
 settings-mailbox-emptied = Το άδειασμα διαγράφει οριστικά ό,τι υπάρχει σε αυτόν τον φάκελο.
+settings-mailbox-trash-emptied = Τίποτα δεν διαγράφεται τώρα. Αν αδειάσετε αργότερα τον Κάδο, θα διαγραφεί οριστικά ό,τι υπάρχει σε αυτόν τον φάκελο.
+settings-mailbox-spam-emptied = Τίποτα δεν διαγράφεται τώρα. Αν αδειάσετε αργότερα τα Ανεπιθύμητα, θα διαγραφεί οριστικά ό,τι υπάρχει σε αυτόν τον φάκελο.
 settings-mailbox-trash-title = Να χρησιμοποιηθεί το «{ $folder }» ως Κάδος;
 settings-mailbox-spam-title = Να χρησιμοποιηθεί το «{ $folder }» για Ανεπιθύμητα;
 settings-mailbox-use-trash = Χρήση ως Κάδος
@@ -1152,6 +1154,14 @@ settings-compose-in-window = Άνοιγμα νέων μηνυμάτων και �
 # Settings › Shortcuts: the list of quick actions, and what they are.
 settings-quick-actions = Γρήγορες ενέργειες
 settings-quick-actions-detail = Πολλά βήματα με ένα πλήκτρο, όπως σήμανση ως αναγνωσμένου, προσθήκη ετικέτας και μετακίνηση.
+# Settings › Shortcuts: the mailboxes, labels and the like given a key in the command palette.
+settings-palette-keys = Από την παλέτα εντολών
+settings-palette-keys-detail =
+    { $os ->
+        [macos] Συντόμευση μπορούν να έχουν και τα γραμματοκιβώτια, οι ετικέτες, οι λογαριασμοί και οι χώροι. Επιλέξτε ένα στοιχείο εκεί και πατήστε ⌘↵.
+       *[other] Συντόμευση μπορούν να έχουν και τα γραμματοκιβώτια, οι ετικέτες, οι λογαριασμοί και οι χώροι. Επιλέξτε ένα στοιχείο εκεί και πατήστε Ctrl+↵.
+    }
+settings-palette-keys-open = Άνοιγμα παλέτας
 
 ## Composing › Templates (the composer's saved messages)
 

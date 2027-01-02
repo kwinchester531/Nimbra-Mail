@@ -90,3 +90,14 @@ smart-how-is-not = ei ole
 smart-how-today = on tänään
 smart-how-within = on viimeisten
 smart-how-not-within = ei ole viimeisten
+
+smart-group-match = Kuinka monen ryhmän ehdon on täytyttävä
+smart-group-after = näistä ehdoista:
+smart-group-a11y = Ryhmä { $n }
+smart-group-add = Lisää ryhmä
+smart-group-remove = Poista ryhmä { $n } ja sen ehdot
+smart-group-any-words = vähintään yksi ({ $conditions })
+smart-group-all-words = kaikki ({ $conditions })
+smart-condition-in-group-a11y = Ehto { $n }, ryhmässä { $group }
+smart-condition-add = Lisää ehto
+smart-group-condition-add = Lisää ehto ryhmään { $n }

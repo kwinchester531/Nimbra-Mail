@@ -51,6 +51,8 @@ mod inspiration;
 mod integration;
 mod invite;
 mod keyboard;
+#[cfg(target_os = "macos")]
+mod large_blocks;
 mod link_window;
 mod list_look;
 mod listing;
@@ -71,6 +73,7 @@ mod notify;
 #[cfg(target_os = "linux")]
 mod omarchy;
 mod one_instance;
+mod reply_later;
 mod star_kinds;
 // macOS's low limit on open files; what it is raised to is tested on Linux too.
 #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
@@ -372,6 +375,10 @@ thread_local! {
     /// The main window, to bring back when the Dock icon is clicked.
     pub(crate) static MAIN_WINDOW: std::cell::Cell<Option<gpui::AnyWindowHandle>> =
         const { std::cell::Cell::new(None) };
+    /// Whether the menu bar has been built yet: deferred on macOS until after the main window
+    /// opens, so deferred `apply_shortcuts` calls at launch do not build it early.
+    static MENUS_READY: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(!cfg!(target_os = "macos")) };
 }
 
 /// The main window, with its app.
@@ -547,8 +554,8 @@ pub fn fixed_keys() -> Vec<(String, SharedString)> {
         .collect()
 }
 
-/// `fixed_keys`, and the Spaces' while there are any, for a quick action's key: one does not
-/// take the place of a Space's (`spaces::space_key_label`).
+/// `fixed_keys`, and the Spaces' while there are any, for a quick action's key or one given to
+/// a row of the palette: neither takes the place of a Space's (`spaces::space_key_label`).
 pub fn fixed_in_mail() -> Vec<(String, SharedString)> {
     let mut keys = fixed_keys();
     if app::spaces::space_keys_on() {
@@ -557,6 +564,14 @@ pub fn fixed_in_mail() -> Vec<(String, SharedString)> {
         keys.extend(own.map(|key| (key.to_string(), t!("shortcuts-fixed-go-space"))));
     }
     keys
+}
+
+/// The fixed keys that the shortcut `id` cannot take.
+pub fn fixed_for(id: &str) -> Vec<(String, SharedString)> {
+    match id.starts_with(shortcuts::ROW) {
+        true => fixed_in_mail(),
+        false => fixed_keys(),
+    }
 }
 
 /// What a fixed key does, as the conflict prompt says it.
@@ -807,6 +822,21 @@ fn app_menus() -> Vec<gpui::Menu> {
 /// menu bar to show them, and the Dock menu, in the language shown. At launch, and whenever
 /// a shortcut or the language changes.
 pub fn apply_shortcuts(cx: &mut App) {
+    bind_shortcuts(cx);
+    if MENUS_READY.get() {
+        set_menus(cx);
+    }
+}
+
+/// The menu bar and the Dock icon's menu, with the shortcuts as they are now.
+fn set_menus(cx: &mut App) {
+    cx.set_menus(app_menus());
+    integration::reapply_menu_checks();
+    cx.set_dock_menu(dock_menu());
+}
+
+/// Binds every key the app has.
+fn bind_shortcuts(cx: &mut App) {
     cx.clear_key_bindings();
     input::bind_keys(cx);
     cx.bind_keys(app::compose_pill_bindings());
@@ -815,6 +845,7 @@ pub fn apply_shortcuts(cx: &mut App) {
     cx.bind_keys(app::rule_sheet_bindings());
     cx.bind_keys(app::account_link_bindings());
     cx.bind_keys(app::settings_key_bindings());
+    cx.bind_keys(app::palette_key_bindings());
     // Tab into the open conversation and through it; before the table, as below.
     cx.bind_keys(app::reader_key_bindings());
     // ⌃1 to ⌃9 (Alt off a Mac), only while there are Spaces, and before the table: a key a
@@ -828,8 +859,6 @@ pub fn apply_shortcuts(cx: &mut App) {
     cx.bind_keys(shortcuts::bindings(&current));
     cx.bind_keys(fixed_bindings());
     cx.bind_keys(input::palette_bindings(&current));
-    cx.set_menus(app_menus());
-    cx.set_dock_menu(dock_menu());
 }
 
 /// The Dock icon's menu.
@@ -1009,10 +1038,10 @@ fn main() {
         let settings = crate::settings::load();
         crate::i18n::set(crate::i18n::resolve(settings.language.as_deref()));
         crate::notify::set_actions(&settings.notification_actions);
-        // The keys and the menu bar, with the shortcuts changed on this Mac.
+        // The keys, with the shortcuts changed on this Mac.
         shortcuts::set_current(shortcuts::load());
         quick_actions::set_current(quick_actions::load());
-        apply_shortcuts(cx);
+        bind_shortcuts(cx);
         question::init(cx);
 
         // The interface zoom and colours, before anything is sized or drawn: the size
@@ -1022,11 +1051,18 @@ fn main() {
         crate::theme::set_colors(settings.theme_colors);
         crate::theme::set_custom(settings.custom_colors.clone());
         crate::scrollbars::init();
-        // The tray icon first: opened at login (`--background`) with Nimbra kept in the
-        // tray, it starts there, checking for mail, with no window (`tray::start_away`).
-        // A Mac has no tray to keep it in but always hides the window: the Dock brings it
-        // back.
-        tray::install();
+        // Load the tray's saved preferences before opening the window so the badge and
+        // settings backup see them, even while installing the icon itself waits on macOS.
+        tray::load_prefs();
+        // The menu bar and the tray icon first: opened at login (`--background`) with Nimbra
+        // kept in the tray, it starts there, checking for mail, with no window
+        // (`tray::start_away`). A Mac has no tray to keep it in but always hides the window:
+        // the Dock brings it back. So there both come after the window, which would wait for
+        // them.
+        if !cfg!(target_os = "macos") {
+            set_menus(cx);
+            tray::install();
+        }
         let away = tray::launched_at_login() && (cfg!(target_os = "macos") || tray::keeps(cx));
         if !(away && tray::start_away(cx)) {
             open_main_window(cx, None);
@@ -1041,6 +1077,16 @@ fn main() {
                 system::hide_app();
             }
         }
+        #[cfg(target_os = "macos")]
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(MENUS_AFTER).await;
+            cx.update(|cx| {
+                MENUS_READY.set(true);
+                set_menus(cx);
+                tray::install();
+            });
+        })
+        .detach();
         // Quit with the main window. A menu pop-up closing must not end the app.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() && !tray::holds_app() {
@@ -1056,6 +1102,11 @@ fn main() {
         }
     });
 }
+
+/// How long after its window a Mac makes the menu bar and the icon in it: its first frames
+/// are drawn by then.
+#[cfg(target_os = "macos")]
+const MENUS_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// Opens the main window, around `app` when it comes back from the tray (Linux and
 /// Windows: `tray`), else around a new app.
