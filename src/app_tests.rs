@@ -8650,6 +8650,258 @@ fn typing_on_in_the_search_panel_stops_the_search_before() {
     assert!(stopped(&second));
 }
 
+#[test]
+fn a_search_reads_more_cached_matches_while_a_server_page_is_pending() {
+    use nimbra_core::mailstore;
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    let sender = "newsletter@example.com";
+    let from_sender = |id, at| {
+        let mut row = Fake::thread(id, &["INBOX"], at);
+        row.sender_address = sender.into();
+        row.senders = vec![sender.into()];
+        row
+    };
+    let ids: Vec<_> = (0..120).map(|n| format!("t{n:03}")).collect();
+    for (n, id) in ids.iter().enumerate() {
+        fake.add(from_sender(id, now - n as i64 * 60_000));
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _accounts, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    let db = nimbra.read_with(cx, |n, _| n.db_of(&n.account_id).expect("mail store"));
+    mailstore::page(&*fake, &db, View::Inbox, None, None, ids.len()).expect("cache the inbox");
+
+    nimbra.update(cx, |n, cx| {
+        n.search_for(&format!("from:\"{sender}\""), None, cx)
+    });
+    cx.run_until_parked();
+    let listed = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            n.listed_rows()
+                .filter_map(|m| m.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let first = listed(cx);
+    assert!(
+        first.len() > nimbra_core::listing::PAGE,
+        "a second page is read ahead"
+    );
+    assert_eq!(first, ids[..first.len()]);
+
+    let server_page = nimbra.update(cx, |n, cx| {
+        let page = n.more().cloned().expect("Gmail has a next page");
+        n.loading_more = true;
+        n.load_more(cx);
+        page
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        listed(cx),
+        ids,
+        "the cached page arrives while Gmail is busy"
+    );
+    nimbra.update(cx, |n, _| {
+        assert_eq!(n.more(), Some(&server_page));
+        n.loading_more = false;
+    });
+
+    fake.add(from_sender("server-only", now - 84 * 60_000 - 1));
+    for _ in 0..4 {
+        nimbra.update(cx, |n, cx| n.load_more(cx));
+        cx.run_until_parked();
+    }
+    let mut expected = ids;
+    expected.insert(85, "server-only".into());
+    assert_eq!(
+        listed(cx),
+        expected,
+        "merged in date order without duplicates"
+    );
+    nimbra.read_with(cx, |n, _| assert!(!n.more_to_list()));
+}
+
+#[test]
+fn a_multi_account_search_pages_cached_matches_and_recovers_after_clearing_a_row() {
+    use nimbra_core::mailstore;
+    let now = chrono::Utc::now().timestamp_millis();
+    let sender = "newsletter@example.com";
+    let from_sender = |id: &str, at: i64| {
+        let mut row = Fake::thread(id, &["INBOX"], at);
+        row.sender_address = sender.into();
+        row.senders = vec![sender.into()];
+        row
+    };
+    let work = Fake::new("me@work.example");
+    let home = Fake::new("me@home.example");
+    let mut expected = Vec::new();
+    for n in 0..220 {
+        let id = format!("w{n:03}");
+        let at = now - n as i64 * 60_000;
+        work.add(from_sender(&id, at));
+        expected.push((at, id));
+    }
+    for n in 0..10 {
+        let id = format!("h{n:03}");
+        let at = now - n as i64 * 60_000 - 30_000;
+        home.add(from_sender(&id, at));
+        expected.push((at, id));
+    }
+    expected.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let expected: Vec<String> = expected.into_iter().map(|(_, id)| id).collect();
+    let servers = [work, home];
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) =
+        launched_after(&mut app, &servers, |ids| left_on_all_inboxes(&ids[0]));
+    downloaded(&nimbra, cx);
+    let (work_db, home_db) = nimbra.read_with(cx, |n, _| {
+        (
+            n.db_of(&ids[0]).expect("work mail store"),
+            n.db_of(&ids[1]).expect("home mail store"),
+        )
+    });
+    mailstore::page(&*servers[0], &work_db, View::Inbox, None, None, 220)
+        .expect("cache work inbox");
+    mailstore::page(&*servers[1], &home_db, View::Inbox, None, None, 10).expect("cache home inbox");
+
+    nimbra.update(cx, |n, cx| {
+        n.search_for(&format!("from:\"{sender}\""), None, cx)
+    });
+    cx.run_until_parked();
+    let listed = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            n.listed_rows()
+                .filter_map(|m| m.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let view = View::every(View::Search);
+    nimbra.read_with(cx, |n, _| assert_eq!(n.mailbox, view));
+    let first = listed(cx);
+    assert!(
+        first.len() > nimbra_core::listing::PAGE,
+        "a second cached page is read ahead across accounts"
+    );
+    assert_eq!(first, expected[..first.len()]);
+
+    let server_pages = nimbra.update(cx, |n, cx| {
+        let pages = n
+            .all_next
+            .get(&view)
+            .cloned()
+            .expect("work has a next server page");
+        assert!(!pages.is_empty());
+        n.loading_more = true;
+        n.load_more(cx);
+        pages
+    });
+    cx.run_until_parked();
+    let second = listed(cx);
+    assert!(
+        second.len() > first.len(),
+        "another cached page arrives while server pages are pending"
+    );
+    assert_eq!(second, expected[..second.len()]);
+    nimbra.update(cx, |n, _| {
+        assert_eq!(n.all_next.get(&view), Some(&server_pages));
+        n.loading_more = false;
+    });
+
+    servers[0].add(from_sender("server-only", now - 300 * 60_000));
+    assert_eq!(second[0], "w000");
+    nimbra.update(cx, |n, cx| {
+        n.selected = 0;
+        n.trash(cx);
+    });
+    cx.run_until_parked();
+    nimbra.read_with(cx, |n, _| {
+        assert!(n.shifted.contains(&view));
+    });
+
+    nimbra.update(cx, |n, cx| n.load_more(cx));
+    cx.run_until_parked();
+    nimbra.read_with(cx, |n, _| {
+        assert!(
+            !n.shifted.contains(&view),
+            "from_top recovery clears shifted for multi-account search"
+        );
+        assert!(
+            !n.more_failed.contains(&view),
+            "multi-account search pagination does not stall after clearing a row"
+        );
+    });
+
+    for _ in 0..8 {
+        nimbra.update(cx, |n, cx| n.load_more(cx));
+        cx.run_until_parked();
+    }
+    let mut expected_after_trash = expected;
+    expected_after_trash.remove(0);
+    expected_after_trash.push("server-only".into());
+    assert_eq!(
+        listed(cx),
+        expected_after_trash,
+        "all remaining cached and server matches arrive in date order without duplicates"
+    );
+    nimbra.read_with(cx, |n, _| assert!(!n.more_to_list()));
+}
+
+#[test]
+fn switching_search_queries_drops_in_flight_cached_pages() {
+    use nimbra_core::mailstore;
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    let from_sender = |sender: &str, id: &str, at: i64| {
+        let mut row = Fake::thread(id, &["INBOX"], at);
+        row.sender_address = sender.into();
+        row.senders = vec![sender.into()];
+        row
+    };
+    for n in 0..120 {
+        fake.add(from_sender(
+            "alpha@example.com",
+            &format!("a{n:03}"),
+            now - n as i64 * 60_000,
+        ));
+    }
+    let beta_ids: Vec<_> = (0..5).map(|n| format!("b{n:03}")).collect();
+    for (n, id) in beta_ids.iter().enumerate() {
+        fake.add(from_sender(
+            "beta@example.com",
+            id,
+            now - (200 + n as i64) * 60_000,
+        ));
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _accounts, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    let db = nimbra.read_with(cx, |n, _| n.db_of(&n.account_id).expect("mail store"));
+    mailstore::page(&*fake, &db, View::Inbox, None, None, 125).expect("cache the inbox");
+
+    nimbra.update(cx, |n, cx| {
+        n.search_for("from:\"alpha@example.com\"", None, cx)
+    });
+    cx.run_until_parked();
+    nimbra.update(cx, |n, cx| {
+        assert!(n.can_page_search_cache(), "alpha still has cached pages");
+        n.page_search_cache(cx);
+        assert!(
+            n.has_search_cache_page() && !n.can_page_search_cache(),
+            "cached page load is in flight"
+        );
+        n.search_for("from:\"beta@example.com\"", None, cx);
+    });
+    cx.run_until_parked();
+
+    let listed = nimbra.read_with(cx, |n, _| {
+        assert!(!n.has_search_cache_page());
+        assert!(!n.more_to_list());
+        n.listed_rows()
+            .filter_map(|m| m.id.clone())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(listed, beta_ids, "stale alpha cached page is dropped");
+}
+
 /// A search the kept mail answers whole (every message kept): newer matches in Trash take
 /// nothing from the page, and a long answer goes on from the kept mail as the list pages
 /// down, all of it, the servers never asked for the list.

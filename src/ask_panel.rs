@@ -261,7 +261,7 @@ impl Nimbra {
         }
         self.search_total()
             .or_else(|| (!self.mails.is_empty()).then_some((self.mails.len(), false)))
-            .or_else(|| (!self.next_pages.contains_key(&self.mailbox)).then_some((0, true)))
+            .or_else(|| (!self.more_to_list()).then_some((0, true)))
     }
 
     /// Whether the list no longer shows `search`, or could not: how many it finds won't be

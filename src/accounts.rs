@@ -1350,6 +1350,7 @@ impl Nimbra {
         self.wake_failures.clear();
         self.search_opened = None;
         self.search_found_here = None;
+        self.search_cache = None;
         self.html_shown = None;
         self.mail_views.clear();
         // Other accounts' changes stay (every account's mailboxes still list them); label

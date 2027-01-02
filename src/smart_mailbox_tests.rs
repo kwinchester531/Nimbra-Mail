@@ -700,10 +700,18 @@ fn one_lists_all_its_mail_at_once() {
                 assert_eq!(nimbra.picked.len(), 70 * servers);
                 let dates: Vec<i64> = nimbra.mails.iter().map(|m| m.timestamp_ms).collect();
                 assert!(dates.is_sorted_by(|a, b| a >= b), "newest first");
+                assert!(
+                    !nimbra.has_search_cache_page(),
+                    "kept mail exhausted under MOST_AT_ONCE should not keep a cached search page"
+                );
                 if !answers {
                     assert!(
                         nimbra.next_pages.get(&nimbra.mailbox).is_none(),
                         "kept mail exhausted under MOST_AT_ONCE should not keep a next page"
+                    );
+                    assert!(
+                        !nimbra.more_to_list(),
+                        "kept mail exhausted under MOST_AT_ONCE should leave no next page to list"
                     );
                 }
             });
