@@ -3201,12 +3201,13 @@ impl Nimbra {
     }
 
     /// Unread picked, and nothing unread listed or looked for further down: the list says so
-    /// under its filters. Not where every thread was cleared (Inbox zero, an empty mailbox).
+    /// under its filters. Not where every thread was cleared (Inbox zero, an empty mailbox),
+    /// except in a smart mailbox whose search asked only for its unread.
     pub(super) fn unread_empty(&self) -> bool {
         self.unread_only
             && matches!(self.status, Status::Demo | Status::Ready)
             && !self.in_files()
-            && !self.all_cleared()
+            && (!self.all_cleared() || (self.smart_shown().is_some() && !self.searching_here()))
             && !self.any_listed()
             && !self.seeking_unread()
     }
@@ -3243,7 +3244,7 @@ impl Nimbra {
             return;
         }
         if visible.iter().any(|&i| self.mails[i].unread) {
-            self.unread_in = Some((self.account_id.clone(), self.mailbox));
+            self.unread_settled = true;
         }
         if visible.contains(&self.selected) {
             return;
@@ -3272,15 +3273,14 @@ impl Nimbra {
     }
 
     /// Nothing is unread: Unread stays, with nothing open or picked for a key to act on by
-    /// accident. In a mailbox only just shown, or where the unread that the count told of
-    /// was not found (`seeking_unread`), it goes back to All, where the mail is. So it does
-    /// in an open group, whose mailbox may have unread mail yet.
+    /// accident. Just picked, where the unread that the count told of was not found
+    /// (`seeking_unread`), it goes back to All, where the mail is. So it does in an open
+    /// group, whose mailbox may have unread mail yet.
     fn rest_unread(&mut self, cx: &mut Context<Self>) {
         if !self.unread_empty() {
             return;
         }
-        let here = (self.account_id.clone(), self.mailbox);
-        if self.open_group.is_some() || self.unread_in.as_ref() != Some(&here) {
+        if self.open_group.is_some() || !self.unread_settled {
             self.set_unread_only(false, cx);
         } else if !self.reader_idle || self.list_cursor || !self.picked.is_empty() {
             self.unread_idled
@@ -3294,8 +3294,23 @@ impl Nimbra {
         }
     }
 
+    /// Another mailbox, account or search is shown: Unread stays on from one to the next,
+    /// even where nothing is unread, and waits where it would hide everything.
+    pub(super) fn carry_unread(&mut self) {
+        let on = self.unread_only || self.unread_aside;
+        let waits = matches!(
+            self.mailbox.base(),
+            View::Search | View::Drafts | View::Sent | View::Scheduled
+        );
+        self.unread_only = on && !waits;
+        self.unread_aside = on && waits;
+        self.unread_settled = on;
+        self.unread_held = None;
+    }
+
     pub(super) fn set_unread_only(&mut self, unread_only: bool, cx: &mut Context<Self>) {
         let switched = self.unread_only != unread_only;
+        self.unread_aside = false;
         // Come back to, or picked again: only what is unread now.
         self.let_go_read();
         if switched {
@@ -3312,8 +3327,7 @@ impl Nimbra {
             self.unread_idled = None;
             // Picked with nothing unread, it stays. With a count that says there is some,
             // only once some is listed.
-            self.unread_in =
-                (self.unread_shown() == 0).then(|| (self.account_id.clone(), self.mailbox));
+            self.unread_settled = self.unread_shown() == 0;
         }
         self.unread_only = unread_only;
         let nothing = self.shown_rows().is_empty();

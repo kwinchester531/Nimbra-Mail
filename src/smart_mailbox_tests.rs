@@ -101,6 +101,63 @@ fn one_lists_and_counts_the_mail_its_conditions_take() {
 }
 
 #[test]
+fn opened_under_unread_it_lists_its_unread() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server()]);
+    let _smart = Smart::new(vec![danas()]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.smart_changed(cx);
+        nimbra.set_unread_only(true, cx);
+    });
+    settle(cx);
+    nimbra.update(cx, |nimbra, cx| nimbra.open_smart("dana", cx));
+    settle(cx);
+    assert!(nimbra.read_with(cx, |nimbra, _| nimbra.unread_only));
+    assert_eq!(listed(&nimbra, cx), ["t1"]);
+    // All picked there: all of it, and the inbox after it too.
+    nimbra.update(cx, |nimbra, cx| nimbra.set_unread_only(false, cx));
+    settle(cx);
+    assert_eq!(listed(&nimbra, cx), ["t1", "t3"]);
+    nimbra.update(cx, |nimbra, cx| nimbra.select_mailbox(View::Inbox, cx));
+    settle(cx);
+    assert!(!nimbra.read_with(cx, |nimbra, _| nimbra.unread_only));
+}
+
+#[test]
+fn opened_under_unread_with_only_read_mail_it_stays_under_unread() {
+    let fake = Fake::new("me@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    for (id, from, labels, ago) in [
+        ("t1", "raj@example.com", &["INBOX", "UNREAD"][..], 1_000),
+        ("t2", "dana@example.com", &["INBOX"][..], 2_000),
+    ] {
+        let mut thread = Fake::thread(id, labels, now - ago);
+        thread.sender_address = from.into();
+        thread.senders = vec![from.into()];
+        fake.add(thread);
+    }
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[fake]);
+    let _smart = Smart::new(vec![danas()]);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.smart_changed(cx);
+        nimbra.set_unread_only(true, cx);
+    });
+    settle(cx);
+    nimbra.update(cx, |nimbra, cx| nimbra.open_smart("dana", cx));
+    settle(cx);
+    nimbra.read_with(cx, |nimbra, _| {
+        assert!(nimbra.unread_only && nimbra.unread_empty() && nimbra.aimless());
+    });
+    assert!(listed(&nimbra, cx).is_empty());
+    // Switching back to All lists its read mail.
+    nimbra.update(cx, |nimbra, cx| nimbra.set_unread_only(false, cx));
+    settle(cx);
+    assert!(!nimbra.read_with(cx, |nimbra, _| nimbra.unread_only));
+    assert_eq!(listed(&nimbra, cx), ["t2"]);
+}
+
+#[test]
 fn one_is_made_in_the_sheet_then_deleted() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, &[server()]);
