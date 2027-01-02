@@ -6,6 +6,7 @@ actions-menu-star = Markeer met ster
 actions-menu-unstar = Verwijder ster
 actions-menu-mark-done = Markeer als klaar
 actions-menu-move-to-inbox = Verplaats naar inbox
+actions-menu-unsnooze = Annuleer uitstel
 actions-menu-move-to-trash = Verplaats naar prullenmand
 actions-menu-delete-forever = Verwijder definitief
 actions-menu-report-spam = Meld als spam

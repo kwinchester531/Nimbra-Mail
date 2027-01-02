@@ -6,6 +6,7 @@ actions-menu-star = Csillagozás
 actions-menu-unstar = Csillag eltávolítása
 actions-menu-mark-done = Késznek jelölés
 actions-menu-move-to-inbox = Áthelyezés a Bejövőbe
+actions-menu-unsnooze = Halasztás feloldása
 actions-menu-move-to-trash = Áthelyezés a Kukába
 actions-menu-delete-forever = Végleges törlés
 actions-menu-report-spam = Spam bejelentése

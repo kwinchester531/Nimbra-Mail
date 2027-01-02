@@ -6,6 +6,7 @@ actions-menu-star = 별표 표시
 actions-menu-unstar = 별표 제거
 actions-menu-mark-done = 완료로 표시
 actions-menu-move-to-inbox = 받은 편지함으로 이동
+actions-menu-unsnooze = 다시 알림 해제
 actions-menu-move-to-trash = 휴지통으로 이동
 actions-menu-delete-forever = 영구적으로 삭제
 actions-menu-report-spam = 스팸 신고

@@ -6,6 +6,7 @@ actions-menu-star = スターを付ける
 actions-menu-unstar = スターを外す
 actions-menu-mark-done = 完了にする
 actions-menu-move-to-inbox = 受信ボックスに移動
+actions-menu-unsnooze = スヌーズを解除
 actions-menu-move-to-trash = ゴミ箱に入れる
 actions-menu-delete-forever = 完全に削除
 actions-menu-report-spam = 迷惑メールとして報告

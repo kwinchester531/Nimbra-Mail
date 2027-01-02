@@ -6,6 +6,7 @@ actions-menu-star = Suivre
 actions-menu-unstar = Ne plus suivre
 actions-menu-mark-done = Marquer comme terminé
 actions-menu-move-to-inbox = Déplacer vers la boîte de réception
+actions-menu-unsnooze = Annuler le report
 actions-menu-move-to-trash = Placer dans la corbeille
 actions-menu-delete-forever = Supprimer définitivement
 actions-menu-report-spam = Signaler comme spam

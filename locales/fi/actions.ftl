@@ -6,6 +6,7 @@ actions-menu-star = Lisää tähti
 actions-menu-unstar = Poista tähti
 actions-menu-mark-done = Merkitse valmiiksi
 actions-menu-move-to-inbox = Siirrä saapuneisiin
+actions-menu-unsnooze = Poista torkutus
 actions-menu-move-to-trash = Siirrä roskakoriin
 actions-menu-delete-forever = Poista pysyvästi
 actions-menu-report-spam = Ilmoita roskapostiksi

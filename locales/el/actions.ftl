@@ -6,6 +6,7 @@ actions-menu-star = Αστέρι
 actions-menu-unstar = Αφαίρεση αστεριού
 actions-menu-mark-done = Ολοκλήρωση
 actions-menu-move-to-inbox = Μετακίνηση στα Εισερχόμενα
+actions-menu-unsnooze = Ακύρωση αναβολής
 actions-menu-move-to-trash = Μετακίνηση στον Κάδο
 actions-menu-delete-forever = Οριστική διαγραφή
 actions-menu-report-spam = Αναφορά ως ανεπιθύμητου

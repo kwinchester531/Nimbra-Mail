@@ -6,6 +6,7 @@ actions-menu-star = Yıldızla
 actions-menu-unstar = Yıldızı kaldır
 actions-menu-mark-done = Bitti olarak işaretle
 actions-menu-move-to-inbox = Gelen kutusuna taşı
+actions-menu-unsnooze = Ertelemeyi iptal et
 actions-menu-move-to-trash = Çöp kutusuna taşı
 actions-menu-delete-forever = Kalıcı olarak sil
 actions-menu-report-spam = Spam bildir

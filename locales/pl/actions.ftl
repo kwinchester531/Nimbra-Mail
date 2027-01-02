@@ -6,6 +6,7 @@ actions-menu-star = Oznacz gwiazdką
 actions-menu-unstar = Usuń gwiazdkę
 actions-menu-mark-done = Oznacz jako gotowe
 actions-menu-move-to-inbox = Przenieś do Odebranych
+actions-menu-unsnooze = Anuluj odłożenie
 actions-menu-move-to-trash = Przenieś do kosza
 actions-menu-delete-forever = Usuń trwale
 actions-menu-report-spam = Zgłoś spam

@@ -6,6 +6,7 @@ actions-menu-star = Позначити зірочкою
 actions-menu-unstar = Зняти зірочку
 actions-menu-mark-done = Позначити як готове
 actions-menu-move-to-inbox = Перемістити у «Вхідні»
+actions-menu-unsnooze = Скасувати відкладення
 actions-menu-move-to-trash = Перемістити в кошик
 actions-menu-delete-forever = Видалити остаточно
 actions-menu-report-spam = Позначити як спам

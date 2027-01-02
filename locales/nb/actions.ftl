@@ -6,6 +6,7 @@ actions-menu-star = Stjernemerk
 actions-menu-unstar = Fjern stjerne
 actions-menu-mark-done = Marker som ferdig
 actions-menu-move-to-inbox = Flytt til innboksen
+actions-menu-unsnooze = Avbryt slumring
 actions-menu-move-to-trash = Flytt til papirkurven
 actions-menu-delete-forever = Slett permanent
 actions-menu-report-spam = Rapporter som søppelpost

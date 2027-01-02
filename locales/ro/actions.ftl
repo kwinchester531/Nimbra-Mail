@@ -6,6 +6,7 @@ actions-menu-star = Adaugă stea
 actions-menu-unstar = Elimină steaua
 actions-menu-mark-done = Marchează ca finalizat
 actions-menu-move-to-inbox = Mută în Inbox
+actions-menu-unsnooze = Anulează amânarea
 actions-menu-move-to-trash = Mută la coș
 actions-menu-delete-forever = Șterge definitiv
 actions-menu-report-spam = Raportează ca spam

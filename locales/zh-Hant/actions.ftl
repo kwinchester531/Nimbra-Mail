@@ -6,6 +6,7 @@ actions-menu-star = 加上星號
 actions-menu-unstar = 移除星號
 actions-menu-mark-done = 標示為完成
 actions-menu-move-to-inbox = 移到收件匣
+actions-menu-unsnooze = 取消延後
 actions-menu-move-to-trash = 移到垃圾桶
 actions-menu-delete-forever = 永久刪除
 actions-menu-report-spam = 回報垃圾郵件

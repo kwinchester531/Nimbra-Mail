@@ -6,6 +6,7 @@ actions-menu-star = Aggiungi a Speciali
 actions-menu-unstar = Rimuovi da Speciali
 actions-menu-mark-done = Segna come fatto
 actions-menu-move-to-inbox = Sposta in Posta in arrivo
+actions-menu-unsnooze = Annulla posticipo
 actions-menu-move-to-trash = Sposta nel Cestino
 actions-menu-delete-forever = Elimina definitivamente
 actions-menu-report-spam = Segnala come spam

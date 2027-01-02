@@ -6,6 +6,7 @@ actions-menu-star = Marcar com estrela
 actions-menu-unstar = Remover estrela
 actions-menu-mark-done = Marcar como concluído
 actions-menu-move-to-inbox = Mover para a caixa de entrada
+actions-menu-unsnooze = Cancelar adiamento
 actions-menu-move-to-trash = Mover para o lixo
 actions-menu-delete-forever = Eliminar definitivamente
 actions-menu-report-spam = Denunciar spam

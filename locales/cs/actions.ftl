@@ -6,6 +6,7 @@ actions-menu-star = Označit hvězdičkou
 actions-menu-unstar = Odebrat hvězdičku
 actions-menu-mark-done = Označit jako hotové
 actions-menu-move-to-inbox = Přesunout do doručené pošty
+actions-menu-unsnooze = Zrušit odložení
 actions-menu-move-to-trash = Přesunout do koše
 actions-menu-delete-forever = Trvale smazat
 actions-menu-report-spam = Nahlásit spam

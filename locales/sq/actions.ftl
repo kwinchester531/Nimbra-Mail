@@ -6,6 +6,7 @@ actions-menu-star = Vendos yll
 actions-menu-unstar = Hiq yllin
 actions-menu-mark-done = Shëno si të kryer
 actions-menu-move-to-inbox = Zhvendos te kutia hyrëse
+actions-menu-unsnooze = Anulo shtyrjen
 actions-menu-move-to-trash = Zhvendos në kosh
 actions-menu-delete-forever = Fshi përgjithmonë
 actions-menu-report-spam = Raporto si spam

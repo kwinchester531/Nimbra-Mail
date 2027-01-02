@@ -6,6 +6,7 @@ actions-menu-star = Пометить
 actions-menu-unstar = Снять пометку
 actions-menu-mark-done = Отметить готовым
 actions-menu-move-to-inbox = Переместить во входящие
+actions-menu-unsnooze = Убрать из отложенных
 actions-menu-move-to-trash = Переместить в корзину
 actions-menu-delete-forever = Удалить навсегда
 actions-menu-report-spam = Сообщить о спаме
