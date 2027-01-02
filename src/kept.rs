@@ -1900,8 +1900,6 @@ impl Nimbra {
         let Some(request) = finder::read_query(&query) else {
             return false;
         };
-        let anywhere = request.has_place();
-        let request = searchable(&request);
         let Some(asked) = cursors
             .iter()
             .map(|(id, at)| Some((id.clone(), self.db_of(id)?, at.clone())))
@@ -1936,7 +1934,9 @@ impl Nimbra {
                     let mut ended = HashSet::new();
                     for (account, db, at) in asked {
                         let label = |name: &str| labels.id(Some(&account), name);
-                        let request = with_me(&request, &own, &account);
+                        let request = without_missing(&with_me(&request, &own, &account), label);
+                        let anywhere = request.has_place();
+                        let request = searchable(&request);
                         let rows = match &at {
                             Some(last) => db.search_after(&request, count, label, last),
                             None => db.search(&request, count, label),
@@ -1945,7 +1945,11 @@ impl Nimbra {
                             ended.insert(account.clone());
                         }
                         let mark = (every || account != shown).then_some(account.as_str());
-                        mails.extend(rows.into_iter().map(|row| kept_mail(row, mark)));
+                        mails.extend(
+                            rows.into_iter()
+                                .filter(|row| found_by_search(&row.labels, anywhere))
+                                .map(|row| kept_mail(row, mark)),
+                        );
                     }
                     mails.sort_by_key(|mail| std::cmp::Reverse(mail.timestamp_ms));
                     // Past the page: an account's rows not taken are asked for again next.
@@ -1992,10 +1996,6 @@ impl Nimbra {
                             &ended,
                         );
                         let next = kept_search_token(&next).filter(|_| !mails.is_empty());
-                        let mails: Vec<_> = mails
-                            .into_iter()
-                            .filter(|m| found_by_search(&m.labels, anywhere))
-                            .collect();
                         if let Some(check) = check {
                             this.search_cache = next.map(|next| SearchCache {
                                 check,
@@ -2052,8 +2052,6 @@ impl Nimbra {
             return;
         };
         let labels = self.label_ids();
-        let anywhere = query.has_place();
-        let query = searchable(&query);
         let scope = self.scope();
         // Every account is the Space shown's: never another Space's kept mail.
         let asked: Vec<(String, Arc<MailStore>)> = self
@@ -2081,7 +2079,9 @@ impl Nimbra {
                         let mut mails: Vec<Mail> = Vec::new();
                         for (account, db) in asked {
                             let label = |name: &str| labels.id(Some(&account), name);
-                            let query = with_me(&query, &own, &account);
+                            let query = without_missing(&with_me(&query, &own, &account), label);
+                            let anywhere = query.has_place();
+                            let query = searchable(&query);
                             let rows = if let Some(stars) = &stars {
                                 Ok(kept_stars(stars, &db, &account, messages, &own, label))
                             } else if messages {
@@ -2280,11 +2280,11 @@ impl Nimbra {
         let own = self.own_of(&asked);
         let labels = self.label_ids();
         Some(async move {
-            let request = searchable(&request);
             let mut total = 0;
             for (account, db) in asked {
                 let label = |name: &str| labels.id(Some(&account), name);
-                let request = with_me(&request, &own, &account);
+                let request = without_missing(&with_me(&request, &own, &account), label);
+                let request = searchable(&request);
                 total +=
                     nimbra_core::quota::unless(&stop, || db.search_count(&request, label)).ok()?;
             }
@@ -2582,13 +2582,13 @@ async fn kept_search_rows(
     messages: bool,
     most: usize,
 ) -> Vec<Mail> {
-    let anywhere = request.has_place();
     let stars = crate::star_kinds::Asks::of(&request.to_string());
-    let request = searchable(&request);
     let mut mails: Vec<Mail> = Vec::new();
     for (account, db) in asked {
         let label = |name: &str| labels.id(Some(&account), name);
-        let request = with_me(&request, &own, &account);
+        let request = without_missing(&with_me(&request, &own, &account), label);
+        let anywhere = request.has_place();
+        let request = searchable(&request);
         let rows = if let Some(stars) = &stars {
             Ok(kept_stars(stars, &db, &account, messages, &own, label))
         } else if messages {
@@ -2645,6 +2645,23 @@ pub(super) fn searchable(query: &nimbra_core::query::Query) -> nimbra_core::quer
             }]));
         }
     }
+    query
+}
+
+/// `query` for the kept mail of an account, without what it asks of labels the account does
+/// not have (`label`): mail is never in one of those, where the search itself cannot tell
+/// (`Query::matches`) and would find none of the account's.
+pub(super) fn without_missing(
+    query: &nimbra_core::query::Query,
+    label: impl Fn(&str) -> Option<String>,
+) -> nimbra_core::query::Query {
+    use nimbra_core::query::{Place, What};
+    let mut query = query.clone();
+    query.groups.retain(|group| {
+        !group.0.iter().any(|term| {
+            term.not && matches!(&term.what, What::In(Place::Named(name)) if label(name).is_none())
+        })
+    });
     query
 }
 
@@ -2730,6 +2747,57 @@ mod tests {
             "from:me@example.org"
         );
         assert_eq!(with_me(&query, &own, "b").to_string(), "from:me");
+    }
+
+    #[test]
+    fn without_missing_drops_negated_missing_labels_before_searchable() {
+        let missing = |_: &str| None;
+        let has_projects = |name: &str| {
+            name.eq_ignore_ascii_case("Projects")
+                .then(|| "p1".to_string())
+        };
+
+        // Standalone -in:Projects on an account without Projects reduces to empty,
+        // so has_place() is false and searchable() appends -in:trash -in:spam.
+        let standalone = finder::read_query("-in:Projects").unwrap();
+        let trimmed = without_missing(&standalone, missing);
+        assert!(trimmed.is_empty());
+        assert!(!trimmed.has_place());
+        assert_eq!(searchable(&trimmed).to_string(), "-in:trash -in:spam");
+
+        // An OR group containing -in:Projects is satisfied on an account without Projects
+        // and dropped as a whole.
+        let or_only = finder::read_query("from:dana OR -in:Projects").unwrap();
+        assert_eq!(or_only.groups.len(), 1);
+        assert_eq!(or_only.groups[0].0.len(), 2);
+        let trimmed_or = without_missing(&or_only, missing);
+        assert!(trimmed_or.is_empty());
+        assert!(!trimmed_or.has_place());
+        assert_eq!(searchable(&trimmed_or).to_string(), "-in:trash -in:spam");
+
+        let or_with_other = finder::read_query("from:dana OR -in:Projects is:unread").unwrap();
+        let trimmed_other = without_missing(&or_with_other, missing);
+        assert_eq!(trimmed_other.to_string(), "is:unread");
+        assert!(!trimmed_other.has_place());
+        assert_eq!(
+            searchable(&trimmed_other).to_string(),
+            "is:unread -in:trash -in:spam"
+        );
+
+        // Positive in:Projects is left untouched even when the account lacks Projects.
+        let positive = finder::read_query("in:Projects").unwrap();
+        let kept_pos = without_missing(&positive, missing);
+        assert!(kept_pos == positive);
+        assert_eq!(kept_pos.to_string(), "in:Projects");
+        assert!(kept_pos.has_place());
+        assert_eq!(searchable(&kept_pos).to_string(), "in:Projects");
+
+        // -in:Projects is left untouched when the account has Projects.
+        let kept_neg = without_missing(&standalone, has_projects);
+        assert!(kept_neg == standalone);
+        assert_eq!(kept_neg.to_string(), "-in:Projects");
+        assert!(kept_neg.has_place());
+        assert_eq!(searchable(&kept_neg).to_string(), "-in:Projects");
     }
 
     #[test]

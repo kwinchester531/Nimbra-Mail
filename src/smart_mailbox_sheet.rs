@@ -219,7 +219,7 @@ fn count_unread(
         for (id, email, own, db) in asked {
             let label = |name: &str| labels.id(Some(id), name);
             for search in &searches {
-                let mut search = kept::searchable(search);
+                let mut search = kept::without_missing(&kept::searchable(search), label);
                 search.groups.push(Group(vec![Term {
                     not: false,
                     what: What::Is(Flag::Unread),
