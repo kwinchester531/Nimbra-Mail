@@ -2196,6 +2196,7 @@ mod tests {
         let cx = cx.add_empty_window();
         // Inactive window (such as a background launch) does not schedule warmup.
         cx.deactivate_window();
+        cx.run_until_parked();
         cx.update(|window, cx| views.wait(window, cx));
         assert!(matches!(views.ready, Ready::No));
         cx.executor().advance_clock(READY_AFTER);
@@ -2203,6 +2204,7 @@ mod tests {
         assert!(events.try_recv().is_err(), "inactive window");
 
         cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         cx.update(|window, cx| views.wait(window, cx));
         cx.executor().advance_clock(READY_AFTER / 2);
         cx.run_until_parked();
@@ -2215,9 +2217,11 @@ mod tests {
         assert!(matches!(views.ready, Ready::Due));
         // Inactive while due: does not spawn a web view in the background.
         cx.deactivate_window();
+        cx.run_until_parked();
         cx.update(|window, cx| views.wait(window, cx));
         assert!(matches!(views.ready, Ready::Due));
         cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         cx.update(|window, cx| views.wait(window, cx));
         // Made then; tests have no web view to keep.
         assert!(matches!(views.ready, Ready::Over));
