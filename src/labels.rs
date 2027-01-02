@@ -734,7 +734,8 @@ impl Nimbra {
     }
 
     /// The order `account`'s labels were dragged into keeps the places of renamed labels
-    /// under the ids they are listed by now (an IMAP folder's is its name).
+    /// under the ids they are listed by now (an IMAP folder's is its name), and those
+    /// hidden from the sidebar stay hidden.
     fn move_label_order(&mut self, account: &str, moved: &[(String, String)]) {
         if moved.is_empty() {
             return;
@@ -744,13 +745,16 @@ impl Nimbra {
             .map(|(from, to)| (from.as_str(), to.as_str()))
             .collect();
         let orders = &mut self.settings.sidebar_order;
-        for id in orders
-            .get_mut(&format!("labels:{account}"))
-            .into_iter()
-            .flatten()
-        {
-            if let Some(&to) = moved.get(id.as_str()) {
-                *id = to.to_string();
+        // And those hidden (`keyboard::Sidebar::hidden_key`) stay hidden.
+        let keys = [
+            format!("labels:{account}"),
+            crate::keyboard::hidden_labels_key(account),
+        ];
+        for key in &keys {
+            for id in orders.get_mut(key).into_iter().flatten() {
+                if let Some(&to) = moved.get(id.as_str()) {
+                    *id = to.to_string();
+                }
             }
         }
     }
@@ -822,8 +826,21 @@ impl Nimbra {
                     if this.labels_of(&account).iter().any(|l| l.id == id) {
                         this.take_label_out(&account, &id, cx);
                     }
-                    // An IMAP folder's id is its name: one made again by it is not muted.
-                    if this.settings.mute_label(&account, &id, false) {
+                    // An IMAP folder's id is its name: one made again by it is not muted or hidden.
+                    let mut changed = this.settings.mute_label(&account, &id, false);
+                    let hidden_key = crate::keyboard::hidden_labels_key(&account);
+                    if let Some(ids) = this.settings.sidebar_order.get_mut(&hidden_key) {
+                        let before = ids.len();
+                        ids.retain(|h| *h != id);
+                        let empty = ids.is_empty();
+                        if empty || ids.len() != before {
+                            changed = true;
+                        }
+                        if empty {
+                            this.settings.sidebar_order.remove(&hidden_key);
+                        }
+                    }
+                    if changed {
                         this.save_settings(cx);
                     }
                     cx.notify();
