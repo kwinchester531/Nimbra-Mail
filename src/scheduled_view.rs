@@ -465,6 +465,7 @@ impl Nimbra {
             this.update(cx, |this, cx| {
                 if !written {
                     this.tell_failure(failed);
+                    cx.notify();
                 }
                 this.reread_scheduled(cx);
                 this.watch_schedule(cx);
