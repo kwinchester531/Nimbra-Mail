@@ -92,3 +92,14 @@ smart-how-is-not = не збігається з
 smart-how-today = сьогодні
 smart-how-within = за останні
 smart-how-not-within = не за останні
+
+smart-group-match = Скільки умов групи має виконуватися
+smart-group-after = з цих умов:
+smart-group-a11y = Група { $n }
+smart-group-add = Додати групу
+smart-group-remove = Вилучити групу { $n } разом з її умовами
+smart-group-any-words = будь-яка з ({ $conditions })
+smart-group-all-words = усі ({ $conditions })
+smart-condition-in-group-a11y = Умова { $n }, у групі { $group }
+smart-condition-add = Додати умову
+smart-group-condition-add = Додати умову до групи { $n }

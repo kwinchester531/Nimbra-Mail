@@ -52,6 +52,7 @@ pub(super) fn danas() -> SmartMailbox {
             field: Field::From,
             how: How::Begins,
             value: "dana@".into(),
+            ..Condition::blank(Field::Message)
         }],
         trash: false,
         sent: false,
@@ -267,6 +268,7 @@ fn from(value: &str) -> Condition {
         field: Field::From,
         how: How::Contains,
         value: value.into(),
+        ..Condition::blank(Field::Message)
     }
 }
 
@@ -475,6 +477,7 @@ fn one_on_an_account_asks_that_account_alone() {
                 field: Field::Account,
                 how: How::Is,
                 value: "work@example.com".into(),
+                ..Condition::blank(Field::Message)
             },
         ],
         ..unread()
@@ -501,11 +504,13 @@ fn how_long_a_large_one_takes_to_list() {
                 field: Field::Message,
                 how: How::Contains,
                 value: "weekly".into(),
+                ..Condition::blank(Field::Message)
             },
             Condition {
                 field: Field::Recipient,
                 how: How::Contains,
                 value: "emailings@example.com".into(),
+                ..Condition::blank(Field::Message)
             },
         ],
         ..unread()
@@ -551,6 +556,7 @@ fn a_mailbox_is_chosen_by_its_name_here_and_kept_by_one_name_everywhere() {
             field: Field::InMailbox,
             how: How::Is,
             value: "Inbox".into(),
+            ..Condition::blank(Field::Message)
         }],
         ..danas()
     };
@@ -772,6 +778,7 @@ fn shift_smart_counts_uses_the_changed_accounts_copy_and_space() {
                 field: Field::Account,
                 how: How::Is,
                 value: "work@example.com".into(),
+                ..Condition::blank(Field::Message)
             },
         ],
         ..danas()
@@ -783,6 +790,7 @@ fn shift_smart_counts_uses_the_changed_accounts_copy_and_space() {
             field: Field::From,
             how: How::ContainsNot,
             value: "bob".into(),
+            ..Condition::blank(Field::Message)
         }],
         ..danas()
     };
@@ -833,4 +841,352 @@ fn shift_smart_counts_uses_the_changed_accounts_copy_and_space() {
         nimbra.reflect(&ids[1], &work_mail, mail::Change::MarkRead);
         assert_eq!(nimbra.smart_counts.get("dana").copied(), Some(1));
     });
+}
+
+/// Mail of Dana's (`t1`, the archived `t4` and `t5` of three days ago), Raj's (`t2`) and
+/// Mira's (`t3`).
+fn three_senders() -> Arc<Fake> {
+    let fake = Fake::new("me@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    for (id, from, labels, ago) in [
+        ("t1", "dana", &["INBOX", "UNREAD"][..], 1_000),
+        ("t2", "raj", &["INBOX", "UNREAD"][..], 2_000),
+        ("t3", "mira", &["INBOX"][..], 3_000),
+        ("t4", "dana", &[][..], 4_000),
+        ("t5", "dana", &["INBOX"][..], 3 * 86_400_000),
+    ] {
+        let mut thread = Fake::thread(id, labels, now - ago);
+        thread.sender_address = format!("{from}@example.com");
+        thread.senders = vec![thread.sender_address.clone()];
+        fake.add(thread);
+    }
+    fake
+}
+
+fn smart(id: &str, conditions: Vec<Condition>) -> SmartMailbox {
+    SmartMailbox {
+        id: id.into(),
+        name: id.into(),
+        any: false,
+        conditions,
+        trash: false,
+        sent: false,
+    }
+}
+
+fn shown(nimbra: &Entity<Nimbra>, id: &str, cx: &mut VisualTestContext) -> Vec<String> {
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.smart_changed(cx);
+        nimbra.open_smart(id, cx)
+    });
+    settle(cx);
+    let mut rows = listed(nimbra, cx);
+    rows.sort();
+    rows
+}
+
+fn today() -> Condition {
+    Condition {
+        field: Field::Received,
+        how: How::Today,
+        value: String::new(),
+        ..Condition::blank(Field::Message)
+    }
+}
+
+fn in_inbox() -> Condition {
+    Condition {
+        field: Field::InMailbox,
+        how: How::Is,
+        value: "Inbox".into(),
+        ..Condition::blank(Field::Message)
+    }
+}
+
+/// A group is one condition among the others: (from Dana or from Raj), came today, still in
+/// the inbox. All of a group's conditions can be asked for too, and a group can be one of
+/// several of which any is enough.
+#[test]
+fn a_group_of_conditions_counts_as_one_among_the_others() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[three_senders()]);
+    let either = |any| Condition::group(any, vec![from("dana@"), from("raj@")]);
+    let _smart = Smart::new(vec![
+        smart("open", vec![either(true), today(), in_inbox()]),
+        smart("theirs", vec![either(true)]),
+        smart("both", vec![either(false)]),
+        SmartMailbox {
+            any: true,
+            ..smart(
+                "or",
+                vec![
+                    Condition::group(false, vec![from("raj@"), today()]),
+                    Condition::group(false, vec![from("dana@"), in_inbox()]),
+                ],
+            )
+        },
+    ]);
+    assert_eq!(shown(&nimbra, "open", cx), ["t1", "t2"]);
+    assert_eq!(shown(&nimbra, "theirs", cx), ["t1", "t2", "t4", "t5"]);
+    assert!(shown(&nimbra, "both", cx).is_empty());
+    assert_eq!(shown(&nimbra, "or", cx), ["t1", "t2", "t5"]);
+    // Its unread are counted in the kept mail, by the searches the kept mail answers.
+    let counts = nimbra.read_with(cx, |nimbra, _| nimbra.smart_counts.clone());
+    let unread = |id: &str| counts.get(id).copied();
+    assert_eq!(unread("both"), Some(0));
+    assert_eq!(unread("open"), Some(2));
+    assert_eq!(unread("theirs"), Some(2));
+}
+
+/// What the accounts are asked for a group, and how one is kept: a mailbox kept before
+/// there were groups reads as it was.
+#[test]
+fn a_group_is_searched_as_either_of_its_conditions_and_kept_with_them() {
+    let group = Condition::group(true, vec![from("dana@"), from("raj@")]);
+    let mailbox = smart("open", vec![group.clone(), today()]);
+    assert!(mailbox.ready());
+    let search = mailbox.search();
+    assert!(
+        search.contains("dana@") && search.contains("raj@"),
+        "{search}"
+    );
+    assert!(search.contains(" OR ") || search.contains('{'), "{search}");
+    // One search for each way to take it, for the kept mail.
+    assert_eq!(mailbox.searches().len(), 2);
+    assert!(!smart("empty", vec![Condition::group(true, Vec::new())]).ready());
+    let kept = serde_json::to_string(&mailbox).expect("kept");
+    let read: SmartMailbox = serde_json::from_str(&kept).expect("read");
+    assert_eq!(read, mailbox);
+    let before = r#"{"id":"a","name":"A","any":false,
+        "conditions":[{"field":"from","how":"contains","value":"dana"}]}"#;
+    let read: SmartMailbox = serde_json::from_str(before).expect("one kept before");
+    assert_eq!(read.conditions, [from("dana")]);
+    // A group on an account asks that account alone.
+    let account = |how, value: &str| Condition {
+        field: Field::Account,
+        how,
+        value: value.into(),
+        ..Condition::blank(Field::Message)
+    };
+    let here = Condition::group(
+        true,
+        vec![
+            account(How::Is, "a@example.com"),
+            account(How::Is, "b@example.com"),
+        ],
+    );
+    let only = smart("here", vec![here, today()]);
+    assert!(only.asks("a@example.com") && only.asks("b@example.com"));
+    assert!(!only.asks("c@example.com"));
+    let words = super::smart_mailbox_sheet::condition_words(&group);
+    assert!(words.contains("dana@") && words.contains("raj@"), "{words}");
+}
+
+/// In the sheet a group is a line of its own with its conditions under it: opened as kept,
+/// one added by its button, a condition added in it, and gone with its last condition.
+#[test]
+fn a_group_is_set_up_in_the_sheet() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[three_senders()]);
+    let group = Condition::group(true, vec![from("dana@"), from("raj@")]);
+    let mailbox = smart("open", vec![group, today()]);
+    let _smart = Smart::new(vec![mailbox.clone()]);
+    screen_reader_on(cx);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.open_smart_sheet(Some("open".into()), cx)
+    });
+    cx.run_until_parked();
+    let now = |cx: &mut VisualTestContext| {
+        nimbra.read_with(cx, |nimbra, cx| nimbra.smart_sheet_mailbox(cx))
+    };
+    assert_eq!(now(cx), mailbox, "as it was kept");
+    let tree = A11yTree::of(cx);
+    tree.expect("Group", &t!("smart-group-a11y", n = 1));
+    let press = |cx: &mut VisualTestContext, words: &SharedString| {
+        let button = A11yTree::of(cx).expect("Button", words);
+        super::a11y_tests::press(cx, &button);
+        cx.run_until_parked();
+    };
+    // A second group, with a first condition of its own to fill in.
+    press(cx, &t!("smart-group-add"));
+    cx.simulate_input("raj@");
+    cx.run_until_parked();
+    let made = now(cx);
+    assert_eq!(made.conditions.len(), 3);
+    let added = &made.conditions[2];
+    assert_eq!((added.field, added.any), (Field::Group, true));
+    assert_eq!(added.group, [from("raj@")]);
+    // Another in it, by the button of its condition: two stops on from its value.
+    cx.simulate_keystrokes("tab tab enter");
+    let keystroke = gpui::Keystroke::parse("enter").expect("a key");
+    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    cx.run_until_parked();
+    cx.simulate_input("dana@");
+    cx.run_until_parked();
+    assert_eq!(now(cx).conditions[2].group, [from("raj@"), from("dana@")]);
+    assert!(now(cx).ready());
+    // Conditions and groups are each counted from the first.
+    let tree = A11yTree::of(cx);
+    tree.expect("Group", &t!("smart-group-a11y", n = 2));
+    tree.expect(
+        "Group",
+        &t!("smart-condition-in-group-a11y", n = 5, group = 2),
+    );
+    tree.expect("Group", &t!("smart-condition-a11y", n = 3));
+    // A group goes with its last condition.
+    press(cx, &t!("smart-remove", n = 5));
+    assert_eq!(now(cx).conditions[2].group, [from("raj@")]);
+    press(cx, &t!("smart-remove", n = 4));
+    assert_eq!(now(cx), mailbox);
+    // With only a group left, a condition of its own can still be added under it.
+    press(cx, &t!("smart-remove", n = 3));
+    assert_eq!(now(cx).conditions.len(), 1);
+    press(cx, &t!("smart-condition-add"));
+    cx.simulate_input("raj@");
+    cx.run_until_parked();
+    let made = now(cx);
+    assert_eq!(made.conditions.len(), 2);
+    assert_eq!(made.conditions[1].field, Field::Recipient);
+    assert_eq!(made.conditions[1].value, "raj@");
+    // And its conditions go with a group.
+    press(cx, &t!("smart-group-remove", n = 1));
+    assert_eq!(now(cx).conditions.len(), 1);
+    assert_eq!(now(cx).conditions[0].field, Field::Recipient);
+    cx.simulate_keystrokes("escape");
+}
+
+/// A group kept inside a group (a restored backup, an assistant of a later version) is
+/// shown in words in the sheet and kept as it is.
+#[test]
+fn a_group_in_a_group_is_kept_whole_by_the_sheet() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[three_senders()]);
+    let inner = Condition::group(false, vec![from("raj@"), in_inbox()]);
+    let outer = Condition::group(true, vec![from("dana@"), inner, today()]);
+    let mailbox = smart("nested", vec![outer, in_inbox()]);
+    assert!(mailbox.ready());
+    let _smart = Smart::new(vec![mailbox.clone()]);
+    screen_reader_on(cx);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.open_smart_sheet(Some("nested".into()), cx)
+    });
+    cx.run_until_parked();
+    let kept = nimbra.read_with(cx, |nimbra, cx| nimbra.smart_sheet_mailbox(cx));
+    assert_eq!(kept, mailbox);
+    // A screen reader hears it in words, and its button by the line's own number.
+    let Condition { group, .. } = &mailbox.conditions[0];
+    let tree = A11yTree::of(cx);
+    let line = tree.expect(
+        "Group",
+        &t!("smart-condition-in-group-a11y", n = 2, group = 1),
+    );
+    let words = super::smart_mailbox_sheet::condition_words(&group[1]);
+    let inside = tree.descendants(&line);
+    assert!(inside.iter().any(|node| node.label() == Some(&words)));
+    press(cx, &tree.expect("Button", &t!("smart-remove", n = 2)));
+    cx.run_until_parked();
+    let left = nimbra.read_with(cx, |nimbra, cx| nimbra.smart_sheet_mailbox(cx));
+    assert_eq!(left.conditions[0].group, [from("dana@"), today()]);
+    cx.simulate_keystrokes("escape");
+}
+
+/// Whether all or any of a group's conditions have to match is chosen on its own line, with
+/// the keyboard too, and the last condition left can't be removed, nor can its group.
+#[test]
+fn how_many_of_a_groups_conditions_match_is_chosen_on_its_line() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[three_senders()]);
+    let group = Condition::group(true, vec![from("dana@")]);
+    let _smart = Smart::new(vec![smart("one", vec![group])]);
+    screen_reader_on(cx);
+    nimbra.update(cx, |nimbra, cx| {
+        nimbra.open_smart_sheet(Some("one".into()), cx)
+    });
+    cx.run_until_parked();
+    let tree = A11yTree::of(cx);
+    for button in [t!("smart-group-remove", n = 1), t!("smart-remove", n = 1)] {
+        assert!(tree.expect("Button", &button).disabled(), "{button}");
+    }
+    tree.expect("Button", &t!("smart-group-condition-add", n = 1));
+    // From the name: how many of all the conditions, then how many of the group's.
+    cx.simulate_keystrokes("tab tab");
+    let focused = A11yTree::of(cx).focused().expect("a stop");
+    assert_eq!(focused.label(), Some(&*t!("smart-group-match")));
+    assert_eq!(focused.value(), Some(&*t!("smart-any")));
+    // A field opens its list as the key comes up.
+    cx.simulate_keystrokes("enter");
+    let keystroke = gpui::Keystroke::parse("enter").expect("a key");
+    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    let made = nimbra.read_with(cx, |nimbra, cx| nimbra.smart_sheet_mailbox(cx));
+    assert!(!made.conditions[0].any, "all of them");
+    assert!(!made.any, "the mailbox's own is as it was");
+    cx.simulate_keystrokes("escape");
+}
+
+/// A search says nothing twice: with "unread" in each of several groups it is asked for
+/// once, and the kept mail answers it.
+#[test]
+fn a_groups_search_says_nothing_twice() {
+    let unread = || Condition::blank(Field::Unread);
+    let each =
+        ["dana@", "raj@", "mira@"].map(|who| Condition::group(false, vec![from(who), unread()]));
+    let or = SmartMailbox {
+        any: true,
+        ..smart("or", each.to_vec())
+    };
+    let asked = nimbra_core::query::Query::parse(&or.search()).expect("a search");
+    let groups: Vec<usize> = asked.groups.iter().map(|group| group.0.len()).collect();
+    assert_eq!(groups, [3, 1], "{}", or.search());
+    assert!(nimbra_core::mailstore::can_search(&asked));
+    assert!(or.searches().iter().all(nimbra_core::mailstore::can_search));
+}
+
+/// What the accounts are asked for a group leaves out nothing the group takes, however
+/// many ways there are to take it; and what is kept of a plain condition has no more parts
+/// than before there were groups.
+#[test]
+fn a_groups_search_is_built_from_its_conditions() {
+    let recipient = |value: &str| Condition {
+        how: How::Contains,
+        value: value.into(),
+        ..Condition::blank(Field::Recipient)
+    };
+    // Each of six recipients is To or Cc: sixty-four ways, asked as six groups.
+    let names = ["a", "b", "c", "d", "e", "f"];
+    let all = Condition::group(false, names.map(recipient).to_vec());
+    let mailbox = smart("many", vec![all]);
+    let search = mailbox.search();
+    for name in names {
+        assert!(search.contains(&format!("to:{name}")), "{search}");
+        assert!(search.contains(&format!("cc:{name}")), "{search}");
+    }
+    assert!(mailbox.searches().is_empty(), "too many for the kept mail");
+    // All of a group, as one of two ways: each of its parts with the other way.
+    let both = Condition::group(false, vec![from("dana"), from("raj")]);
+    let or = SmartMailbox {
+        any: true,
+        ..smart("or", vec![both, from("mira")])
+    };
+    let asked = nimbra_core::query::Query::parse(&or.search()).expect("a search");
+    let groups: Vec<usize> = asked.groups.iter().map(|group| group.0.len()).collect();
+    assert_eq!(groups[..2], [2, 2], "{}", or.search());
+    // A condition that no search can say (an account) in an any-group asks for everything.
+    let account = Condition {
+        how: How::Is,
+        value: "a@example.com".into(),
+        ..Condition::blank(Field::Account)
+    };
+    let wide = smart(
+        "wide",
+        vec![Condition::group(true, vec![from("dana"), account])],
+    );
+    assert!(!wide.search().contains("from:"), "{}", wide.search());
+    let kept = serde_json::to_value(from("dana")).expect("kept");
+    assert_eq!(
+        kept,
+        serde_json::json!({"field": "from", "how": "contains", "value": "dana"})
+    );
 }

@@ -89,3 +89,14 @@ smart-how-is-not = 不是
 smart-how-today = 是今天
 smart-how-within = 在最近
 smart-how-not-within = 不在最近
+
+smart-group-match = 需要符合该组中的多少个条件
+smart-group-after = 下列条件：
+smart-group-a11y = 第 { $n } 组
+smart-group-add = 添加条件组
+smart-group-remove = 移除第 { $n } 组及其条件
+smart-group-any-words = 符合任一（{ $conditions }）
+smart-group-all-words = 符合所有（{ $conditions }）
+smart-condition-in-group-a11y = 条件 { $n }，位于第 { $group } 组
+smart-condition-add = 添加条件
+smart-group-condition-add = 向第 { $n } 组添加条件

@@ -90,3 +90,14 @@ smart-how-is-not = is niet
 smart-how-today = is vandaag
 smart-how-within = valt in de laatste
 smart-how-not-within = valt niet in de laatste
+
+smart-group-match = Aan hoeveel voorwaarden van de groep moet worden voldaan
+smart-group-after = onderstaande voorwaarden:
+smart-group-a11y = Groep { $n }
+smart-group-add = Voeg groep toe
+smart-group-remove = Verwijder groep { $n } en de voorwaarden ervan
+smart-group-any-words = minstens een van ({ $conditions })
+smart-group-all-words = alle ({ $conditions })
+smart-condition-in-group-a11y = Voorwaarde { $n }, in groep { $group }
+smart-condition-add = Voeg voorwaarde toe
+smart-group-condition-add = Voeg voorwaarde toe aan groep { $n }

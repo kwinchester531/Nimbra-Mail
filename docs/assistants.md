@@ -162,7 +162,7 @@ Accounts are named by their email address.
 | `set_note`         | Triage | Writes your private note on a conversation, or removes it.      |
 | `create_filter`    | Triage | Makes a filter for new mail from now on: archive, mark read, star, add a label, move to a folder, or trash. Asks you first. |
 | `delete_filter`    | Triage | Deletes one of the account's filters. Asks you first.           |
-| `list_smart_mailboxes` | Read | Your smart mailboxes and their conditions.                     |
+| `list_smart_mailboxes` | Read | Your smart mailboxes and their conditions, groups of them too. |
 | `create_smart_mailbox`, `update_smart_mailbox`, `delete_smart_mailbox` | Triage | Makes, changes or deletes a smart mailbox. Asks you first. |
 | `list_settings`    | Read   | The settings `change_setting` can change, and their values ([Setting Nimbra up](#setting-nimbra-up)). |
 | `change_setting`   | Triage | Changes one of them. Asks you first.                            |

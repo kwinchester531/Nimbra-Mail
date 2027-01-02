@@ -31,6 +31,9 @@ pub enum Field {
     NotInMailbox,
     Attachments,
     AttachmentName,
+    /// A group: conditions of its own, of which all or any one have to match, as one
+    /// condition beside the others ("from A or from B"). It has no value.
+    Group,
 }
 
 /// How it matches.
@@ -102,6 +105,12 @@ pub struct Condition {
     /// The words, the days, or the account or mailbox chosen.
     #[serde(default)]
     pub value: String,
+    /// A group's own conditions (`Field::Group`); none for any other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group: Vec<Condition>,
+    /// Any one of a group's conditions is enough; false for all of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub any: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +162,79 @@ fn not(what: What) -> Term {
     Term { not: true, what }
 }
 
+/// The searches that together find what all, or any one, of some conditions take: each of
+/// `each` is one condition's (`Condition::searches`). More than `MOST_SEARCHES` are cut
+/// short there, for the mailbox to give up on.
+fn ways(any: bool, each: impl Iterator<Item = Vec<Vec<Term>>>) -> Vec<Vec<Term>> {
+    if any {
+        return each.flatten().collect();
+    }
+    each.fold(vec![Vec::new()], |so_far, next| {
+        so_far
+            .iter()
+            .flat_map(|a| next.iter().map(move |b| [a.clone(), b.clone()].concat()))
+            .take(MOST_SEARCHES + 1)
+            .collect()
+    })
+}
+
+/// What a search asks for any one of some ways to take mail (each all of its terms), as the
+/// groups it is written in, all of which a row has to match. Past `MOST_SEARCHES` groups the
+/// rest are left out: fewer groups find more, which `takes` settles.
+fn either(ways: Vec<Vec<Term>>) -> Vec<Group> {
+    either_of(
+        ways.into_iter()
+            .map(|way| way.into_iter().map(|t| Group(vec![t])).collect()),
+    )
+}
+
+/// The same for any one of some conditions, each as the groups it is asked in (`asked`).
+/// One that asks nothing takes everything, and so do they together.
+fn either_of(each: impl Iterator<Item = Vec<Group>>) -> Vec<Group> {
+    each.fold(vec![Group(Vec::new())], |so_far, next| {
+        let groups = so_far
+            .iter()
+            .flat_map(|a| {
+                next.iter()
+                    .map(move |b| Group([a.0.clone(), b.0.clone()].concat()))
+            })
+            .take(MOST_SEARCHES)
+            .collect::<Vec<_>>();
+        shortened(groups)
+    })
+}
+
+/// `groups`, all of which a row has to match, without what says nothing more: a term twice
+/// in a group, and a group another one settles ("unread", beside "from A or unread"). The
+/// servers take a search of so many characters only.
+fn shortened(groups: Vec<Group>) -> Vec<Group> {
+    let mut kept: Vec<Group> = Vec::new();
+    for Group(terms) in groups {
+        let mut once: Vec<Term> = Vec::new();
+        for term in terms {
+            if !once.contains(&term) {
+                once.push(term);
+            }
+        }
+        let within = |a: &[Term], b: &[Term]| a.iter().all(|term| b.contains(term));
+        if kept.iter().any(|group| within(&group.0, &once)) {
+            continue;
+        }
+        kept.retain(|group| !within(&once, &group.0));
+        kept.push(Group(once));
+    }
+    kept
+}
+
+/// Whether all, or any one, of some conditions hold, each answered as `any_of`'s are.
+fn settled(any: bool, each: impl Iterator<Item = Option<bool>>) -> Option<bool> {
+    if any {
+        any_of(each)
+    } else {
+        any_of(each.map(|yes| yes.map(|yes| !yes))).map(|yes| !yes)
+    }
+}
+
 /// Three answers as `Query::matches` gives them: None where what is known cannot tell.
 fn any_of(answers: impl Iterator<Item = Option<bool>>) -> Option<bool> {
     let mut unsure = false;
@@ -187,6 +269,17 @@ impl Condition {
             field,
             how: field.hows().first().copied().unwrap_or(How::Is),
             value: String::new(),
+            group: Vec::new(),
+            any: false,
+        }
+    }
+
+    /// A group of `conditions`: any one of them, or all.
+    pub fn group(any: bool, conditions: Vec<Condition>) -> Self {
+        Condition {
+            group: conditions,
+            any,
+            ..Condition::blank(Field::Group)
         }
     }
 
@@ -212,6 +305,7 @@ impl Condition {
     /// Whether there is enough of it to look for.
     pub fn ready(&self) -> bool {
         match self.field {
+            Field::Group => !self.group.is_empty() && self.group.iter().all(Condition::ready),
             _ if !self.has_value() => true,
             Field::Received => self.days().is_some(),
             _ => !self.words().is_empty(),
@@ -229,6 +323,9 @@ impl Condition {
 
     /// The searches that together find what it takes (each all of its terms), and maybe more.
     fn searches(&self) -> Vec<Vec<Term>> {
+        if self.field == Field::Group {
+            return ways(self.any, self.group.iter().map(Condition::searches));
+        }
         let words = self.words();
         let out = self.how == How::ContainsNot;
         let text = |what: fn(String) -> What| {
@@ -266,17 +363,43 @@ impl Condition {
             Field::InMailbox => vec![vec![term(What::In(place(&self.value)))]],
             Field::NotInMailbox => vec![vec![not(What::In(place(&self.value)))]],
             Field::Attachments => vec![vec![term(What::Attachment)]],
+            // Answered above.
+            Field::Group => vec![Vec::new()],
+        }
+    }
+
+    /// What a search asks for it, and maybe finds more: groups a row has to match all of.
+    /// A group is asked by its own conditions, so none of what it takes is left out
+    /// however many ways there are to take it.
+    fn asked(&self) -> Vec<Group> {
+        if self.field != Field::Group {
+            return either(self.searches());
+        }
+        let each = self.group.iter().map(Condition::asked);
+        if self.any {
+            either_of(each)
+        } else {
+            each.flatten().collect()
         }
     }
 
     /// Whether it can take mail of the account with this address.
     fn asks(&self, email: &str) -> bool {
-        self.field != Field::Account
-            || email.eq_ignore_ascii_case(self.value.trim()) == (self.how == How::Is)
+        match self.field {
+            Field::Group if self.any => self.group.iter().any(|c| c.asks(email)),
+            Field::Group => self.group.iter().all(|c| c.asks(email)),
+            Field::Account => {
+                email.eq_ignore_ascii_case(self.value.trim()) == (self.how == How::Is)
+            }
+            _ => true,
+        }
     }
 
     /// Whether `row` matches; None where what is known of it here cannot tell.
     fn holds(&self, row: &Row, about: &About) -> Option<bool> {
+        if self.field == Field::Group {
+            return settled(self.any, self.group.iter().map(|c| c.holds(row, about)));
+        }
         let asked = self.words().to_lowercase();
         let fits = |text: &str| {
             let text = text.trim().to_lowercase();
@@ -343,6 +466,8 @@ impl Condition {
                     .flat_map(|h| &h.attachments)
                     .any(|file| fits(&file.name)),
             ),
+            // Answered above.
+            Field::Group => None,
         }
     }
 }
@@ -374,18 +499,7 @@ impl SmartMailbox {
     /// The searches that together find all it takes, for the kept mail: its index answers no
     /// search whose every word is in an `OR` of people. Empty when that would be too many.
     pub fn searches(&self) -> Vec<Query> {
-        let each = self.conditions.iter().map(Condition::searches);
-        let all: Vec<Vec<Term>> = if self.any {
-            each.flatten().collect()
-        } else {
-            each.fold(vec![Vec::new()], |so_far, next| {
-                so_far
-                    .iter()
-                    .flat_map(|a| next.iter().map(move |b| [a.clone(), b.clone()].concat()))
-                    .take(MOST_SEARCHES + 1)
-                    .collect()
-            })
-        };
+        let all = ways(self.any, self.conditions.iter().map(Condition::searches));
         if all.len() > MOST_SEARCHES {
             return Vec::new();
         }
@@ -400,31 +514,11 @@ impl SmartMailbox {
 
     /// The one search every account is asked, as the search field has it.
     pub fn search(&self) -> String {
-        let either = |ways: Vec<Vec<Term>>| -> Vec<Group> {
-            ways.into_iter()
-                .fold(vec![Group(Vec::new())], |so_far, way| {
-                    so_far
-                        .iter()
-                        .flat_map(|g| {
-                            way.iter()
-                                .map(move |t| Group([g.0.clone(), vec![t.clone()]].concat()))
-                        })
-                        // Fewer groups find more, which `takes` settles.
-                        .take(MOST_SEARCHES)
-                        .collect()
-                })
-        };
+        let each = self.conditions.iter().map(Condition::asked);
         let groups = if self.any {
-            either(
-                self.conditions
-                    .iter()
-                    .flat_map(Condition::searches)
-                    .collect(),
-            )
+            either_of(each)
         } else {
-            (self.conditions.iter())
-                .flat_map(|condition| either(condition.searches()))
-                .collect()
+            each.flatten().collect()
         };
         self.placed(Query { groups }).to_string()
     }
@@ -472,12 +566,10 @@ impl SmartMailbox {
                 return Some(false);
             }
         }
-        let each = self.conditions.iter().map(|c| c.holds(row, about));
-        if self.any {
-            any_of(each)
-        } else {
-            any_of(each.map(|yes| yes.map(|yes| !yes))).map(|yes| !yes)
-        }
+        settled(
+            self.any,
+            self.conditions.iter().map(|c| c.holds(row, about)),
+        )
     }
 }
 
@@ -564,6 +656,33 @@ pub fn show_sample(list: Vec<SmartMailbox>) {
     kept(|k| *k = Some(Kept { store: None, list }));
 }
 
+/// One with a group, for the screenshots of the sheet (`NIMBRA_SCREEN=smart-groups`): unread
+/// mail of any of three services.
+pub fn grouped_sample() -> SmartMailbox {
+    let condition = |field: Field, how, value: &str| Condition {
+        how,
+        value: value.into(),
+        ..Condition::blank(field)
+    };
+    let from = |address: &str| condition(Field::From, How::Ends, address);
+    let services = vec![
+        from("@stripe.example"),
+        from("@linear.example"),
+        from("@figma.example"),
+    ];
+    SmartMailbox {
+        id: "services".into(),
+        name: "Services, unread".into(),
+        any: false,
+        conditions: vec![
+            Condition::group(true, services),
+            condition(Field::Unread, How::Is, ""),
+        ],
+        trash: false,
+        sent: false,
+    }
+}
+
 /// The screenshots', on the sample mail.
 pub fn samples() -> Vec<SmartMailbox> {
     let mailbox = |id: &str, name: &str, any, conditions: &[(Field, How, &str)]| SmartMailbox {
@@ -576,6 +695,7 @@ pub fn samples() -> Vec<SmartMailbox> {
                 field: *field,
                 how: *how,
                 value: value.to_string(),
+                ..Condition::blank(Field::Message)
             })
             .collect(),
         trash: false,
@@ -625,6 +745,7 @@ mod tests {
             field,
             how,
             value: value.into(),
+            ..Condition::blank(Field::Message)
         }
     }
 

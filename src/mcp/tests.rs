@@ -1155,7 +1155,16 @@ async fn nimbra_is_set_up_only_with_the_users_yes() {
         "conditions": [{"field": "account", "how": "is", "value": "off@example.com"}],
     }))
     .unwrap();
-    crate::smart_mailboxes::show_sample(vec![hidden]);
+    // The same account named in a group.
+    let hidden_in_group = serde_json::from_value(json!({
+        "id": "g", "name": "Hidden too", "any": false,
+        "conditions": [{"field": "group", "how": "is", "any": true, "group": [
+            {"field": "account", "how": "is", "value": "off@example.com"},
+            {"field": "account", "how": "is", "value": "setup@example.com"},
+        ]}],
+    }))
+    .unwrap();
+    crate::smart_mailboxes::show_sample(vec![hidden, hidden_in_group]);
     *TEST_ACCOUNTS.lock().unwrap() = ["setup", "off"]
         .map(|name| {
             let email = format!("{name}@example.com");
@@ -1218,8 +1227,8 @@ async fn nimbra_is_set_up_only_with_the_users_yes() {
     )
     .await;
     assert_eq!(structured(&deleted)["deleted"], true);
-    // The hidden one is still there.
-    assert_eq!(crate::smart_mailboxes::all().len(), 1);
+    // The hidden ones are still there.
+    assert_eq!(crate::smart_mailboxes::all().len(), 2);
     user(Some(true));
 
     let theme = structured(&call(&client, "list_settings", json!({})).await)["settings"][0].clone();

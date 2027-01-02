@@ -90,3 +90,14 @@ smart-how-is-not = şu değil
 smart-how-today = bugün
 smart-how-within = şu süre içinde
 smart-how-not-within = şu süre içinde değil
+
+smart-group-match = Grubun koşullarının kaçına uyulması gerektiği
+smart-group-after = uymalı:
+smart-group-a11y = Grup { $n }
+smart-group-add = Grup ekle
+smart-group-remove = { $n }. grubu koşullarıyla birlikte kaldır
+smart-group-any-words = herhangi biri ({ $conditions })
+smart-group-all-words = tümü ({ $conditions })
+smart-condition-in-group-a11y = Koşul { $n }, { $group }. grupta
+smart-condition-add = Koşul ekle
+smart-group-condition-add = { $n }. gruba koşul ekle

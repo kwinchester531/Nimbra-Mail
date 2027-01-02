@@ -91,3 +91,16 @@ smart-how-is-not = is not
 smart-how-today = is today
 smart-how-within = is in the last
 smart-how-not-within = is not in the last
+# A group: conditions that count as one among the others. $n is its number in the sheet.
+smart-group-match = How many of the group’s conditions have to match
+# After the choice of "all" or "any" on the group's own line.
+smart-group-after = of these conditions:
+smart-group-a11y = Group { $n }
+smart-group-add = Add group
+smart-group-remove = Remove group { $n } and its conditions
+# A group in a list of conditions in words; $conditions is its own, with commas between.
+smart-group-any-words = any of ({ $conditions })
+smart-group-all-words = all of ({ $conditions })
+smart-condition-in-group-a11y = Condition { $n }, in group { $group }
+smart-condition-add = Add condition
+smart-group-condition-add = Add a condition to group { $n }

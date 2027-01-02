@@ -4228,11 +4228,20 @@ impl Nimbra {
             this.new_label = Some(input);
         }
         // NIMBRA_SCREEN=smart, smart-open, smart-new, smart-edit: smart mailboxes in the
-        // sidebar, one of them open, and the sheet one is made or changed in.
+        // sidebar, one of them open, and the sheet one is made or changed in. smart-groups:
+        // one with a group of conditions, open and in the sheet.
         if screen.starts_with("smart") {
-            crate::smart_mailboxes::show_sample(crate::smart_mailboxes::samples());
+            let mut samples = crate::smart_mailboxes::samples();
+            if screen == "smart-groups" {
+                samples.push(crate::smart_mailboxes::grouped_sample());
+            }
+            crate::smart_mailboxes::show_sample(samples);
             this.refresh_smart_counts(cx);
             match screen.as_str() {
+                "smart-groups" => {
+                    this.open_smart("services", cx);
+                    this.open_smart_sheet(Some("services".into()), cx);
+                }
                 "smart-open" => this.open_smart("launch", cx),
                 "smart-new" => this.open_smart_sheet(None, cx),
                 "smart-edit" => this.open_smart_sheet(Some("launch".into()), cx),

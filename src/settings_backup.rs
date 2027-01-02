@@ -1199,7 +1199,8 @@ mod tests {
 
     #[test]
     fn smart_mailboxes_go_out_and_come_back_and_damaged_ones_leave_those_here() {
-        let samples = crate::smart_mailboxes::samples();
+        let mut samples = crate::smart_mailboxes::samples();
+        samples.push(crate::smart_mailboxes::grouped_sample());
         let part = AppPart {
             smart_mailboxes: Some(samples.clone()),
             ..Default::default()

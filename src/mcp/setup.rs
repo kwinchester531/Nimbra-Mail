@@ -214,6 +214,31 @@ pub struct ConditionIo {
     /// spam or the name of a label or folder. None for the other fields.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub value: String,
+    /// For the field group alone: the group's own conditions, 1 or more. The group counts as
+    /// one condition beside the others, so "from A or from B, and unread" is match all of: a
+    /// group with match any of two from conditions, and unread.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<InGroupIo>,
+    /// For the field group alone: whether all (the default) or any one of its conditions
+    /// has to match.
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub needed: Option<Needed>,
+}
+
+/// A condition in a group: a type of its own, as not every assistant reads a schema that
+/// has itself in it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InGroupIo {
+    /// Any but group: there are no groups in a group. One listed with a group here was not
+    /// made by an assistant, and only the user can change it.
+    pub field: Field,
+    /// As for a condition outside a group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<How>,
+    /// As for a condition outside a group.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -231,16 +256,37 @@ pub struct DeleteSmartIn {
     pub id: String,
 }
 
-fn smart_out(mailbox: SmartMailbox) -> SmartOut {
-    let conditions = mailbox.conditions.into_iter().map(|c| ConditionIo {
-        how: (!c.field.hows().is_empty()).then_some(c.how),
-        value: if c.has_value() {
-            c.value
-        } else {
-            String::new()
-        },
-        field: c.field,
+/// What a condition is told with beside its field.
+fn told(c: &Condition) -> (Option<How>, String) {
+    let value = if c.has_value() {
+        c.value.clone()
+    } else {
+        String::new()
+    };
+    ((!c.field.hows().is_empty()).then_some(c.how), value)
+}
+
+fn condition_out(c: Condition) -> ConditionIo {
+    let (how, value) = told(&c);
+    let inside = c.group.iter().map(|c| {
+        let (how, value) = told(c);
+        InGroupIo {
+            field: c.field,
+            how,
+            value,
+        }
     });
+    ConditionIo {
+        how,
+        value,
+        needed: (c.field == Field::Group).then_some(if c.any { Needed::Any } else { Needed::All }),
+        conditions: inside.collect(),
+        field: c.field,
+    }
+}
+
+fn smart_out(mailbox: SmartMailbox) -> SmartOut {
+    let conditions = mailbox.conditions.into_iter().map(condition_out);
     SmartOut {
         id: mailbox.id,
         mailbox: SmartIn {
@@ -278,8 +324,12 @@ fn checked(id: String, input: SmartIn, accounts: &[String]) -> Result<SmartMailb
     if input.conditions.is_empty() || input.conditions.len() > MOST_CONDITIONS {
         return Err(format!("give 1 to {MOST_CONDITIONS} conditions"));
     }
-    let mut conditions = Vec::new();
-    for asked in input.conditions {
+    // A group's conditions count with the others.
+    let inside: usize = input.conditions.iter().map(|c| c.conditions.len()).sum();
+    if input.conditions.len() + inside > MOST_CONDITIONS {
+        return Err(format!("give 1 to {MOST_CONDITIONS} conditions"));
+    }
+    let one = |asked: InGroupIo| -> Result<Condition, String> {
         let mut condition = Condition::blank(asked.field);
         let hows = asked.field.hows();
         if let Some(how) = asked.how.filter(|_| !hows.is_empty()) {
@@ -319,7 +369,33 @@ fn checked(id: String, input: SmartIn, accounts: &[String]) -> Result<SmartMailb
                 condition.value
             ));
         }
-        conditions.push(condition);
+        Ok(condition)
+    };
+    let mut conditions = Vec::new();
+    for asked in input.conditions {
+        if asked.field != Field::Group {
+            if !asked.conditions.is_empty() || asked.needed.is_some() {
+                return Err("only a group has conditions and a match of its own".into());
+            }
+            conditions.push(one(InGroupIo {
+                field: asked.field,
+                how: asked.how,
+                value: asked.value,
+            })?);
+            continue;
+        }
+        if asked.conditions.is_empty() {
+            return Err("a group needs conditions of its own".into());
+        }
+        if asked.conditions.iter().any(|c| c.field == Field::Group) {
+            return Err(
+                "a group can't be inside a group; a smart mailbox that has one already can only be changed by the user, in Nimbra"
+                    .into(),
+            );
+        }
+        let inside: Result<Vec<Condition>, String> =
+            asked.conditions.into_iter().map(&one).collect();
+        conditions.push(Condition::group(asked.needed == Some(Needed::Any), inside?));
     }
     let mailbox = SmartMailbox {
         id,
@@ -346,11 +422,14 @@ fn word(value: &impl Serialize) -> String {
 /// Whether `mailbox` names no account but `accounts`: one the user shares nothing of is
 /// never named as being there.
 fn tellable(mailbox: &SmartMailbox, accounts: &[String]) -> bool {
-    mailbox
-        .conditions
-        .iter()
-        .filter(|c| c.field == Field::Account)
-        .all(|c| accounts.iter().any(|a| a.eq_ignore_ascii_case(&c.value)))
+    fn known(condition: &Condition, accounts: &[String]) -> bool {
+        condition.group.iter().all(|c| known(c, accounts))
+            && (condition.field != Field::Account
+                || accounts
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&condition.value)))
+    }
+    mailbox.conditions.iter().all(|c| known(c, accounts))
 }
 
 const NOT_READ: &str = "Nimbra hasn't read its smart mailboxes yet: try again in a moment";
@@ -378,7 +457,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Makes a smart mailbox in Nimbra's sidebar: mail is only listed there, and stays where it is (create_filter files new mail instead). For mail sent to an address: field recipient, how contains. Nimbra shows it to the user, and only their yes makes it (waits up to 5 minutes).",
+        description = "Makes a smart mailbox in Nimbra's sidebar: mail is only listed there, and stays where it is (create_filter files new mail instead). For mail sent to an address: field recipient, how contains. Conditions of which any one is enough, beside others that all have to match, go in a group (field group). Nimbra shows it to the user, and only their yes makes it (waits up to 5 minutes).",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -653,7 +732,11 @@ mod tests {
     fn one_too_long_to_open_is_refused() {
         let subject = |n: usize| serde_json::json!({"field": "subject", "value": "x".repeat(n)});
         assert!(made(vec![subject(20); 12].into()).is_ok());
-        let error = made(vec![subject(MOST_CHARS); MOST_CONDITIONS].into()).unwrap_err();
+        // Each its own words: the same again adds nothing to the search.
+        let long: Vec<_> = (0..MOST_CONDITIONS)
+            .map(|n| serde_json::json!({"field": "subject", "value": format!("{n:x<MOST_CHARS$}")}))
+            .collect();
+        let error = made(long.into()).unwrap_err();
         assert!(error.contains("too much"), "{error}");
     }
 
@@ -665,5 +748,65 @@ mod tests {
             assert!(!knob.id().is_empty());
         }
         assert_eq!(Knob::TextSize.values().len(), TextSize::ALL.len());
+    }
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn asked(conditions: serde_json::Value) -> Result<SmartMailbox, String> {
+        let input = json!({"name": "Campaigns", "match": "all", "conditions": conditions});
+        let input: SmartIn = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        checked("id".into(), input, &["setup@example.com".to_string()])
+    }
+
+    /// A smart mailbox's group of conditions is told with its own conditions and kept as
+    /// it was told; none is inside another or empty, and its conditions are checked as
+    /// the others are.
+    #[test]
+    fn a_smart_mailboxs_group_is_told_and_kept() {
+        let grouped = json!([
+            {"field": "group", "match": "any", "conditions": [
+                {"field": "from", "how": "ends", "value": "@a.example"},
+                {"field": "from", "how": "ends", "value": "@b.example"},
+            ]},
+            {"field": "unread"},
+        ]);
+        let kept = asked(grouped.clone()).expect("a group");
+        assert!(kept.ready());
+        let group = &kept.conditions[0];
+        assert_eq!(
+            (group.field, group.any, group.group.len()),
+            (Field::Group, true, 2)
+        );
+        let told = serde_json::to_value(smart_out(kept.clone()).mailbox.conditions).expect("told");
+        assert_eq!(told, grouped);
+        assert_eq!(asked(told).expect("as it was told"), kept);
+        let with = |inside: serde_json::Value| {
+            let mut conditions = grouped.clone();
+            conditions[0]["conditions"] = inside;
+            asked(conditions)
+        };
+        assert!(with(json!([{"field": "group", "conditions": [{"field": "unread"}]}])).is_err());
+        assert!(with(json!([{"field": "group"}])).is_err());
+        // Nor is a part of its own left out of one in a group without a word.
+        assert!(with(json!([{"field": "unread", "match": "any"}])).is_err());
+        assert!(with(json!([])).is_err());
+        assert!(with(json!([{"field": "from", "value": ""}])).is_err());
+        let account = |address: &str| json!([{"field": "account", "how": "is", "value": address}]);
+        assert!(with(account("off@example.com")).is_err());
+        let known = with(account("setup@example.com")).expect("an account they may use");
+        assert!(tellable(&known, &["setup@example.com".to_string()]));
+        assert!(!tellable(&known, &["other@example.com".to_string()]));
+        // Only a group has conditions of its own, and they count with the others.
+        assert!(asked(json!([{"field": "unread", "conditions": [{"field": "unread"}]}])).is_err());
+        let many: Vec<_> = (0..MOST_CONDITIONS)
+            .map(|_| json!({"field": "unread"}))
+            .collect();
+        assert!(
+            asked(json!([{"field": "group", "conditions": many}, {"field": "unread"}])).is_err()
+        );
     }
 }

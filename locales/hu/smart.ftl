@@ -90,3 +90,14 @@ smart-how-is-not = nem ez
 smart-how-today = a mai nap
 smart-how-within = az elmúlt
 smart-how-not-within = nem az elmúlt
+
+smart-group-match = A csoport hány feltételének kell teljesülnie
+smart-group-after = alábbi feltételnek:
+smart-group-a11y = { $n }. csoport
+smart-group-add = Csoport hozzáadása
+smart-group-remove = { $n }. csoport eltávolítása a feltételeivel együtt
+smart-group-any-words = bármelyik ({ $conditions })
+smart-group-all-words = mindegyik ({ $conditions })
+smart-condition-in-group-a11y = { $n }. feltétel, { $group }. csoport
+smart-condition-add = Feltétel hozzáadása
+smart-group-condition-add = Feltétel hozzáadása a csoporthoz: { $n }
