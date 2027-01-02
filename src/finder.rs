@@ -1955,6 +1955,8 @@ impl Nimbra {
         let open = open_mail.as_ref().and_then(|m| m.id.clone());
         // Opened afresh for this search (`open_found`), even if it was open before it.
         self.opened = None;
+        self.stepped = 0;
+        self.stepped_in = None;
         self.close_finder(cx);
         let text = query.to_string();
         self.search
@@ -2839,6 +2841,9 @@ impl Nimbra {
         // Before the list goes, as on the way to a mailbox (`enter_mailbox`).
         self.keep_undo_away();
         self.mailbox = view;
+        self.stepped = 0;
+        self.stepped_in = None;
+        self.prefetch_owed = false;
         self.back.clear();
         self.forward.clear();
         self.palette = false;

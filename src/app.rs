@@ -230,6 +230,9 @@ mod scam_card;
 #[path = "color_rule_sheet.rs"]
 mod color_rule_sheet;
 pub(crate) use color_rule_sheet::rule_sheet_bindings;
+#[cfg(test)]
+#[path = "ahead_tests.rs"]
+mod ahead_tests;
 #[path = "assistant_settings.rs"]
 mod assistant_settings;
 #[path = "assistant_setup.rs"]
@@ -1613,6 +1616,10 @@ pub struct Nimbra {
     /// The conversation open in the reader, put back as it first shows once another is
     /// (`first_look`).
     opened: Option<ThreadKey>,
+    /// Which way it was come to from the one before (`step_from`).
+    stepped: isize,
+    /// The account and mailbox `opened` was last seen in, so stepping never carries across lists.
+    stepped_in: Option<(String, View)>,
     /// The display the main window is on (`popup::display_of`).
     display: Option<gpui::DisplayId>,
     /// Changes to other mailboxes than the one on screen, until they list them (`pending`).
@@ -2234,6 +2241,8 @@ pub struct Nimbra {
     search_opened: Option<Mail>,
     /// A background fetch of thread contents is running.
     prefetching: bool,
+    /// Another `prefetch` was asked for while one was running, to run once it finishes.
+    prefetch_owed: bool,
     /// The encrypted on-disk mail store, once opened (real mail only).
     store: Option<Arc<crate::store::Store>>,
     /// Per account id: where the new-mail check last read its change feed from. Kept across
@@ -3094,6 +3103,7 @@ impl Nimbra {
             },
             cache: HashMap::new(),
             prefetching: false,
+            prefetch_owed: false,
             open_when_listed: None,
             search_opened: None,
             account_id: String::new(),
@@ -3402,6 +3412,8 @@ impl Nimbra {
             all_files: Default::default(),
             picked_attachments: Default::default(),
             opened: None,
+            stepped: 0,
+            stepped_in: None,
             display: None,
             pending: Default::default(),
             store: None,

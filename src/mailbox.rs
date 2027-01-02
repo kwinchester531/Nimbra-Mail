@@ -382,6 +382,9 @@ impl Nimbra {
         self.list_cursor = false;
         // Nothing is open in a mailbox just shown: the reader waits to be asked.
         self.reader_idle = true;
+        self.stepped = 0;
+        self.stepped_in = None;
+        self.prefetch_owed = false;
         // Unread, if it is on, is come back to, the mailbox picked again too.
         self.let_go_read();
         // Its row lit for Space comes into view.
@@ -1252,25 +1255,37 @@ impl Nimbra {
         }
     }
 
-    /// Reads, in the background, the content of the newest threads on screen, so opening them
-    /// is instant: from the mail kept on this Mac, and only what is not there yet from the
-    /// server, saved for after a restart.
+    /// Reads, in the background, the content of the newest threads on screen and of those
+    /// beside the open one, so opening them is instant: from the mail kept on this Mac, and
+    /// only what is not there yet from the server, saved for after a restart.
     pub(super) fn prefetch(&mut self, cx: &mut Context<Self>) {
         const WORKERS: usize = 4;
-        if self.connection.is_none() {
+        if self.connection.is_none() || self.status != Status::Ready {
             return;
         }
-        if self.prefetching || self.status != Status::Ready {
+        if self.prefetching {
+            self.prefetch_owed = true;
             return;
         }
         // Each thread with its own account's connection (All inboxes mixes accounts).
         let mut ids = Vec::new();
         let mut accounts = Vec::new();
         let mut sources = Vec::new();
-        // The top few only, not the next few that are missing: each check would fetch more.
+        // The top few and those beside the open one only, not the next few that are missing:
+        // each check would fetch more.
+        let mut rows = if !self.reader_waits() && self.opened.is_some() {
+            self.rows_beside()
+        } else {
+            Vec::new()
+        };
         for i in self.own_rows().into_iter().take(PREFETCH_AHEAD) {
-            if i == self.selected {
-                continue; // the one on show is loaded by itself
+            if !rows.contains(&i) {
+                rows.push(i);
+            }
+        }
+        for i in rows {
+            if i == self.selected || self.too_large_at(i) {
+                continue; // the one on show is loaded by itself; too-large stays skipped
             }
             if let Some(mail) = self.mails.get(i).filter(|mail| !mail.loaded)
                 && let (Some(id), Some(client)) = (mail.id.clone(), self.client_at(i))
@@ -1285,6 +1300,7 @@ impl Nimbra {
             return;
         }
         self.prefetching = true;
+        self.prefetch_owed = false;
         let view = self.mailbox;
         let generation = self.account_gen;
         cx.spawn(async move |this, cx| {
@@ -1358,6 +1374,7 @@ impl Nimbra {
                             }
                         }
                         Err(error) if error.is::<mail::SignedOut>() => {
+                            this.prefetch_owed = false;
                             this.fail(error, cx);
                             return;
                         }
@@ -1371,6 +1388,9 @@ impl Nimbra {
                     this.cache.insert(view, this.listed_light());
                     this.persist(cx);
                     cx.notify();
+                }
+                if std::mem::take(&mut this.prefetch_owed) && this.mailbox == view {
+                    this.prefetch(cx);
                 }
             })
             .ok();
@@ -4401,6 +4421,8 @@ impl Nimbra {
         let Some(thread) = self.mails.get(self.selected).map(|m| self.thread_key(m)) else {
             return;
         };
+        let list = (self.account_id.clone(), self.mailbox);
+        let same_list = self.stepped_in.as_ref() == Some(&list);
         // The one left opens as it first showed, next time.
         if self.opened.as_ref() != Some(&thread) {
             // Shown in its own formatting for a search's sake only (`open_found`): no more.
@@ -4408,14 +4430,22 @@ impl Nimbra {
                 self.original = false;
             }
             if let Some(left) = self.opened.replace(thread) {
+                self.stepped = if same_list { self.step_from(&left) } else { 0 };
                 self.first_look(&left);
+            } else {
+                self.stepped = 0;
             }
+            self.stepped_in = Some(list);
             // An answer asked for in the one left is not for this one.
             self.answer_on_load.take_if(|answer| answer.here.is_none());
             // Already here (kept): opened where the search found its words.
             self.open_found(self.selected);
+        } else if !same_list {
+            self.stepped = 0;
+            self.stepped_in = Some(list);
         }
         self.read_beside(cx);
+        self.fetch_beside(cx);
         let mail = &self.mails[self.selected];
         // A draft showing what its composer had (`composer::stands_in`), its save answered:
         // read now, shown as it is until the server's copy takes its place.
@@ -4506,14 +4536,99 @@ impl Nimbra {
         at
     }
 
-    /// Reads the conversations above and below the open one from the mail kept on this Mac,
-    /// as the list holds none of their messages: moving to one shows it at once. The open one
-    /// too when it has a draft, which `load_body` asks the server for first.
+    /// Which way the open conversation was come to from `left`, the one open before it:
+    /// 1 when it is the next one down, -1 the one above, 0 when it is further off.
+    fn step_from(&self, left: &ThreadKey) -> isize {
+        let Some(was) = self.row_of(&left.0, &left.1) else {
+            return 0;
+        };
+        let visible = self.shown_rows();
+        let (above, below) = match visible.iter().position(|row| *row == was) {
+            Some(at) => (
+                at.checked_sub(1).and_then(|at| visible.get(at)),
+                visible.get(at + 1),
+            ),
+            // Archived or deleted from the reader: those on either side of where it was.
+            None => (
+                visible.iter().rfind(|row| **row < was),
+                visible.iter().find(|row| **row > was),
+            ),
+        };
+        if below == Some(&self.selected) {
+            1
+        } else if above == Some(&self.selected) {
+            -1
+        } else {
+            0
+        }
+    }
+
+    /// The rows likely opened next, the likeliest first: the next two the way the list is
+    /// being gone through, or those below and above the open one when it is not. The one
+    /// just left is still there (`mail_views::KEEP_LEFT`).
+    pub(super) fn rows_beside(&self) -> Vec<usize> {
+        self.beside_in(&self.shown_rows())
+    }
+
+    fn beside_in(&self, visible: &[usize]) -> Vec<usize> {
+        let Some(at) = visible.iter().position(|row| *row == self.selected) else {
+            return Vec::new();
+        };
+        let steps = match self.stepped {
+            0 => [1, -1],
+            step => [step, 2 * step],
+        };
+        steps
+            .into_iter()
+            .filter_map(|step| visible.get(at.checked_add_signed(step)?).copied())
+            .collect()
+    }
+
+    /// Whether `row` is already known to be too large to read (`BodyFailure::TooLarge`).
+    fn too_large_at(&self, row: usize) -> bool {
+        self.mails.get(row).is_some_and(|mail| {
+            mail.id.as_ref().is_some_and(|id| {
+                matches!(
+                    self.body_why
+                        .get(&(id.clone(), self.account_of(mail).to_string())),
+                    Some(BodyFailure::TooLarge)
+                )
+            })
+        })
+    }
+
+    /// Has `prefetch` read those of `rows_beside` that are not kept on this Mac from the
+    /// server, once the open one has been on show for a moment: a list gone through quickly
+    /// asks for none of them.
+    fn fetch_beside(&self, cx: &mut Context<Self>) {
+        let opened = self.opened.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BESIDE_AFTER).await;
+            this.update(cx, |this, cx| {
+                let missing = |row: &usize| {
+                    this.mails.get(*row).is_some_and(|mail| !mail.loaded)
+                        && !this.too_large_at(*row)
+                };
+                if !this.reader_waits()
+                    && this.opened == opened
+                    && this.rows_beside().iter().any(missing)
+                {
+                    this.prefetch(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Reads the conversations beside the open one (`rows_beside`) from the mail kept on this
+    /// Mac, as the list holds none of their messages: moving to one shows it at once. The
+    /// open one too when it has a draft, which `load_body` asks the server for first.
     fn read_beside(&self, cx: &mut Context<Self>) {
         let visible = self.shown_rows();
-        let Some(at) = visible.iter().position(|row| *row == self.selected) else {
+        if !visible.contains(&self.selected) {
             return;
-        };
+        }
         // Not one whose reader shows its draft as just written (`held_open`): what is kept
         // of it is older.
         let open = (crate::data::has_draft(&self.mails[self.selected])
@@ -4521,11 +4636,11 @@ impl Nimbra {
                 super::composer::stands_in(&held.header)
                     && self.thread_key(held) == self.thread_key(&self.mails[self.selected])
             }))
-        .then_some(at);
-        let beside: Vec<_> = [open, at.checked_sub(1), at.checked_add(1)]
+        .then_some(self.selected);
+        let beside: Vec<_> = open
             .into_iter()
-            .flatten()
-            .filter_map(|at| self.mails.get(*visible.get(at)?))
+            .chain(self.beside_in(&visible))
+            .filter_map(|row| self.mails.get(row))
             .filter(|mail| !mail.loaded)
             .filter_map(|mail| {
                 let account = self.account_of(mail).to_string();
@@ -7288,6 +7403,11 @@ mod light_tests {
 /// The threads at the top of a list `prefetch` downloads: a thread in full is 120 units of
 /// the 6,000 a minute, so not the whole screen.
 const PREFETCH_AHEAD: usize = 3;
+
+/// How long a conversation is open before those beside it are asked of the server
+/// (`fetch_beside`): longer than between two steps down a list with the key held or pressed
+/// again and again.
+const BESIDE_AFTER: Duration = Duration::from_millis(250);
 
 /// How many of the list's own heights before its end the next page starts loading: far
 /// enough ahead that a page is there before a steady scroll reaches the end.

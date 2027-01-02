@@ -1281,6 +1281,9 @@ impl Nimbra {
         self.keychain_slow = false;
         // What was on its way is for the other account, and its answer is dropped.
         self.prefetching = false;
+        self.prefetch_owed = false;
+        self.stepped = 0;
+        self.stepped_in = None;
         self.loading_more = false;
         self.body_failed.clear();
         self.body_why.clear();
