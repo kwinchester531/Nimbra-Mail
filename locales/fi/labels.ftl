@@ -58,6 +58,7 @@ labels-created = Luotu ”{ $name }”.
 labels-moved = Siirretty: ”{ $name }”
 labels-labelled = Tunniste lisätty: ”{ $name }”.
 labels-tagged = Avainsana lisätty: ”{ $name }”.
+labels-taken-off = Poistettu: ”{ $name }”.
 labels-every-account-has = Kaikilla tileillä on jo ”{ $name }”.
 labels-created-everywhere = Luotu ”{ $name }” kaikille tileille.
 # { $refused } lists the accounts that refused it, each "address: the server's error".

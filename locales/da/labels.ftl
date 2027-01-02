@@ -58,6 +58,7 @@ labels-created = “{ $name }” er oprettet.
 labels-moved = Flyttet til “{ $name }”
 labels-labelled = Etiketten “{ $name }” er tilføjet.
 labels-tagged = Tagget “{ $name }” er tilføjet.
+labels-taken-off = “{ $name }” er fjernet.
 labels-every-account-has = Alle konti har allerede “{ $name }”.
 labels-created-everywhere = “{ $name }” er oprettet i alle konti.
 # { $refused } lists the accounts that refused it, each "address: the server's error".

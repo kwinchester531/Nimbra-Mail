@@ -58,6 +58,7 @@ labels-created = Se creó «{ $name }».
 labels-moved = Se movió a «{ $name }»
 labels-labelled = Etiquetado como «{ $name }».
 labels-tagged = Marca «{ $name }» añadida.
+labels-taken-off = Se quitó «{ $name }».
 labels-every-account-has = Todas las cuentas ya tienen «{ $name }».
 labels-created-everywhere = Se creó «{ $name }» en todas las cuentas.
 # { $refused } lists the accounts that refused it, each "address: the server's error".
