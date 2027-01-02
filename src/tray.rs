@@ -135,12 +135,18 @@ fn save(prefs: TrayPrefs) {
     });
 }
 
-/// Shows the icon in the tray as the app starts, unless turned off.
-pub fn install() {
-    INSTALLED.with(|i| i.set(true));
+/// Loads the saved preferences into memory before the window opens, so the badge and
+/// settings backup see them before the icon itself is installed.
+pub fn load_prefs() {
     let prefs = load();
     PREFS.with(|p| p.set(prefs));
-    if prefs.keep_in_tray {
+}
+
+/// Shows the icon in the tray as the app starts, unless turned off, using the preferences
+/// already loaded (`load_prefs`) or imported since.
+pub fn install() {
+    INSTALLED.with(|i| i.set(true));
+    if prefs().keep_in_tray {
         show_icon();
     }
     #[cfg(target_os = "linux")]
