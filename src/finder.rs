@@ -3630,6 +3630,7 @@ mod tests {
             has_invite: None,
             people: Vec::new(),
             shapes: Vec::new(),
+            urgent: false,
         };
         let mails = found_mails(vec![
             (

@@ -3008,6 +3008,7 @@ mod tests {
             has_invite: None,
             people: Vec::new(),
             shapes: Vec::new(),
+            urgent: false,
         });
         row.account = Some(account.into());
         Mail::from(row)

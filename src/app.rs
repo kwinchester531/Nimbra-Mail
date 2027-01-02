@@ -3996,6 +3996,7 @@ impl Nimbra {
                     html: None,
                     reply: None,
                     protection: Default::default(),
+                    urgent: false,
                 },
                 None,
                 cx,

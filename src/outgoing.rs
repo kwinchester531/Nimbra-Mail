@@ -3041,6 +3041,7 @@ fn copy_of(d: &mail::Draft) -> mail::Draft {
         html: d.html.clone(),
         reply: d.reply.clone(),
         protection: d.protection,
+        urgent: d.urgent,
     }
 }
 
@@ -4098,6 +4099,7 @@ mod tests {
             html: None,
             reply: None,
             protection: Default::default(),
+            urgent: false,
         }
     }
 

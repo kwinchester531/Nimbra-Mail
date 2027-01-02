@@ -8431,6 +8431,7 @@ pub(super) fn rows_print(record: &str, rows: &[listing::Row]) -> RowsPrint {
             thread,
             unread,
             starred,
+            urgent,
             participants,
             cast,
             earlier,
@@ -8458,7 +8459,7 @@ pub(super) fn rows_print(record: &str, rows: &[listing::Row]) -> RowsPrint {
         } = row;
         (id, message, latest_message_id, subject).hash(&mut hasher);
         (snippet, sender, sender_address, brand_domain).hash(&mut hasher);
-        (authenticity, timestamp_ms, unread, starred).hash(&mut hasher);
+        (authenticity, timestamp_ms, unread, starred, urgent).hash(&mut hasher);
         hash_saved(&mut hasher, proof);
         (newest_ms, received_ms, arrived_ms).hash(&mut hasher);
         (labels, message_labels, thread, message_count).hash(&mut hasher);

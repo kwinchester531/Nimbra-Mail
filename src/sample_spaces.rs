@@ -282,6 +282,7 @@ impl Nimbra {
             has_invite: Some(false),
             people: Vec::new(),
             shapes: Vec::new(),
+            urgent: false,
         };
         // In the lists first, so the notification opens a thread that is there.
         self.mails.push(row);

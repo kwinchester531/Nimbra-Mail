@@ -1014,6 +1014,7 @@ impl Composer {
             // Filled in as it goes (`sent_as`).
             reply_to: None,
             protection: self.protection,
+            urgent: false,
         }
     }
 
@@ -3887,6 +3888,7 @@ impl Nimbra {
             has_invite: Some(calendars.contains(&true)),
             people: Vec::new(),
             shapes: Vec::new(),
+            urgent: out.urgent,
         };
         let mut row: Mail = nimbra_core::listing::Row::from_summary(summary).into();
         row.account = (account != shown).then(|| account.clone());
@@ -10597,6 +10599,7 @@ mod tests {
             html: None,
             reply: None,
             protection: Default::default(),
+            urgent: false,
         };
         // Saved from the account's bare address, as an assistant's new draft is.
         let own = assistant_sent_as(

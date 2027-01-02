@@ -19,6 +19,8 @@
 ### Changed
 
 - **The open conversation follows your list's density.** Tight, Regular and Relaxed in Settings › Appearance › Density now adjust the spacing inside the reading pane too. Thanks, [janosmiko](https://github.com/janosmiko).
+- **Large IMAP mailboxes use about half as much memory and sync faster.** The IMAP index shares repeated addresses and labels in memory, kept mail is compressed to less than half its size on disk, Gmail over IMAP no longer re-reads every folder after a single change, servers without CONDSTORE show new mail first, and actions no longer wait for a whole account check to finish. Reported by [rafaeliribarrem](https://github.com/rafaeliribarrem) in [core#440](https://github.com/nimbra-mail/core/issues/440). Thanks, [sb4m](https://github.com/sb4m).
+- **Indexing and sorting kept mail does much less work.** First fills write the search index far less often, subject sorting checks phrases in a single pass, and web links in emails are scanned several times faster. Thanks, [sb4m](https://github.com/sb4m).
 
 ### Fixed
 
@@ -35,6 +37,9 @@
 - **The menu that adds and removes labels is named Labels, or Tags.** Opening it with `L` or the tag button now names the menu **Labels** (or **Tags** on accounts that keep tags) instead of **Move to**. Thanks, [kwinchester531](https://github.com/kwinchester531).
 - **A mouse wheel no longer pulls the list to refresh.** Trackpad momentum and mouse-wheel scrolling at the top of the list stay put instead of triggering pull-to-refresh. Thanks, [janosmiko](https://github.com/janosmiko).
 - **Smart mailboxes refuse queries too long to open.** Saving a smart mailbox whose search query exceeds what mail servers accept now tells you before saving instead of failing every time you open it. Thanks, [sb4m](https://github.com/sb4m).
+- **Searches and smart mailboxes can be up to 2,000 characters long**, up from 500, and one that is still too long now says so instead of asking you to type something. Reported by [NarsEsp](https://github.com/NarsEsp) in [#1772](https://github.com/nimbra-mail/desktop/issues/1772). Thanks, [sb4m](https://github.com/sb4m).
+- **Mail opens at once after shortening how long mail is kept.** Reclaiming database space now runs behind other writes instead of blocking reads on large mailboxes. Thanks, [nils-fl](https://github.com/nils-fl).
+- **Searches without words work offline.** Queries like `is:unread`, `is:starred`, `in:inbox`, `in:<label>`, `before:` and `after:` are now answered from kept mail instead of coming back empty offline. Thanks, [kwinchester531](https://github.com/kwinchester531).
 
 ## [0.1.94] - 2026-12-31
 
