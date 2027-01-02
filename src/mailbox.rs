@@ -589,11 +589,13 @@ impl Nimbra {
         // With what was changed here since it was kept (`pending`).
         if let Some(mails) = known.as_mut() {
             let shown = self.account_id.clone();
+            let include_trash = self.search_includes_trash();
             self.pending.apply(
                 view,
                 &shown,
                 mails,
                 false,
+                include_trash,
                 |_| false,
                 |m| m.account.clone().unwrap_or_else(|| shown.clone()),
                 |a| takes_pending(&self.settings, view, a),
@@ -1655,6 +1657,7 @@ impl Nimbra {
                 &shown,
                 &mut mails,
                 false,
+                false,
                 |_| false,
                 |m| m.account.clone().unwrap_or_else(|| shown.clone()),
                 |a| takes_pending(&self.settings, view, a),
@@ -2199,6 +2202,7 @@ impl Nimbra {
                     &shown,
                     &mut flat,
                     false,
+                    false,
                     |_| false,
                     |m| m.account.clone().unwrap_or_else(|| shown.clone()),
                     |a| takes_pending(&self.settings, view, a),
@@ -2218,6 +2222,7 @@ impl Nimbra {
             self.mailbox,
             &shown,
             &mut fresh,
+            false,
             false,
             |_| false,
             |m| m.account.clone().unwrap_or_else(|| shown.clone()),
@@ -4890,6 +4895,7 @@ impl Nimbra {
             MarkUnread => now.unread = true,
             _ => {}
         }
+        self.shift_smart_counts(account, &now, change);
         // Back in the Screener, it is not in the inbox's lists.
         let waits = self.waits(account, &thread);
         // Kept in `pending` for a while: without its text when the store can give it back.
@@ -4900,6 +4906,9 @@ impl Nimbra {
         for kept in pending.rows_of(account, &thread) {
             kept.starred = now.starred;
             kept.unread = now.unread;
+        }
+        if matches!(change, MarkRead | MarkUnread | Star | Unstar) {
+            pending.mark(account, &now);
         }
         let (into, out_of) = reflected(change);
         // A shared mailbox's thread is never in the account's own mailboxes: archived,
@@ -4923,7 +4932,7 @@ impl Nimbra {
             }
         }
         for &view in out_of {
-            pending.remove(view, account, &thread);
+            pending.remove_at(view, account, &thread, now.timestamp_ms);
         }
         // Undone (or put back): no longer kept out of where the change it undoes took it
         // from, so those lists show it again as they list it.
@@ -4969,6 +4978,7 @@ impl Nimbra {
                 self.pending.forget(view, account, id);
             }
         }
+        self.pending.forget_mark(account, id);
     }
 
     /// `reflect`'s changes in the lists kept for a return.
@@ -5686,9 +5696,38 @@ impl Nimbra {
             .collect()
     }
 
+    /// Whether the search or smart mailbox shown includes Trash.
+    pub(super) fn search_includes_trash(&self) -> bool {
+        if self.smart_shown().is_some_and(|mailbox| mailbox.trash) {
+            return true;
+        }
+        use nimbra_core::query::{Place, What};
+        let Some(query) = super::finder::read_query(&self.query) else {
+            return false;
+        };
+        let asks = query
+            .terms()
+            .any(|t| !t.not && matches!(t.what, What::In(Place::Trash | Place::Anywhere)));
+        let excludes = query
+            .terms()
+            .any(|t| t.not && t.what == What::In(Place::Trash));
+        asks && !excludes
+    }
+
+    /// A search's next page, with what was done here to its rows since (`Pending::search`).
+    /// Any other mailbox's is left as it is.
+    pub(super) fn search_page_now(&self, page: &mut Vec<Mail>) {
+        if self.mailbox.base() == View::Search {
+            let whose = |mail: &Mail| self.account_of(mail).to_string();
+            self.pending
+                .search(page, self.search_includes_trash(), |_| false, whose);
+        }
+    }
+
     /// The next page's rows at the end of the list. With rows further down there for a
     /// group (`Mail::beyond`), the page goes in before them.
-    pub(super) fn append_page(&mut self, fresh: Vec<Mail>, cx: &mut Context<Self>) {
+    pub(super) fn append_page(&mut self, mut fresh: Vec<Mail>, cx: &mut Context<Self>) {
+        self.search_page_now(&mut fresh);
         if self.mails.iter().any(|mail| mail.beyond) {
             let mut list = self.listed();
             list.extend(fresh);
