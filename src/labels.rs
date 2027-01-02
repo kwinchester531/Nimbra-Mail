@@ -818,8 +818,21 @@ impl Nimbra {
                     if this.labels_of(&account).iter().any(|l| l.id == id) {
                         this.take_label_out(&account, &id, cx);
                     }
-                    // An IMAP folder's id is its name: one made again by it is not muted.
-                    if this.settings.mute_label(&account, &id, false) {
+                    // An IMAP folder's id is its name: one made again by it is not muted or hidden.
+                    let mut changed = this.settings.mute_label(&account, &id, false);
+                    let hidden_key = crate::keyboard::hidden_labels_key(&account);
+                    if let Some(ids) = this.settings.sidebar_order.get_mut(&hidden_key) {
+                        let before = ids.len();
+                        ids.retain(|h| *h != id);
+                        let empty = ids.is_empty();
+                        if empty || ids.len() != before {
+                            changed = true;
+                        }
+                        if empty {
+                            this.settings.sidebar_order.remove(&hidden_key);
+                        }
+                    }
+                    if changed {
                         this.save_settings(cx);
                     }
                     cx.notify();

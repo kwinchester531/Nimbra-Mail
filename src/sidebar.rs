@@ -758,6 +758,24 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         self.mark_hidden(row, hidden);
+        self.finish_hidden_change(cx);
+    }
+
+    /// Hides `account`'s label `id` from the sidebar, or shows it again.
+    pub(super) fn set_label_hidden(
+        &mut self,
+        account: &str,
+        id: &str,
+        hidden: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.mark_label_hidden(keyboard::hidden_labels_key(account), id, hidden);
+        self.finish_hidden_change(cx);
+    }
+
+    /// Saves a hide/show change, redraws, and schedules the end-of-fold redraw when a label
+    /// is shrinking away (`labels_leaving`).
+    fn finish_hidden_change(&mut self, cx: &mut Context<Self>) {
         self.save_settings(cx);
         cx.notify();
         // A label hidden shrinks away (`labels_leaving`); then its row leaves the keys' too.
@@ -808,7 +826,7 @@ impl Nimbra {
 
     /// Hides the label `id` among those kept under `key` (`keyboard::hidden_labels_key`),
     /// or shows it again, without saving (as `mark_hidden`).
-    pub(super) fn mark_label_hidden(&mut self, key: String, id: &str, hidden: bool) {
+    fn mark_label_hidden(&mut self, key: String, id: &str, hidden: bool) {
         self.labels_leaving.retain(|_, (at, _)| at.elapsed() < FOLD);
         let entry = (key.clone(), id.to_string());
         if hidden && !crate::system::reduces_motion() {

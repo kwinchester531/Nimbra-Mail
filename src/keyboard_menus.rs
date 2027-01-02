@@ -620,18 +620,18 @@ impl Nimbra {
     }
 
     /// Hide from sidebar, or Show in sidebar when the label is hidden (shown for now).
-    /// Neither for the folder Done files into: the sidebar leaves it out already.
+    /// Neither when the row cannot be hidden (demo, a shared mailbox's folder, or the folder
+    /// Done files into).
     fn hide_action(&self, row: Listed) -> Option<SideAction> {
         let bar = self.sidebar_now();
-        let filed = match row.view().map(View::base) {
-            Some(View::Label(index)) => bar.archive_labels.contains(&index),
-            _ => false,
-        };
-        match (filed, bar.is_hidden(row)) {
-            (true, _) => None,
-            (false, true) => Some(SideAction::Show),
-            (false, false) => Some(SideAction::Hide),
+        if !bar.can_hide(row) {
+            return None;
         }
+        Some(if bar.is_hidden(row) {
+            SideAction::Show
+        } else {
+            SideAction::Hide
+        })
     }
 
     /// Mute, or Unmute when the label's new mail is muted already.

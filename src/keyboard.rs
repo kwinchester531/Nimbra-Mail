@@ -830,8 +830,8 @@ impl Sidebar<'_> {
     /// Whether the user can hide this mailbox (or show it again) now.
     pub fn can_hide(&self, row: impl Into<Listed>) -> bool {
         let row = row.into();
-        if (row.view()).is_some_and(|view| matches!(view.base(), View::Label(_))) {
-            return !self.demo;
+        if let Some(View::Label(index)) = row.view().map(View::base) {
+            return !self.demo && !self.is_shared(index) && !self.archive_labels.contains(&index);
         }
         let inbox = row.view().is_some_and(|view| view.base() == View::Inbox);
         row.name().is_some() && (!inbox || self.inbox_hideable())
@@ -947,8 +947,9 @@ impl Sidebar<'_> {
             let under = std::mem::take(&mut children[i]);
             // Those just hidden, shrinking away, are not its any more: its arrow goes at once
             // (unless it shrinks away with them).
-            let holds = self.leaving(views[i]).is_some()
-                || under.iter().any(|c| self.leaving(views[*c]).is_none());
+            let holds = !under.is_empty()
+                && (self.leaving(views[i]).is_some()
+                    || under.iter().any(|c| self.leaving(views[*c]).is_none()));
             let fold_key = format!("fold:{key}:{}", names[i]);
             let name = match parent[i] {
                 Some(p) => names[i][names[p].len() + 1..].to_string(),
@@ -1250,9 +1251,11 @@ impl Sidebar<'_> {
 
     /// `rows` with nothing folded away or hidden: everywhere the sidebar can go.
     pub fn every_row(self) -> Vec<Row> {
+        let revealing = self.label_lists();
         Sidebar {
             collapsed: &[],
             hidden: &[],
+            revealing: &revealing,
             ..self
         }
         .rows()
@@ -1626,6 +1629,88 @@ mod tests {
         let tree = shrinking.label_tree();
         let notes = tree.iter().find(|l| l.view == View::Label(1)).unwrap();
         assert!(!notes.parent);
+        let old = tree.iter().find(|l| l.view == View::Label(2)).unwrap();
+        assert!(!old.parent);
+    }
+
+    #[test]
+    fn every_row_includes_hidden_labels_and_their_subfolders() {
+        let one = ids(1);
+        let order: std::collections::HashMap<String, Vec<String>> =
+            [("hidden:labels:a1".to_string(), vec!["L1".to_string()])].into();
+        let bar = Sidebar {
+            shown: "a1",
+            labels: 4,
+            label_ids: vec!["L0".into(), "L1".into(), "L2".into(), "L3".into()],
+            label_names: vec![
+                "Clients".into(),
+                "Notes".into(),
+                "Notes/Old".into(),
+                "Travel".into(),
+            ],
+            order: &order,
+            ..sidebar(&one, &[], View::Inbox)
+        };
+        let visible = bar.rows();
+        assert!(!visible.contains(&Row::Mailbox(View::Label(1))));
+        assert!(!visible.contains(&Row::Mailbox(View::Label(2))));
+        let all = bar.every_row();
+        assert!(all.contains(&Row::Mailbox(View::Label(0))));
+        assert!(all.contains(&Row::Mailbox(View::Label(1))));
+        assert!(all.contains(&Row::Mailbox(View::Label(2))));
+        assert!(all.contains(&Row::Mailbox(View::Label(3))));
+
+        // Under All inboxes too: each account's hidden labels and their subfolders stay reachable.
+        let two = vec!["a1".to_string(), "a2".to_string()];
+        let order: std::collections::HashMap<String, Vec<String>> =
+            [("hidden:labels:a2".to_string(), vec!["L1".to_string()])].into();
+        let every = Sidebar {
+            labels: 3,
+            label_ids: vec!["L0".into(), "L1".into(), "L2".into()],
+            label_names: vec!["Clients".into(), "Notes".into(), "Notes/Old".into()],
+            label_sections: vec![
+                account_section("a1"),
+                account_section("a2"),
+                account_section("a2"),
+            ],
+            by_account: vec![
+                AccountLabels {
+                    section: account_section("a1"),
+                    proton: false,
+                },
+                AccountLabels {
+                    section: account_section("a2"),
+                    proton: false,
+                },
+            ],
+            order: &order,
+            ..sidebar(&two, &[], View::every(View::Inbox))
+        };
+        let visible = every.rows();
+        assert!(!visible.contains(&Row::Mailbox(View::every(View::Label(1)))));
+        assert!(!visible.contains(&Row::Mailbox(View::every(View::Label(2)))));
+        let all = every.every_row();
+        assert!(all.contains(&Row::Mailbox(View::every(View::Label(0)))));
+        assert!(all.contains(&Row::Mailbox(View::every(View::Label(1)))));
+        assert!(all.contains(&Row::Mailbox(View::every(View::Label(2)))));
+
+        // Shared mailbox folders and the archive folder cannot be hidden.
+        let bar = Sidebar {
+            label_shared: vec![
+                None,
+                Some(Shared {
+                    group: "shared/team".into(),
+                    name: "Team".into(),
+                    role: None,
+                }),
+                None,
+            ],
+            archive_labels: vec![2],
+            ..sidebar(&one, &[], View::Inbox)
+        };
+        assert!(bar.can_hide(View::Label(0)));
+        assert!(!bar.can_hide(View::Label(1)));
+        assert!(!bar.can_hide(View::Label(2)));
     }
 
     #[test]

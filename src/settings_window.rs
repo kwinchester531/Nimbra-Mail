@@ -8116,14 +8116,14 @@ impl SettingsWindow {
                         .font_weight(FontWeight::MEDIUM)
                         .child(own.clone())
                         .into_any_element();
-                    let switch = sidebar_label_switch_id(index, at);
+                    let switch_id = sidebar_label_switch_id(index, at);
                     if up.iter().any(|parent| hidden[*parent]) {
                         return row_with(
                             t,
                             words,
                             "",
                             still_switch(t, false)
-                                .id(switch)
+                                .id(switch_id)
                                 .role(Role::Switch)
                                 .aria_toggled(gpui::Toggled::False)
                                 .spoken(own, "")
@@ -8136,12 +8136,15 @@ impl SettingsWindow {
                         t,
                         words,
                         "",
-                        self.toggle_control(t, switch, !hidden[at], cx, move |n| {
-                            let key = crate::keyboard::hidden_labels_key(&account);
-                            let hidden = n.label_hidden(&account, &id);
-                            n.mark_label_hidden(key, &id, !hidden);
-                        })
-                        .spoken(own, ""),
+                        switch(t, switch_id, !hidden[at])
+                            .stop(self.stops.get(switch_id, cx).tab_stop(true).round(10.5), t)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.owner.update(cx, |n, cx| {
+                                    let hidden = n.label_hidden(&account, &id);
+                                    n.set_label_hidden(&account, &id, !hidden, cx);
+                                });
+                            }))
+                            .spoken(own, ""),
                     )
                 })
                 .collect::<Vec<_>>()
