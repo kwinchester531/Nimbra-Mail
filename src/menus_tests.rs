@@ -3566,13 +3566,16 @@ fn a_number_does_nothing_in_scheduled() {
     let fake = with_labels();
     let mut app = gpui::TestAppContext::single();
     let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
+    let store = nimbra.read_with(cx, |n, _| n.store.clone().expect("its store"));
+    let item = crate::scheduled::Scheduled {
+        draft_id: "d1".into(),
+        at_ms: chrono::Utc::now().timestamp_millis() + 86_400_000,
+        subject: "Lunch".into(),
+        account: None,
+    };
+    crate::scheduled::add(&store, item.clone()).expect("scheduled");
     nimbra.update(cx, |n, cx| {
-        n.scheduled.push(crate::scheduled::Scheduled {
-            draft_id: "d1".into(),
-            at_ms: chrono::Utc::now().timestamp_millis() + 86_400_000,
-            subject: "Lunch".into(),
-            account: None,
-        });
+        n.scheduled.push(item);
         n.select_mailbox(View::Scheduled, cx);
     });
     cx.run_until_parked();
