@@ -21,6 +21,11 @@
 - **The open conversation follows your list's density.** Tight, Regular and Relaxed in Settings › Appearance › Density now adjust the spacing inside the reading pane too. Thanks, [janosmiko](https://github.com/janosmiko).
 - **Large IMAP mailboxes use about half as much memory and sync faster.** The IMAP index shares repeated addresses and labels in memory, kept mail is compressed to less than half its size on disk, Gmail over IMAP no longer re-reads every folder after a single change, servers without CONDSTORE show new mail first, and actions no longer wait for a whole account check to finish. Reported by [rafaeliribarrem](https://github.com/rafaeliribarrem) in [core#440](https://github.com/nimbra-mail/core/issues/440). Thanks, [sb4m](https://github.com/sb4m).
 - **Indexing and sorting kept mail does much less work.** First fills write the search index far less often, subject sorting checks phrases in a single pass, and web links in emails are scanned several times faster. Thanks, [sb4m](https://github.com/sb4m).
+- **The next two conversations are loaded ahead in the direction you move.** Moving down or up through a list, or archiving and deleting one conversation after another, now fetches and prepares the next two conversations ahead once you pause briefly on one, including older mail not kept on this computer. Thanks, [sb4m](https://github.com/sb4m).
+- **The first email you open on a Mac loads as fast as the rest.** Nimbra starts WebKit's email process shortly after the active window opens instead of waiting for your first click, and lets it go again if no email is opened for two minutes. Thanks, [sb4m](https://github.com/sb4m).
+- **Nimbra's window opens sooner on a Mac.** The menu bar and its icon now finish setting up right after the window appears instead of holding it back at launch. Thanks, [sb4m](https://github.com/sb4m).
+- **Nimbra uses much less memory at launch on a Mac.** The desktop picture behind the sidebar is now read at the size it is shown and blurred on the CPU instead of decoding the full image through Core Image. Thanks, [sb4m](https://github.com/sb4m).
+- **Nimbra gives freed memory back on macOS 27.** Large blocks used to read mailboxes or decode pictures are now returned to the system as soon as they are freed instead of staying counted toward Nimbra's memory use. Thanks, [sb4m](https://github.com/sb4m).
 
 ### Fixed
 
@@ -40,6 +45,12 @@
 - **Searches and smart mailboxes can be up to 2,000 characters long**, up from 500, and one that is still too long now says so instead of asking you to type something. Reported by [NarsEsp](https://github.com/NarsEsp) in [#1772](https://github.com/nimbra-mail/desktop/issues/1772). Thanks, [sb4m](https://github.com/sb4m).
 - **Mail opens at once after shortening how long mail is kept.** Reclaiming database space now runs behind other writes instead of blocking reads on large mailboxes. Thanks, [nils-fl](https://github.com/nils-fl).
 - **Searches without words work offline.** Queries like `is:unread`, `is:starred`, `in:inbox`, `in:<label>`, `before:` and `after:` are now answered from kept mail instead of coming back empty offline. Thanks, [kwinchester531](https://github.com/kwinchester531).
+- **New mail in other accounts shows right away.** Mail arriving in accounts not on screen now appears in All inboxes and notifies as soon as it is fetched instead of waiting for every folder to be counted, and new mail for the open account no longer waits on sender pictures before appearing in the list. Thanks, [sb4m](https://github.com/sb4m).
+- **Deleting a large selection no longer pauses the window.** Acting on hundreds or thousands of picked conversations now updates pending mailboxes directly instead of scanning every pending change for each one. Thanks, [sb4m](https://github.com/sb4m).
+- **Nimbra no longer takes or keeps an unused launch screenshot of the last email.** Any screenshot left in the local store by an earlier version is removed when the account opens, saving memory at launch. Thanks, [sb4m](https://github.com/sb4m).
+- **Reading emails uses less memory and keeps scrolling smoother on a Mac.** Email snapshots stay in memory off the main thread instead of being written and read back through temporary TIFF data. Thanks, [sb4m](https://github.com/sb4m).
+- **Nimbra stays quiet in the background when nothing changed.** Background mail checks no longer redraw the window when your Scheduled list is unchanged, lowering idle processor and memory use. Thanks, [sb4m](https://github.com/sb4m).
+- **Conversation search keeps showing cached results while the server is busy.** Scrolling through search results now continues paging through matching conversations already on your computer without waiting for the mail server, and merges server-only results in date order without duplicates. Thanks, [ocdi](https://github.com/ocdi).
 
 ## [0.1.94] - 2026-12-31
 
