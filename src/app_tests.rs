@@ -9424,3 +9424,199 @@ fn an_event_posted_from_another_thread_wakes_no_app_of_the_tests(app: &mut gpui:
         .expect("posted");
     cx.run_until_parked();
 }
+
+#[test]
+fn a_docked_reply_opens_as_tall_as_the_last_one_was_left() {
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    fake.add_message("one", "one0", &["INBOX"], now - 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    open_the_top(cx);
+    cx.simulate_resize(gpui::size(px(1280.), px(1000.)));
+    cx.run_until_parked();
+    let reply = |cx: &mut gpui::VisualTestContext| {
+        nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+        cx.run_until_parked();
+    };
+    // How tall it is drawn, and the size its card would float at.
+    let tall = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            assert!(n.compose_docked());
+            let window = n.compose_window_height();
+            let card = n.compose.as_ref().expect("a reply").size;
+            (n.link_peek_bottom() - 8., card, window)
+        })
+    };
+    reply(cx);
+    let (height, card, window) = tall(cx);
+    assert!((height - window * 0.6).abs() < 1., "{height} of {window}");
+    // Its top edge dragged down by 100.
+    let edge = px(window - height);
+    let (from, to) = (
+        gpui::point(px(900.), edge),
+        gpui::point(px(900.), edge + px(100.)),
+    );
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, Default::default());
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, Default::default());
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, Default::default());
+    let (dragged, after, _) = tall(cx);
+    assert!(
+        (height - dragged - 100.).abs() < 1.,
+        "{height} to {dragged}"
+    );
+    assert_eq!(after, card, "the floating card keeps its size");
+    // Saved, for the next launch to read.
+    assert_eq!(crate::composer_place::load().docked, Some(dragged));
+    // A window too short for it shows less of it, and what was left is kept.
+    cx.simulate_resize(gpui::size(px(1280.), px(560.)));
+    cx.run_until_parked();
+    let (short, _, window) = tall(cx);
+    assert!(short < dragged, "{short} of {window}");
+    assert!((window - short - 120.).abs() < 1., "{short} of {window}");
+    nimbra.read_with(cx, |n, _| {
+        assert_eq!(n.composer_place.docked, Some(dragged));
+    });
+    cx.simulate_resize(gpui::size(px(1280.), px(1000.)));
+    cx.run_until_parked();
+    assert_eq!(tall(cx).0, dragged);
+    // The next one opens so.
+    nimbra.update(cx, |n, cx| {
+        n.compose = None;
+        n.composer_gone(cx);
+    });
+    cx.run_until_parked();
+    reply(cx);
+    assert_eq!(tall(cx).0, dragged);
+}
+
+#[test]
+fn a_docked_reply_fits_in_the_reading_pane_below_the_list() {
+    let now = chrono::Utc::now().timestamp_millis();
+    let fake = Fake::new("me@example.com");
+    fake.add_message("one", "one0", &["INBOX"], now - 1_000);
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _ids, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    open_the_top(cx);
+    cx.simulate_resize(gpui::size(px(1280.), px(1000.)));
+    nimbra.update(cx, |n, cx| {
+        n.set_look(
+            crate::list_look::ListLook {
+                below: true,
+                ..n.look
+            },
+            cx,
+        );
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let reply = |cx: &mut gpui::VisualTestContext| {
+        nimbra.update(cx, |n, cx| n.open_compose(ComposeKind::Reply, cx));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    };
+    let measure = |cx: &mut gpui::VisualTestContext| {
+        nimbra.read_with(cx, |n, _| {
+            assert!(n.compose_docked());
+            assert!(n.below());
+            let window = n.compose_window_height();
+            let room = n.compose_dock_room(window);
+            let card_h = n.compose.as_ref().expect("a reply").size.1;
+            (n.link_peek_bottom() - 8., room, window, card_h)
+        })
+    };
+    reply(cx);
+    let (height, room, window, card_h) = measure(cx);
+    let list_h = nimbra.read_with(cx, |n, _| n.list_h());
+    assert!((room - (window - list_h)).abs() < 1., "{room} of {window}");
+    assert!(
+        (height - room * 0.6).abs() < 1.,
+        "docked reply {height} in {room}"
+    );
+    assert!(height <= room - 120., "{height} in {room}");
+    assert_eq!(card_h, 520., "floating card keeps its height");
+
+    // Dragged taller within the pane, its saved height is kept when the list leaves the
+    // reading pane at its 260 pt minimum, where the reply stays below the toolbar.
+    let edge = px(window - height);
+    let (from, to) = (
+        gpui::point(px(900.), edge),
+        gpui::point(px(900.), edge - px(80.)),
+    );
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, Default::default());
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, Default::default());
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, Default::default());
+    cx.run_until_parked();
+    let (dragged, _, _, _) = measure(cx);
+    assert!((dragged - height - 80.).abs() < 1., "{height} to {dragged}");
+    assert_eq!(crate::composer_place::load().docked, Some(dragged));
+
+    nimbra.update(cx, |n, cx| {
+        n.drag_list_height(Some(window));
+        cx.notify();
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let (tight, tight_room, _, _) = measure(cx);
+    assert!((tight_room - 260.).abs() < 1., "{tight_room}");
+    assert!((tight - 200.).abs() < 1., "{tight} in {tight_room}");
+    assert!(tight <= tight_room - 60. + 0.5, "{tight} in {tight_room}");
+    nimbra.read_with(cx, |n, _| {
+        assert_eq!(n.composer_place.docked, Some(dragged));
+    });
+
+    // Restoring the list height brings back the dragged height; double-clicking the top
+    // edge resets it to the default share and clears the saved height.
+    nimbra.update(cx, |n, cx| {
+        n.drag_list_height(None);
+        cx.notify();
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(measure(cx).0, dragged);
+
+    let reset_at = gpui::point(px(900.), px(window - dragged));
+    for click_count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: reset_at,
+            modifiers: Default::default(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: reset_at,
+            modifiers: Default::default(),
+            button: gpui::MouseButton::Left,
+            click_count,
+        });
+    }
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let (reset, reset_room, _, _) = measure(cx);
+    assert!(
+        (reset - reset_room * 0.6).abs() < 1.,
+        "reset {reset} in {reset_room}"
+    );
+    nimbra.read_with(cx, |n, _| {
+        assert_eq!(n.compose.as_ref().expect("a reply").dock_left, None);
+        assert_eq!(n.composer_place.docked, None);
+    });
+    assert_eq!(crate::composer_place::load().docked, None);
+
+    // Opening a docked reply in a short window still leaves the floating card's height
+    // intact.
+    nimbra.update(cx, |n, cx| {
+        n.compose = None;
+        n.composer_gone(cx);
+    });
+    cx.simulate_resize(gpui::size(px(1280.), px(560.)));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    reply(cx);
+    let (_, _, _, short_card_h) = measure(cx);
+    assert_eq!(
+        short_card_h, 520.,
+        "short window keeps floating card height"
+    );
+}
