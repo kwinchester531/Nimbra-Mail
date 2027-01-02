@@ -6960,7 +6960,7 @@ fn the_send_later_list_read_again_draws_only_when_it_changed() {
     let told = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = told.clone();
     let _watch = cx.update(|_, cx| cx.observe(&nimbra, move |_, _| count.set(count.get() + 1)));
-    let mut told_by_reading = |cx: &mut gpui::VisualTestContext| {
+    let told_by_reading = |cx: &mut gpui::VisualTestContext| {
         told.set(0);
         nimbra.update(cx, |nimbra, cx| nimbra.reread_scheduled(cx));
         cx.run_until_parked();
