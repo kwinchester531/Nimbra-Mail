@@ -1155,7 +1155,7 @@ impl Nimbra {
     /// own store opens) and the other accounts' lists.
     fn listed_snoozes(&self, reminders: bool) -> impl Iterator<Item = &Snooze> {
         let shown = self.account_id.as_str();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen: HashSet<(&str, &str)> = HashSet::new();
         self.snoozed
             .iter()
             .chain(&self.snoozed_elsewhere)
@@ -1165,7 +1165,12 @@ impl Nimbra {
                 !self.settings.spaces_on()
                     || self.settings.space_of(owner_of(s, shown)) == self.settings.active_space_id()
             })
-            .filter(move |s| seen.insert((owner_of(s, shown).to_string(), s.thread_id.clone())))
+            .filter(move |&s| seen.insert((owner_of(s, shown), s.thread_id.as_str())))
+    }
+
+    /// How many conversations Reminders lists, for its count in the sidebar.
+    pub(super) fn reminder_count(&self) -> usize {
+        self.listed_snoozes(true).count()
     }
 
     /// The shown account's snoozes (or reminders) as rows of Snoozed (or Reminders), with
