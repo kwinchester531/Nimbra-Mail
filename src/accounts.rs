@@ -2239,6 +2239,7 @@ impl Nimbra {
         self.left_views.clear();
         self.synced_to.clear();
         self.notify_feeds.remove(&self.account_id);
+        self.feeds_owed.remove(&self.account_id);
         self.forget_checked();
         self.notice = Some(t!("accounts-cleared"));
         self.fetch_inbox(cx);
@@ -2413,6 +2414,7 @@ impl Nimbra {
         self.others.remove(account);
         self.others_labels_asked.remove(account);
         self.notify_feeds.remove(account);
+        self.feeds_owed.remove(account);
         self.forget_photo(account);
         self.other_stores.remove(account);
         self.snoozed_away.remove(account);
