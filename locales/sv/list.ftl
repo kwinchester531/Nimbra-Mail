@@ -152,6 +152,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Snoozad till { $when }
 list-row-reminder-a11y = Kommer tillbaka { $when } om ingen svarar
+list-row-kept-a11y = Påminnelse { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } meddelande

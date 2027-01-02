@@ -128,6 +128,9 @@ actions-menu-restore-message = Restaurar esta mensagem
 actions-menu-mark-unread-from-here = Marcar como não lida a partir daqui
 actions-menu-translate = Traduzir
 actions-menu-remind-if-no-reply = Lembrar se não houver resposta
+actions-menu-remind-me = Lembrar-me…
+actions-menu-change-reminder = Alterar lembrete…
+actions-menu-clear-reminder = Remover lembrete
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -185,6 +188,8 @@ actions-snooze-no-reply-week = Lembrar se não houver resposta numa semana
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Volta a aparecer { $when } se ninguém responder
 actions-snoozed-until = Adiada até { $when }
+actions-snoozed-kept = Lembrete para { $when }
+actions-reminder-cleared = Lembrete removido
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -198,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Ainda sem resposta
 actions-woke-back = De volta do adiamento
+actions-woke-kept = Lembrete
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

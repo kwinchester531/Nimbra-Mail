@@ -152,6 +152,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Halasztva eddig: { $when }
 list-row-reminder-a11y = Visszajön { $when }, ha senki sem válaszol
+list-row-kept-a11y = Emlékeztető: { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } üzenet

@@ -1055,6 +1055,7 @@ impl Nimbra {
         let kept = self.cache.values().flatten().find(|m| is(m)).cloned();
         let arrived = self.pending.row_of(&account, &thread);
         let Some(mut mail) = arrived.or(kept) else {
+            self.reminder_follows(&account, &thread, change);
             self.sync_thread(client, account, thread, change, false, cx);
             return;
         };

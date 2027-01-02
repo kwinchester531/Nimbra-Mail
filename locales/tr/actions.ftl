@@ -128,6 +128,9 @@ actions-menu-restore-message = Bu iletiyi geri yükle
 actions-menu-mark-unread-from-here = Buradan itibaren okunmadı yap
 actions-menu-translate = Çevir
 actions-menu-remind-if-no-reply = Yanıt gelmezse anımsat
+actions-menu-remind-me = Anımsat…
+actions-menu-change-reminder = Anımsatıcıyı değiştir…
+actions-menu-clear-reminder = Anımsatıcıyı kaldır
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -185,6 +188,8 @@ actions-snooze-no-reply-week = Bir hafta içinde yanıt gelmezse anımsat
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Kimse yanıt vermezse şu tarihte geri getireceğim: { $when }
 actions-snoozed-until = Ertelendi: { $when }
+actions-snoozed-kept = Şu zamanda anımsatacağım: { $when }
+actions-reminder-cleared = Anımsatıcı kaldırıldı
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -198,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Henüz yanıt yok
 actions-woke-back = Ertelemeden döndü
+actions-woke-kept = Anımsatıcı
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

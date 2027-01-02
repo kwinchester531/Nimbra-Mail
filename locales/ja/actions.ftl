@@ -127,6 +127,9 @@ actions-menu-restore-message = このメッセージを復元
 actions-menu-mark-unread-from-here = ここから未読にする
 actions-menu-translate = 翻訳
 actions-menu-remind-if-no-reply = 返信がなければリマインド
+actions-menu-remind-me = リマインド…
+actions-menu-change-reminder = リマインダーを変更…
+actions-menu-clear-reminder = リマインダーを解除
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -182,6 +185,8 @@ actions-snooze-no-reply-week = 1週間以内に返信がなければリマイン
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = 返信がなければ{ $when }に戻します
 actions-snoozed-until = { $when }までスヌーズしました
+actions-snoozed-kept = { $when }にリマインドします
+actions-reminder-cleared = リマインダーを解除しました
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }。
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -195,6 +200,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = まだ返信がありません
 actions-woke-back = スヌーズから戻りました
+actions-woke-kept = リマインダー
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }：{ $subject }
 

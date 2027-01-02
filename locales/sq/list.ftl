@@ -152,6 +152,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = E shtyrë deri { $when }
 list-row-reminder-a11y = Kthehet { $when } nëse nuk përgjigjet askush
+list-row-kept-a11y = Kujtesë { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } mesazh

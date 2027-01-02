@@ -128,6 +128,9 @@ actions-menu-restore-message = Palauta tämä viesti
 actions-menu-mark-unread-from-here = Merkitse lukemattomaksi tästä alkaen
 actions-menu-translate = Käännä
 actions-menu-remind-if-no-reply = Muistuta, jos vastausta ei tule
+actions-menu-remind-me = Muistuta…
+actions-menu-change-reminder = Muuta muistutusta…
+actions-menu-clear-reminder = Poista muistutus
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -185,6 +188,8 @@ actions-snooze-no-reply-week = Muistuta, jos ei vastausta viikossa
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Palautan sen { $when }, jos kukaan ei vastaa
 actions-snoozed-until = Torkutettu, palaa { $when }
+actions-snoozed-kept = Muistutan sinua { $when }
+actions-reminder-cleared = Muistutus poistettu
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -198,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Ei vielä vastausta
 actions-woke-back = Palasi torkusta
+actions-woke-kept = Muistutus
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

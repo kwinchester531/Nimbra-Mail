@@ -162,6 +162,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Reportée jusqu’à { $when }
 list-row-reminder-a11y = Revient { $when } si personne ne répond
+list-row-kept-a11y = Rappel { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } message

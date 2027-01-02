@@ -61,6 +61,7 @@ snooze-menu-today = Ma, { $time }
 snooze-menu-pick-date = Dátum választása
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Csak ha senki sem válaszol
+snooze-menu-keep-in-inbox = Megtartás a Bejövőben
 snooze-menu-quick-times = Gyors időpontok
 snooze-menu-time = Időpont
 snooze-menu-time-placeholder = Bármilyen időpont, pl. 16:45

@@ -130,6 +130,9 @@ actions-menu-restore-message = Відновити цей лист
 actions-menu-mark-unread-from-here = Позначити непрочитаним звідси
 actions-menu-translate = Перекласти
 actions-menu-remind-if-no-reply = Нагадати, якщо немає відповіді
+actions-menu-remind-me = Нагадати…
+actions-menu-change-reminder = Змінити нагадування…
+actions-menu-clear-reminder = Прибрати нагадування
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -191,6 +194,8 @@ actions-snooze-no-reply-week = Нагадати, якщо немає відпо�
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Поверну її { $when }, якщо ніхто не відповість
 actions-snoozed-until = Відкладено до { $when }
+actions-snoozed-kept = Нагадаю { $when }
+actions-reminder-cleared = Нагадування прибрано
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -204,6 +209,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Відповіді ще немає
 actions-woke-back = Повернулося з відкладених
+actions-woke-kept = Нагадування
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

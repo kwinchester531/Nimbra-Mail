@@ -61,6 +61,7 @@ snooze-menu-today = Bugün, { $time }
 snooze-menu-pick-date = Tarih seç
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Yalnızca kimse yanıt vermezse
+snooze-menu-keep-in-inbox = Gelen Kutusu'nda tut
 snooze-menu-quick-times = Hızlı seçenekler
 snooze-menu-time = Saat
 snooze-menu-time-placeholder = Herhangi bir saat, örneğin 16:45

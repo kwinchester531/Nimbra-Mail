@@ -146,6 +146,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = { $when }までスヌーズ
 list-row-reminder-a11y = 返信がなければ{ $when }に戻ります
+list-row-kept-a11y = { $when }にリマインド
 list-row-messages-a11y =
     { $n ->
        *[other] { $n }件のメッセージ

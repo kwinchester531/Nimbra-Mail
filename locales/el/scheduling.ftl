@@ -61,6 +61,7 @@ snooze-menu-today = Σήμερα, { $time }
 snooze-menu-pick-date = Επιλογή ημερομηνίας
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Μόνο χωρίς απάντηση
+snooze-menu-keep-in-inbox = Διατήρηση στα Εισερχόμενα
 snooze-menu-quick-times = Γρήγορες επιλογές
 snooze-menu-time = Ώρα
 snooze-menu-time-placeholder = Οποιαδήποτε ώρα, π.χ. 16:45

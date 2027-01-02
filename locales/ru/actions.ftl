@@ -130,6 +130,9 @@ actions-menu-restore-message = Восстановить это письмо
 actions-menu-mark-unread-from-here = Отметить непрочитанным отсюда
 actions-menu-translate = Перевести
 actions-menu-remind-if-no-reply = Напомнить, если нет ответа
+actions-menu-remind-me = Напомнить…
+actions-menu-change-reminder = Изменить напоминание…
+actions-menu-clear-reminder = Убрать напоминание
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -191,6 +194,8 @@ actions-snooze-no-reply-week = Напомнить, если нет ответа 
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Если никто не ответит, верну { $when }
 actions-snoozed-until = Отложено до { $when }
+actions-snoozed-kept = Напомню { $when }
+actions-reminder-cleared = Напоминание убрано
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -204,6 +209,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Ответа пока нет
 actions-woke-back = Вернулось из отложенных
+actions-woke-kept = Напоминание
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

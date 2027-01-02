@@ -61,6 +61,7 @@ snooze-menu-today = Сегодня, { $time }
 snooze-menu-pick-date = Выбрать дату
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Только без ответа
+snooze-menu-keep-in-inbox = Оставить во Входящих
 snooze-menu-quick-times = Быстрый выбор
 snooze-menu-time = Время
 snooze-menu-time-placeholder = Любое время, например 16:45

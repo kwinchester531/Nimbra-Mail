@@ -128,6 +128,9 @@ actions-menu-restore-message = Επαναφορά αυτού του μηνύμα
 actions-menu-mark-unread-from-here = Σήμανση ως μη αναγνωσμένων από εδώ
 actions-menu-translate = Μετάφραση
 actions-menu-remind-if-no-reply = Υπενθύμιση αν δεν υπάρξει απάντηση
+actions-menu-remind-me = Υπενθύμιση…
+actions-menu-change-reminder = Αλλαγή υπενθύμισης…
+actions-menu-clear-reminder = Αφαίρεση υπενθύμισης
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -185,6 +188,8 @@ actions-snooze-no-reply-week = Υπενθύμιση αν δεν απαντήσο
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Θα επανέλθει { $when } αν δεν απαντήσει κανείς
 actions-snoozed-until = Σε αναβολή έως { $when }
+actions-snoozed-kept = Θα σας το υπενθυμίσω { $when }
+actions-reminder-cleared = Η υπενθύμιση αφαιρέθηκε
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -198,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Καμία απάντηση ακόμη
 actions-woke-back = Επιστροφή από αναβολή
+actions-woke-kept = Υπενθύμιση
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

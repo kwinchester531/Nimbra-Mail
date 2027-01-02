@@ -129,6 +129,9 @@ actions-menu-restore-message = Restaurează acest mesaj
 actions-menu-mark-unread-from-here = Marchează ca necitit de aici
 actions-menu-translate = Tradu
 actions-menu-remind-if-no-reply = Amintește-mi dacă nu primesc răspuns
+actions-menu-remind-me = Amintește-mi…
+actions-menu-change-reminder = Modifică mementoul…
+actions-menu-clear-reminder = Șterge mementoul
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -188,6 +191,8 @@ actions-snooze-no-reply-week = Amintește-mi dacă nu răspunde într-o săptăm
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = O aduc înapoi { $when } dacă nu răspunde nimeni
 actions-snoozed-until = Amânată până { $when }
+actions-snoozed-kept = Îți amintesc { $when }
+actions-reminder-cleared = Memento șters
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -201,6 +206,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Încă niciun răspuns
 actions-woke-back = Revenită după amânare
+actions-woke-kept = Memento
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

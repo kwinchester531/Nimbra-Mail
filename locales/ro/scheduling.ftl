@@ -61,6 +61,7 @@ snooze-menu-today = Azi, { $time }
 snooze-menu-pick-date = Alegeți o dată
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Doar fără răspuns
+snooze-menu-keep-in-inbox = Păstrează în Inbox
 snooze-menu-quick-times = Ore rapide
 snooze-menu-time = Ora
 snooze-menu-time-placeholder = Orice oră, de ex. 16:45

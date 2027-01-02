@@ -128,6 +128,9 @@ actions-menu-restore-message = Återställ det här meddelandet
 actions-menu-mark-unread-from-here = Markera som oläst härifrån
 actions-menu-translate = Översätt
 actions-menu-remind-if-no-reply = Påminn mig om inget svar kommer
+actions-menu-remind-me = Påminn mig…
+actions-menu-change-reminder = Ändra påminnelse…
+actions-menu-clear-reminder = Ta bort påminnelse
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -185,6 +188,8 @@ actions-snooze-no-reply-week = Påminn mig om inget svar inom en vecka
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Jag tar tillbaka den { $when } om ingen svarar
 actions-snoozed-until = Snoozad till { $when }
+actions-snoozed-kept = Jag påminner dig { $when }
+actions-reminder-cleared = Påminnelse borttagen
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -198,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Inget svar än
 actions-woke-back = Tillbaka från snooze
+actions-woke-kept = Påminnelse
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

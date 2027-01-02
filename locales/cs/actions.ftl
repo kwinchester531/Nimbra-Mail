@@ -130,6 +130,9 @@ actions-menu-restore-message = Obnovit tuto zprávu
 actions-menu-mark-unread-from-here = Označit jako nepřečtené odsud
 actions-menu-translate = Přeložit
 actions-menu-remind-if-no-reply = Připomenout, pokud nikdo neodpoví
+actions-menu-remind-me = Připomenout…
+actions-menu-change-reminder = Změnit připomenutí…
+actions-menu-clear-reminder = Zrušit připomenutí
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -191,6 +194,8 @@ actions-snooze-no-reply-week = Připomenout, když do týdne nikdo neodpoví
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Pokud nikdo neodpoví, vrátím ji zpět: { $when }
 actions-snoozed-until = Odloženo do: { $when }
+actions-snoozed-kept = Připomenu: { $when }
+actions-reminder-cleared = Připomenutí zrušeno
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -204,6 +209,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Zatím bez odpovědi
 actions-woke-back = Zpět z odložení
+actions-woke-kept = Připomenutí
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

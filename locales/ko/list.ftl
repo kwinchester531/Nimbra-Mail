@@ -146,6 +146,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = { $when }까지 다시 알림
 list-row-reminder-a11y = 아무도 답장하지 않으면 { $when }에 돌아옴
+list-row-kept-a11y = { $when }에 알림
 list-row-messages-a11y =
     { $n ->
        *[other] 메시지 { $n }개

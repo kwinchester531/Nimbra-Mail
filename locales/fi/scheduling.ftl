@@ -61,6 +61,7 @@ snooze-menu-today = Tänään klo { $time }
 snooze-menu-pick-date = Valitse päivä
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Vain jos kukaan ei vastaa
+snooze-menu-keep-in-inbox = Pidä Saapuneissa
 snooze-menu-quick-times = Pikavalinnat
 snooze-menu-time = Aika
 snooze-menu-time-placeholder = Mikä tahansa aika, esim. 16.45
