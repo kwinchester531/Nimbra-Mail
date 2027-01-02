@@ -368,6 +368,98 @@ fn what_is_read_in_one_stays_listed_and_is_counted_again() {
     assert!(listed(&nimbra, cx).is_empty(), "gone once opened again");
 }
 
+/// Dana's mail that is not in Projects, a mailbox `server` does not have.
+fn outside_projects() -> SmartMailbox {
+    let mut outside = from("Projects");
+    (outside.field, outside.how) = (Field::NotInMailbox, How::Is);
+    SmartMailbox {
+        any: false,
+        conditions: vec![from("dana"), outside],
+        ..danas()
+    }
+}
+
+/// "Is not in Projects" takes the mail of an account that has no Projects at all: in the
+/// count, which the kept mail gives.
+#[test]
+fn one_on_not_being_in_a_mailbox_counts_the_mail_of_an_account_without_it() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server()]);
+    let _smart = Smart::new(vec![outside_projects()]);
+    nimbra.update(cx, |nimbra, cx| nimbra.smart_changed(cx));
+    settle(cx);
+    let count = nimbra.read_with(cx, |nimbra, _| nimbra.smart_counts.get("dana").copied());
+    assert_eq!(count, Some(1), "the unread one of Dana's two");
+}
+
+/// And in its list while offline, when the kept mail alone is searched.
+#[test]
+fn one_on_not_being_in_a_mailbox_lists_an_account_without_it_offline() {
+    let fake = server();
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&fake));
+    super::app_tests::downloaded(&nimbra, cx);
+    let _smart = Smart::new(vec![outside_projects()]);
+    nimbra.update(cx, |nimbra, cx| nimbra.smart_changed(cx));
+    fake.offline
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    nimbra.update(cx, |nimbra, cx| nimbra.open_smart("dana", cx));
+    settle(cx);
+    assert_eq!(listed(&nimbra, cx), ["t1", "t3"]);
+}
+
+/// With two accounts, "is not in Projects" keeps mail in Projects out for the account that
+/// has it while counting and listing offline the account that has no Projects at all.
+#[test]
+fn one_on_not_being_in_a_mailbox_excludes_it_where_present_and_includes_accounts_without_it() {
+    let with_projects = Fake::new("work@example.com");
+    let projects = mail::Client::create_label(&*with_projects, "Projects").expect("a label");
+    let without_projects = Fake::new("home@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    let add = |fake: &Fake, id: &str, labels: &[&str], ago: i64| {
+        let mut thread = Fake::thread(id, labels, now - ago);
+        thread.sender_address = "dana@example.com".into();
+        thread.senders = vec!["dana@example.com".into()];
+        fake.add(thread);
+    };
+    add(
+        &with_projects,
+        "w_in",
+        &["INBOX", "UNREAD", &projects.id],
+        1_000,
+    );
+    add(&with_projects, "w_out", &["INBOX", "UNREAD"], 2_000);
+    add(&without_projects, "h_out", &["INBOX", "UNREAD"], 3_000);
+
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) =
+        launched_with(&mut app, &[with_projects.clone(), without_projects.clone()]);
+    super::app_tests::downloaded(&nimbra, cx);
+    settle(cx);
+    assert!(
+        nimbra.read_with(cx, |nimbra, _| {
+            nimbra.labels.iter().any(|l| l.name == "Projects")
+        }),
+        "account 1's Projects label is loaded"
+    );
+
+    let _smart = Smart::new(vec![outside_projects()]);
+    nimbra.update(cx, |nimbra, cx| nimbra.smart_changed(cx));
+    settle(cx);
+    let count = nimbra.read_with(cx, |nimbra, _| nimbra.smart_counts.get("dana").copied());
+    assert_eq!(
+        count,
+        Some(2),
+        "unread outside Projects on account 1, plus unread on account 2 without Projects"
+    );
+
+    with_projects.offline.store(true, Ordering::SeqCst);
+    without_projects.offline.store(true, Ordering::SeqCst);
+    nimbra.update(cx, |nimbra, cx| nimbra.open_smart("dana", cx));
+    settle(cx);
+    assert_eq!(listed(&nimbra, cx), ["w_out", "h_out"]);
+}
+
 #[test]
 fn its_count_follows_what_is_done_at_once() {
     let mut app = gpui::TestAppContext::single();

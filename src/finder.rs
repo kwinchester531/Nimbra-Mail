@@ -709,18 +709,22 @@ pub(super) fn matching(
     limit: usize,
 ) -> Vec<usize> {
     let today = nimbra_core::query::today();
-    // Trash and Spam only when the search says to look there (`in:`), as the servers.
-    let anywhere = query.has_place();
+    let mut by_account: HashMap<Option<&str>, (Query, bool)> = HashMap::new();
     let mut found: Vec<usize> = (0..index.len())
         .filter(|&k| {
             let entry = &index[k];
-            if !super::kept::found_by_search(&entry.facts.labels, anywhere) {
+            let account = entry.facts.account.as_deref();
+            let label = |name: &str| labels.id(account, name);
+            let (query, anywhere) = by_account.entry(account).or_insert_with(|| {
+                let query = super::kept::without_missing(query, label);
+                // Trash and Spam only when the search says to look there (`in:`), as the servers.
+                let anywhere = query.has_place();
+                (query, anywhere)
+            });
+            if !super::kept::found_by_search(&entry.facts.labels, *anywhere) {
                 return false;
             }
-            let account = entry.facts.account.as_deref();
-            query.matches(&entry.facts, &entry.text, today, |name| {
-                labels.id(account, name)
-            }) == Some(true)
+            query.matches(&entry.facts, &entry.text, today, label) == Some(true)
         })
         .collect();
     found.sort_by(|a, b| {
@@ -3723,6 +3727,44 @@ mod tests {
         assert!(!found("in:trash"));
         assert!(!found("from:nobody-here"));
         assert!(!found(&format!("{subject} category:updates")));
+    }
+
+    #[test]
+    fn not_in_missing_label_matches_per_account_without_pulling_in_trash() {
+        let mut inbox = crate::data::inbox().remove(0);
+        inbox.labels = vec!["INBOX".into()];
+        inbox.timestamp_ms = 40;
+        let mut trashed = inbox.clone();
+        trashed.labels = vec!["TRASH".into()];
+        trashed.timestamp_ms = 30;
+        let mut filed = inbox.clone();
+        filed.account = Some("a1".into());
+        filed.labels = vec!["INBOX".into(), "p1".into()];
+        filed.timestamp_ms = 20;
+        let mut other = inbox.clone();
+        other.account = Some("a2".into());
+        other.timestamp_ms = 10;
+        let index = [inbox, trashed, filed, other].map(|mail| Searchable {
+            text: nimbra_core::query::haystack(&mail),
+            facts: facts(&mail),
+            ..entry("", 0)
+        });
+        let mut ids = HashMap::new();
+        ids.insert(
+            Some("a1".to_string()),
+            vec![("projects".to_string(), "p1".to_string())],
+        );
+        let labels = LabelIds(ids);
+        let from = index[0].facts.header.from.address.clone();
+        assert_eq!(
+            matching(
+                &index,
+                &query(&format!("from:{from} -in:Projects")),
+                &labels,
+                8
+            ),
+            [0, 3]
+        );
     }
 
     #[test]
