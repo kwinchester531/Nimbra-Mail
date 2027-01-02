@@ -133,6 +133,16 @@ impl MenuPopup {
 }
 
 impl Nimbra {
+    /// The colour a row's star is drawn in: the theme's own amber when only the yellow star
+    /// is in use (keeping Mono and Custom Star colour), else the kind's colour.
+    pub(super) fn star_color(&self, kind: StarKind, t: &Theme) -> Hsla {
+        if kind == StarKind::Yellow && !self.look.stars.several() {
+            t.amber
+        } else {
+            kind.color(t)
+        }
+    }
+
     /// A toolbar's star, with its word when `worded`: its icon, in its colour where there
     /// are several to tell apart, making `motion`.
     pub(super) fn star_button(

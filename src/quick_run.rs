@@ -54,6 +54,8 @@ struct Flag {
     /// The copy as it was.
     mail: Mail,
     change: mail::Change,
+    /// The kind of star the copy had before this change, if it was starred.
+    star_kind: Option<crate::star_kinds::StarKind>,
 }
 
 /// What a run changed in one conversation.
@@ -164,6 +166,9 @@ impl Nimbra {
             copy.html = None;
             let read = plan.unread.filter(|on| copy.unread != *on);
             let star = plan.starred.filter(|on| copy.starred != *on);
+            let star_kind = copy
+                .starred
+                .then(|| crate::star_kinds::get(&account, message_window::key(&copy)));
             let changes = [
                 read.map(|unread| match unread {
                     true => mail::Change::MarkUnread,
@@ -178,6 +183,7 @@ impl Nimbra {
                 account: account.clone(),
                 mail: copy.clone(),
                 change,
+                star_kind,
             }));
         }
         flags
@@ -195,6 +201,7 @@ impl Nimbra {
             _ => !mail.starred,
         };
         let reads = matches!(back, mail::Change::MarkUnread | mail::Change::MarkRead);
+        let stars = matches!(back, mail::Change::Star | mail::Change::Unstar);
         let id = message_window::key_of(&flag.mail);
         let row = if let Some(row) = self.row_of(&id, &flag.account) {
             if reads && row == self.selected {
@@ -207,6 +214,9 @@ impl Nimbra {
             if reads {
                 self.recount_mail(&own, back);
             }
+            if stars {
+                crate::star_kinds::set([(flag.account.as_str(), id.as_str())], flag.star_kind);
+            }
             self.mails[row].flag_copy(None, back);
             self.sync(row, back, false, cx);
             row
@@ -215,11 +225,16 @@ impl Nimbra {
             if is_so(&copy) || !self.change_copy(&copy, back, cx) {
                 return;
             }
+            if stars {
+                crate::star_kinds::set([(flag.account.as_str(), id.as_str())], flag.star_kind);
+            }
             self.mails[row].flag_copy(Some(at), back);
             row
         } else {
             // No longer listed: by its id.
-            self.change_unlisted(&flag.mail, &flag.account, back, cx);
+            if self.change_unlisted(&flag.mail, &flag.account, back, cx) && stars {
+                crate::star_kinds::set([(flag.account.as_str(), id.as_str())], flag.star_kind);
+            }
             return;
         };
         if self.mailbox == View::ALL_INBOXES && !self.mails[row].duplicates.is_empty() {

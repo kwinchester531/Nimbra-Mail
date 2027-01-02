@@ -98,6 +98,12 @@ impl StarKind {
 
     /// Its colour, in Mono too: it is what tells one from another.
     pub fn color(self, t: &Theme) -> Hsla {
+        if crate::integration::display_options()
+            .forced_colors
+            .is_some()
+        {
+            return t.amber;
+        }
         let (dark, light) = match self {
             // Apart from the orange one, which the theme's amber is too near.
             StarKind::Yellow | StarKind::Attention => (0xf4c430, 0xe3a600),
@@ -107,7 +113,17 @@ impl StarKind {
             StarKind::Blue | StarKind::Info => (0x5b9cf2, 0x3579e0),
             StarKind::Green | StarKind::Done => (0x4cc38a, 0x2a9d64),
         };
-        gpui::rgb(if t.dark { dark } else { light }).into()
+        let color: Hsla = gpui::rgb(if t.dark { dark } else { light }).into();
+        let selected = crate::theme::over(t.selected, t.surface);
+        let grounds = [
+            t.surface,
+            crate::theme::over(t.hover, t.surface),
+            selected,
+            crate::theme::over(t.hover, selected),
+        ];
+        grounds.into_iter().fold(color, |ink, behind| {
+            crate::theme::readable_on(ink, behind, t.dark)
+        })
     }
 
     /// What finds it in a search, whichever the mark is (`flags`): a colored one as a star or
@@ -501,10 +517,16 @@ pub fn tidy(client: &Client, account: &str, waiting: &HashSet<String>) -> Vec<St
     if rows.is_empty() {
         return Vec::new();
     }
-    let ids: Vec<String> = rows.iter().map(|(id, _)| id.clone()).collect();
-    let Ok(found) = client.summaries(&ids, false) else {
+    let mut thread_ids: Vec<String> = rows
+        .iter()
+        .map(|(id, _)| thread_of_row(id).to_string())
+        .collect();
+    thread_ids.sort_unstable();
+    thread_ids.dedup();
+    let Ok(found) = client.summaries(&thread_ids, false) else {
         return rows.into_iter().map(|(_, kind)| kind).collect();
     };
+    let by_thread: HashMap<String, Option<Summary>> = thread_ids.into_iter().zip(found).collect();
     let settled: HashSet<String> = read(|kinds| kinds.rows(account, now - SETTLED_MS))
         .unwrap_or_default()
         .into_iter()
@@ -513,8 +535,9 @@ pub fn tidy(client: &Client, account: &str, waiting: &HashSet<String>) -> Vec<St
     let gone = |id: &String| settled.contains(id) && !waiting.contains(thread_of_row(id));
     let mut there = Vec::new();
     let mut over = Vec::new();
-    for ((id, kind), summary) in rows.into_iter().zip(found) {
-        if summary.as_ref().is_some_and(listed) {
+    for (id, kind) in rows {
+        let summary = by_thread.get(thread_of_row(&id)).and_then(Option::as_ref);
+        if summary.is_some_and(listed) {
             there.push(kind);
         } else if summary.is_none_or(|s| !s.starred) && gone(&id) {
             over.push(id);
@@ -630,8 +653,12 @@ impl Asks {
                     continue;
                 };
                 let rows = if let Some(ids) = part.known(account).filter(|_| !messages) {
-                    let rows = client.summaries(&ids, false)?;
-                    rows.into_iter().flatten().filter(listed).collect()
+                    if ids.is_empty() {
+                        Vec::new()
+                    } else {
+                        let rows = client.summaries(&ids, false)?;
+                        rows.into_iter().flatten().filter(listed).collect()
+                    }
                 } else {
                     let (view, query) = (crate::mail::View::Search, Some(part.query.as_str()));
                     let from = Some(from.as_str()).filter(|from| !from.is_empty());
@@ -932,6 +959,60 @@ mod tests {
         assert_eq!(asks("has:important has:info"), []);
         for text in ["important is:starred", "has:attachment", "\"has:info\"", ""] {
             assert_eq!(Asks::of(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn tidy_keeps_settled_message_row_star_kinds() {
+        use nimbra_core::testing::Fake;
+        load();
+        let account = "tidy-message-row-test";
+        forget_account(account);
+        let fake = Fake::new("me@example.com");
+        let mut starred = Fake::thread("tidy-t1", &["INBOX", "STARRED"], 2_000);
+        starred.starred = true;
+        fake.add(starred);
+        fake.add(Fake::thread("tidy-t2", &["INBOX"], 1_000));
+        let msg_starred = message_row_id("tidy-t1", "m1");
+        let msg_unstarred = message_row_id("tidy-t2", "m2");
+        let old = crate::when::now_ms() - SETTLED_MS - 60_000;
+        change(|kinds| {
+            kinds.set(account, &msg_starred, Some(Important), old);
+            kinds.set(account, &msg_unstarred, Some(Info), old);
+            true
+        });
+        let client: Arc<Client> = fake;
+        let there = tidy(&*client, account, &HashSet::new());
+        assert_eq!(there, [Important]);
+        assert_eq!(get(account, &msg_starred), Important);
+        assert_eq!(get(account, &msg_unstarred), Yellow);
+        forget_account(account);
+    }
+
+    #[test]
+    fn star_colors_meet_non_text_contrast() {
+        for dark in [false, true] {
+            let theme = Theme::of_colors(crate::theme::Colors::Nimbra, dark);
+            let tinted = theme.tinted(crate::color_rules::Tint::Yellow).unwrap();
+            for t in [&theme, &tinted] {
+                let selected = crate::theme::over(t.selected, t.surface);
+                let grounds = [
+                    t.surface,
+                    crate::theme::over(t.hover, t.surface),
+                    selected,
+                    crate::theme::over(t.hover, selected),
+                ];
+                for kind in StarKind::ALL {
+                    let color = kind.color(t);
+                    for ground in grounds {
+                        assert!(
+                            crate::theme::contrast(color, ground)
+                                >= crate::theme::NON_TEXT_CONTRAST - 0.005,
+                            "{kind:?} dark={dark}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

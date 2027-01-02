@@ -1912,7 +1912,7 @@ impl Nimbra {
                             // Filled, like the reader's star. Centred as is: its middle sits
                             // level with the name's letters.
                             .children(self.star_kind(m).map(|kind| {
-                                let star = icon(kind.icon(), 13., kind.color(t));
+                                let star = icon(kind.icon(), 13., self.star_color(kind, t));
                                 let motion = self.icon_moves.on(Act::Star, &self.thread_key(m));
                                 with_motion(star, motion)
                             }))
@@ -2049,30 +2049,32 @@ impl Nimbra {
                             // remind me. (The keyboard has E and H.) None on a scheduled
                             // message: its actions are in the reading pane.
                             .when(quick, |d| {
-                                let quick = |id: &'static str, name: &'static str| {
-                                    let (hover, bright) = (t.hover, t.text);
-                                    div()
-                                        .id((id, i))
-                                        .group("quick")
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .size(dp(24.))
-                                        .rounded(dp(6.))
-                                        .cursor_pointer()
-                                        .hover(move |s| s.bg(hover))
-                                        .press(t)
-                                        // Kept from the row, which would stay lit as held.
-                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                            cx.stop_propagation()
-                                        })
-                                        .child(
-                                            icon(name, 15., t.text2)
-                                                .group_hover("quick", move |s| {
-                                                    s.text_color(bright)
-                                                }),
-                                        )
-                                };
+                                let quick =
+                                    |id: &'static str, name: &'static str, color: Option<Hsla>| {
+                                        let (hover, bright) = (t.hover, t.text);
+                                        div()
+                                            .id((id, i))
+                                            .group("quick")
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .size(dp(24.))
+                                            .rounded(dp(6.))
+                                            .cursor_pointer()
+                                            .hover(move |s| s.bg(hover))
+                                            .press(t)
+                                            // Kept from the row, which would stay lit as held.
+                                            .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                                cx.stop_propagation()
+                                            })
+                                            .child(match color {
+                                                Some(color) => icon(name, 15., color),
+                                                None => icon(name, 15., t.text2)
+                                                    .group_hover("quick", move |s| {
+                                                        s.text_color(bright)
+                                                    }),
+                                            })
+                                    };
                                 let buttons = self.row_buttons(i, m);
                                 let this = cx.entity().downgrade();
                                 // On the row's own colour as it is under the pointer, fading
@@ -2120,7 +2122,12 @@ impl Nimbra {
                                                 .children(buttons.into_iter().map(
                                                     |(button, name, label, key)| {
                                                         let this = this.clone();
-                                                        quick(row_button_id(button), name)
+                                                        let color = (button == RowButton::Star
+                                                            && self.look.stars.several())
+                                                        .then(|| self.star_kind(m))
+                                                        .flatten()
+                                                        .map(|kind| kind.color(t));
+                                                        quick(row_button_id(button), name, color)
                                                     // Shown only under the pointer: a screen
                                                     // reader presses it without one, on the
                                                     // row it belongs to.
@@ -5383,16 +5390,21 @@ impl Nimbra {
                         t!("actions-menu-mark-unread"),
                         key("mark-unread"),
                     ),
-                    RowButton::Star if mail.starred => (
-                        crate::flags::icon("star-minus"),
-                        t!("actions-menu-unstar"),
-                        key("toggle-star"),
-                    ),
-                    RowButton::Star => (
-                        crate::flags::icon("star"),
-                        t!("actions-menu-star"),
-                        key("toggle-star"),
-                    ),
+                    RowButton::Star => match self.star_kind(mail) {
+                        Some(kind) if self.look.stars.several() => {
+                            (kind.icon(), kind.name(), key("toggle-star"))
+                        }
+                        Some(_) => (
+                            crate::flags::icon("star-minus"),
+                            t!("actions-menu-unstar"),
+                            key("toggle-star"),
+                        ),
+                        None => (
+                            crate::flags::icon("star"),
+                            t!("actions-menu-star"),
+                            key("toggle-star"),
+                        ),
+                    },
                     RowButton::Trash if base == View::Trash => {
                         ("trash", t!("actions-menu-delete-forever"), key("trash"))
                     }

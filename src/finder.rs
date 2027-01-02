@@ -2499,7 +2499,11 @@ impl Nimbra {
                                                     .debug_selector(move || {
                                                         format!("hit-star-{kind:?}")
                                                     })
-                                                    .child(icon(kind.icon(), STAR, kind.color(t)))
+                                                    .child(icon(
+                                                        kind.icon(),
+                                                        STAR,
+                                                        self.star_color(kind, t),
+                                                    ))
                                             }))
                                             .child(
                                                 div()
