@@ -6,6 +6,7 @@ actions-menu-star = 加星标
 actions-menu-unstar = 移除星标
 actions-menu-mark-done = 标记为完成
 actions-menu-move-to-inbox = 移到收件箱
+actions-menu-unsnooze = 取消延后
 actions-menu-move-to-trash = 移到废纸篓
 actions-menu-delete-forever = 永久删除
 actions-menu-report-spam = 报告垃圾邮件
@@ -126,6 +127,9 @@ actions-menu-restore-message = 恢复此邮件
 actions-menu-mark-unread-from-here = 从此处标为未读
 actions-menu-translate = 翻译
 actions-menu-remind-if-no-reply = 无回复时提醒我
+actions-menu-remind-me = 提醒我…
+actions-menu-change-reminder = 更改提醒…
+actions-menu-clear-reminder = 清除提醒
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -181,6 +185,8 @@ actions-snooze-no-reply-week = 如果一周内无回复则提醒我
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = 如果无人回复，我会在 { $when } 将它带回
 actions-snoozed-until = 已延后至 { $when }
+actions-snoozed-kept = 我会在 { $when } 提醒你
+actions-reminder-cleared = 已清除提醒
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }。
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -194,6 +200,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = 尚无回复
 actions-woke-back = 延后结束
+actions-woke-kept = 提醒
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }：{ $subject }
 

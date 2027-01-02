@@ -152,6 +152,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Σε αναβολή έως { $when }
 list-row-reminder-a11y = Επιστρέφει { $when } αν δεν απαντήσει κανείς
+list-row-kept-a11y = Υπενθύμιση { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } μήνυμα

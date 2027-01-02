@@ -61,6 +61,7 @@ snooze-menu-today = 오늘 { $time }
 snooze-menu-pick-date = 날짜 선택
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = 아무도 답장하지 않은 경우에만
+snooze-menu-keep-in-inbox = 받은 편지함에 유지
 snooze-menu-quick-times = 빠른 선택
 snooze-menu-time = 시간
 snooze-menu-time-placeholder = 원하는 시간(예: 16:45)

@@ -153,7 +153,7 @@ impl Nimbra {
         let back: std::collections::HashMap<_, _> = snoozed
             .map(|s| {
                 let whose = super::threads::owner_of(s, shown);
-                ((s.no_reply, whose, s.thread_id.as_str()), s.until_ms)
+                ((s.is_reminder(), whose, s.thread_id.as_str()), s.until_ms)
             })
             .collect();
         let relabel = |view: View, mail: &mut Mail| {
@@ -559,6 +559,8 @@ impl Nimbra {
                                             "done",
                                             if inbox_like {
                                                 t!("list-mark-done")
+                                            } else if self.mailbox.base() == View::Snoozed {
+                                                t!("actions-menu-unsnooze")
                                             } else {
                                                 t!("list-move-to-inbox")
                                             },
@@ -1672,6 +1674,7 @@ impl Nimbra {
                 m,
                 RowState {
                     snoozed: snoozed.as_ref().map(|(name, when)| (*name, when.clone())),
+                    kept: self.snooze_of(m).is_some_and(|s| s.keep && !s.no_reply),
                     scheduled_at,
                     saving,
                     draft: draft.is_some(),
@@ -5166,6 +5169,8 @@ pub(super) struct RowSpoken {
 struct RowState {
     /// Snoozed: the chip's icon (a bell for a reminder) and when it comes back.
     snoozed: Option<(&'static str, SharedString)>,
+    /// That is a reminder which comes whether or not someone replies.
+    kept: bool,
     /// A draft scheduled to send, when.
     scheduled_at: Option<i64>,
     /// Its draft being saved.
@@ -5261,7 +5266,9 @@ impl Nimbra {
         );
         if let Some((name, when)) = &state.snoozed {
             let when = when.to_string();
-            parts.push(if *name == "bell" {
+            parts.push(if state.kept {
+                t!("list-row-kept-a11y", when = when).to_string()
+            } else if *name == "bell" {
                 t!("list-row-reminder-a11y", when = when).to_string()
             } else {
                 t!("list-row-snoozed-a11y", when = when).to_string()
@@ -5365,9 +5372,8 @@ impl Nimbra {
                         let label = match base {
                             View::Spam => t!("reading-not-spam"),
                             View::Trash => t!("reading-restore"),
-                            View::Done | View::Snoozed | View::Reminders => {
-                                t!("list-move-to-inbox")
-                            }
+                            View::Snoozed => t!("actions-menu-unsnooze"),
+                            View::Done | View::Reminders => t!("list-move-to-inbox"),
                             _ => t!("list-mark-done"),
                         };
                         // As the reading toolbar's Done shows it (`done_instead`).

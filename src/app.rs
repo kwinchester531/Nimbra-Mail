@@ -2042,6 +2042,9 @@ pub struct Nimbra {
     date_folds: date_folds::DateFolds,
     /// The label rows the sidebar last drew, and those that came in since (`see_labels`).
     labels_seen: std::cell::RefCell<sidebar::LabelsSeen>,
+    /// Labels just hidden from the sidebar, by (`keyboard::hidden_labels_key`, id): their
+    /// rows shrink away as they fade, with those inside them (`keyboard::Sidebar::leaving`).
+    labels_leaving: HashMap<(String, String), (std::time::Instant, usize)>,
     /// The tints the colour rules give the list's rows, remembered between frames.
     row_tints: std::cell::RefCell<row_tints::RowTints>,
     /// The same for labels folding the labels under them away and back, by fold key
@@ -2119,6 +2122,9 @@ pub struct Nimbra {
     /// Threads snoozed from a mailbox that keeps listing them (All Mail, Starred, a label,
     /// search results): what Undo puts back, as `Z` would for a row taken out.
     undo_in_place: Option<Vec<threads::InPlace>>,
+    /// Reminders on threads deleted or reported as spam since launch, each with its account:
+    /// set again if the thread is brought back (`reminder_follows`).
+    reminders_off: Vec<(String, Snooze)>,
     /// The last change Undo could take back when the list went to another mailbox, by
     /// thread (`keep_undo_away`).
     undo_away: Vec<threads::Away>,
@@ -2427,6 +2433,8 @@ pub struct Nimbra {
     /// The open Snooze menu's "Only if nobody replies" switch (off in each new menu, kept
     /// while it goes between its list and its calendar).
     snooze_alert: bool,
+    /// The same for its "Keep in inbox" switch.
+    snooze_keep: bool,
     /// The time a day picked in the Snooze menu's calendar comes back at (hour, minute).
     snooze_time: (u32, u32),
     /// The day last picked in the snooze calendar, while the menu is open.
@@ -3221,6 +3229,7 @@ impl Nimbra {
             folding: HashMap::new(),
             date_folds: Default::default(),
             labels_seen: Default::default(),
+            labels_leaving: HashMap::new(),
             row_tints: Default::default(),
             label_folding: HashMap::new(),
             filter_gen: 0,
@@ -3250,6 +3259,7 @@ impl Nimbra {
             waking: HashSet::new(),
             wake_failures: HashMap::new(),
             undo_in_place: None,
+            reminders_off: Vec::new(),
             undo_away: Vec::new(),
             undo_quick: None,
             quick_behind: Vec::new(),
@@ -3494,6 +3504,7 @@ impl Nimbra {
             snooze_reopen: None,
             snooze_anchor: Default::default(),
             snooze_alert: false,
+            snooze_keep: false,
             snooze_time: (9, 0),
             snooze_day: None,
             snooze_keys: None,
@@ -5125,7 +5136,9 @@ impl Nimbra {
     /// copies stay in their inboxes on the server, and are hidden here meanwhile.
     fn snoozed_emails(&self) -> HashMap<crate::dedup::EmailKey, Vec<&str>> {
         let mut emails: HashMap<_, Vec<&str>> = HashMap::new();
-        for snooze in self.snoozed.iter().chain(&self.snoozed_elsewhere) {
+        let all = self.snoozed.iter().chain(&self.snoozed_elsewhere);
+        // One kept in place hides nothing: its thread is still listed.
+        for snooze in all.filter(|s| !s.keep) {
             if let Some(email) = crate::dedup::EmailKey::of_row(&snooze.mail) {
                 let owner = threads::owner_of(snooze, &self.account_id);
                 emails.entry(email).or_default().push(owner);
@@ -7139,7 +7152,7 @@ impl Nimbra {
                 } else {
                     snooze_menu::Mode::List
                 };
-                this.open_snooze_in(None, mode, false, window, cx)
+                this.open_snooze_in(None, mode, snooze_menu::Start::default(), window, cx)
             });
         }
         if let Some(date) = self.send_later_on_start.take() {
@@ -7529,6 +7542,17 @@ impl Nimbra {
                     || (this.home_menu.is_some() && this.home_menu_key(&event.keystroke, cx))
                 {
                     cx.stop_propagation();
+                }
+            }))
+            // 1 to 9 put a label on. Not bindings: a key set for anything else comes first.
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if !this.palette
+                    && !this.menu_open()
+                    && !this.in_scheduled()
+                    && let Some(number) = labels::number_pressed(event, window, cx)
+                    && this.aim(cx)
+                {
+                    this.number_label(number, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &crate::input::Down, _, cx| {

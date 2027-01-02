@@ -164,6 +164,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Відкладено до { $when }
 list-row-reminder-a11y = Повернеться { $when }, якщо ніхто не відповість
+list-row-kept-a11y = Нагадування: { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } повідомлення

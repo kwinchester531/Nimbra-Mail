@@ -6,6 +6,7 @@ actions-menu-star = Stjernemarker
 actions-menu-unstar = Fjern stjerne
 actions-menu-mark-done = Marker som færdig
 actions-menu-move-to-inbox = Flyt til indbakke
+actions-menu-unsnooze = Annuller udsættelse
 actions-menu-move-to-trash = Flyt til papirkurv
 actions-menu-delete-forever = Slet permanent
 actions-menu-report-spam = Rapportér spam
@@ -127,6 +128,9 @@ actions-menu-restore-message = Gendan denne besked
 actions-menu-mark-unread-from-here = Marker som ulæst herfra
 actions-menu-translate = Oversæt
 actions-menu-remind-if-no-reply = Påmind mig, hvis der ikke kommer svar
+actions-menu-remind-me = Påmind mig…
+actions-menu-change-reminder = Skift påmindelse…
+actions-menu-clear-reminder = Fjern påmindelse
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -184,6 +188,8 @@ actions-snooze-no-reply-week = Påmind mig, hvis intet svar om en uge
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Jeg henter den tilbage { $when }, hvis ingen svarer
 actions-snoozed-until = Udsat til { $when }
+actions-snoozed-kept = Jeg minder dig om den { $when }
+actions-reminder-cleared = Påmindelse fjernet
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -197,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Intet svar endnu
 actions-woke-back = Tilbage fra udsættelse
+actions-woke-kept = Påmindelse
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

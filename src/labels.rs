@@ -734,7 +734,8 @@ impl Nimbra {
     }
 
     /// The order `account`'s labels were dragged into keeps the places of renamed labels
-    /// under the ids they are listed by now (an IMAP folder's is its name).
+    /// under the ids they are listed by now (an IMAP folder's is its name), and those
+    /// hidden from the sidebar stay hidden.
     fn move_label_order(&mut self, account: &str, moved: &[(String, String)]) {
         if moved.is_empty() {
             return;
@@ -744,13 +745,16 @@ impl Nimbra {
             .map(|(from, to)| (from.as_str(), to.as_str()))
             .collect();
         let orders = &mut self.settings.sidebar_order;
-        for id in orders
-            .get_mut(&format!("labels:{account}"))
-            .into_iter()
-            .flatten()
-        {
-            if let Some(&to) = moved.get(id.as_str()) {
-                *id = to.to_string();
+        // And those hidden (`keyboard::Sidebar::hidden_key`) stay hidden.
+        let keys = [
+            format!("labels:{account}"),
+            crate::keyboard::hidden_labels_key(account),
+        ];
+        for key in &keys {
+            for id in orders.get_mut(key).into_iter().flatten() {
+                if let Some(&to) = moved.get(id.as_str()) {
+                    *id = to.to_string();
+                }
             }
         }
     }
@@ -822,8 +826,21 @@ impl Nimbra {
                     if this.labels_of(&account).iter().any(|l| l.id == id) {
                         this.take_label_out(&account, &id, cx);
                     }
-                    // An IMAP folder's id is its name: one made again by it is not muted.
-                    if this.settings.mute_label(&account, &id, false) {
+                    // An IMAP folder's id is its name: one made again by it is not muted or hidden.
+                    let mut changed = this.settings.mute_label(&account, &id, false);
+                    let hidden_key = crate::keyboard::hidden_labels_key(&account);
+                    if let Some(ids) = this.settings.sidebar_order.get_mut(&hidden_key) {
+                        let before = ids.len();
+                        ids.retain(|h| *h != id);
+                        let empty = ids.is_empty();
+                        if empty || ids.len() != before {
+                            changed = true;
+                        }
+                        if empty {
+                            this.settings.sidebar_order.remove(&hidden_key);
+                        }
+                    }
+                    if changed {
                         this.save_settings(cx);
                     }
                     cx.notify();
@@ -3733,6 +3750,68 @@ impl Nimbra {
         drop(self.labelled(label_id, true, cx));
     }
 
+    /// The labels the Label menu offers on the open or picked threads: those of their account,
+    /// or of the shared mailbox they are in (`target_labels`). None when they are from several.
+    /// On Proton Mail Bridge, and on an IMAP account that keeps tags, only its labels or tags:
+    /// one of its folders would move the mail, as Move to does.
+    pub(super) fn labels_to_put(&self) -> Vec<mail::Label> {
+        let Some(account) = self.targets_account() else {
+            return Vec::new();
+        };
+        let mut labels = self.target_labels(&account);
+        if keyboard::on_bridge(&labels) || self.keeps_tags(&account) {
+            labels.retain(keyboard::is_tag);
+        }
+        labels
+    }
+
+    /// The labels 1 to 9 put on, by their place in `labels` (`labels_to_put`, whose tree is
+    /// `tree`): the first nine at its top, in the order they were dragged into in the sidebar.
+    /// Those inside another have no number, as the menu opens with them folded away.
+    pub(super) fn numbered(&self, labels: &[mail::Label], tree: &[PickLabel]) -> Vec<usize> {
+        let top: Vec<usize> = (tree.iter().filter(|label| label.depth == 0))
+            .map(|label| label.item)
+            .collect();
+        let order = (self.targets_account())
+            .and_then(|account| {
+                self.settings
+                    .sidebar_order
+                    .get(&format!("labels:{account}"))
+            })
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut numbered = keyboard::arrange(&top, order, |item| Some(labels[item].id.clone()));
+        numbered.truncate(9);
+        numbered
+    }
+
+    /// 1 to 9 (`templates::picked_by`): puts the label of that number (`numbered`) on the open
+    /// or picked threads, or takes it off when each has it, as the Label menu does.
+    pub(super) fn number_label(&mut self, number: usize, cx: &mut Context<Self>) {
+        if self.is_demo() || self.targets_in_folders() {
+            return;
+        }
+        let labels = self.labels_to_put();
+        let tree = pick_tree(&labels, &t!("app-view-inbox"));
+        let numbered = self.numbered(&labels, &tree);
+        let Some(label) = numbered.get(number).map(|item| &labels[*item]) else {
+            return;
+        };
+        let rows: Vec<usize> = (self.targets().into_iter())
+            .filter(|row| !self.done[*row])
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        let off = self.toggle_label(rows, label.id.clone(), cx);
+        self.notice = Some(if off {
+            unlabelled_words(&label.name)
+        } else {
+            labelled_words(&label.name, label.is_tag())
+        });
+        cx.notify();
+    }
+
     /// The rows the open menu is for (`menu_for`), while each is still listed.
     fn menu_rows(&self) -> Option<Vec<usize>> {
         let threads = &self.menu_for.as_ref()?.threads;
@@ -3773,9 +3852,17 @@ impl Nimbra {
         if !self.labels_of(&account).iter().any(|l| l.id == id) {
             return None;
         }
-        // After the tick before it, however fast they come.
+        self.toggle_label(rows, id, cx);
+        Some(self.label_ticks())
+    }
+
+    /// Puts label `id` on the threads at `rows`, all of one account, or takes it off them when
+    /// each has it already; whether it took it off.
+    fn toggle_label(&mut self, rows: Vec<usize>, id: String, cx: &mut Context<Self>) -> bool {
+        // After the one before it, however fast they come.
         self.tick_after = self.ticked.take();
-        let over = if rows.iter().all(|&row| self.mails[row].labels.contains(&id)) {
+        let off = rows.iter().all(|&row| self.mails[row].labels.contains(&id));
+        let over = if off {
             self.remove_label_from(&rows, id, cx)
         } else {
             // `labelled` closes the menu, which stays.
@@ -3786,7 +3873,7 @@ impl Nimbra {
         };
         self.tick_after = None;
         self.ticked = Some(over);
-        Some(self.label_ticks())
+        off
     }
 
     /// `apply_label`, over once the server has the label on every thread (`gather_after`).
@@ -3940,6 +4027,30 @@ fn labelled_words(name: &str, tag: bool) -> SharedString {
     } else {
         t!("labels-labelled", name = short(&name, 30))
     }
+}
+
+/// The number, from 0, of the label a key puts on in the mail view: 1 to 9, where its other
+/// letters work too (`shortcuts::MAIL`), and once for a key held down.
+pub(super) fn number_pressed(
+    event: &gpui::KeyDownEvent,
+    window: &Window,
+    cx: &mut App,
+) -> Option<usize> {
+    let number = super::templates::picked_by(&event.keystroke, cx)?;
+    let mail = gpui::KeyBindingContextPredicate::parse(crate::shortcuts::MAIL).ok()?;
+    if event.is_held || mail.depth_of(&window.context_stack()).is_none() {
+        return None;
+    }
+    cx.stop_propagation();
+    Some(number)
+}
+
+/// That a label or tag was taken off.
+fn unlabelled_words(name: &str) -> SharedString {
+    t!(
+        "labels-taken-off",
+        name = short(&keyboard::label_said(name), 30)
+    )
 }
 
 /// Those of `labels` mail in the shared mailbox `group` (`shared_group_of`) can be moved to
@@ -4196,6 +4307,23 @@ pub(super) fn pick_tree(labels: &[mail::Label], inbox: &str) -> Vec<PickLabel> {
         });
     }
     tree
+}
+
+/// The number beside each of the Label menu's `items`, which picks it there too (`numbered`).
+/// Left out when a label's name has that digit ("2026"): typed, it finds the label instead.
+pub(super) fn label_numbers(
+    tree: &[PickLabel],
+    numbered: &[usize],
+    items: usize,
+) -> Vec<SharedString> {
+    let mut numbers = vec![SharedString::default(); items];
+    for (number, &item) in numbered.iter().enumerate() {
+        let key = (number + 1).to_string();
+        if !tree.iter().any(|label| label.whole.contains(&key)) {
+            numbers[item] = key.into();
+        }
+    }
+    numbers
 }
 
 /// The rows of `tree` the menu shows: those not under a folded label (not in `open`), or,

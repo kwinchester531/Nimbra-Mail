@@ -6,6 +6,7 @@ actions-menu-star = Csillagozás
 actions-menu-unstar = Csillag eltávolítása
 actions-menu-mark-done = Késznek jelölés
 actions-menu-move-to-inbox = Áthelyezés a Bejövőbe
+actions-menu-unsnooze = Halasztás feloldása
 actions-menu-move-to-trash = Áthelyezés a Kukába
 actions-menu-delete-forever = Végleges törlés
 actions-menu-report-spam = Spam bejelentése
@@ -127,6 +128,9 @@ actions-menu-restore-message = Ez az üzenet visszaállítása
 actions-menu-mark-unread-from-here = Megjelölés olvasatlanként innentől
 actions-menu-translate = Fordítás
 actions-menu-remind-if-no-reply = Emlékeztessen, ha nem jön válasz
+actions-menu-remind-me = Emlékeztető…
+actions-menu-change-reminder = Emlékeztető módosítása…
+actions-menu-clear-reminder = Emlékeztető törlése
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -184,6 +188,8 @@ actions-snooze-no-reply-week = Emlékeztessen, ha egy hétig nincs válasz
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Ha senki sem válaszol, visszahozom ekkor: { $when }
 actions-snoozed-until = Elhalasztva eddig: { $when }
+actions-snoozed-kept = Emlékeztetlek ekkor: { $when }
+actions-reminder-cleared = Emlékeztető törölve
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -197,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Még nincs válasz
 actions-woke-back = Visszatért a halasztásból
+actions-woke-kept = Emlékeztető
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

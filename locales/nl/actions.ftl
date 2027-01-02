@@ -6,6 +6,7 @@ actions-menu-star = Markeer met ster
 actions-menu-unstar = Verwijder ster
 actions-menu-mark-done = Markeer als klaar
 actions-menu-move-to-inbox = Verplaats naar inbox
+actions-menu-unsnooze = Annuleer uitstel
 actions-menu-move-to-trash = Verplaats naar prullenmand
 actions-menu-delete-forever = Verwijder definitief
 actions-menu-report-spam = Meld als spam
@@ -127,6 +128,9 @@ actions-menu-restore-message = Zet dit bericht terug
 actions-menu-mark-unread-from-here = Markeer vanaf hier als ongelezen
 actions-menu-translate = Vertaal
 actions-menu-remind-if-no-reply = Herinner me als er geen antwoord komt
+actions-menu-remind-me = Herinner me…
+actions-menu-change-reminder = Herinnering wijzigen…
+actions-menu-clear-reminder = Herinnering wissen
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -184,6 +188,8 @@ actions-snooze-no-reply-week = Herinner me bij geen antwoord binnen een week
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Ik breng het { $when } terug als niemand antwoordt
 actions-snoozed-until = Uitgesteld tot { $when }
+actions-snoozed-kept = Ik herinner je { $when }
+actions-reminder-cleared = Herinnering gewist
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -197,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Nog geen antwoord
 actions-woke-back = Terug van uitstel
+actions-woke-kept = Herinnering
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

@@ -152,6 +152,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = { $when } zamanına kadar ertelendi
 list-row-reminder-a11y = Kimse yanıtlamazsa { $when } geri gelir
+list-row-kept-a11y = Anımsatıcı: { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } ileti

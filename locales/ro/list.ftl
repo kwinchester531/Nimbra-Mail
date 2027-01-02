@@ -158,6 +158,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Amânată până la { $when }
 list-row-reminder-a11y = Revine { $when } dacă nu răspunde nimeni
+list-row-kept-a11y = Memento { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } mesaj

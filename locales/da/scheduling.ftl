@@ -61,6 +61,7 @@ snooze-menu-today = I dag, { $time }
 snooze-menu-pick-date = Vælg en dato
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = Kun hvis ingen svarer
+snooze-menu-keep-in-inbox = Behold i indbakken
 snooze-menu-quick-times = Hurtige tidspunkter
 snooze-menu-time = Tidspunkt
 snooze-menu-time-placeholder = Et vilkårligt tidspunkt, f.eks. 16:45

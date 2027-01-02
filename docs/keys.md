@@ -38,6 +38,7 @@ On a keyboard without `⌘`, most `⌘` keys also work with `⌃` (`⌃Z`, `⌃F
 | `H` | Snooze menu (see [Snooze and Send later](#snooze-and-send-later)) |
 | `V` | Move to a folder or label (see [Command palette and Move to](#command-palette-and-move-to)) |
 | `L` | Labels, put on or taken off: the tag button's menu (Gmail, JMAP and Proton Mail Bridge, where mail has labels beside its folders, and IMAP accounts that keep tags) |
+| `1` … `9` | Put the label with that number on, or take it off: the first nine labels, in the order you dragged them into in the sidebar (on a French keyboard, without `⇧`; its `!` key reports spam) |
 | `N` | Add a private note to the conversation, or edit it (in its own window too) |
 | `⇧R` | Put the conversation in [Reply later](guide.md#reply-later), or take it out (in its own window too) |
 | `S` | Star or unstar |
@@ -217,7 +218,7 @@ The Snooze menu (`H`) and Send later's (`⇧⌘↵`) work start to finish withou
 | Where | Key | What it does |
 | --- | --- | --- |
 | The list of times | type `7d`, `2w`, `1h`, `30min`, `16:30`, `2027-01-15`… | A time of your own, shown first and lit (see [Snooze and reminders](guide.md#snooze-and-reminders)) |
-| | `↑` `↓` or `Tab` `⇧Tab` | Move between the typed time, the times, Pick a date and (Snooze) Only if nobody replies |
+| | `↑` `↓` or `Tab` `⇧Tab` | Move between the typed time, the times, Pick a date and (Snooze) Keep in inbox and Only if nobody replies |
 | | `↵` | Pick the time lit, open Pick a date, or flip the switch (nothing while what is typed isn't a time) |
 | | `Space` | While nothing is typed: the same as `↵`. Once something is, a space |
 | | `→` | Open Pick a date, while it is lit and nothing is typed |

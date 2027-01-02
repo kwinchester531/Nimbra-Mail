@@ -18,6 +18,11 @@ pub(super) enum MoreAction {
     ToggleImages,
     /// The Snooze menu with "Only if nobody replies" on (`open_remind_menu`).
     Remind,
+    /// The Snooze menu with "Keep in inbox" on: for a new reminder, or the one the
+    /// conversation has (`open_keep_menu`).
+    RemindKept,
+    /// The reminder it has goes (`clear_reminders`).
+    ClearReminder,
     /// The whole conversation (a single message with its full headers).
     Print,
     OpenInGmail,
@@ -123,6 +128,8 @@ pub(super) enum RowAction {
     Stars,
     Done,
     MoveToInbox,
+    /// In Snoozed: back to the inbox now, its snooze over.
+    Unsnooze,
     Trash,
     DeleteForever,
     /// In Drafts: the draft, deleted for good (`sync`).
@@ -170,6 +177,7 @@ impl RowAction {
             RowAction::Stars => (crate::flags::icon("star"), t!("actions-menu-star")),
             RowAction::Done => ("done", t!("actions-menu-mark-done")),
             RowAction::MoveToInbox => ("inbox", t!("actions-menu-move-to-inbox")),
+            RowAction::Unsnooze => ("inbox", t!("actions-menu-unsnooze")),
             RowAction::Trash => ("trash", t!("actions-menu-move-to-trash")),
             RowAction::DeleteForever => ("trash", t!("actions-menu-delete-forever")),
             RowAction::DiscardDraft => ("trash", t!("reading-discard-draft")),
@@ -208,7 +216,7 @@ impl RowAction {
         let id = match self {
             RowAction::MarkRead | RowAction::MarkUnread => "mark-unread",
             RowAction::Star | RowAction::Unstar | RowAction::Stars => "toggle-star",
-            RowAction::Done => "mark-done",
+            RowAction::Done | RowAction::Unsnooze => "mark-done",
             RowAction::Trash | RowAction::DiscardDraft => "trash",
             RowAction::ReportSpam => "report-spam",
             RowAction::MoveTo => "move-to",
@@ -2215,9 +2223,15 @@ impl MenuPopup {
             .is_some_and(|p| !p.search.read(cx).text().trim().is_empty())
     }
 
-    /// Whether 1 to 9 pick a row, as its number says: a menu of templates, nothing typed.
+    /// Whether 1 to 9 pick a row, as its number says: a menu of templates or labels, nothing
+    /// typed.
     fn numbered(&self, cx: &App) -> bool {
-        self.templates() && !self.searching(cx)
+        self.numbers() && !self.searching(cx)
+    }
+
+    /// The words at the right of its rows are the numbers that pick them.
+    fn numbers(&self) -> bool {
+        self.templates() || self.menu == Menu::Labels
     }
 
     fn templates(&self) -> bool {
@@ -2440,11 +2454,12 @@ impl MenuPopup {
         if keystroke.key == "c" && held.secondary(cx) && !held.shift && self.copy_person_pick(cx) {
             return true;
         }
-        // 1 to 9 pick a template, until a search is typed.
+        // 1 to 9 pick a template or a label, until a search is typed.
         if self.numbered(cx)
             && self.is_open(window, cx)
-            && let Some(index) = super::templates::picked_by(keystroke, cx)
-            && index < self.trail.len()
+            && let Some(number) = super::templates::picked_by(keystroke, cx)
+            && let number = (number + 1).to_string()
+            && let Some(index) = self.trail.iter().position(|n| *n == number)
         {
             self.choose(index, window, cx);
             return true;
@@ -2937,7 +2952,7 @@ impl MenuPopup {
         let label = name.map_or_else(|| label.clone(), SharedString::from);
         let enabled = self.enabled;
         let hover = t.hover;
-        let numbers_off = self.templates() && self.searching(cx);
+        let numbers_off = self.numbers() && self.searching(cx);
         let key = (self.keys.get(index))
             .filter(|k| !k.is_empty() && !numbers_off)
             .cloned();
@@ -3370,13 +3385,8 @@ impl Nimbra {
         // A group's rows are not picked, and the sheet a new one is made in acts on those.
         let new_label = offers_new_label(&account_labels)
             && !self.menu_for.as_ref().is_some_and(|meant| meant.group);
-        // On Proton Mail Bridge, and on an IMAP account that keeps tags, Label lists only
-        // its labels or tags: one of its folders would move the mail, as Move to does.
-        let tags_beside = targets_account
-            .as_deref()
-            .is_some_and(|account| self.keeps_tags(account));
-        if menu == Menu::Labels && (crate::keyboard::on_bridge(&account_labels) || tags_beside) {
-            account_labels.retain(crate::keyboard::is_tag);
+        if menu == Menu::Labels {
+            account_labels = self.labels_to_put();
         }
         // A shared mailbox's Inbox and Spam are Move to's own Inbox and Spam there.
         if menu == Menu::MoveTo {
@@ -3445,12 +3455,14 @@ impl Nimbra {
             Menu::Labels if targets_account.is_none() => {
                 vec![("tag", t!("actions-menu-one-account"), t.text3)]
             }
-            Menu::Labels => account_labels
-                .iter()
-                .enumerate()
-                .map(|(index, label)| label_item("tag", index, &label.name))
-                .chain(new_label.then(|| ("tag", t!("actions-menu-create-new"), t.text2)))
-                .collect(),
+            Menu::Labels => {
+                let numbered = self.numbered(&account_labels, &tree);
+                trail = labels::label_numbers(&tree, &numbered, account_labels.len());
+                (account_labels.iter().enumerate())
+                    .map(|(index, label)| label_item("tag", index, &label.name))
+                    .chain(new_label.then(|| ("tag", t!("actions-menu-create-new"), t.text2)))
+                    .collect()
+            }
             Menu::MoveTo => {
                 let targets = self.move_choices(&account_labels);
                 let mut items = targets
@@ -3739,7 +3751,7 @@ impl Nimbra {
                 };
                 let tags = self.rows_keep_tags(&rows);
                 let many = rows.len() > 1;
-                // In the inbox; elsewhere (not Done, Spam or Trash, which offer Move to inbox)
+                // In the inbox; elsewhere (not where Move to inbox or Unsnooze is offered)
                 // while the thread is still in its inbox.
                 let archivable = inbox_like(self.mailbox)
                     || (self.done_change().is_none()
@@ -3764,8 +3776,12 @@ impl Nimbra {
                 if archivable && !self.in_drafts() {
                     actions.push(RowAction::Done);
                 }
-                if matches!(self.mailbox.base(), View::Done | View::Trash | View::Spam) {
-                    actions.push(RowAction::MoveToInbox);
+                match self.mailbox.base() {
+                    View::Done | View::Trash | View::Spam | View::Reminders => {
+                        actions.push(RowAction::MoveToInbox);
+                    }
+                    View::Snoozed => actions.push(RowAction::Unsnooze),
+                    _ => {}
                 }
                 // Where it goes, then mail like it. As the reading toolbar has them: Labels
                 // only where labels are not folders.
@@ -4749,6 +4765,7 @@ impl Nimbra {
         // Several picked: what is done to all of them at once (`toggle_unread`'s way).
         if self.picked.len() >= 2 {
             let mut items = Vec::new();
+            items.extend(self.reminder_items());
             let targets = self.targets();
             if !self.in_drafts() && targets.iter().all(|i| self.sent_last(*i)) {
                 items.push(remind_item());
@@ -4810,6 +4827,7 @@ impl Nimbra {
                 t!("actions-menu-translate"),
             ));
         }
+        items.extend(self.reminder_items());
         // Snooze is on the toolbar; the reminder is here, for a conversation waiting on an
         // answer to your own message (not a draft's).
         if !draft && self.sent_last(self.selected) {
@@ -4866,6 +4884,34 @@ impl Nimbra {
             items.push((MoreAction::Spam, "ban", t!("actions-menu-report-spam")));
         }
         items
+    }
+
+    /// Reminders that leave the conversations in the inbox: a new one, or the one they have,
+    /// to change or clear. Not for a draft, nor in Trash and Spam, where none comes.
+    fn reminder_items(&self) -> Vec<(MoreAction, &'static str, SharedString)> {
+        let none_comes = matches!(
+            self.mailbox.base(),
+            View::Drafts | View::Trash | View::Spam | View::Scheduled
+        );
+        if none_comes || self.targets().is_empty() {
+            return Vec::new();
+        }
+        if self.reminders_set().is_none() {
+            let remind = t!("actions-menu-remind-me");
+            return vec![(MoreAction::RemindKept, "bell", remind)];
+        }
+        vec![
+            (
+                MoreAction::RemindKept,
+                "bell",
+                t!("actions-menu-change-reminder"),
+            ),
+            (
+                MoreAction::ClearReminder,
+                "x",
+                t!("actions-menu-clear-reminder"),
+            ),
+        ]
     }
 
     /// A message's own ⋯ menu's items, in order (`at` its place in the reader).
@@ -5512,6 +5558,8 @@ impl Nimbra {
                 }
                 Some(MoreAction::Remind) => self.open_remind_menu(cx),
                 Some(MoreAction::ReplyLater) => self.toggle_later(cx),
+                Some(MoreAction::RemindKept) => self.open_keep_menu(cx),
+                Some(MoreAction::ClearReminder) => self.clear_reminders(cx),
                 Some(MoreAction::Category) => {
                     self.row_category = self.row_category_of(self.selected);
                     if self.row_category.is_some() {
@@ -5857,7 +5905,7 @@ impl Nimbra {
         match action {
             RowAction::MarkRead | RowAction::MarkUnread => self.toggle_unread(cx),
             RowAction::Star | RowAction::Unstar => self.toggle_star(cx),
-            RowAction::Done | RowAction::MoveToInbox => self.mark_done(cx),
+            RowAction::Done | RowAction::MoveToInbox | RowAction::Unsnooze => self.mark_done(cx),
             RowAction::Trash | RowAction::DeleteForever | RowAction::DiscardDraft => self.trash(cx),
             RowAction::ReportSpam => self.remove_selected(mail::Change::Spam, cx),
             RowAction::ReplyLater(_) => self.toggle_later(cx),
@@ -5887,6 +5935,7 @@ impl Nimbra {
             }
             RowAction::Done
             | RowAction::MoveToInbox
+            | RowAction::Unsnooze
             | RowAction::Trash
             | RowAction::DeleteForever
             | RowAction::DiscardDraft

@@ -58,6 +58,7 @@ labels-created = U krijua “{ $name }”.
 labels-moved = U zhvendos te “{ $name }”
 labels-labelled = U etiketua “{ $name }”.
 labels-tagged = U shtua shenja “{ $name }”.
+labels-taken-off = U hoq “{ $name }”.
 labels-every-account-has = Çdo llogari e ka tashmë “{ $name }”.
 labels-created-everywhere = U krijua “{ $name }” në çdo llogari.
 # { $refused } lists the accounts that refused it, each "address: the server's error".

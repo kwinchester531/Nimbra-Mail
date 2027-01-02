@@ -164,6 +164,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = Odloženo do { $when }
 list-row-reminder-a11y = Vrátí se { $when }, pokud nikdo neodpoví
+list-row-kept-a11y = Připomenutí { $when }
 list-row-messages-a11y =
     { $n ->
         [one] { $n } zpráva

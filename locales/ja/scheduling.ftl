@@ -61,6 +61,7 @@ snooze-menu-today = 今日 { $time }
 snooze-menu-pick-date = 日付を選択
 # A switch: bring the conversation back only if nobody has answered by then.
 snooze-menu-no-reply = 返信がない場合のみ
+snooze-menu-keep-in-inbox = 受信ボックスに残す
 snooze-menu-quick-times = クイック選択
 snooze-menu-time = 時刻
 snooze-menu-time-placeholder = 16:45などの任意の時刻

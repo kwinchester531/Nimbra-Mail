@@ -146,6 +146,7 @@ list-row-more-people-a11y =
     }
 list-row-snoozed-a11y = 延后至 { $when }
 list-row-reminder-a11y = 如无人回复，将于 { $when } 回来
+list-row-kept-a11y = 提醒：{ $when }
 list-row-messages-a11y =
     { $n ->
        *[other] { $n } 封邮件

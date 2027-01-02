@@ -6,6 +6,7 @@ actions-menu-star = Vendos yll
 actions-menu-unstar = Hiq yllin
 actions-menu-mark-done = Shëno si të kryer
 actions-menu-move-to-inbox = Zhvendos te kutia hyrëse
+actions-menu-unsnooze = Anulo shtyrjen
 actions-menu-move-to-trash = Zhvendos në kosh
 actions-menu-delete-forever = Fshi përgjithmonë
 actions-menu-report-spam = Raporto si spam
@@ -127,6 +128,9 @@ actions-menu-restore-message = Rikthe këtë mesazh
 actions-menu-mark-unread-from-here = Shëno si të palexuar që këtu
 actions-menu-translate = Përkthe
 actions-menu-remind-if-no-reply = Më kujto nëse nuk ka përgjigje
+actions-menu-remind-me = Më kujto…
+actions-menu-change-reminder = Ndrysho kujtesën…
+actions-menu-clear-reminder = Hiq kujtesën
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -184,6 +188,8 @@ actions-snooze-no-reply-week = Më kujto nëse s’ka përgjigje për një javë
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = Do të kthehet { $when } nëse askush nuk përgjigjet
 actions-snoozed-until = E shtyrë deri { $when }
+actions-snoozed-kept = Do t’ju kujtoj { $when }
+actions-reminder-cleared = Kujtesa u hoq
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -197,6 +203,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = Ende pa përgjigje
 actions-woke-back = U kthye nga shtyrja
+actions-woke-kept = Kujtesë
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 

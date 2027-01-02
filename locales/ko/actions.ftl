@@ -6,6 +6,7 @@ actions-menu-star = 별표 표시
 actions-menu-unstar = 별표 제거
 actions-menu-mark-done = 완료로 표시
 actions-menu-move-to-inbox = 받은 편지함으로 이동
+actions-menu-unsnooze = 다시 알림 해제
 actions-menu-move-to-trash = 휴지통으로 이동
 actions-menu-delete-forever = 영구적으로 삭제
 actions-menu-report-spam = 스팸 신고
@@ -126,6 +127,9 @@ actions-menu-restore-message = 이 메시지 복원
 actions-menu-mark-unread-from-here = 여기부터 읽지 않음으로 표시
 actions-menu-translate = 번역
 actions-menu-remind-if-no-reply = 답장이 없으면 알림
+actions-menu-remind-me = 알림 설정…
+actions-menu-change-reminder = 리마인더 변경…
+actions-menu-clear-reminder = 리마인더 지우기
 
 # Emptying Spam or Trash. { $name } is the bin's name (actions-bin-spam or actions-bin-trash).
 
@@ -181,6 +185,8 @@ actions-snooze-no-reply-week = 일주일 안에 답장이 없으면 알림
 # "tomorrow at 9:00 AM", "Mon 9:00 AM" or "Fri, Nov 21, 9:41 PM".
 actions-snoozed-reminder = 아무도 답장하지 않으면 { $when }에 다시 알려 드립니다
 actions-snoozed-until = { $when }까지 다시 알림 설정됨
+actions-snoozed-kept = { $when }에 알려 드립니다
+actions-reminder-cleared = 리마인더를 지웠습니다
 # The same, as a notice: { $said } is one of the two above.
 actions-snoozed-notice = { $said }.
 # The server refused a change (Archive, Star, a move). { $error } is its own explanation, often in
@@ -194,6 +200,7 @@ actions-change-refused =
 # A snoozed conversation coming back: the notification's title.
 actions-woke-no-reply = 아직 답장 없음
 actions-woke-back = 다시 돌아온 대화
+actions-woke-kept = 리마인더
 # The notice: { $title } is one of the two above, { $subject } the conversation's subject.
 actions-woke-notice = { $title }: { $subject }
 
